@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Даша ♥ Миша" />
+  <meta name="theme-color" content="#111626" />
+  <title>ДАША ❤️ МИША — Игра о нашем 2026</title>
+
+  <link rel="stylesheet" href="styles.css?v=29" />
+</head>
+<body>
+  <!-- ======================== ОВЕРЛЕЙ: ПЕРЕВЕРНИ ТЕЛЕФОН ======================== -->
+  <div id="rotate-overlay" class="rotate-overlay" role="alert" aria-live="polite">
+    <div class="rotate-box">
+      <div class="rotate-phone-stage" aria-hidden="true">
+        <div class="pixel-phone">
+          <div class="pixel-phone-notch"></div>
+          <div class="pixel-phone-screen">
+            <span class="phone-heart">❤</span>
+          </div>
+          <div class="pixel-phone-bar"></div>
+        </div>
+        <div class="rotate-arrow-ring">↻</div>
+      </div>
+      <h2 class="rotate-title">ПЕРЕВЕРНИ ТЕЛЕФОН</h2>
+      <p class="rotate-sub">Эта игра-подарок работает в горизонтальном режиме — поверни iPhone набок ❤️</p>
+      <img id="rotate-couple" class="rotate-couple" alt="Даша и Миша" />
+    </div>
+  </div>
+
+  <div id="app" class="app">
+
+    <!-- ======================== ЭКРАН 1: СТАРТ ======================== -->
+    <section id="screen-title" class="screen screen-title active" aria-label="Стартовый экран">
+      <canvas id="title-canvas" class="full-canvas" aria-hidden="true"></canvas>
+
+      <div class="title-overlay">
+        <div class="title-center">
+          <div class="title-hero">
+            <h1 class="pixel-logo" id="title-logo">
+              <span id="title-left">ДАША</span>
+              <span class="logo-heart" aria-hidden="true">❤</span>
+              <span id="title-right">МИША</span>
+            </h1>
+            <p class="title-subtitle" id="title-subtitle">игра о нашем 2026</p>
+          </div>
+
+          <div class="title-actions">
+            <button id="btn-start" class="pixel-btn pixel-btn-gold title-start-btn" type="button">
+              <span class="btn-arrow">▶</span> НАЧАТЬ
+            </button>
+            <button id="btn-title-music" class="pixel-btn pixel-btn-light pixel-btn-sm title-music-btn" type="button" title="Новогодняя музыка">🎵 ЗВУК</button>
+          </div>
+        </div>
+        <p class="title-progress" id="title-progress">пройдено 0 из 59 воспоминаний • 12 глав</p>
+      </div>
+    </section>
+
+    <!-- ======================== ЭКРАН 2: КАРТА-ТРОПИНКА 2026 И ИНТЕРЬЕРЫ ======================== -->
+    <section id="screen-map" class="screen screen-map" aria-label="Карта нашего 2026">
+      <canvas id="map-canvas" class="full-canvas"></canvas>
+      <canvas id="map-text-canvas" class="full-canvas map-text-canvas" aria-hidden="true"></canvas>
+
+      <!-- HUD тропинки: панель глав слева, компактные кнопки справа, кнопка ДАЛЬШЕ снизу -->
+      <aside id="trail-chapters-panel" class="trail-chapters-panel" aria-label="Главы 2026">
+        <div class="trail-chapters-head">
+          <span class="trail-ch-names">ДАША ♥ МИША</span>
+          <span class="trail-ch-count" id="trail-ch-count">1 / 12</span>
+        </div>
+        <div id="trail-chapters-list" class="trail-chapters-list"></div>
+      </aside>
+
+      <div id="trail-top-right" class="trail-top-right">
+        <button id="btn-trail-music" class="trail-sq-btn" type="button" title="Музыка" aria-label="Музыка">🎵</button>
+        <button id="btn-trail-finale" class="trail-sq-btn" type="button" title="Финал" aria-label="Финал">♥</button>
+        <button id="btn-trail-home" class="trail-sq-btn" type="button" title="На стартовый экран" aria-label="На старт">◀</button>
+      </div>
+
+      <div id="trail-bottom-nav" class="trail-bottom-nav">
+        <button id="btn-trail-prev" class="pixel-btn pixel-btn-light trail-prev-btn" type="button" title="Предыдущий месяц" aria-label="Назад">◀</button>
+        <button id="btn-trail-next" class="pixel-btn pixel-btn-gold trail-next-btn" type="button">
+          <span class="btn-arrow">▶</span> <span id="trail-next-label">ДАЛЬШЕ: ЯНВАРЬ</span>
+        </button>
+      </div>
+
+      <!-- Баннер главы при открытии сундука (как в видео: ГЛАВА 2 / ФЕВРАЛЬ) -->
+      <div id="chapter-banner" class="chapter-banner hidden" aria-live="polite">
+        <div class="chapter-banner-pill" id="chapter-banner-num">ГЛАВА 1</div>
+        <div class="chapter-banner-month" id="chapter-banner-month">ЯНВАРЬ</div>
+      </div>
+
+      <!-- Верхний HUD (используется внутри интерьеров) -->
+      <div class="map-hud-top">
+        <div class="hud-left">
+          <button id="btn-map-home" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button">◀ СТАРТ</button>
+          <div class="hud-pill">
+            <span class="hud-city" id="hud-city">МЕДВЕДЕВО</span>
+            <span class="hud-sep">•</span>
+            <span id="map-progress">0/0 ♥</span>
+          </div>
+        </div>
+        <div class="hud-right">
+          <button id="btn-music-toggle" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button" title="Новогодняя музыка">🎵 ЗВУК</button>
+          <button id="btn-map-places" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button">МЕСТА</button>
+          <button id="btn-map-finale" class="pixel-btn pixel-btn-xs pixel-btn-gold" type="button">ФИНАЛ ❤</button>
+        </div>
+      </div>
+
+      <!-- Трекер текущей цели (квест) -->
+      <div id="quest-pill" class="quest-pill" aria-live="polite">
+        <span class="quest-star">★</span>
+        <span id="quest-text">Зайди в Медведевскую гимназию</span>
+      </div>
+
+      <!-- Мини-карта города -->
+      <div class="minimap-wrap" id="minimap-wrap" aria-label="Мини-карта Йошкар-Олы">
+        <canvas id="minimap-canvas" width="164" height="84"></canvas>
+      </div>
+
+      <!-- Бесшовный встроенный HUD школьного сценария (урок -> битва с боссом Королёвой прямо в классе!) -->
+      <div id="school-scenario-hud" class="school-scenario-hud hidden" aria-live="polite">
+        <div class="ss-top-row">
+          <span id="ss-title" class="ss-title">🔔 УРОК В ГИМНАЗИИ</span>
+          <span id="ss-hearts" class="ss-hearts">♥♥♥♥♥</span>
+        </div>
+        <div class="ss-bar-track">
+          <div id="ss-bar-fill" class="ss-bar-fill" style="width: 0%"></div>
+          <div id="ss-bar-mid" class="ss-bar-mid hidden"></div>
+        </div>
+        <div class="ss-sub-row">
+          <span id="ss-quote" class="ss-quote">Передавай записки, пока учитель пишет!</span>
+          <span id="ss-ult" class="ss-ult"></span>
+        </div>
+      </div>
+
+      <!-- 16-битный RPG-диалог с портретом персонажа -->
+      <button id="rpg-dialogue" class="rpg-dialogue hidden" type="button" aria-live="polite">
+        <div class="rpg-portrait-frame">
+          <img id="rpg-portrait" class="rpg-portrait" alt="" />
+        </div>
+        <div class="rpg-dialogue-body">
+          <div class="rpg-dialogue-head">
+            <span id="rpg-speaker" class="rpg-speaker">МИША</span>
+            <span class="rpg-next-hint">▼</span>
+          </div>
+          <p id="rpg-text" class="rpg-text"></p>
+        </div>
+      </button>
+
+      <!-- Подсказка при приближении к достопримечательности -->
+      <button id="map-prompt" class="map-prompt hidden" type="button">
+        <span class="prompt-month" id="prompt-month">ФЕВРАЛЬ</span>
+        <span class="prompt-place" id="prompt-place">Набережная Брюгге</span>
+        <span class="prompt-cta">НАЖМИ ❤ ЧТОБЫ ВОЙТИ</span>
+      </button>
+
+      <!-- Плавающий сенсорный джойстик (только на тач-экранах) -->
+      <div id="joy-zone" class="joy-zone" aria-hidden="true">
+        <div id="joy-base" class="joy-base hidden">
+          <div id="joy-knob" class="joy-knob"></div>
+        </div>
+      </div>
+
+      <!-- Сенсорные и экранные элементы управления -->
+      <div class="gamepad-controls" aria-label="Управление персонажем">
+        <div class="gamepad-hint" id="gamepad-hint">
+          Иди к достопримечательностям (WASD / стрелки / клик)
+        </div>
+
+        <div class="action-cluster">
+          <button id="btn-boss-dash" class="boss-dash-btn hidden" type="button" aria-label="Рывок">
+            <span>💨</span>
+            <span class="boss-dash-label">РЫВОК</span>
+          </button>
+          <button id="btn-map-action" class="action-btn" type="button" aria-label="Действие">
+            <span class="action-icon" id="action-icon">❤</span>
+            <span class="action-label" id="action-label">ИДИ К МЕТКЕ</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== МОДАЛКА СПИСКА МЕСТ ======================== -->
+    <div id="places-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Наши места">
+      <div class="places-card">
+        <header class="places-header">
+          <h3>НАШИ МЕСТА • МЕДВЕДЕВО И АСТРОН</h3>
+          <button id="btn-places-close" class="mem-close-btn" type="button" aria-label="Закрыть">✕</button>
+        </header>
+        <p class="places-tip">Выбери место, чтобы подойти туда на карте, или открой календарь 2026:</p>
+        <div id="places-grid" class="places-grid"></div>
+      </div>
+    </div>
+
+    <!-- ======================== ЭКРАН 3: КАЛЕНДАРЬ МЕСЯЦА ======================== -->
+    <section id="screen-calendar" class="screen screen-calendar" aria-label="Календарь месяца">
+      <div class="calendar-stage">
+        <div class="calendar-book" id="calendar-book">
+          <div class="binder-rings" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+
+          <header class="cal-header">
+            <div class="cal-title-row">
+              <div class="cal-heading-group">
+                <h2 class="cal-month-title" id="cal-month-title">ЯНВАРЬ <span class="cal-year">2026</span></h2>
+                <p class="cal-subtitle" id="cal-subtitle">Начинаем наш 2026 вместе</p>
+              </div>
+              <div class="cal-place-tag" id="cal-place-tag">📍 Царевококшайский кремль</div>
+              <div class="cal-nav-arrows">
+                <button id="btn-prev-month" class="pixel-btn pixel-btn-icon pixel-btn-light" type="button" title="Предыдущий месяц" aria-label="Предыдущий месяц">◀</button>
+                <button id="btn-next-month" class="pixel-btn pixel-btn-icon pixel-btn-light" type="button" title="Следующий месяц" aria-label="Следующий месяц">▶</button>
+              </div>
+            </div>
+
+            <!-- Плеер голосового сообщения -->
+            <div class="voice-bar" id="voice-bar">
+              <button id="btn-voice-play" class="voice-play-btn" type="button" aria-label="Воспроизвести голосовое">▶</button>
+              <span class="voice-label" id="voice-label">1 голосовое</span>
+              <div class="voice-wave" id="voice-wave" role="slider" aria-label="Перемотка голосового" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"></div>
+              <span class="voice-time" id="voice-time">0:00</span>
+            </div>
+            <div id="voice-hint" class="voice-hint" aria-live="polite"></div>
+          </header>
+
+          <div class="cal-weekdays" aria-hidden="true">
+            <span>ПН</span><span>ВТ</span><span>СР</span><span>ЧТ</span><span>ПТ</span><span>СБ</span><span>ВС</span>
+          </div>
+
+          <div id="cal-empty-note" class="cal-empty-note hidden"></div>
+
+          <div class="cal-grid-wrap" id="cal-grid-wrap">
+            <div class="cal-grid" id="cal-grid"></div>
+            <canvas id="cal-walker" class="cal-walker" width="96" height="84" aria-hidden="true"></canvas>
+          </div>
+
+          <footer class="cal-footer">
+            <div class="cal-footer-left">
+              <span class="cal-progress" id="cal-progress">просмотрено 0 из 0</span>
+              <span class="cal-hint-desktop">стрелки / клик по дню — открыть</span>
+            </div>
+            <button id="btn-to-map" class="pixel-btn pixel-btn-gold pixel-btn-sm" type="button">
+              НА КАРТУ ▸
+            </button>
+          </footer>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== ЭКРАН 4: ФИНАЛ (СЕРДЦЕ ИЗ ФОТО) ======================== -->
+    <section id="screen-finale" class="screen screen-finale" aria-label="Финал">
+      <canvas id="finale-canvas" class="full-canvas" aria-hidden="true"></canvas>
+
+      <div class="finale-header">
+        <button id="btn-finale-map" class="pixel-btn pixel-btn-sm pixel-btn-dark" type="button">◀ КАРТА</button>
+        <h2 class="finale-badge">НАШ 2026 В ОДНОМ СЕРДЦЕ</h2>
+        <div class="finale-spacer"></div>
+      </div>
+
+      <div class="heart-stage" id="heart-stage"></div>
+
+      <div class="finale-footer">
+        <button id="btn-open-letter" class="pixel-btn pixel-btn-gold" type="button">
+          ПИСЬМО ▶
+        </button>
+      </div>
+    </section>
+
+    <!-- ======================== МОДАЛКА ВОСПОМИНАНИЯ ======================== -->
+    <div id="memory-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Воспоминание">
+      <div class="memory-card" id="memory-card">
+        <div class="tape-strip" aria-hidden="true"></div>
+        <button id="btn-mem-close" class="mem-close-btn" type="button" aria-label="Закрыть">✕</button>
+
+        <div class="mem-media-col">
+          <div class="mem-media-frame" id="mem-media-frame">
+            <img id="mem-img" class="mem-media hidden" alt="Воспоминание" />
+            <video id="mem-video" class="mem-media hidden" playsinline webkit-playsinline preload="metadata"></video>
+            <div id="mem-video-controls" class="video-controls hidden">
+              <button id="btn-vid-play" class="vid-ctrl-btn" type="button" aria-label="Пауза или воспроизведение">▶</button>
+              <button id="btn-vid-mute" class="vid-ctrl-btn" type="button" aria-label="Звук">🔊</button>
+              <button id="btn-vid-fs" class="vid-ctrl-btn" type="button" aria-label="На весь экран">⛶</button>
+            </div>
+          </div>
+          <div class="mem-nav-row" id="mem-nav-row">
+            <button id="btn-mem-prev" class="pixel-btn pixel-btn-sm pixel-btn-light" type="button">◀</button>
+            <span id="mem-counter" class="mem-counter">1 / 1</span>
+            <button id="btn-mem-next" class="pixel-btn pixel-btn-sm pixel-btn-light" type="button">▶</button>
+          </div>
+        </div>
+
+        <div class="mem-text-col">
+          <span id="mem-badge" class="mem-badge hidden"></span>
+          <p id="mem-caption" class="mem-caption"></p>
+          <p id="mem-date" class="mem-date"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================== МОДАЛКА НОВОГОДНЕГО ПИСЬМА ======================== -->
+    <div id="letter-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Новогоднее письмо">
+      <div class="letter-card">
+        <div class="tape-strip" aria-hidden="true"></div>
+        <button id="btn-letter-close" class="mem-close-btn" type="button" aria-label="Закрыть">✕</button>
+        <h3 id="letter-title" class="letter-title">С Новым 2027 годом, Даша! ❤️</h3>
+        <div id="letter-body" class="letter-body"></div>
+        <div class="letter-actions">
+          <button id="btn-restart" class="pixel-btn pixel-btn-gold pixel-btn-sm" type="button">В НАЧАЛО</button>
+          <button id="btn-letter-back" class="pixel-btn pixel-btn-light pixel-btn-sm" type="button">К СЕРДЦУ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================== МОДАЛКА МИНИ-ИГРЫ НА ТРЕНАЖЁРЕ ======================== -->
+    <div id="gym-game-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Тренажёр в Астроне">
+      <div class="gym-game-card">
+        <header class="gym-game-header">
+          <div class="gym-game-head-text">
+            <h3 id="gym-game-title">ЖИМ ЛЁЖА</h3>
+            <p id="gym-game-sub">Быстро тыкай, чтобы поднять штангу!</p>
+          </div>
+          <button id="btn-gym-game-close" class="mem-close-btn" type="button" aria-label="Закрыть">✕</button>
+        </header>
+
+        <div class="gym-game-stage">
+          <canvas id="gym-game-canvas" width="460" height="230"></canvas>
+          <div class="gym-game-hud-row">
+            <span id="gym-game-stat" class="gym-game-stat">Повторения: 0 / 5</span>
+            <span id="gym-game-feedback" class="gym-game-feedback">Жми кнопку ниже!</span>
+          </div>
+          <div class="gym-progress-track">
+            <div id="gym-progress-fill" class="gym-progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div id="gym-game-controls" class="gym-game-controls"></div>
+      </div>
+    </div>
+
+    <!-- ======================== КНОПКА РЕДАКТОРА ✎ ======================== -->
+    <button id="btn-open-editor" class="editor-fab hidden" type="button" title="Редактор контента" aria-label="Открыть редактор">✎</button>
+
+    <!-- ======================== МОДАЛКА РЕДАКТОРА ======================== -->
+    <div id="editor-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Редактор сайта">
+      <div class="editor-panel">
+        <header class="editor-header">
+          <h2>✎ Редактор подарка</h2>
+          <button id="btn-editor-close" class="mem-close-btn" type="button" aria-label="Закрыть">✕</button>
+        </header>
+
+        <div class="editor-tabs">
+          <button class="editor-tab active" data-tab="general" type="button">Общее</button>
+          <button class="editor-tab" data-tab="months" type="button">Месяцы и фото</button>
+          <button class="editor-tab" data-tab="export" type="button">Сохранить</button>
+        </div>
+
+        <div class="editor-body">
+          <div class="editor-pane active" id="pane-general">
+            <label class="ed-field">
+              <span>Имя слева (заголовок)</span>
+              <input id="ed-title-left" type="text" />
+            </label>
+            <label class="ed-field">
+              <span>Имя справа (заголовок)</span>
+              <input id="ed-title-right" type="text" />
+            </label>
+            <label class="ed-field">
+              <span>Подзаголовок на старте</span>
+              <input id="ed-subtitle" type="text" />
+            </label>
+            <label class="ed-field">
+              <span>Заголовок новогоднего письма</span>
+              <input id="ed-finale-title" type="text" />
+            </label>
+            <label class="ed-field">
+              <span>Текст новогоднего письма</span>
+              <textarea id="ed-finale-letter" rows="5"></textarea>
+            </label>
+            <label class="ed-checkbox">
+              <input id="ed-show-fab" type="checkbox" />
+              <span>Показывать кнопку редактора ✎ на сайте</span>
+            </label>
+          </div>
+
+          <div class="editor-pane" id="pane-months">
+            <label class="ed-field">
+              <span>Выбери месяц</span>
+              <select id="ed-month-select"></select>
+            </label>
+            <label class="ed-field">
+              <span>Название места в Йошкар-Оле</span>
+              <input id="ed-month-place" type="text" />
+            </label>
+            <label class="ed-field">
+              <span>Подпись месяца (рукописный текст)</span>
+              <input id="ed-month-subtitle" type="text" />
+            </label>
+
+            <div class="ed-box">
+              <h4>Голосовое сообщение</h4>
+              <label class="ed-field">
+                <span>Название в плеере</span>
+                <input id="ed-voice-label" type="text" placeholder="1 голосовое" />
+              </label>
+              <label class="ed-field">
+                <span>Путь к файлу (media/audio/...)</span>
+                <input id="ed-voice-src" type="text" placeholder="media/audio/feb.m4a" />
+              </label>
+              <label class="ed-file-btn">
+                Выбрать аудио с ПК (для предпросмотра)
+                <input id="ed-voice-file" type="file" accept="audio/*" />
+              </label>
+              <p class="ed-note" id="ed-voice-file-note"></p>
+            </div>
+
+            <div class="ed-box">
+              <div class="ed-box-head">
+                <h4>Воспоминания месяца</h4>
+                <button id="btn-ed-add-mem" class="pixel-btn pixel-btn-sm pixel-btn-gold" type="button">+ ДОБАВИТЬ</button>
+              </div>
+              <div id="ed-memories-list" class="ed-memories-list"></div>
+            </div>
+          </div>
+
+          <div class="editor-pane" id="pane-export">
+            <p class="ed-help">
+              Черновик сохраняется в браузере. Когда всё готово, нажми кнопку ниже и замени файл <code>data.js</code> в папке проекта.
+            </p>
+            <div class="ed-export-actions">
+              <button id="btn-ed-download" class="pixel-btn pixel-btn-gold" type="button">Скачать data.js</button>
+              <button id="btn-ed-reset" class="pixel-btn pixel-btn-dark pixel-btn-sm" type="button">Сбросить черновик</button>
+            </div>
+            <div class="ed-box">
+              <h4>Чек-лист файлов для папок <code>media/</code></h4>
+              <ul id="ed-files-checklist" class="ed-checklist"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <audio id="voice-audio" preload="metadata"></audio>
+
+    <!-- Уведомление о достижении (ачивка) -->
+    <div id="achievement-toast" class="achievement-toast hidden" role="status" aria-live="polite">
+      <div class="ach-icon">🏆</div>
+      <div class="ach-body">
+        <span class="ach-kicker">ДОСТИЖЕНИЕ ОТКРЫТО</span>
+        <strong id="ach-title" class="ach-title">Постоянный пассажир №30</strong>
+      </div>
+    </div>
+
+    <!-- Сюжетный оверлей (ночёвка в сентябре / обратный отсчёт перед финалом) -->
+    <div id="story-overlay" class="story-overlay hidden" aria-live="polite">
+      <div class="story-overlay-inner">
+        <p id="story-overlay-text" class="story-overlay-text"></p>
+        <p id="story-overlay-sub" class="story-overlay-sub"></p>
+      </div>
+    </div>
+
+    <!-- Кинематографичный переход между сценами -->
+    <div id="scene-transition" class="scene-transition" aria-hidden="true"></div>
+  </div>
+
+  <script src="pixelkit.js?v=29"></script>
+  <script src="sprites.js?v=29"></script>
+  <script src="interiors.js?v=29"></script>
+  <script src="minigames.js?v=29"></script>
+  <script src="trail.js?v=29"></script>
+  <script src="data.js?v=29"></script>
+  <script src="app.js?v=29"></script>
+</body>
+</html>

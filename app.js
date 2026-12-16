@@ -98,11 +98,14 @@
     dialogueSeq: null,
     storyCutscene: null,
     overlayActive: false,
+    joyVec: null,
 
     // Состояние тропинки 2026 (стиль референс-видео)
     trail: {
       s: 230,
+      off: 0,
       targetS: null,
+      targetOff: null,
       walkSpeed: 280,
       pendingSpot: null,
       chapter: 0,
@@ -418,10 +421,12 @@
     state.input.down = false;
     state.input.left = false;
     state.input.right = false;
+    state.joyVec = null;
     state.player.target = null;
     state.player.path = [];
     state.player.pendingSpot = null;
     state.trail.targetS = null;
+    state.trail.targetOff = null;
     state.trail.pendingSpot = null;
     document.querySelectorAll(".dpad-btn").forEach((b) => b.classList.remove("is-pressed"));
     const joyBase = $("joy-base");
@@ -1998,12 +2003,17 @@
   }
 
   /* ==================== ДВИЖОК ТРОПИНКИ 2026 (СТИЛЬ ВИДЕО) ==================== */
+  const TRAIL_SPEED = 260;
+  const TRAIL_MAX_OFF = 56;
+  const TRAIL_SPRING = 2.6;
+  const TRAIL_OFF_Y_MIN = 125;
   let lastTrailSaveTs = 0;
 
   function syncPlayerToTrail() {
     if (!window.TrailWorld) return;
     const TW = window.TrailWorld;
     state.trail.s = Math.max(80, Math.min(TW.length - 40, state.trail.s));
+    state.trail.off = 0;
     const pt = TW.pointAt(state.trail.s);
     state.player.x = pt.x;
     state.player.y = pt.y;
@@ -2314,33 +2324,98 @@
       return;
     }
 
-    const manual = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
-    let moveDir = 0;
+    const oldX = p.x;
+    const oldY = p.y;
+    const curPt = TW.pointAt(tr.s);
+    const tx = Math.cos(curPt.angle);
+    const ty = Math.sin(curPt.angle);
+    const nx = -ty;
+    const ny = tx;
 
-    if (manual !== 0) {
+    // 2D-вектор ввода: аналоговый джойстик ИЛИ клавиатура WASD/стрелки
+    let vx = 0;
+    let vy = 0;
+    if (state.joyVec) {
+      vx = state.joyVec.x;
+      vy = state.joyVec.y;
+    } else {
+      const kx = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
+      const ky = (state.input.down ? 1 : 0) - (state.input.up ? 1 : 0);
+      const klen = Math.hypot(kx, ky);
+      if (klen > 0) {
+        vx = kx / klen;
+        vy = ky / klen;
+      }
+    }
+
+    const vLen = Math.hypot(vx, vy);
+    const vDotT = vx * tx + vy * ty;
+    const vDotN = vx * nx + vy * ny;
+
+    if (vLen > 0.05) {
       tr.targetS = null;
       tr.pendingSpot = null;
-      tr.s = Math.max(80, Math.min(TW.length - 40, tr.s + manual * 260 * dt));
-      moveDir = manual;
+      tr.targetOff = null;
+      const ds = vDotT * TRAIL_SPEED * dt;
+      let doff = vDotN * TRAIL_SPEED * dt;
+      if (doff !== 0 && Math.sign(doff) === Math.sign(tr.off)) {
+        doff *= Math.max(0, 1 - Math.abs(tr.off) / TRAIL_MAX_OFF);
+      }
+      tr.s = Math.max(80, Math.min(TW.length - 40, tr.s + ds));
+      tr.off = Math.max(-TRAIL_MAX_OFF, Math.min(TRAIL_MAX_OFF, tr.off + doff));
     } else if (tr.targetS != null) {
       const diff = tr.targetS - tr.s;
       const step = tr.walkSpeed * dt;
+      let sDone = false;
       if (Math.abs(diff) <= Math.max(8, step)) {
         tr.s = tr.targetS;
+        sDone = true;
+      } else {
+        tr.s += Math.sign(diff) * step;
+      }
+
+      let offDone = true;
+      if (tr.targetOff != null) {
+        const od = tr.targetOff - tr.off;
+        const ostep = TRAIL_SPEED * dt;
+        if (Math.abs(od) <= Math.max(3, ostep)) {
+          tr.off = tr.targetOff;
+        } else {
+          tr.off += Math.sign(od) * ostep;
+          offDone = false;
+        }
+      }
+
+      if (sDone && offDone) {
         tr.targetS = null;
+        tr.targetOff = null;
         const arriveSpot = tr.pendingSpot;
         tr.pendingSpot = null;
         saveTrailState();
         if (arriveSpot) openTrailSpot(arriveSpot);
-      } else {
-        moveDir = Math.sign(diff);
-        tr.s += moveDir * step;
       }
     }
 
+    // Мягкая пружина обратно к тропинке, когда игрок не тянет вбок
+    if ((vLen <= 0.05 || Math.abs(vDotN) < 0.2) && tr.targetOff == null) {
+      tr.off -= tr.off * Math.min(1, TRAIL_SPRING * dt);
+      if (Math.abs(tr.off) < 0.3) tr.off = 0;
+    }
+
     const pt = TW.pointAt(tr.s);
-    p.x = pt.x;
-    p.y = pt.y;
+    const nnx = -Math.sin(pt.angle);
+    const nny = Math.cos(pt.angle);
+    let px = pt.x + nnx * tr.off;
+    let py = pt.y + nny * tr.off;
+    const offYMax = TW.H - 85;
+    if ((py < TRAIL_OFF_Y_MIN || py > offYMax) && Math.abs(nny) > 0.2) {
+      const clampedY = Math.max(TRAIL_OFF_Y_MIN, Math.min(offYMax, py));
+      tr.off = Math.max(-TRAIL_MAX_OFF, Math.min(TRAIL_MAX_OFF, (clampedY - pt.y) / nny));
+      px = pt.x + nnx * tr.off;
+      py = pt.y + nny * tr.off;
+    }
+    p.x = px;
+    p.y = py;
 
     // Сюжетные авто-триггеры на тропе: март (цветочки), июль (жажда газявы), октябрь (4 фонаря)
     const spPts = TW.storyPoints;
@@ -2391,14 +2466,12 @@
       }
     }
 
-    if (moveDir !== 0) {
-      const sinA = Math.sin(pt.angle) * moveDir;
-      const cosA = Math.cos(pt.angle) * moveDir;
-      if (Math.abs(sinA) > 0.75) {
-        p.dir = sinA < 0 ? "up" : "down";
-      } else {
-        p.dir = cosA < 0 ? "left" : "right";
-      }
+    const dxw = p.x - oldX;
+    const dyw = p.y - oldY;
+    if (Math.hypot(dxw, dyw) > 0.4 * dt * 60) {
+      p.dir = Math.abs(dyw) > Math.abs(dxw) * 1.1
+        ? (dyw < 0 ? "up" : "down")
+        : (dxw < 0 ? "left" : "right");
       p.facingLeft = p.dir === "left";
       p.walkTimer += dt;
       if (p.walkTimer >= 0.14) {
@@ -3029,7 +3102,7 @@
       const spots = window.TrailWorld.spots;
       const st = state.story;
       let best = null;
-      let bestDist = 64;
+      let bestDist = 76;
       for (const sp of spots) {
         if (sp.kind === "story") {
           if (sp.storyId === "bonya" && st.bonya) continue;
@@ -3287,7 +3360,7 @@
       const spots = window.TrailWorld.spots;
       const st = state.story;
       let best = null;
-      let bestDist = 64;
+      let bestDist = 76;
       for (const sp of spots) {
         if (sp.kind === "story") {
           if (sp.storyId === "bonya" && st.bonya) continue;
@@ -5314,6 +5387,7 @@
         joyKnob.style.transform = `translate(${Math.round(kx)}px, ${Math.round(ky)}px)`;
 
         if (dist < DEAD) {
+          state.joyVec = null;
           state.input.up = false;
           state.input.down = false;
           state.input.left = false;
@@ -5322,6 +5396,7 @@
         }
 
         if (state.interior || !window.TrailWorld) {
+          state.joyVec = null;
           const nx = dx / dist;
           const ny = dy / dist;
           state.input.right = nx > 0.38;
@@ -5329,12 +5404,13 @@
           state.input.down = ny > 0.38;
           state.input.up = ny < -0.38;
         } else {
-          const a = window.TrailWorld.pointAt(state.trail.s).angle;
-          const proj = dx * Math.cos(a) + dy * Math.sin(a);
+          const mag = Math.min(1, (dist - DEAD) / (MAX_R - DEAD));
+          state.joyVec = { x: (dx / dist) * mag, y: (dy / dist) * mag };
           state.trail.targetS = null;
+          state.trail.targetOff = null;
           state.trail.pendingSpot = null;
-          state.input.right = proj > DEAD;
-          state.input.left = proj < -DEAD;
+          state.input.right = false;
+          state.input.left = false;
           state.input.up = false;
           state.input.down = false;
         }
@@ -5412,10 +5488,17 @@
             openTrailSpot(activeSp);
           } else {
             walkTrailTo(activeSp.s, activeSp);
+            state.trail.targetOff = 0;
           }
           return;
         }
-        walkTrailTo(window.TrailWorld.nearestS(wx, wy), null);
+        const ns = window.TrailWorld.nearestS(wx, wy);
+        const npt = window.TrailWorld.pointAt(ns);
+        const nnx = -Math.sin(npt.angle);
+        const nny = Math.cos(npt.angle);
+        const offT = Math.max(-TRAIL_MAX_OFF, Math.min(TRAIL_MAX_OFF, (wx - npt.x) * nnx + (wy - npt.y) * nny));
+        walkTrailTo(ns, null);
+        state.trail.targetOff = offT;
         return;
       }
 

@@ -109,7 +109,7 @@
       }
     }
 
-    // 2. Зона 3 (Центральный зал TRUE): крупная КРЕМОВО-БЕЖЕВАЯ плитка (astron_in_2..3.png!)
+    // 2. Зона 3 (Центральный зал: жим ногами): крупная КРЕМОВО-БЕЖЕВАЯ плитка (astron_in_2..3.png!)
     if (PK) {
       PK.tileFloor(ctx, 560, 136, 360, 504, {
         tileSize: 18,
@@ -487,13 +487,13 @@
         id: "gym_true",
         kind: "minigame",
         gameId: "true_machine",
-        shortLabel: "TRUE",
+        shortLabel: "ЖИМ НОГАМИ",
         x: 740,
         y: 416,
         radius: 64,
-        badge: "⚙️ ТРЕНАЖЁР TRUE • МИНИ-ИГРА",
-        title: "Сделать подход на блочном TRUE",
-        actionText: "ТЯНУТЬ",
+        badge: "🦵 ЖИМ НОГАМИ • МИНИ-ИГРА",
+        title: "Сделать подход на жиме ногами",
+        actionText: "ЖАТЬ 🦵",
       },
       {
         id: "gym_treadmill",
@@ -575,13 +575,13 @@
       this.drawLoungeSofas(ctx, 300, 224, t);
       this.drawAstronReception(ctx, 96, 472, t, player);
 
-      // --- ЗОНА 3: Центральный зал (TRUE + Кардио + Стойка с гирей) ---
+      // --- ЗОНА 3: Центральный зал (Жим ногами + Кардио + Стойка с гирей) ---
       this.drawKettlebellRack(ctx, 642, 134, t);
-      this.drawTrueMachine(ctx, 606, 306, t);
-      this.drawTrueMachine(ctx, 668, 306, t + 0.8);
-      this.drawTrueMachine(ctx, 762, 306, t + 1.6);
-      this.drawTrueMachine(ctx, 824, 306, t + 2.4);
-      this.drawTrueMachine(ctx, 606, 418, t + 0.4);
+      this.drawLegPress(ctx, 606, 306, t);
+      this.drawLegPress(ctx, 668, 306, t + 0.8);
+      this.drawLegPress(ctx, 762, 306, t + 1.6);
+      this.drawLegPress(ctx, 824, 306, t + 2.4);
+      this.drawLegPress(ctx, 606, 418, t + 0.4);
 
       // Деревянный Stardew-столик с бутылкой воды
       ctx.fillStyle = "rgba(25, 18, 34, 0.28)";
@@ -931,37 +931,78 @@
       });
     },
 
-    drawTrueMachine(ctx, x, y, t) {
-      // Массивные чёрные блочные тренажёры TRUE с жёлтыми фиксаторами (#f2c94c, astron_in_2..3.png!)
-      ctx.fillStyle = "rgba(25, 18, 34, 0.28)";
-      ctx.fillRect(x + 2, y + 54, 52, 10);
-      ctx.fillStyle = "#161922";
-      ctx.fillRect(x - 2, y - 2, 52, 64);
-      ctx.fillStyle = "#23262d";
-      ctx.fillRect(x, y, 48, 60);
-      // Рама и весовой стек TRUE
-      ctx.fillStyle = "#343945";
-      ctx.fillRect(x + 4, y + 4, 22, 52);
-      for (let wy = y + 9; wy <= y + 47; wy += 6) {
-        ctx.fillStyle = "#484f61";
-        ctx.fillRect(x + 6, wy, 18, 4);
-        ctx.fillStyle = "#626b80";
-        ctx.fillRect(x + 6, wy, 18, 1);
-      }
-      // Верхний трос и шкив
-      ctx.fillStyle = "#8a92a1";
-      ctx.fillRect(x + 14, y + 2, 2, 12);
-      // Сиденье и спинка с кожаным бликом
-      ctx.fillStyle = "#161922";
-      ctx.fillRect(x + 28, y + 16, 17, 30);
-      ctx.fillStyle = "#2f3545";
-      ctx.fillRect(x + 30, y + 18, 13, 24);
-      ctx.fillStyle = "#454d63";
-      ctx.fillRect(x + 32, y + 19, 6, 10);
-      // Фирменные ЖЁЛТЫЕ фиксаторы TRUE
-      ctx.fillStyle = Math.sin(t * 3) > 0.5 ? "#fff2a8" : "#f2c94c";
-      ctx.fillRect(x + 12, y + 32, 6, 4);
-      ctx.fillRect(x + 32, y + 47, 6, 4);
+    drawLegPress(ctx, x, y, t) {
+      // Тренажёр «жим ногами» 45° (вид сбоку): сиденье + наклонная спинка слева,
+      // диагональные направляющие, каретка с платформой и блинами на рогах. Тот же габарит 48×60.
+      const f = (col, rx, ry, rw, rh) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(Math.round(rx), Math.round(ry), rw, rh);
+      };
+      // Толстый «пиксельный» отрезок — штамп квадратов вдоль линии (без AA)
+      const seg = (x1, y1, x2, y2, size, col) => {
+        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) / 2));
+        for (let i = 0; i <= steps; i++) {
+          const k = i / steps;
+          f(col, x1 + (x2 - x1) * k - size / 2, y1 + (y2 - y1) * k - size / 2, size, size);
+        }
+      };
+      const disc = (cx, cy, r, col) => {
+        for (let dy = -r; dy <= r; dy += 2) {
+          const hw = Math.round(Math.sqrt(Math.max(0, r * r - dy * dy)) / 2) * 2;
+          f(col, cx - hw, cy + dy - 1, hw * 2, 2);
+        }
+      };
+      const OUT = "#12141b";
+
+      // Тень на полу
+      f("rgba(25, 18, 34, 0.28)", x + 2, y + 54, 52, 10);
+      // Основание рамы
+      f(OUT, x - 2, y + 50, 52, 10);
+      f("#2b303f", x, y + 52, 48, 6);
+      f("#4a5268", x, y + 52, 48, 2);
+      // Задняя стойка + верхний жёлтый стопор
+      f(OUT, x + 38, y + 2, 10, 50);
+      f("#262b39", x + 40, y + 4, 6, 48);
+      f("#414a60", x + 40, y + 4, 2, 48);
+      // Наклонная направляющая 45°
+      seg(x + 12, y + 46, x + 44, y + 6, 8, OUT);
+      seg(x + 12, y + 46, x + 44, y + 6, 4, "#5d6780");
+      seg(x + 11, y + 45, x + 43, y + 5, 2, "#b9c3d6");
+      const blink = Math.sin(t * 3) > 0.5;
+      f(OUT, x + 40, y - 2, 10, 8);
+      f(blink ? "#fff2a8" : "#f2c94c", x + 42, y, 6, 4);
+
+      // Каретка с блинами (чуть «дышит» — будто кто-то жмёт)
+      const s = 0.5 + Math.round(Math.sin(t * 1.6) * 2) / 40;
+      const cx = Math.round((x + 12 + (32 * s)) / 2) * 2 + 2;
+      const cy = Math.round((y + 46 - (40 * s)) / 2) * 2 - 4;
+      seg(cx - 6, cy - 6, cx + 6, cy + 6, 8, OUT);
+      seg(cx - 6, cy - 6, cx + 6, cy + 6, 4, "#3a4152");
+      // Платформа для стоп
+      seg(cx - 10, cy - 2, cx + 2, cy + 10, 5, OUT);
+      seg(cx - 10, cy - 2, cx + 2, cy + 10, 2, "#7d879e");
+      // Блины на рогах (рога смотрят на зрителя — блины видны анфас)
+      disc(cx + 4, cy - 4, 11, OUT);
+      disc(cx + 4, cy - 4, 9, "#cf2525");
+      f("#ff6b6b", cx - 2, cy - 8, 2, 6);
+      disc(cx + 4, cy - 4, 6, OUT);
+      disc(cx + 4, cy - 4, 5, "#2b6cb0");
+      f("#66b2ff", cx + 1, cy - 6, 2, 2);
+      f("#cfd6e3", cx + 3, cy - 5, 3, 3);
+
+      // Стойка сиденья, сиденье и наклонная спинка
+      f(OUT, x + 8, y + 42, 6, 10);
+      f("#262b39", x + 9, y + 43, 4, 8);
+      f(OUT, x, y + 36, 22, 8);
+      f("#2f3545", x + 1, y + 37, 20, 6);
+      f("#4d566e", x + 2, y + 37, 16, 2);
+      f("#dc6024", x + 18, y + 37, 3, 6);
+      seg(x + 6, y + 38, x - 2, y + 16, 8, OUT);
+      seg(x + 6, y + 38, x - 2, y + 16, 5, "#2f3545");
+      seg(x + 4, y + 36, x - 3, y + 17, 2, "#4d566e");
+      // Жёлтые страховочные рукоятки (фирменный акцент «Астрона»)
+      f(OUT, x + 20, y + 32, 7, 6);
+      f(blink ? "#fff2a8" : "#f2c94c", x + 21, y + 33, 5, 4);
     },
 
     drawTreadmill(ctx, x, y, t) {

@@ -1275,12 +1275,13 @@
         const isCurrent = o.nextChest === sp.monthIdx || isNear;
         putLabel(sp.x, sp.y + 22, sp.label, isCurrent ? "#ffe066" : "#f5f4f0", 12);
       } else if (sp.kind === "building") {
-        const by = Math.max(snapCamY + 6, Math.round(sp.y - 178));
+        const by = Math.max(snapCamY + 6, Math.round(sp.y - (sp.landmark === "kb_shop" ? 244 : 178)));
         if (CT) {
           CT.box(sp.x, by, sp.label, sp.place, isNear);
           if (sp.landmark === "kb_shop") {
-            // Чёткая надпись прямо на красной вывеске фасада «Красное&Белое»!
-            CT.label(sp.x, sp.y - 69, "Красное&Белое", { color: "#ffffff", size: 12, outline: "#4d0b10" });
+            // Объёмные буквы на сером портале: «Красное» — красным, «&Белое» — кремовым (как на панораме)
+            CT.label(sp.x - 6, sp.y - 74, "Красное", { color: "#e02a2a", size: 12, outline: "#3a0d0d", align: "right" });
+            CT.label(sp.x - 6, sp.y - 74, "&Белое", { color: "#f2f0ec", size: 12, outline: "#2b2b2b", align: "left" });
           }
         } else {
           ctx.font = '12px "Monocraft", "ArkPixel", monospace';

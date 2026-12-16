@@ -2327,6 +2327,100 @@
     return { x: pt.x + nx * car.off, y: pt.y + ny * car.off };
   }
 
+  /* ==================== СЛЕДЫ БОТИНОК (снег / земля) И ШИН ==================== */
+  function printKindFor(surface) {
+    if (surface === "snow") return "snow";
+    if (surface === "dirt") return "dirt";
+    return null;
+  }
+
+  function addTrailFootprints(p, surface, dxw, dyw) {
+    const kind = printKindFor(surface);
+    if (!kind) return;
+    state.trailPrints = state.trailPrints || [];
+    const horiz = Math.abs(dxw) >= Math.abs(dyw);
+    const flip = dxw < 0 || (!horiz && dyw < 0);
+    const footSide = p.frame === 1 ? -1 : 1;
+    const now = performance.now() / 1000;
+    const life = kind === "snow" ? 14 : 8;
+    // Два человека — два следа: Даша и Миша идут рядом
+    const offs = horiz ? [[-6, -3], [6, 3]] : [[-12, 0], [12, 0]];
+    offs.forEach(([ox, oy], i) => {
+      const side = (i === 0 ? footSide : -footSide) * 3;
+      state.trailPrints.push({
+        x: Math.round((p.x + ox + (horiz ? 0 : side)) / 2) * 2,
+        y: Math.round((p.y + 2 + oy + (horiz ? side : 0)) / 2) * 2,
+        horiz,
+        flip,
+        kind,
+        born: now,
+        life,
+      });
+    });
+    if (state.trailPrints.length > 220) state.trailPrints.splice(0, state.trailPrints.length - 220);
+  }
+
+  let tireTrackT = 0;
+  function addTireTracks(p, surface, dxw, dyw, dt) {
+    const kind = printKindFor(surface);
+    if (!kind) return;
+    tireTrackT += dt;
+    if (tireTrackT < 0.04 || Math.hypot(dxw, dyw) < 0.5) return;
+    tireTrackT = 0;
+    state.trailPrints = state.trailPrints || [];
+    const now = performance.now() / 1000;
+    [-16, 16].forEach((ox) => {
+      state.trailPrints.push({
+        x: Math.round((p.x + ox) / 2) * 2,
+        y: Math.round((p.y + 2) / 2) * 2,
+        horiz: true,
+        flip: false,
+        kind: kind === "snow" ? "tire_snow" : "tire_dirt",
+        born: now,
+        life: kind === "snow" ? 12 : 7,
+      });
+    });
+    if (state.trailPrints.length > 260) state.trailPrints.splice(0, state.trailPrints.length - 260);
+  }
+
+  // Пиксельный отпечаток ботинка: подошва + каблук (по направлению шага)
+  function drawBootPrint(ctx, x, y, horiz, flip, alpha, kind) {
+    const a = Math.max(0, Math.min(1, alpha));
+    if (a <= 0.02) return;
+    let dark;
+    let mid;
+    if (kind === "snow" || kind === "tire_snow") {
+      dark = `rgba(96, 116, 158, ${(0.55 * a).toFixed(3)})`;
+      mid = `rgba(150, 170, 206, ${(0.6 * a).toFixed(3)})`;
+    } else {
+      dark = `rgba(64, 40, 24, ${(0.5 * a).toFixed(3)})`;
+      mid = `rgba(96, 64, 40, ${(0.45 * a).toFixed(3)})`;
+    }
+    if (kind === "tire_snow" || kind === "tire_dirt") {
+      ctx.fillStyle = dark;
+      ctx.fillRect(x - 4, y - 2, 8, 4);
+      ctx.fillStyle = mid;
+      ctx.fillRect(x - 2, y - 2, 2, 4);
+      return;
+    }
+    if (horiz) {
+      const d = flip ? -1 : 1;
+      // подошва впереди, каблук сзади
+      ctx.fillStyle = dark;
+      ctx.fillRect(x + (d > 0 ? 0 : -6), y - 2, 6, 4);
+      ctx.fillRect(x + (d > 0 ? -6 : 2), y - 2, 4, 4);
+      ctx.fillStyle = mid;
+      ctx.fillRect(x + (d > 0 ? 2 : -4), y - 2, 2, 2);
+    } else {
+      const d = flip ? -1 : 1;
+      ctx.fillStyle = dark;
+      ctx.fillRect(x - 2, y + (d > 0 ? 0 : -6), 4, 6);
+      ctx.fillRect(x - 2, y + (d > 0 ? -6 : 2), 4, 4);
+      ctx.fillStyle = mid;
+      ctx.fillRect(x - 2, y + (d > 0 ? 2 : -4), 2, 2);
+    }
+  }
+
   function makeTrailCarSpot() {
     const car = ensureTrailCar();
     const pos = car.driving ? { x: state.player.x, y: state.player.y } : trailCarPos();
@@ -2804,8 +2898,13 @@
       if (p.walkTimer >= 0.14) {
         p.walkTimer = 0;
         p.frame = p.frame === 1 ? 2 : 1;
-        if (!driving) Sfx.step(trailSurfaceAt(p.x, p.y, tr.off));
+        if (!driving) {
+          const surf = trailSurfaceAt(p.x, p.y, tr.off);
+          Sfx.step(surf);
+          addTrailFootprints(p, surf, dxw, dyw);
+        }
       }
+      if (driving) addTireTracks(p, trailSurfaceAt(p.x, p.y, tr.off), dxw, dyw, dt);
       state.idleTime = 0;
       const nowTs = performance.now();
       if (nowTs - lastTrailSaveTs > 1000) {
@@ -2870,6 +2969,23 @@
     const tcar = ensureTrailCar();
 
     const actors = [];
+    // Следы ботинок на снегу и на земляной тропе (рисуются под всеми объектами)
+    if (state.trailPrints && state.trailPrints.length) {
+      actors.push({
+        y: -1e9,
+        draw: (c) => {
+          const now = performance.now() / 1000;
+          for (let i = state.trailPrints.length - 1; i >= 0; i--) {
+            const fp = state.trailPrints[i];
+            const age = now - fp.born;
+            if (age > fp.life) { state.trailPrints.splice(i, 1); continue; }
+            const a = Math.min(1, (fp.life - age) / (fp.life * 0.4));
+            drawBootPrint(c, fp.x, fp.y, fp.horiz, fp.flip, a, fp.kind);
+          }
+        },
+      });
+    }
+
     if (!tcar.driving && tcar.s != null) {
       const cp = trailCarPos();
       actors.push({
@@ -3340,9 +3456,25 @@
       if (p.walkTimer > 0.14) {
         p.walkTimer = 0;
         p.frame = p.frame === 1 ? 2 : 1;
-        state.footprints.push({ x: p.x, y: p.y + 4, life: 2.2 });
+        const inYard = Boolean(state.interior && state.interior.landmark === "dasha_house");
+        const fpHoriz = Math.abs(dx) >= Math.abs(dy);
+        const fpFlip = dx < 0 || (!fpHoriz && dy < 0);
+        const fpSide = p.frame === 1 ? -3 : 3;
+        const fpLife = inYard ? 12 : 2.2;
+        const fpOffs = fpHoriz ? [[-7, -3], [7, 3]] : [[-14, 0], [14, 0]];
+        fpOffs.forEach(([ox, oy], i) => {
+          const sd = i === 0 ? fpSide : -fpSide;
+          state.footprints.push({
+            x: Math.round((p.x + ox + (fpHoriz ? 0 : sd)) / 2) * 2,
+            y: Math.round((p.y + 4 + oy + (fpHoriz ? sd : 0)) / 2) * 2,
+            life: fpLife,
+            max: fpLife,
+            horiz: fpHoriz,
+            flip: fpFlip,
+          });
+        });
         Sfx.step(interiorSurface());
-        if (state.footprints.length > 26) state.footprints.shift();
+        if (state.footprints.length > (inYard ? 140 : 26)) state.footprints.splice(0, state.footprints.length - (inYard ? 140 : 26));
       }
       state.idleTime = 0;
     } else {
@@ -4166,21 +4298,41 @@
     if (em.t >= em.dur) state.emote = null;
   }
 
+  // Сцепленные ладошки: два маленьких кружочка (бежевые летом, чёрные кожаные перчатки зимой)
+  function drawRoundHand(ctx, x, y, winter) {
+    const u = 2;
+    const fill = winter ? "#1d1b22" : "#f0c4a4";
+    const shade = winter ? "#0e0d12" : "#c98f6f";
+    const hi = winter ? "#5a5666" : "#ffe1c9";
+    // Пиксельный кружок 4×4 со срезанными углами
+    ctx.fillStyle = "#17141a";
+    ctx.fillRect(x + u, y - u, 2 * u, u);
+    ctx.fillRect(x + u, y + 4 * u, 2 * u, u);
+    ctx.fillRect(x - u, y + u, u, 2 * u);
+    ctx.fillRect(x + 4 * u, y + u, u, 2 * u);
+    ctx.fillRect(x, y, u, u);
+    ctx.fillRect(x + 3 * u, y, u, u);
+    ctx.fillRect(x, y + 3 * u, u, u);
+    ctx.fillRect(x + 3 * u, y + 3 * u, u, u);
+    ctx.fillStyle = fill;
+    ctx.fillRect(x + u, y, 2 * u, 4 * u);
+    ctx.fillRect(x, y + u, 4 * u, 2 * u);
+    ctx.fillStyle = shade;
+    ctx.fillRect(x + u, y + 3 * u, 2 * u, u);
+    ctx.fillRect(x + 3 * u, y + u, u, 2 * u);
+    ctx.fillStyle = hi;
+    ctx.fillRect(x + u, y + u, u, u);
+  }
+
   function drawHoldingHands(ctx, px, dy, sc, winter, dir, frame) {
     const snap = (v) => Math.round(v / 2) * 2;
-    const swing = frame === 1 ? -sc : frame === 2 ? sc : 0;
-    const hx = snap(px - 2.5 * sc);
-    const hy = snap(dy + (dir === "up" ? 15 : 16) * sc + swing);
-    const w = snap(5 * sc);
-    const h = snap(3 * sc);
-    ctx.fillStyle = "#17141a";
-    ctx.fillRect(hx - 2, hy - 2, w + 4, h + 4);
-    ctx.fillStyle = winter ? "#3a3442" : "#f0c4a4";
-    ctx.fillRect(hx, hy, w, h);
-    ctx.fillStyle = winter ? "#565062" : "#ffd9bf";
-    ctx.fillRect(hx, hy, w, 2);
-    ctx.fillStyle = winter ? "#25212c" : "#cf987a";
-    ctx.fillRect(hx + snap(w / 2) - 1, hy, 2, h);
+    const swing = frame === 1 ? -2 : frame === 2 ? 2 : 0;
+    const side = dir === "left" || dir === "right";
+    // На уровне пояса, ровно в просвете между Дашей и Мишей
+    const hy = snap(dy + (side ? 12.5 : 12) * sc);
+    const cx = snap(px + (side ? swing : 0));
+    drawRoundHand(ctx, cx - 7, hy + (side ? 0 : swing), winter);
+    drawRoundHand(ctx, cx - 1, hy - 2 + (side ? 0 : swing), winter);
   }
 
   function drawEmotePose(ctx, px, py, sc, winter, t) {
@@ -4245,6 +4397,7 @@
       ctx.fillRect(x0 - 2, snap(baseY + 14 * sc) - 2, w + 4, snap(2 * sc) + 4);
       ctx.fillStyle = armCol;
       ctx.fillRect(x0, snap(baseY + 14 * sc), w, snap(2 * sc));
+      drawRoundHand(ctx, x0 - 4, snap(baseY + 13 * sc), winter);
       ctx.fillStyle = "#17141a";
       ctx.fillRect(x0 + 4, snap(baseY + 11 * sc) - 2, snap(w * 0.6) + 4, snap(1.5 * sc) + 4);
       ctx.fillStyle = winter ? "#2e2a38" : "#ecbea0";
@@ -5959,6 +6112,13 @@
     pctx.translate(-camX, -camY);
 
     room.drawBackground(pctx, t, state.player, drawCoupleReflection);
+
+    // Следы ботинок на снегу во дворе Даши
+    if (state.interior.landmark === "dasha_house" && state.footprints.length) {
+      state.footprints.forEach((fp) => {
+        if (fp.max) drawBootPrint(pctx, fp.x, fp.y, fp.horiz, fp.flip, (fp.life / fp.max) * 1.6, "snow");
+      });
+    }
 
     // Пиксельные интерактивные площадки внутри помещения (скрываем во время активного школьного сценария!)
     if (!state.schoolQuest) {

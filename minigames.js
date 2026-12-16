@@ -117,11 +117,10 @@
     const sleeveEnd = lerpPt(S, E, 0.3);
     const gloveStart = lerpPt(E, H, 0.7);
 
-    // 1) Контур (плечо 4px, предплечье 3px, дельта-рукав 5px, ладонь)
+    // 1) Контур (плечо и предплечье по 4px, дельта-рукав 5px)
     stampPoly(R, [S, sleeveEnd], 7, 7, -4, -4, OUT);
     stampPoly(R, upper, 6, 6, -3, -3, OUT);
     stampPoly(R, fore, 6, 6, -3, -3, OUT);
-    R(H.x - 5, barY - 2, 10, 10, OUT);
     // 2) Тень (нижняя/правая сторона)
     stampPoly(R, upper, 4, 4, -2, -2, SKIN_SH);
     stampPoly(R, fore, 4, 4, -2, -2, SKIN_SH);
@@ -139,30 +138,43 @@
     R(S.x - 2, S.y - 2, 3, 1, "#2c303e"); // блик ткани
     const dot = lerpPt(S, sleeveEnd, 0.55);
     R(dot.x - 1, dot.y, 1, 1, "#f0ece4");
-    // 7) Светло-серая перчатка без пальцев: манжета на запястье + ладонь под грифом
-    stampPoly(R, [gloveStart, H], 4, 4, -2, -2, GLOVE_SH);
-    stampPoly(R, [gloveStart, H], 3, 3, -2, -2, GLOVE);
-    R(gloveStart.x - 2, gloveStart.y - 2, 4, 1, GLOVE_HI); // край манжеты
-    R(H.x - 4, barY - 1, 8, 8, GLOVE);
-    R(H.x + 2, barY - 1, 2, 8, GLOVE_SH);
-    R(H.x - 4, barY + 6, 8, 1, GLOVE_SH);
-    R(H.x - 3, barY - 1, 3, 1, GLOVE_HI);
+    // 7) Светло-серая митенка: короткая манжета на запястье (без длинной «ладони»)
+    const wb0 = lerpPt(E, H, 0.72);
+    const wb1 = lerpPt(E, H, 0.86);
+    stampPoly(R, [wb0, wb1], 4, 4, -2, -2, GLOVE_SH);
+    stampPoly(R, [wb0, wb1], 3, 3, -2, -2, GLOVE);
+    R(wb0.x - 2, wb0.y - 2, 3, 1, GLOVE_HI);
 
-    // Пальцы, обхватывающие гриф (рисуются поверх штанги)
+    // Компактный КРУГЛЫЙ кулачок на грифе (рисуется поверх штанги)
     return () => {
-      R(H.x - 4, barY - 1, 8, 2, GLOVE);         // костяшки в перчатке над грифом
-      R(H.x - 3, barY - 1, 3, 1, GLOVE_HI);
-      R(H.x + 2, barY - 1, 2, 2, GLOVE_SH);
-      R(H.x - 4, barY + 1, 8, 3, SKIN);          // открытые пальцы на передней грани грифа
-      R(H.x - 4, barY + 3, 8, 1, SKIN_SH);       // подогнутые кончики
-      R(H.x - 2, barY + 1, 1, 3, SKIN_DK);       // промежутки между пальцами
-      R(H.x + 1, barY + 1, 1, 3, SKIN_DK);
-      R(H.x - 3, barY + 1, 1, 1, SKIN_HI);
-      R(H.x - 5, barY - 1, 1, 5, OUT);           // боковые контуры кулака
-      R(H.x + 4, barY - 1, 1, 5, OUT);
-      R(H.x + 4, barY + 2, 2, 3, OUT);           // большой палец снизу грифа (внутрь)
-      R(H.x + 4, barY + 3, 1, 1, SKIN);
+      const fx = H.x - 3;
+      const fy = barY;
+      pxBlob(R, fx, fy, 5, OUT, SKIN, SKIN_SH, SKIN_HI);
+      R(fx, fy + 3, 5, 1, GLOVE);       // ладонь в митенке снизу
+      R(fx + 1, fy + 4, 3, 1, GLOVE_SH);
+      R(fx + 1, fy + 2, 1, 1, SKIN_DK); // ямочки между костяшками
+      R(fx + 3, fy + 2, 1, 1, SKIN_DK);
     };
+  }
+
+  // Круглая пиксельная «капля» (кулачок/ладошка): заливка s×s со срезанными углами + контур 1px
+  function pxBlob(R, x, y, s, outline, fill, shade, hi) {
+    R(x - 1, y, s + 2, s, outline);
+    R(x, y - 1, s, s + 2, outline);
+    R(x, y, s, s, fill);
+    if (s >= 5) {
+      R(x, y, 1, 1, outline);
+      R(x + s - 1, y, 1, 1, outline);
+      R(x, y + s - 1, 1, 1, outline);
+      R(x + s - 1, y + s - 1, 1, 1, outline);
+      R(x + 1, y + s - 2, s - 2, 1, shade);
+      R(x + s - 2, y + 1, 1, s - 2, shade);
+      R(x + 1, y + 1, 2, 1, hi);
+    } else {
+      R(x + s - 1, y + 1, 1, s - 1, shade);
+      R(x + 1, y + s - 1, s - 1, 1, shade);
+      R(x, y, 1, 1, hi);
+    }
   }
 
   function spawnParticles(x, y, color, count, opts) {
@@ -906,22 +918,43 @@
     };
   }
 
-  /* ==================== 4. ТРЕНАЖЁР TRUE (ТРОС, РОЛИК, ЖЁЛТЫЙ ФИКСАТОР!) ==================== */
+  /* ==================== 4. ЖИМ НОГАМИ (45° ПЛАТФОРМА С БЛИНАМИ!) ==================== */
+  // Пиксельный диск (блин) построчно — без AA
+  function pxDisc(R, cx, cy, r, col) {
+    for (let dy = -r; dy <= r; dy++) {
+      const hw = Math.round(Math.sqrt(r * r - dy * dy));
+      R(cx - hw, cy + dy, hw * 2 + 1, 1, col);
+    }
+  }
+
+  // 2-звенная IK: точка сустава между A (корень) и B (конец) с длинами l1/l2, bendSign выбирает сторону сгиба
+  function solveJoint(A, B, l1, l2, bendSign) {
+    const dx = B.x - A.x;
+    const dy = B.y - A.y;
+    const d = Math.max(1, Math.min(l1 + l2 - 0.5, Math.hypot(dx, dy)));
+    const ux = dx / Math.hypot(dx, dy);
+    const uy = dy / Math.hypot(dx, dy);
+    const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    const hgt = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    return { x: A.x + ux * a - uy * hgt * bendSign, y: A.y + uy * a + ux * hgt * bendSign };
+  }
+
   function setupTrueMachine() {
-    $("gym-game-title").textContent = "⚙️ БЛОЧНЫЙ ТРЕНАЖЁР TRUE";
-    $("gym-game-sub").textContent = "Нажми «ТЯНИ!» (или Пробел), когда бегунок в зелёной зоне!";
-    $("gym-game-stat").textContent = "Точных подходов: 0 / 5";
+    // id игры остаётся "true_machine" (на него ссылаются app.js и интерактив в зале)
+    $("gym-game-title").textContent = "🦵 ЖИМ НОГАМИ";
+    $("gym-game-sub").textContent = "Нажми «ЖМИ!» (или Пробел), когда бегунок в зелёной зоне — выжми платформу 5 раз!";
+    $("gym-game-stat").textContent = "Чистых жимов: 0 / 5";
     $("gym-game-feedback").textContent = "Лови зелёную полосу!";
     setProgress(0);
 
-    const st = { pos: 0.1, dir: 1, speed: 1.3, zoneMin: 0.36, zoneMax: 0.64, reps: 0, goal: 5, stackLift: 0, pulleyRot: 0 };
+    const st = { pos: 0.1, dir: 1, speed: 1.3, zoneMin: 0.36, zoneMax: 0.64, reps: 0, goal: 5, stackLift: 0, ext: 0 };
 
     const controls = $("gym-game-controls");
     controls.innerHTML = "";
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "gym-tap-btn is-green";
-    btn.textContent = "⚡ ТЯНИ! (ПОЙМАЙ ЗОНУ)";
+    btn.textContent = "🦵 ЖМИ! (ПОЙМАЙ ЗОНУ)";
 
     const pull = () => {
       if (!active || active.done) return;
@@ -938,14 +971,14 @@
         if (perfect) active.flash = 0.28;
         perfect ? SFX.perfect() : SFX.rep();
 
-        $("gym-game-stat").textContent = `Точных подходов: ${st.reps} / ${st.goal}`;
+        $("gym-game-stat").textContent = `Чистых жимов: ${st.reps} / ${st.goal}`;
         setProgress((st.reps / st.goal) * 100);
-        $("gym-game-feedback").textContent = perfect ? "ИДЕАЛЬНАЯ ТЕХНИКА! ★" : "Отлично! +1 подход!";
-        spawnRing(64, 46, perfect ? "#ffe07d" : "#7be088", 30);
-        spawnParticles(64, 46, perfect ? ["#ffe07d", "#ffffff"] : ["#7be088", "#d8ffe0"], perfect ? 18 : 11);
-        spawnFloatText(115, 32, perfect ? "ИДЕАЛЬНО! ★" : "+1 ПОДХОД!", perfect ? "#ffe07d" : "#7be088");
+        $("gym-game-feedback").textContent = perfect ? "ИДЕАЛЬНАЯ ТЕХНИКА! ★" : "Отлично! +1 жим!";
+        spawnRing(84, 34, perfect ? "#ffe07d" : "#7be088", 30);
+        spawnParticles(84, 34, perfect ? ["#ffe07d", "#ffffff"] : ["#7be088", "#d8ffe0"], perfect ? 18 : 11);
+        spawnFloatText(115, 22, perfect ? "ИДЕАЛЬНО! ★" : "+1 ЖИМ!", perfect ? "#ffe07d" : "#7be088");
         if (st.reps >= st.goal) {
-          finishGame("Тренажёр TRUE покорён! 5 чистейших подходов подряд ⚙️🔥");
+          finishGame("Жим ногами покорён! 5 чистейших подходов подряд 🦵🔥");
         }
       } else {
         active.shake = 3.5;
@@ -958,6 +991,180 @@
     btn.addEventListener("pointerdown", (e) => { e.preventDefault(); pull(); });
     controls.appendChild(btn);
 
+    // Сцена жима ногами (вид сбоку): ext 0 — колени глубоко согнуты, 1 — ноги выпрямлены (без блокировки)
+    function drawLegPress(ctx, ext, t) {
+      const R = (x, y, w2, h2, col) => px(ctx, x, y, w2, h2, col);
+      const k = Math.max(0, Math.min(1, ext));
+      const OUT = "#07080c";
+      const SKIN = "#f8d6bf";
+      const SKIN_SH = "#deaa8f";
+      const SKIN_HI = "#fff0e3";
+      const LEG = "#1b1e29";
+      const LEG_SH = "#101219";
+      const LEG_HI = "#4a5370";
+      const TOP = "#171922";
+      const DOT = "#f0ece4";
+
+      // Траектория стопы по 45° (вправо-вверх) — вместе с ней едут каретка, платформа и блины
+      const P = { x: 46, y: 72 };                        // таз на сиденье
+      const A = { x: 67 + 8 * k, y: 50 - 8 * k };        // голеностоп на платформе
+      const C = { x: A.x + 9, y: A.y - 9 };              // центр каретки / рогов с блинами
+
+      // --- Рама: основание, наклонные направляющие, стойки ---
+      R(10, 86, 112, 5, OUT);
+      R(11, 87, 110, 3, "#2b303f");
+      R(11, 87, 110, 1, "#4a5268");
+      R(102, 17, 9, 71, OUT);                            // задняя стойка
+      R(103, 18, 7, 69, "#262b39");
+      R(104, 18, 2, 69, "#414a60");
+      R(54, 68, 7, 20, OUT);                             // передняя стойка
+      R(55, 69, 5, 18, "#262b39");
+      const r0 = { x: 56, y: 69 };
+      const r1 = { x: 108, y: 17 };
+      stampPoly(R, [r0, r1], 6, 6, -3, -3, OUT);         // наклонная направляющая 45°
+      stampPoly(R, [r0, r1], 4, 4, -2, -2, "#5d6780");
+      stampPoly(R, [r0, r1], 2, 1, -2, -2, "#b9c3d6");   // хромовый блик сверху
+      R(105, 13, 7, 6, OUT);                             // верхний стопор
+      R(106, 14, 5, 4, "#f2c54b");
+
+      // --- Каретка (салазки) на роликах ---
+      const cA = { x: C.x - 6, y: C.y - 6 };
+      const cB = { x: C.x + 6, y: C.y + 6 };
+      stampPoly(R, [cA, cB], 8, 8, -4, -4, OUT);
+      stampPoly(R, [cA, cB], 6, 6, -3, -3, "#2c3142");
+      stampPoly(R, [cA, cB], 2, 2, -3, -3, "#48506a");
+      R(Math.round(C.x) + 2, Math.round(C.y) + 5, 3, 3, "#9aa6bd"); // ролики на рельсе
+      R(Math.round(C.x) - 5, Math.round(C.y) - 2, 3, 3, "#9aa6bd");
+
+      // --- Блины на рогах (красные 20 кг + синий 10 кг + хромированный рог) ---
+      const cx = Math.round(C.x);
+      const cy = Math.round(C.y);
+      pxDisc(R, cx, cy, 11, OUT);
+      pxDisc(R, cx, cy, 10, "#b81f1f");
+      pxDisc(R, cx - 1, cy - 1, 8, "#cf2525");
+      R(cx - 7, cy - 4, 2, 7, "#ff6b6b");
+      pxDisc(R, cx, cy, 7, OUT);
+      pxDisc(R, cx, cy, 6, "#2b6cb0");
+      R(cx - 4, cy - 3, 2, 5, "#66b2ff");
+      pxDisc(R, cx, cy, 3, OUT);
+      pxDisc(R, cx, cy, 2, "#cfd6e3");
+      R(cx - 1, cy - 1, 1, 1, "#ffffff");
+
+      // --- Платформа для стоп (перпендикулярно направляющей) ---
+      const fC = { x: A.x + 3, y: A.y - 3 };
+      const fA = { x: fC.x - 9, y: fC.y - 9 };
+      const fB = { x: fC.x + 8, y: fC.y + 8 };
+      stampPoly(R, [fA, fB], 5, 5, -2, -2, OUT);
+      stampPoly(R, [fA, fB], 3, 3, -1, -1, "#3a4152");
+      stampPoly(R, [fA, fB], 1, 1, -1, -1, "#7d879e");
+
+      // --- Сиденье, наклонная спинка, опоры ---
+      R(22, 58, 5, 30, OUT);                             // стойка спинки
+      R(23, 59, 3, 28, "#262b39");
+      R(44, 80, 6, 8, OUT);                              // стойка сиденья
+      R(45, 81, 4, 6, "#262b39");
+      R(33, 75, 27, 7, OUT);                             // сиденье
+      R(34, 76, 25, 5, "#2f3545");
+      R(35, 76, 22, 1, "#4d566e");
+      R(57, 76, 2, 5, "#dc6024");                        // оранжевый кант «Астрона»
+      const bp0 = { x: 41, y: 76 };
+      const bp1 = { x: 21, y: 52 };
+      stampPoly(R, [bp0, bp1], 8, 8, -4, -4, OUT);       // наклонная спинка
+      stampPoly(R, [bp0, bp1], 6, 6, -3, -3, "#2f3545");
+      stampPoly(R, [bp0, bp1], 2, 1, -3, -3, "#4d566e");
+
+      // --- Страховочные рукоятки у сиденья ---
+      R(35, 74, 8, 7, OUT);
+      R(36, 75, 6, 5, "#f2c54b");
+      R(36, 75, 6, 1, "#fff2a8");
+      R(36, 79, 6, 1, "#b8902c");
+
+      // --- ДАША ПОЛУЛЁЖА: торс по спинке, стопы на платформе ---
+      const Sh = { x: 29, y: 52 };                       // плечо
+      const dirX = (Sh.x - P.x) / Math.hypot(Sh.x - P.x, Sh.y - P.y);
+      const dirY = (Sh.y - P.y) / Math.hypot(Sh.x - P.x, Sh.y - P.y);
+      const Hc = { x: Math.round(Sh.x + dirX * 9), y: Math.round(Sh.y + dirY * 9) };
+
+      // Длинные тёмные волосы стекают по спинке
+      stampPoly(R, [Hc, { x: Hc.x - 4, y: Hc.y + 11 }], 6, 6, -4, -2, "#130f16");
+      stampPoly(R, [Hc, { x: Hc.x - 4, y: Hc.y + 10 }], 4, 4, -3, -1, "#1d1622");
+
+      // Дальняя нога (темнее, чуть смещена) — для объёма
+      const L1 = 21;
+      const L2 = 21;
+      const Pf = { x: P.x + 2, y: P.y - 2 };
+      const Af = { x: A.x + 2, y: A.y - 2 };
+      const Kf = solveJoint(Pf, Af, L1, L2, -1);
+      stampPoly(R, [Pf, Kf, Af], 7, 7, -3, -3, OUT);
+      stampPoly(R, [Pf, Kf], 5, 5, -2, -2, LEG_SH);
+      stampPoly(R, [Kf, Af], 4, 4, -2, -2, LEG_SH);
+      stampPoly(R, [{ x: Af.x - 1, y: Af.y + 1 }, { x: Af.x - 4, y: Af.y - 4 }], 5, 5, -2, -2, OUT);
+      stampPoly(R, [{ x: Af.x - 1, y: Af.y + 1 }, { x: Af.x - 4, y: Af.y - 4 }], 3, 3, -1, -1, "#22273a");
+
+      // Торс: леггинсы у таза → полоска живота → чёрный топ в горошек
+      stampPoly(R, [P, Sh], 11, 11, -5, -5, OUT);
+      stampPoly(R, [P, lerpPt(P, Sh, 0.28)], 9, 9, -4, -4, LEG);
+      stampPoly(R, [lerpPt(P, Sh, 0.28), lerpPt(P, Sh, 0.38)], 9, 9, -4, -4, SKIN);
+      stampPoly(R, [lerpPt(P, Sh, 0.3), lerpPt(P, Sh, 0.36)], 3, 3, 2, -4, SKIN_HI);
+      stampPoly(R, [lerpPt(P, Sh, 0.38), Sh], 9, 9, -4, -4, TOP);
+      stampPoly(R, [lerpPt(P, Sh, 0.45), Sh], 2, 1, 2, -4, "#2c303e");
+      [[0.5, 1, 0], [0.66, -2, 2], [0.8, 2, -1], [0.92, -1, 1]].forEach(([q, ox, oy]) => {
+        const d = lerpPt(P, Sh, q);
+        R(Math.round(d.x) + ox, Math.round(d.y) + oy, 2, 2, DOT);
+      });
+
+      // Голова: волосы + лицо в профиль (смотрит на платформу), зелёный глаз
+      R(Hc.x - 7, Hc.y - 6, 14, 12, OUT);
+      R(Hc.x - 6, Hc.y - 7, 12, 14, OUT);
+      R(Hc.x - 6, Hc.y - 6, 12, 12, "#1d1622");
+      R(Hc.x - 4, Hc.y - 6, 6, 2, "#2e2433");            // блик на волосах
+      R(Hc.x - 1, Hc.y - 3, 7, 8, SKIN);                 // лицо в профиль
+      R(Hc.x - 1, Hc.y - 3, 2, 3, "#1d1622");            // прядь у виска
+      R(Hc.x + 6, Hc.y, 1, 2, SKIN);                     // носик
+      R(Hc.x + 5, Hc.y + 4, 1, 1, SKIN_SH);
+      R(Hc.x + 1, Hc.y - 1, 4, 1, "#120e16");            // стрелка
+      R(Hc.x + 2, Hc.y, 2, 2, "#5c7d4c");                // зелёный глаз
+      R(Hc.x + 2, Hc.y, 1, 1, "#ffffff");
+      R(Hc.x + 3, Hc.y + 3, 2, 1, "#d66b7d");            // губки
+      if (k > 0.45) R(Hc.x + 1, Hc.y + 2, 2, 1, "#ff8fa3"); // румянец от усилия
+
+      // Ближняя рука: плечо → локоть → маленький круглый кулачок на рукоятке
+      const hand = { x: 39, y: 77 };
+      const El = solveJoint(Sh, hand, 15, 14, 1);
+      stampPoly(R, [Sh, El, hand], 6, 6, -3, -3, OUT);
+      stampPoly(R, [Sh, El], 4, 4, -2, -2, SKIN_SH);
+      stampPoly(R, [El, hand], 4, 4, -2, -2, SKIN_SH);
+      stampPoly(R, [Sh, El], 3, 3, -2, -2, SKIN);
+      stampPoly(R, [El, hand], 3, 3, -2, -2, SKIN);
+      stampPoly(R, [lerpPt(Sh, El, 0.3), lerpPt(El, hand, 0.6)], 1, 1, -2, -2, SKIN_HI);
+      stampPoly(R, [Sh, lerpPt(Sh, El, 0.3)], 5, 5, -3, -3, TOP); // рукав-кэп топа
+      const wb = lerpPt(El, hand, 0.78);
+      R(Math.round(wb.x) - 2, Math.round(wb.y) - 2, 4, 3, "#c9c5bf"); // серая митенка на запястье
+      pxBlob(R, hand.x - 1, hand.y - 1, 3, "#7a4f3e", SKIN, SKIN_SH, SKIN_HI);
+
+      // Ближняя нога: бедро + голень (IK — колено уходит к груди внизу, почти прямая наверху)
+      const K = solveJoint(P, A, L1, L2, -1);
+      stampPoly(R, [P, K], 9, 9, -4, -4, OUT);
+      stampPoly(R, [K, A], 7, 7, -3, -3, OUT);
+      stampPoly(R, [P, K], 7, 7, -3, -3, LEG_SH);
+      stampPoly(R, [K, A], 5, 5, -2, -2, LEG_SH);
+      stampPoly(R, [P, K], 6, 6, -3, -3, LEG);
+      stampPoly(R, [K, A], 4, 4, -2, -2, LEG);
+      stampPoly(R, [lerpPt(P, K, 0.2), lerpPt(P, K, 0.85)], 2, 1, -3, -3, LEG_HI);
+      stampPoly(R, [lerpPt(K, A, 0.15), lerpPt(K, A, 0.8)], 1, 1, -2, -2, LEG_HI);
+      R(Math.round(K.x) - 2, Math.round(K.y) - 3, 3, 2, LEG_HI); // блик на колене
+
+      // Кроссовок: подошва прижата к платформе, носок вдоль неё вверх
+      const heel = { x: A.x + 1, y: A.y + 1 };
+      const toe = { x: A.x - 4, y: A.y - 4 };
+      stampPoly(R, [heel, toe], 6, 6, -3, -3, OUT);
+      stampPoly(R, [heel, toe], 4, 4, -2, -2, "#b9bfcf");
+      stampPoly(R, [heel, toe], 3, 3, -2, -2, "#eef0f6");
+      stampPoly(R, [heel, toe], 1, 1, -2, -2, "#ffffff");
+      stampPoly(R, [{ x: heel.x + 2, y: heel.y - 2 }, { x: toe.x + 2, y: toe.y - 2 }], 1, 1, 0, 0, "#ff5c8a"); // розовая подошва
+
+    }
+
     return {
       st,
       onPrimary: pull,
@@ -967,66 +1174,31 @@
           if (st.pos >= 1) { st.pos = 1; st.dir = -1; }
           if (st.pos <= 0) { st.pos = 0; st.dir = 1; }
         }
-        const prev = st.stackLift;
         st.stackLift = Math.max(0, st.stackLift - dt * 2.1);
-        st.pulleyRot += (st.stackLift - prev) * 12;
+        // Быстрый выжим вверх, плавное опускание платформы
+        st.ext += (st.stackLift - st.ext) * Math.min(1, dt * (st.stackLift > st.ext ? 22 : 10));
       },
       draw(ctx, w, h, t) {
-        // Центральный зал (тёмный потолок + бежевый бетонный пол)
+        // Центральный зал (тёмная стена + бежевый бетонный пол)
         px(ctx, 0, 0, w, 90, "#191c26");
         px(ctx, 0, 90, w, h - 90, "#b5afa3");
         px(ctx, 0, 90, w, 2, "#878278");
-        drawCeilingRing(ctx, 84, 10, 32, 4, t);
+        // Светлое зеркало-панель за тренажёром — чтобы тёмный силуэт хорошо читался
+        px(ctx, 6, 16, 140, 70, "#3b4759");
+        px(ctx, 8, 18, 136, 66, "#4b5a70");
+        px(ctx, 30, 18, 14, 66, "rgba(255,255,255,0.07)");
+        px(ctx, 118, 18, 10, 66, "rgba(255,255,255,0.07)");
+        drawCeilingRing(ctx, 70, 9, 32, 4, t);
+        // Тень тренажёра на полу
+        px(ctx, 8, 90, 118, 4, "rgba(40, 32, 28, 0.25)");
 
-        // Высокопиксельный чёрный блочный тренажёр TRUE
-        px(ctx, 28, 14, 54, 78, "#0c0e15");
-        px(ctx, 30, 16, 50, 74, "#1e222e");
-        px(ctx, 35, 22, 40, 64, "#12151e"); // шахта весов
-        // Хромированные направляющие стержни
-        px(ctx, 41, 22, 2, 64, "#9aa6bd");
-        px(ctx, 67, 22, 2, 64, "#9aa6bd");
+        drawLegPress(ctx, st.ext, t);
 
-        // Вращающийся ролик-блок наверху + трос!
-        const liftPx = Math.round(st.stackLift * 20);
-        ctx.save();
-        ctx.translate(55, 20);
-        ctx.fillStyle = "#cfd6e3";
-        ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#161922";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(st.pulleyRot) * 4, Math.sin(st.pulleyRot) * 4);
-        ctx.lineTo(-Math.cos(st.pulleyRot) * 4, -Math.sin(st.pulleyRot) * 4);
-        ctx.stroke();
-        ctx.restore();
-        // Трос от ролика к стеку и к руке Даши
-        ctx.strokeStyle = "#cfd6e3";
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(55, 24);
-        ctx.lineTo(55, 42 - liftPx);
-        ctx.moveTo(60, 20);
-        ctx.lineTo(100, 20);
-        ctx.lineTo(100, 44 + Math.round(liftPx * 0.7));
-        ctx.stroke();
-
-        // Индивидуальные плитки весового стека + ЖЁЛТЫЙ ФИКСАТОР TRUE!
-        for (let i = 0; i < 7; i++) {
-          const moving = i < 4;
-          const py = 42 + i * 6 - (moving ? liftPx : 0);
-          px(ctx, 39, py, 32, 4, moving ? "#40485e" : "#2c3140");
-          px(ctx, 39, py, 32, 1, moving ? "#636e8c" : "#3d4459");
-          if (i === 3) px(ctx, 52, py + 1, 7, 2, "#f2c54b"); // жёлтый фиксатор!
-        }
-
-        // Даша тянет ручку троса, Миша рядом болеет!
+        // Миша рядом болеет за Дашу!
         if (window.PixelSprites) {
-          const pullDip = Math.round(liftPx * 0.2);
-          window.PixelSprites.drawCharacter(ctx, "dasha", 90, 58 + pullDip, 1.35, st.stackLift > 0.2 ? 1 : 0, false, false, "left");
-          window.PixelSprites.drawCharacter(ctx, "misha", 118, 57 - pullDip, 1.3, st.stackLift > 0.4 ? 2 : 0, false, false, "left");
+          const hop = st.stackLift > 0.4 ? Math.round(Math.abs(Math.sin(t * 14)) * 2) : 0;
+          window.PixelSprites.drawCharacter(ctx, "misha", 124, 57 - hop, 1.3, st.stackLift > 0.4 ? 2 : 0, false, false, "left");
         }
-        // Рукоятка троса
-        px(ctx, 94, 44 + Math.round(liftPx * 0.7), 12, 3, "#f2c54b");
 
         // Шкала тайминга справа (высокопиксельный аркадный датчик!)
         const gx = 152;

@@ -579,6 +579,16 @@ img, canvas {
   flex-shrink: 0;
 }
 
+.trail-ch-btn.is-locked .trail-ch-dot {
+  width: auto;
+  height: auto;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 10px;
+  line-height: 1;
+}
+
 .trail-ch-btn.is-active {
   opacity: 1;
   background: #f5d33f;
@@ -2457,6 +2467,7 @@ img, canvas {
   display: flex;
   align-items: flex-end;
   gap: 10px;
+  margin-left: auto;
   pointer-events: auto;
 }
 
@@ -2710,4 +2721,30 @@ img, canvas {
     left: 50%;
     transform: translateX(-50%);
   }
+}
+
+html.force-touch .joy-zone {
+  display: block;
+}
+
+html.force-touch .gamepad-hint {
+  display: none !important;
+}
+
+html.force-touch .app.on-trail .gamepad-controls {
+  display: flex !important;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+html.force-touch .action-btn {
+  width: 84px;
+  height: 84px;
+}
+
+html.force-touch .action-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
 }

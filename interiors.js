@@ -1934,7 +1934,7 @@
     bgColor: "#121d3b",
     labels: [
       { x: 463, y: 162, text: "2", color: "#ffffff", size: 12, outline: "#153d7a" },
-      { x: 780, y: 158, text: "ул. Мира, 18", color: "#ffffff", size: 12, bg: "#153d7a", border: "#d8e6f7" },
+      { x: 566, y: 158, text: "ул. Мира, 18", color: "#ffffff", size: 12, bg: "#153d7a", border: "#d8e6f7" },
       { x: 540, y: 600, text: "▼ ВЫХОД НА УЛ. МИРА", color: "#ffe07d", size: 12, bg: "rgba(24, 20, 34, 0.94)", border: "#ffe07d" },
     ],
 
@@ -2267,7 +2267,6 @@
     bgColor: "#1b1619",
     labels: [
       { x: 380, y: 53, text: "Красное&Белое", color: "#ffffff", size: 12, outline: "#4d0b10" },
-      { x: 172, y: 74, text: "ГАЗЯВА", color: "#d6f2ff", size: 12, outline: "#1a2b3d" },
       { x: 438, y: 206, text: "ХРУМКИ", color: "#ffe680", size: 12, outline: "#4a240e" },
       { x: 634, y: 122, text: "КАССА", color: "#ffffff", size: 12, outline: "#5c0e14" },
       { x: 380, y: 408, text: "▼ ВЫХОД", color: "#fff5e0", size: 12, outline: "#450d11" },

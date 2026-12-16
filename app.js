@@ -677,7 +677,7 @@
       tctx.restore();
     }
 
-    function tag(wx, wy, text, borderCol, textCol) {
+    function tag(wx, wy, text, borderCol, textCol, bgCol) {
       if (!ensure() || !text) return;
       const fontPx = snapFontPx(12);
       const op = Math.max(1, Math.round(fontPx / 12));
@@ -695,7 +695,7 @@
       const bh = fontPx + padY * 2;
       const bx = Math.round(sx - bw / 2);
       const by = Math.round(sy - bh / 2);
-      tctx.fillStyle = "rgba(14, 18, 30, 0.92)";
+      tctx.fillStyle = bgCol || "rgba(14, 18, 30, 0.92)";
       tctx.fillRect(bx, by, bw, bh);
       drawPixelBorder(bx, by, bw, bh, bdr, borderCol || "#ffe07d");
       tctx.fillStyle = textCol || "#ffffff";
@@ -5156,12 +5156,16 @@
 
     if (Array.isArray(room.labels)) {
       room.labels.forEach((l) => {
-        CrispText.label(l.x, l.y, l.text, {
-          color: l.color || "#ffffff",
-          size: l.size || 12,
-          outline: l.outline || "#17141a",
-          align: l.align || "center",
-        });
+        if (l.bg || l.border) {
+          CrispText.tag(l.x, l.y, l.text, l.border || "#ffe07d", l.color || "#ffffff", l.bg);
+        } else {
+          CrispText.label(l.x, l.y, l.text, {
+            color: l.color || "#ffffff",
+            size: l.size || 12,
+            outline: l.outline || "#17141a",
+            align: l.align || "center",
+          });
+        }
       });
     }
 
@@ -6237,31 +6241,45 @@
     if (!n) return;
     const w = stage.clientWidth || window.innerWidth;
     const h = stage.clientHeight || window.innerHeight * 0.7;
-    const cx = w / 2;
-    const cy = h * 0.49;
-    const scale = Math.min(w / 40, h / 33);
 
-    // Равномерная параметризация кривой сердца по длине дуги (2000 точек — без кучи в стыках!)
+    // Равномерная параметризация кривой сердца по длине дуги с раскрытыми стыками (степень 1.8 — без кучи в выемке и кончике!)
     const SAMPLES = 2000;
     const xs = new Float64Array(SAMPLES + 1);
     const ys = new Float64Array(SAMPLES + 1);
     const cum = new Float64Array(SAMPLES + 1);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
     for (let k = 0; k <= SAMPLES; k++) {
       const t = (k / SAMPLES) * Math.PI * 2;
-      const hx = 16 * Math.pow(Math.sin(t), 3);
+      const sn = Math.sin(t);
+      const hx = 16 * Math.sign(sn) * Math.pow(Math.abs(sn), 1.8);
       const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
       xs[k] = hx;
       ys[k] = hy;
+      if (hx < minX) minX = hx;
+      if (hx > maxX) maxX = hx;
+      if (hy < minY) minY = hy;
+      if (hy > maxY) maxY = hy;
       if (k > 0) {
         cum[k] = cum[k - 1] + Math.hypot(hx - xs[k - 1], hy - ys[k - 1]);
       }
     }
     const L = cum[SAMPLES];
-    const polW = Math.max(26, Math.min(54, Math.round((L * scale / n) * 0.92)));
+    let pad = 40;
+    let scale = Math.min((w - 2 * pad) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
+    let polW = Math.max(20, Math.min(54, Math.round((L * scale / n) * 0.92)));
+    pad = polW * 0.75 + 10;
+    scale = Math.min((w - 2 * pad) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
+    polW = Math.max(20, Math.min(54, Math.round((L * scale / n) * 0.92)));
+
+    const cx = w / 2 - ((minX + maxX) / 2) * scale;
+    const cy = h / 2 - ((minY + maxY) / 2) * scale;
 
     cards.forEach((card, i) => {
       if (instant) card.style.transitionDelay = "0ms";
-      const target = L * (i + 0.5) / n;
+      const target = (L * i) / n;
       let lo = 0;
       let hi = SAMPLES;
       while (lo + 1 < hi) {
@@ -6750,9 +6768,12 @@
   bindTrailHud();
   applyMetaUI();
 
-  // Отладочные диплинки (?story=reset|all&screen=map|calendar|finale&month=N&s=S&mem=ID&interior=gym|school|dasha_house|kb_shop&ix=X&iy=Y)
+  // Отладочные диплинки (?story=reset|all&touch=1&screen=map|calendar|finale&month=N&s=S&mem=ID&interior=gym|school|dasha_house|kb_shop&ix=X&iy=Y)
   (function applyDeepLink() {
     const q = new URLSearchParams(window.location.search);
+    if (q.get("touch") === "1") {
+      document.documentElement.classList.add("force-touch");
+    }
     const storyParam = q.get("story");
     if (storyParam === "reset") {
       try {

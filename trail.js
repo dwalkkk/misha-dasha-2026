@@ -1222,7 +1222,7 @@
   }
 
   function drawOutlinedText(ctx, text, cx, y, fillCol, font) {
-    ctx.font = font || '700 13px "ArkPixel", monospace';
+    ctx.font = font || '700 13px "Monocraft", "ArkPixel", monospace';
     ctx.textAlign = "center";
     ctx.lineJoin = "round";
     ctx.lineWidth = 4;
@@ -1251,7 +1251,7 @@
       if (CT) {
         CT.label(wx, wy, text, { color: color || "#ffffff", size: size || 12, outline: "#261a14" });
       } else {
-        drawOutlinedText(ctx, text, wx, wy, color || "#ffffff", `12px "ArkPixel", monospace`);
+        drawOutlinedText(ctx, text, wx, wy, color || "#ffffff", `12px "Monocraft", "ArkPixel", monospace`);
       }
     };
 
@@ -1283,7 +1283,7 @@
             CT.label(sp.x, sp.y - 69, "Красное&Белое", { color: "#ffffff", size: 12, outline: "#4d0b10" });
           }
         } else {
-          ctx.font = '12px "ArkPixel", monospace';
+          ctx.font = '12px "Monocraft", "ArkPixel", monospace';
           const w1 = ctx.measureText(sp.label).width;
           const w2 = ctx.measureText(sp.place).width;
           const bw = Math.max(w1, w2) + 20;

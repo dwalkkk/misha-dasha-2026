@@ -68,6 +68,103 @@
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
+  /* ---------- Пиксельные конечности (без AA-линий: только целочисленные fillRect) ---------- */
+  // Штампует прямоугольник w×h вдоль полилинии pts с шагом 1 логический пиксель.
+  function stampPoly(R, pts, w, h, ox, oy, col) {
+    for (let s = 0; s < pts.length - 1; s++) {
+      const a = pts[s];
+      const b = pts[s + 1];
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))));
+      for (let i = 0; i <= steps; i++) {
+        const k = i / steps;
+        R(Math.round(a.x + (b.x - a.x) * k) + ox, Math.round(a.y + (b.y - a.y) * k) + oy, w, h, col);
+      }
+    }
+  }
+
+  const lerpPt = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+
+  // Рука Даши на жиме лёжа (фронтальный ракурс). Рисуется в координатах ЛЕВОЙ руки,
+  // правая получается зеркалом относительно центра скамьи (x = 115).
+  // Возвращает функцию, которая дорисовывает пальцы ПОВЕРХ грифа (вызывать после штанги).
+  function drawBenchArm(ctx, mirror, lift, barY) {
+    const R = (x, y, w, hgt, col) => {
+      const rx = Math.round(x);
+      const rw = Math.round(w);
+      px(ctx, mirror ? 230 - rx - rw : rx, y, rw, hgt, col);
+    };
+    const OUT = "#2a1a20";
+    const SKIN = "#f8d6bf";
+    const SKIN_SH = "#deaa8f";
+    const SKIN_DK = "#c08a73";
+    const SKIN_HI = "#fff0e3";
+    const GLOVE = "#c9c5bf";
+    const GLOVE_SH = "#9b968f";
+    const GLOVE_HI = "#eceae5";
+    const TOP = "#171922";
+
+    // 2-звенная схема: плечо S фиксировано, кисть H на грифе, локоть E — между
+    // «глубоким» нижним положением (локти разведены и опущены) и почти прямой рукой наверху.
+    const k = Math.max(0, Math.min(1, lift));
+    const S = { x: 104, y: 80 };
+    const H = { x: 86, y: barY + 4 };
+    const E0 = { x: 81, y: 89 };
+    const E1 = { x: 92, y: 61 };
+    const E = lerpPt(E0, E1, k);
+    E.x -= Math.sin(Math.PI * k) * 3; // в середине амплитуды локоть уходит наружу — рука всегда согнута
+    const upper = [S, E];
+    const fore = [E, H];
+    const sleeveEnd = lerpPt(S, E, 0.3);
+    const gloveStart = lerpPt(E, H, 0.7);
+
+    // 1) Контур (плечо 4px, предплечье 3px, дельта-рукав 5px, ладонь)
+    stampPoly(R, [S, sleeveEnd], 7, 7, -4, -4, OUT);
+    stampPoly(R, upper, 6, 6, -3, -3, OUT);
+    stampPoly(R, fore, 6, 6, -3, -3, OUT);
+    R(H.x - 5, barY - 2, 10, 10, OUT);
+    // 2) Тень (нижняя/правая сторона)
+    stampPoly(R, upper, 4, 4, -2, -2, SKIN_SH);
+    stampPoly(R, fore, 4, 4, -2, -2, SKIN_SH);
+    // 3) Основной тон кожи
+    stampPoly(R, upper, 3, 3, -2, -2, SKIN);
+    stampPoly(R, fore, 3, 3, -2, -2, SKIN);
+    // 4) Блик сверху
+    stampPoly(R, [lerpPt(S, E, 0.3), lerpPt(S, E, 0.85)], 2, 1, -2, -2, SKIN_HI);
+    stampPoly(R, [lerpPt(E, H, 0.15), lerpPt(E, H, 0.6)], 1, 1, -2, -2, SKIN_HI);
+    // 5) Локтевой сустав — тёмная складка снаружи + бицепс-изгиб
+    R(E.x - 2, E.y, 1, 2, SKIN_DK);
+    R(E.x - 1, E.y + 1, 2, 1, SKIN_SH);
+    // 6) Чёрный топ в горошек: короткий рукав-кэп на дельте
+    stampPoly(R, [S, sleeveEnd], 5, 5, -3, -3, TOP);
+    R(S.x - 2, S.y - 2, 3, 1, "#2c303e"); // блик ткани
+    const dot = lerpPt(S, sleeveEnd, 0.55);
+    R(dot.x - 1, dot.y, 1, 1, "#f0ece4");
+    // 7) Светло-серая перчатка без пальцев: манжета на запястье + ладонь под грифом
+    stampPoly(R, [gloveStart, H], 4, 4, -2, -2, GLOVE_SH);
+    stampPoly(R, [gloveStart, H], 3, 3, -2, -2, GLOVE);
+    R(gloveStart.x - 2, gloveStart.y - 2, 4, 1, GLOVE_HI); // край манжеты
+    R(H.x - 4, barY - 1, 8, 8, GLOVE);
+    R(H.x + 2, barY - 1, 2, 8, GLOVE_SH);
+    R(H.x - 4, barY + 6, 8, 1, GLOVE_SH);
+    R(H.x - 3, barY - 1, 3, 1, GLOVE_HI);
+
+    // Пальцы, обхватывающие гриф (рисуются поверх штанги)
+    return () => {
+      R(H.x - 4, barY - 1, 8, 2, GLOVE);         // костяшки в перчатке над грифом
+      R(H.x - 3, barY - 1, 3, 1, GLOVE_HI);
+      R(H.x + 2, barY - 1, 2, 2, GLOVE_SH);
+      R(H.x - 4, barY + 1, 8, 3, SKIN);          // открытые пальцы на передней грани грифа
+      R(H.x - 4, barY + 3, 8, 1, SKIN_SH);       // подогнутые кончики
+      R(H.x - 2, barY + 1, 1, 3, SKIN_DK);       // промежутки между пальцами
+      R(H.x + 1, barY + 1, 1, 3, SKIN_DK);
+      R(H.x - 3, barY + 1, 1, 1, SKIN_HI);
+      R(H.x - 5, barY - 1, 1, 5, OUT);           // боковые контуры кулака
+      R(H.x + 4, barY - 1, 1, 5, OUT);
+      R(H.x + 4, barY + 2, 2, 3, OUT);           // большой палец снизу грифа (внутрь)
+      R(H.x + 4, barY + 3, 1, 1, SKIN);
+    };
+  }
+
   function spawnParticles(x, y, color, count, opts) {
     if (!active) return;
     const o = opts || {};
@@ -558,6 +655,15 @@
           px(ctx, 109, 72, 3, 2, "#ff8fa3");
           px(ctx, 118, 72, 3, 2, "#ff8fa3");
         }
+        // Вычисляем высоту штанги ПОПЕРЁК ГРУДИ (от 76 внизу на груди до 38 наверху на вытянутых руках!)
+        const barY = Math.round(76 - st.lift * 38);
+
+        // Две пиксельные руки Даши: плечо (рукав топа) → локоть → кулак на грифе (хват 86 / 144)!
+        // Локти сгибаются внизу жима и выпрямляются на локауте (drawBenchArm).
+        // Рисуем ДО топа: торс накрывает корень руки, рука «растёт» из плеча.
+        const gripL = drawBenchArm(ctx, false, st.lift, barY);
+        const gripR = drawBenchArm(ctx, true, st.lift, barY);
+
         // Чёрный топ в горошек + тонкая серебряная цепочка с крестиком!
         px(ctx, 103, 76, 24, 15, "#171922");
         px(ctx, 111, 76, 8, 2, "#f8d6bf");
@@ -568,26 +674,9 @@
         px(ctx, 109, 86, 2, 2, "#f0ece4");
         px(ctx, 119, 86, 2, 2, "#f0ece4");
         px(ctx, 103, 91, 24, 10, "#12141c");
-
-        // Вычисляем высоту штанги ПОПЕРЁК ГРУДИ (от 76 внизу на груди до 38 наверху на вытянутых руках!)
-        const barY = Math.round(76 - st.lift * 38);
-        const elbowDrop = Math.round((1 - st.lift) * 9);
-
-        // Две руки Даши: от плеч (103, 79 и 127, 79) через локти к широкому хвату грифа (84 и 146)!
-        ctx.strokeStyle = "#f7d2b6";
-        ctx.lineWidth = 3.5;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-        // Левая рука
-        ctx.moveTo(104, 80);
-        ctx.lineTo(86, 80 + elbowDrop);
-        ctx.lineTo(86, barY + 2);
-        // Правая рука
-        ctx.moveTo(126, 80);
-        ctx.lineTo(144, 80 + elbowDrop);
-        ctx.lineTo(144, barY + 2);
-        ctx.stroke();
+        // Проймы топа — тонкий шов между рукавом и торсом
+        px(ctx, 103, 77, 1, 6, "#2c303e");
+        px(ctx, 126, 77, 1, 6, "#2c303e");
 
         // Целевая линия наверху (лок-аут!)
         px(ctx, 64, 37, 102, 2, st.lift > 0.8 ? "#7be088" : "rgba(123, 224, 136, 0.38)");
@@ -597,9 +686,9 @@
         px(ctx, 44, barY, 142, 5, "#0d0f17");
         px(ctx, 45, barY + 1, 140, 3, "#dfe8f5");
         px(ctx, 82, barY + 1, 66, 1, "#ffffff");
-        // Перчатки Даши на грифе (прямо как серые перчатки из couple-gym-2.jpg!)
-        px(ctx, 83, barY - 1, 7, 7, "#b5b0aa");
-        px(ctx, 140, barY - 1, 7, 7, "#b5b0aa");
+        // Кулаки Даши обхватывают гриф (серые перчатки без пальцев, как на couple-gym-2.jpg!)
+        gripL();
+        gripR();
         // Красные блины 20 кг
         [52, 170].forEach((bx) => {
           px(ctx, bx - 1, barY - 13 + flex, 10, 30, "#0c0e15");
@@ -1090,9 +1179,18 @@
         // Качающаяся высокопиксельная ЯРКО-ЗЕЛЁНАЯ ГИРЯ!
         const kx = pivotX + Math.sin(st.angle) * radius;
         const ky = pivotY + Math.cos(st.angle) * radius;
-        ctx.strokeStyle = "#b5c0d4";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(pivotX, pivotY); ctx.lineTo(kx, ky); ctx.stroke();
+        // Пиксельная цепь подвеса (звенья 2×2 вместо тонкой AA-линии)
+        {
+          const links = Math.max(1, Math.round(radius / 3));
+          for (let i = 0; i <= links; i++) {
+            const lx = Math.round(pivotX + (kx - pivotX) * (i / links));
+            const ly = Math.round(pivotY + (ky - pivotY) * (i / links));
+            px(ctx, lx - 1, ly - 1, 3, 3, "#1a1e28");
+            px(ctx, lx - 1, ly - 1, 2, 2, i % 2 ? "#7f8aa0" : "#c9d2e2");
+          }
+          px(ctx, pivotX - 3, pivotY - 3, 6, 4, "#1a1e28");
+          px(ctx, pivotX - 2, pivotY - 2, 4, 2, "#5b6478");
+        }
 
         // Ручка гири + объёмный корпус с бликом
         px(ctx, kx - 6, ky - 12, 12, 6, "#0d1208");
@@ -2169,7 +2267,7 @@
         if (f.life <= 0) { active.floats.splice(i, 1); continue; }
         ctx.save();
         ctx.globalAlpha = Math.min(1, f.life * 1.4);
-        ctx.font = '24px "ArkPixel", monospace';
+        ctx.font = '24px "Monocraft", "ArkPixel", monospace';
         ctx.textAlign = "center";
         const fx = Math.round(f.x * 2);
         const fy = Math.round(f.y * 2);

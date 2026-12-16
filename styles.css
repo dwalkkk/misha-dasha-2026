@@ -2,6 +2,22 @@
    styles.css — Пиксельный ретро-стиль, горизонтальный iPhone-режим + геймпад
    ========================================================================== */
 @font-face {
+  font-family: "Monocraft";
+  src: url("fonts/monocraft.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Monocraft";
+  src: url("fonts/monocraft-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
   font-family: "ArkPixel";
   src: url("fonts/ark-pixel-12px.woff2") format("woff2");
   font-weight: 400 700;
@@ -22,9 +38,9 @@
   --heart: #ff4d6d;
   --yellow-cell: #f9e07f;
 
-  --font-pixel: "ArkPixel", monospace;
-  --font-ui: "ArkPixel", monospace;
-  --font-hand: "ArkPixel", monospace;
+  --font-pixel: "Monocraft", "ArkPixel", monospace;
+  --font-ui: "Monocraft", "ArkPixel", monospace;
+  --font-hand: "Monocraft", "ArkPixel", monospace;
 }
 
 * {
@@ -44,6 +60,7 @@ html, body {
   font-family: var(--font-ui);
   -webkit-font-smoothing: none;
   -moz-osx-font-smoothing: grayscale;
+  font-variant-ligatures: none;
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
@@ -172,7 +189,7 @@ img, canvas {
 
 .phone-heart {
   color: var(--heart);
-  font-size: 20px;
+  font-size: 18px;
   animation: heartbeat 1.2s ease-in-out infinite;
 }
 
@@ -187,7 +204,7 @@ img, canvas {
   position: absolute;
   right: 4px;
   top: 4px;
-  font-size: 26px;
+  font-size: 27px;
   color: var(--gold);
   text-shadow: 0 2px 0 #000;
   animation: pulseRing 2.2s ease-in-out infinite;
@@ -207,7 +224,7 @@ img, canvas {
 .rotate-title {
   margin: 0;
   font-family: var(--font-pixel);
-  font-size: 15px;
+  font-size: 18px;
   line-height: 1.5;
   color: var(--gold-light);
   text-shadow: 0 3px 0 #000;
@@ -215,7 +232,7 @@ img, canvas {
 
 .rotate-sub {
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
   line-height: 1.35;
   color: #dce3f5;
 }
@@ -238,7 +255,7 @@ img, canvas {
   border-radius: 4px;
   padding: 12px 22px;
   font-family: var(--font-pixel);
-  font-size: clamp(10px, 1.8vw, 14px);
+  font-size: 9px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   box-shadow: 0 4px 0 var(--border), 0 8px 18px rgba(0, 0, 0, 0.28);
@@ -257,7 +274,7 @@ img, canvas {
   padding: 8px 14px;
   font-family: var(--font-ui);
   font-weight: 400;
-  font-size: 15px;
+  font-size: 18px;
   letter-spacing: 0.04em;
   box-shadow: 0 3px 0 var(--border);
 }
@@ -266,7 +283,7 @@ img, canvas {
   padding: 6px 11px;
   font-family: var(--font-ui);
   font-weight: 400;
-  font-size: 14px;
+  font-size: 9px;
   letter-spacing: 0.04em;
   box-shadow: 0 2px 0 var(--border);
 }
@@ -278,7 +295,7 @@ img, canvas {
 
 .pixel-btn-icon {
   padding: 6px 10px;
-  font-size: 10px;
+  font-size: 9px;
   box-shadow: 0 3px 0 var(--border);
 }
 
@@ -330,7 +347,7 @@ img, canvas {
 .pixel-logo {
   margin: 0;
   font-family: var(--font-pixel);
-  font-size: 48px;
+  font-size: 45px;
   line-height: 1.2;
   color: #ffd43b;
   letter-spacing: 0.04em;
@@ -372,7 +389,7 @@ img, canvas {
 .title-subtitle {
   margin: 8px 0 0;
   font-family: var(--font-hand);
-  font-size: clamp(22px, 3.2vw, 34px);
+  font-size: 36px;
   font-weight: 700;
   font-style: italic;
   color: #ffffff;
@@ -395,14 +412,14 @@ img, canvas {
 .title-start-btn {
   min-width: 186px;
   padding: 13px 28px;
-  font-size: clamp(13px, 1.8vw, 16px);
+  font-size: 18px;
   border-radius: 3px;
 }
 
 .title-music-btn {
   min-width: 112px;
   padding: 7px 16px;
-  font-size: 13px;
+  font-size: 9px;
   border-radius: 3px;
   background: #f5f2e8;
   color: #17141a;
@@ -411,7 +428,7 @@ img, canvas {
 .title-progress {
   margin: 0;
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 9px;
   color: rgba(255, 255, 255, 0.92);
   text-shadow: 0 1px 2px #17141a;
   background: rgba(20, 22, 34, 0.48);
@@ -460,7 +477,7 @@ img, canvas {
   left: 50%;
   transform: translateX(-50%);
   max-width: min(56vw, 440px);
-  font-size: 12px;
+  font-size: 9px;
   padding: 6px 12px;
   z-index: 8;
 }
@@ -488,11 +505,11 @@ img, canvas {
 }
 
 .app.on-trail .map-prompt .prompt-month {
-  font-size: 12px;
+  font-size: 9px;
 }
 
 .app.on-trail .map-prompt .prompt-cta {
-  font-size: 12px;
+  font-size: 9px;
   margin-top: 0;
   padding: 2px 7px;
 }
@@ -523,14 +540,14 @@ img, canvas {
 }
 
 .trail-ch-names {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 700;
   color: #17141a;
   white-space: nowrap;
 }
 
 .trail-ch-count {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 700;
   color: #b82935;
 }
@@ -552,7 +569,7 @@ img, canvas {
   background: transparent;
   color: #2b2930;
   font-family: var(--font-pixel);
-  font-size: 12px;
+  font-size: 9px;
   font-weight: 700;
   cursor: pointer;
   text-align: left;
@@ -574,7 +591,7 @@ img, canvas {
 }
 
 .trail-ch-lock {
-  font-size: 10px;
+  font-size: 9px;
   line-height: 1;
   flex-shrink: 0;
 }
@@ -585,7 +602,7 @@ img, canvas {
   border: none;
   border-radius: 0;
   background: transparent;
-  font-size: 10px;
+  font-size: 9px;
   line-height: 1;
 }
 
@@ -638,7 +655,7 @@ img, canvas {
   border-radius: 3px;
   box-shadow: 0 3px 0 #17141a;
   font-family: var(--font-pixel);
-  font-size: 14px;
+  font-size: 9px;
   font-weight: 700;
   cursor: pointer;
   padding: 0;
@@ -662,14 +679,14 @@ img, canvas {
 
 .trail-prev-btn {
   padding: 10px 13px;
-  font-size: 13px;
+  font-size: 9px;
   border-radius: 3px;
   background: #f6f1e1;
 }
 
 .trail-next-btn {
   padding: 10px 22px;
-  font-size: clamp(12px, 1.6vw, 15px);
+  font-size: 18px;
   border-radius: 3px;
   min-width: 210px;
 }
@@ -695,7 +712,7 @@ img, canvas {
   border: 3px solid #17141a;
   padding: 5px 18px;
   font-family: var(--font-pixel);
-  font-size: 12px;
+  font-size: 9px;
   letter-spacing: 0.16em;
   box-shadow: 0 4px 0 #17141a;
 }
@@ -717,6 +734,99 @@ img, canvas {
 @keyframes fadeInBanner {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+/* Лёгкая анимация главы при пересечении границы месяца — не мешает идти! */
+.chapter-banner.is-passing {
+  justify-content: flex-start;
+  padding-top: clamp(54px, 13vh, 110px);
+  padding-bottom: 0;
+  background: none;
+  animation: chapterPass 2.2s ease-in-out forwards;
+}
+
+@keyframes chapterPass {
+  0% { opacity: 0; transform: translateY(-14px) scale(0.96); }
+  14% { opacity: 1; transform: translateY(0) scale(1); }
+  78% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-8px) scale(1); }
+}
+
+/* Кнопка обнимашек на тропе и в интерьерах */
+.emote-btn {
+  position: absolute;
+  right: calc(env(safe-area-inset-right) + 16px);
+  bottom: calc(env(safe-area-inset-bottom) + 84px);
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  background: #fff4f6;
+  color: #17141a;
+  border: 3px solid #17141a;
+  border-radius: 3px;
+  box-shadow: 0 4px 0 #17141a;
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.emote-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #17141a;
+}
+
+.emote-btn .emote-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.app:not(.on-map) .emote-btn {
+  display: none;
+}
+
+/* В интерьерах справа внизу стоит кнопка действия — поднимаем обнимашки над ней */
+.app.on-map:not(.on-trail) .emote-btn {
+  bottom: calc(env(safe-area-inset-bottom) + 128px);
+}
+
+@media (pointer: coarse) {
+  .emote-btn {
+    bottom: calc(env(safe-area-inset-bottom) + 122px);
+    padding: 9px 12px;
+  }
+}
+
+html.force-touch .emote-btn {
+  bottom: calc(env(safe-area-inset-bottom) + 122px);
+}
+
+/* Эпилог */
+.epilogue-btn {
+  margin-left: 10px;
+  background: linear-gradient(180deg, #ff4fa3 0%, #7b2cbf 100%) !important;
+  color: #ffffff !important;
+}
+
+.heart-polaroid.is-dragging {
+  transition: none !important;
+  z-index: 30;
+  cursor: grabbing;
+}
+
+.letter-credits {
+  margin: 12px 0 0;
+  font-size: 9px;
+  line-height: 1.4;
+  color: #8a8c98;
+  text-align: center;
+}
+
+.heart-stage,
+.screen-finale {
+  touch-action: none;
 }
 
 .map-hud-top {
@@ -750,7 +860,7 @@ img, canvas {
   border-radius: 5px;
   padding: 5px 12px;
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: 18px;
   letter-spacing: 0.04em;
   box-shadow: 0 2px 0 var(--border);
 }
@@ -774,14 +884,14 @@ img, canvas {
   border-radius: 5px;
   padding: 4px 10px;
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 9px;
   box-shadow: 0 2px 0 var(--border);
   pointer-events: none;
 }
 
 .quest-star {
   color: var(--gold-light);
-  font-size: 13px;
+  font-size: 9px;
 }
 
 /* 16-битный RPG-диалог с портретом */
@@ -854,14 +964,14 @@ img, canvas {
 
 .rpg-speaker {
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: 9px;
   letter-spacing: 0.05em;
   color: var(--gold-light);
   text-transform: uppercase;
 }
 
 .rpg-next-hint {
-  font-size: 11px;
+  font-size: 9px;
   color: var(--gold);
   animation: bounceHint 0.8s ease-in-out infinite alternate;
 }
@@ -874,7 +984,7 @@ img, canvas {
 .rpg-text {
   margin: 0;
   font-family: var(--font-ui);
-  font-size: 16px;
+  font-size: 18px;
   line-height: 1.25;
   color: #f8f5ec;
 }
@@ -905,7 +1015,7 @@ img, canvas {
 }
 
 .ach-icon {
-  font-size: 22px;
+  font-size: 18px;
   line-height: 1;
 }
 
@@ -917,7 +1027,7 @@ img, canvas {
 
 .ach-kicker {
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: 9px;
   letter-spacing: 0.06em;
   color: var(--gold-light);
 }
@@ -925,7 +1035,7 @@ img, canvas {
 .ach-title {
   font-family: var(--font-ui);
   font-weight: 400;
-  font-size: 16px;
+  font-size: 18px;
   color: #ffffff;
 }
 
@@ -994,7 +1104,7 @@ img, canvas {
 
 .prompt-month {
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: 18px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: #b51f3b;
@@ -1002,13 +1112,13 @@ img, canvas {
 
 .prompt-place {
   font-family: var(--font-ui);
-  font-size: 17px;
+  font-size: 18px;
   color: var(--ink);
 }
 
 .prompt-cta {
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 9px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #4f3a0b;
@@ -1050,7 +1160,7 @@ img, canvas {
   color: #fff6e0;
   border: 3px solid var(--border);
   border-radius: 6px;
-  font-size: 16px;
+  font-size: 18px;
   cursor: pointer;
   box-shadow: 0 3px 0 var(--border);
   user-select: none;
@@ -1080,7 +1190,7 @@ img, canvas {
 .gamepad-hint {
   align-self: flex-end;
   margin-bottom: 4px;
-  font-size: 12px;
+  font-size: 9px;
   color: rgba(255, 248, 232, 0.86);
   background: rgba(13, 19, 34, 0.65);
   border: 2px solid rgba(255, 255, 255, 0.16);
@@ -1125,14 +1235,14 @@ img, canvas {
 }
 
 .action-icon {
-  font-size: 24px;
+  font-size: 27px;
   color: var(--heart);
   line-height: 1;
 }
 
 .action-label {
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 9px;
   letter-spacing: 0.03em;
   line-height: 1.05;
   text-transform: uppercase;
@@ -1164,13 +1274,13 @@ img, canvas {
 .places-header h3 {
   margin: 0;
   font-family: var(--font-pixel);
-  font-size: 11px;
+  font-size: 9px;
 }
 
 .places-tip {
   margin: 0;
   padding: 8px 16px 4px;
-  font-size: 13px;
+  font-size: 9px;
   color: var(--ink-soft);
 }
 
@@ -1196,9 +1306,9 @@ img, canvas {
 }
 
 .place-item:hover { background: #fff6dc; }
-.place-item-m { font-family: var(--font-ui); font-size: 15px; letter-spacing: 0.04em; color: #b51f3b; }
+.place-item-m { font-family: var(--font-ui); font-size: 18px; letter-spacing: 0.04em; color: #b51f3b; }
 .place-item-p { font-family: var(--font-ui); font-size: 18px; color: var(--ink); }
-.place-item-s { font-family: var(--font-ui); font-size: 14px; color: var(--ink-soft); }
+.place-item-s { font-family: var(--font-ui); font-size: 9px; color: var(--ink-soft); }
 
 /* ======================== ЭКРАН 3: КАЛЕНДАРЬ (СТИЛЬ ВИДЕО) ======================== */
 .screen-calendar {
@@ -1268,7 +1378,7 @@ img, canvas {
 .cal-month-title {
   margin: 0;
   font-family: var(--font-pixel);
-  font-size: 24px;
+  font-size: 27px;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: #c8343f;
@@ -1285,7 +1395,7 @@ img, canvas {
 .cal-subtitle {
   margin: 4px 0 0;
   font-family: var(--font-hand);
-  font-size: clamp(20px, 2.7vw, 27px);
+  font-size: 27px;
   font-weight: 700;
   font-style: italic;
   color: #24262e;
@@ -1324,13 +1434,13 @@ img, canvas {
   border-radius: 2px;
   background: #f2c94c;
   color: #17141a;
-  font-size: 12px;
+  font-size: 9px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .voice-label {
-  font-size: 12px;
+  font-size: 9px;
   font-weight: 700;
   white-space: nowrap;
   color: #f2c94c;
@@ -1361,7 +1471,7 @@ img, canvas {
 
 .voice-time {
   font-family: var(--font-pixel);
-  font-size: 12px;
+  font-size: 9px;
   font-weight: 700;
   color: #efe9dc;
   white-space: nowrap;
@@ -1369,7 +1479,7 @@ img, canvas {
 
 .voice-hint {
   min-height: 0;
-  font-size: 12px;
+  font-size: 9px;
   color: #9e2a2b;
   font-weight: 700;
 }
@@ -1384,7 +1494,7 @@ img, canvas {
 .cal-weekdays span {
   text-align: center;
   font-family: var(--font-pixel);
-  font-size: 12px;
+  font-size: 9px;
   font-weight: 700;
   color: #595b68;
   padding: 2px 0;
@@ -1394,7 +1504,7 @@ img, canvas {
   margin: 2px 0 6px;
   text-align: center;
   font-family: var(--font-hand);
-  font-size: clamp(19px, 2.4vw, 25px);
+  font-size: 27px;
   font-weight: 700;
   color: #6e5a44;
 }
@@ -1504,7 +1614,7 @@ img, canvas {
   border-radius: 50%;
   background: rgba(23, 20, 26, 0.88);
   color: #f2c94c;
-  font-size: 7px;
+  font-size: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1528,7 +1638,7 @@ img, canvas {
 
 .cell-day {
   font-family: var(--font-pixel);
-  font-size: clamp(11px, 1.25vw, 13px);
+  font-size: 9px;
   font-weight: 700;
   color: #6a6c78;
   line-height: 1;
@@ -1577,7 +1687,7 @@ img, canvas {
   background: #3d8f4a;
   color: #ffffff;
   font-family: var(--font-pixel);
-  font-size: clamp(7.5px, 0.8vw, 9px);
+  font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.03em;
   text-align: center;
@@ -1591,7 +1701,7 @@ img, canvas {
   position: relative;
   z-index: 4;
   align-self: flex-start;
-  font-size: clamp(8.5px, 0.88vw, 10px);
+  font-size: 9px;
   font-weight: 700;
   line-height: 1.05;
   padding: 1px 4px;
@@ -1624,13 +1734,13 @@ img, canvas {
 }
 
 .cal-progress {
-  font-size: 13px;
+  font-size: 9px;
   font-weight: 700;
   color: #363947;
 }
 
 .cal-hint-desktop {
-  font-size: 12px;
+  font-size: 9px;
   color: #7a7c8a;
 }
 
@@ -1652,7 +1762,7 @@ img, canvas {
 .finale-badge {
   margin: 0;
   font-family: var(--font-pixel);
-  font-size: clamp(10px, 1.6vw, 15px);
+  font-size: 18px;
   color: #f5d33f;
   text-align: center;
   text-shadow: 0 2px 0 #000;
@@ -1788,7 +1898,7 @@ img, canvas {
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.9);
   color: #4a4c59;
-  font-size: 14px;
+  font-size: 9px;
   font-weight: 700;
   cursor: pointer;
   z-index: 7;
@@ -1854,12 +1964,12 @@ img, canvas {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  font-size: 11px;
+  font-size: 9px;
 }
 
 .cell-count {
   font-family: var(--font-pixel);
-  font-size: 11px;
+  font-size: 9px;
   font-weight: 700;
   color: #8c2d42;
   margin-right: 2px;
@@ -1885,7 +1995,7 @@ img, canvas {
   border-radius: 4px;
   background: rgba(15, 18, 28, 0.78);
   color: #fff;
-  font-size: 13px;
+  font-size: 9px;
   cursor: pointer;
 }
 
@@ -1898,14 +2008,14 @@ img, canvas {
 
 .mem-nav-row .pixel-btn-sm {
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: 9px;
   border-width: 2px;
   box-shadow: 0 2px 0 #17141a;
 }
 
 .mem-counter {
   font-family: var(--font-pixel);
-  font-size: 11px;
+  font-size: 9px;
   color: #6f7282;
 }
 
@@ -1930,7 +2040,7 @@ img, canvas {
 .mem-caption {
   margin: 0;
   font-family: var(--font-hand);
-  font-size: clamp(24px, 3.3vw, 36px);
+  font-size: 36px;
   font-weight: 700;
   font-style: italic;
   line-height: 1.16;
@@ -1941,7 +2051,7 @@ img, canvas {
 .mem-date {
   margin: 2px 0 0;
   font-family: var(--font-hand);
-  font-size: clamp(18px, 2.1vw, 23px);
+  font-size: 27px;
   font-style: italic;
   color: #777a8a;
 }
@@ -1954,7 +2064,7 @@ img, canvas {
 .letter-title {
   margin: 0 0 12px;
   font-family: var(--font-hand);
-  font-size: clamp(26px, 4.2vw, 40px);
+  font-size: 36px;
   font-weight: 700;
   color: #b51f3b;
   line-height: 1.1;
@@ -1962,7 +2072,7 @@ img, canvas {
 
 .letter-body {
   font-family: var(--font-hand);
-  font-size: clamp(20px, 2.8vw, 27px);
+  font-size: 27px;
   font-weight: 600;
   line-height: 1.28;
   color: #20212a;
@@ -1988,7 +2098,7 @@ img, canvas {
   border: 3px solid var(--border);
   background: rgba(252, 248, 238, 0.92);
   color: var(--ink);
-  font-size: 17px;
+  font-size: 18px;
   cursor: pointer;
   box-shadow: 0 3px 0 var(--border);
   opacity: 0.72;
@@ -2027,7 +2137,7 @@ img, canvas {
 .editor-header h2 {
   margin: 0;
   font-family: var(--font-pixel);
-  font-size: 12px;
+  font-size: 9px;
 }
 
 .editor-tabs {
@@ -2043,7 +2153,7 @@ img, canvas {
   border-right: 2px solid var(--border);
   background: #ede5d0;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 9px;
   cursor: pointer;
   color: var(--ink-soft);
 }
@@ -2069,7 +2179,7 @@ img, canvas {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: 9px;
   font-weight: 700;
 }
 
@@ -2082,14 +2192,14 @@ img, canvas {
   border-radius: 4px;
   background: #fff;
   color: var(--ink);
-  font-size: 13px;
+  font-size: 9px;
 }
 
 .ed-checkbox {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 9px;
   font-weight: 600;
 }
 
@@ -2110,7 +2220,7 @@ img, canvas {
   gap: 8px;
 }
 
-.ed-box h4 { margin: 0; font-size: 13px; }
+.ed-box h4 { margin: 0; font-size: 9px; }
 
 .ed-file-btn {
   display: inline-flex;
@@ -2120,13 +2230,13 @@ img, canvas {
   border: 2px dashed var(--border);
   border-radius: 4px;
   background: #fff;
-  font-size: 12px;
+  font-size: 9px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .ed-file-btn input[type="file"] { display: none; }
-.ed-note, .ed-help { margin: 0; font-size: 12px; color: var(--ink-soft); }
+.ed-note, .ed-help { margin: 0; font-size: 9px; color: var(--ink-soft); }
 
 .ed-memories-list { display: flex; flex-direction: column; gap: 8px; }
 
@@ -2161,7 +2271,7 @@ img, canvas {
   padding: 7px 10px;
   cursor: pointer;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 9px;
 }
 
 .ed-export-actions { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -2169,7 +2279,7 @@ img, canvas {
 .ed-checklist {
   margin: 0;
   padding-left: 18px;
-  font-size: 12px;
+  font-size: 9px;
   line-height: 1.5;
   word-break: break-all;
 }
@@ -2209,7 +2319,7 @@ img, canvas {
 .gym-game-head-text h3 {
   margin: 0;
   font-family: var(--font-ui);
-  font-size: 20px;
+  font-size: 18px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #14161e;
@@ -2219,7 +2329,7 @@ img, canvas {
 .gym-game-head-text p {
   margin: 2px 0 0;
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: 18px;
   color: rgba(20, 22, 30, 0.9);
 }
 
@@ -2250,7 +2360,7 @@ img, canvas {
   justify-content: space-between;
   gap: 8px;
   font-family: var(--font-ui);
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .gym-game-stat {
@@ -2332,7 +2442,7 @@ img, canvas {
   flex: 0 0 64px;
   min-height: 50px;
   padding: 10px 8px;
-  font-size: 20px;
+  font-size: 18px;
   background: linear-gradient(180deg, #323c54 0%, #1d2333 100%);
   color: #f4f7ff;
 }
@@ -2341,7 +2451,7 @@ img, canvas {
   flex: 1 1 92px;
   min-height: 50px;
   padding: 10px 10px;
-  font-size: 16px;
+  font-size: 18px;
   background: linear-gradient(180deg, #58b8ff 0%, #2472c8 100%);
   color: #ffffff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
@@ -2351,7 +2461,7 @@ img, canvas {
   flex: 1.3 1 120px;
   min-height: 50px;
   padding: 10px 12px;
-  font-size: 16px;
+  font-size: 18px;
   background: linear-gradient(180deg, #ff5d78 0%, #c9183e 100%);
   color: #ffffff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
@@ -2408,7 +2518,7 @@ img, canvas {
 }
 
 .ss-title {
-  font-size: 15px;
+  font-size: 18px;
   color: #ffe07d;
   letter-spacing: 0.04em;
 }
@@ -2418,7 +2528,7 @@ img, canvas {
 }
 
 .ss-hearts {
-  font-size: 16px;
+  font-size: 18px;
   color: #ff4d6d;
   letter-spacing: 2px;
 }
@@ -2453,12 +2563,12 @@ img, canvas {
 }
 
 .ss-quote {
-  font-size: 14px;
+  font-size: 9px;
   color: #f4f7ff;
 }
 
 .ss-ult {
-  font-size: 13px;
+  font-size: 9px;
   color: #ffe066;
   white-space: nowrap;
 }
@@ -2495,7 +2605,7 @@ img, canvas {
 }
 
 .boss-dash-label {
-  font-size: 11px;
+  font-size: 9px;
   letter-spacing: 0.04em;
 }
 
@@ -2518,12 +2628,12 @@ img, canvas {
     padding: 10px calc(env(safe-area-inset-right) + 14px) 10px calc(env(safe-area-inset-left) + 14px);
   }
   .title-center { gap: 12px; }
-  .pixel-logo { font-size: clamp(20px, 4vw, 34px); }
-  .title-subtitle { margin-top: 4px; font-size: 21px; }
-  .title-start-btn { min-width: 158px; padding: 9px 20px; font-size: 13px; }
-  .title-music-btn { padding: 5px 12px; font-size: 12px; }
+  .pixel-logo { font-size: 36px; }
+  .title-subtitle { margin-top: 4px; font-size: 18px; }
+  .title-start-btn { min-width: 158px; padding: 9px 20px; font-size: 9px; }
+  .title-music-btn { padding: 5px 12px; font-size: 9px; }
   .title-actions { gap: 6px; }
-  .title-progress { font-size: 11px; padding: 2px 10px; }
+  .title-progress { font-size: 9px; padding: 2px 10px; }
 
   /* Компактный HUD тропы под iPhone landscape */
   .trail-chapters-panel {
@@ -2539,23 +2649,23 @@ img, canvas {
     grid-template-columns: repeat(2, 1fr);
     gap: 2px 4px;
   }
-  .trail-ch-btn { font-size: 10px; padding: 2px 4px; }
-  .trail-sq-btn { width: 30px; height: 30px; font-size: 13px; }
+  .trail-ch-btn { font-size: 9px; padding: 2px 4px; }
+  .trail-sq-btn { width: 30px; height: 30px; font-size: 9px; }
   .trail-bottom-nav { bottom: 8px; gap: 6px; }
-  .trail-prev-btn { padding: 7px 10px; font-size: 12px; }
-  .trail-next-btn { padding: 7px 15px; font-size: 12px; min-width: 168px; }
+  .trail-prev-btn { padding: 7px 10px; font-size: 9px; }
+  .trail-next-btn { padding: 7px 15px; font-size: 9px; min-width: 168px; }
   .app.on-trail .map-prompt { bottom: 50px; padding: 3px 9px; }
   .app.on-trail .map-prompt .prompt-month,
-  .app.on-trail .map-prompt .prompt-cta { font-size: 11px; }
+  .app.on-trail .map-prompt .prompt-cta { font-size: 9px; }
 
   /* Компактный геймпад под iPhone landscape */
   .dpad {
     grid-template-columns: repeat(3, 38px);
     grid-template-rows: repeat(3, 38px);
   }
-  .dpad-btn { font-size: 14px; }
+  .dpad-btn { font-size: 9px; }
   .action-btn { width: 82px; height: 82px; }
-  .action-icon { font-size: 20px; }
+  .action-icon { font-size: 18px; }
   .gamepad-hint { display: none; }
   #minimap-canvas { width: 126px; height: 64px; }
   .school-scenario-hud {
@@ -2563,9 +2673,9 @@ img, canvas {
     padding: 5px 10px;
     gap: 3px;
   }
-  .ss-title { font-size: 13px; }
-  .ss-quote { font-size: 12px; }
-  .quest-pill { font-size: 11px; padding: 3px 8px; max-width: 48vw; }
+  .ss-title { font-size: 9px; }
+  .ss-quote { font-size: 9px; }
+  .quest-pill { font-size: 9px; padding: 3px 8px; max-width: 48vw; }
   .rpg-dialogue {
     bottom: 108px;
     width: min(460px, calc(100% - 210px));
@@ -2573,8 +2683,8 @@ img, canvas {
     gap: 9px;
   }
   .rpg-portrait-frame { width: 48px; height: 48px; }
-  .rpg-speaker { font-size: 12px; }
-  .rpg-text { font-size: 14px; }
+  .rpg-speaker { font-size: 9px; }
+  .rpg-text { font-size: 9px; }
 
   /* Компактный календарь — умещается по высоте iPhone (390px) */
   .calendar-stage { padding: 12px calc(env(safe-area-inset-right) + 10px) 8px calc(env(safe-area-inset-left) + 10px); }
@@ -2583,33 +2693,33 @@ img, canvas {
   .binder-rings span { width: 8px; height: 18px; }
   .cal-header { gap: 5px; margin-bottom: 5px; }
   .cal-month-title { font-size: 18px; }
-  .cal-subtitle { font-size: 17px; margin-top: 2px; }
-  .cal-place-tag { font-size: 11px; padding: 2px 7px; }
+  .cal-subtitle { font-size: 18px; margin-top: 2px; }
+  .cal-place-tag { font-size: 9px; padding: 2px 7px; }
   .voice-bar { padding: 4px 8px; }
-  .voice-play-btn { width: 24px; height: 24px; font-size: 10px; }
+  .voice-play-btn { width: 24px; height: 24px; font-size: 9px; }
   .voice-wave { height: 18px; }
   .cal-cell { min-height: 36px; padding: 2px 4px; }
   .cell-circle-preview { width: 28px; height: 28px; border-width: 2px; }
-  .cell-circle-play { width: 11px; height: 11px; font-size: 6px; }
-  .cell-badge { font-size: 9.5px; padding: 1px 3px; }
+  .cell-circle-play { width: 11px; height: 11px; font-size: 9px; }
+  .cell-badge { font-size: 9px; padding: 1px 3px; }
   .cal-footer { margin-top: 6px; }
   .cal-hint-desktop { display: none; }
 
   /* Модалка воспоминания — аккуратно в 2 колонки */
   .memory-card { padding: 16px 16px 12px; gap: 14px; }
   .mem-media-frame, .mem-media { max-height: 70dvh; }
-  .mem-caption { font-size: 22px; }
-  .mem-date { font-size: 17px; }
+  .mem-caption { font-size: 18px; }
+  .mem-date { font-size: 18px; }
 
   /* Компактная мини-игра на тренажёре для iPhone landscape */
   .gym-game-card { max-width: 460px; max-height: 92dvh; }
   .gym-game-header { padding: 8px 42px 8px 12px; }
-  .gym-game-head-text h3 { font-size: 14px; }
+  .gym-game-head-text h3 { font-size: 9px; }
   .gym-game-stage { padding: 8px 12px 6px; gap: 6px; }
   #gym-game-canvas { max-height: 150px; }
   .gym-game-controls { padding: 6px 12px 10px; }
-  .gym-tap-btn { min-height: 42px; padding: 8px 12px; font-size: 12px; }
-  .pixel-logo { font-size: 24px; }
+  .gym-tap-btn { min-height: 42px; padding: 8px 12px; font-size: 9px; }
+  .pixel-logo { font-size: 27px; }
   .title-subtitle { font-size: 18px; }
 }
 
@@ -2635,14 +2745,14 @@ img, canvas {
 .story-overlay-text {
   margin: 0;
   font-family: var(--font-pixel);
-  font-size: 24px;
+  font-size: 27px;
   line-height: 1.5;
   color: #fff6db;
   text-shadow: 0 3px 0 #080b18;
 }
 
 .story-overlay.is-countdown .story-overlay-text {
-  font-size: 48px;
+  font-size: 45px;
   color: #ffe066;
   text-shadow: 0 4px 0 #4d1924, 0 0 24px rgba(255, 224, 102, 0.55);
 }
@@ -2650,7 +2760,7 @@ img, canvas {
 .story-overlay-sub {
   margin: 14px 0 0;
   font-family: var(--font-pixel);
-  font-size: 12px;
+  font-size: 9px;
   color: #aebce0;
 }
 

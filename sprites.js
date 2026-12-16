@@ -1052,7 +1052,7 @@
 
     if (label) {
       ctx.save();
-      ctx.font = '13px "ArkPixel", monospace';
+      ctx.font = '13px "Monocraft", "ArkPixel", monospace';
       ctx.textAlign = "center";
       const tw = ctx.measureText(label).width + 12;
       const bx = Math.round(x - tw / 2);
@@ -1183,7 +1183,7 @@
 
     if (!o.skipLabel) {
       ctx.save();
-      ctx.font = '13px "ArkPixel", monospace';
+      ctx.font = '13px "Monocraft", "ArkPixel", monospace';
       ctx.textAlign = "center";
       const badgeY = Math.round(y - (30 * s) + bounce * s);
       ctx.fillStyle = "#141720";

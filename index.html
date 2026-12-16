@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#111626" />
   <title>ДАША ❤️ МИША — Игра о нашем 2026</title>
 
-  <link rel="stylesheet" href="styles.css?v=30" />
+  <link rel="stylesheet" href="styles.css?v=31" />
 </head>
 <body>
   <!-- ======================== ОВЕРЛЕЙ: ПЕРЕВЕРНИ ТЕЛЕФОН ======================== -->
@@ -85,6 +85,12 @@
           <span class="btn-arrow">▶</span> <span id="trail-next-label">ДАЛЬШЕ: ЯНВАРЬ</span>
         </button>
       </div>
+
+      <!-- Обнимашки: обняться / чмок / кружить / бум лбами / сердечки (клавиша Q или 1–5) -->
+      <button id="btn-emote" class="emote-btn" type="button" title="Обняться / поцеловаться (Q)" aria-label="Обнимашки">
+        <span class="emote-icon">💞</span>
+        <span class="emote-label" id="emote-label">ОБНЯТЬ</span>
+      </button>
 
       <!-- Баннер главы при открытии сундука (как в видео: ГЛАВА 2 / ФЕВРАЛЬ) -->
       <div id="chapter-banner" class="chapter-banner hidden" aria-live="polite">
@@ -167,7 +173,7 @@
       <!-- Сенсорные и экранные элементы управления -->
       <div class="gamepad-controls" aria-label="Управление персонажем">
         <div class="gamepad-hint" id="gamepad-hint">
-          Иди к достопримечательностям (WASD / стрелки / клик)
+          WASD / стрелки — идти • Q — обнимашки • E — действие
         </div>
 
         <div class="action-cluster">
@@ -266,6 +272,9 @@
         <button id="btn-open-letter" class="pixel-btn pixel-btn-gold" type="button">
           ПИСЬМО ▶
         </button>
+        <button id="btn-epilogue" class="pixel-btn pixel-btn-dark epilogue-btn" type="button">
+          ЭПИЛОГ 2035 ▶
+        </button>
       </div>
     </section>
 
@@ -310,7 +319,9 @@
         <div class="letter-actions">
           <button id="btn-restart" class="pixel-btn pixel-btn-gold pixel-btn-sm" type="button">В НАЧАЛО</button>
           <button id="btn-letter-back" class="pixel-btn pixel-btn-light pixel-btn-sm" type="button">К СЕРДЦУ</button>
+          <button id="btn-letter-epilogue" class="pixel-btn pixel-btn-dark pixel-btn-sm" type="button">ЭПИЛОГ 2035 ▶</button>
         </div>
+        <p class="letter-credits">Шрифт Monocraft (OFL) • звуки Kenney и OpenGameArt (CC0) • «Leaves in the wind» — Gravity Sound (CC BY 4.0)</p>
       </div>
     </div>
 
@@ -465,12 +476,13 @@
     <div id="scene-transition" class="scene-transition" aria-hidden="true"></div>
   </div>
 
-  <script src="pixelkit.js?v=30"></script>
-  <script src="sprites.js?v=30"></script>
-  <script src="interiors.js?v=30"></script>
-  <script src="minigames.js?v=30"></script>
-  <script src="trail.js?v=30"></script>
-  <script src="data.js?v=30"></script>
-  <script src="app.js?v=30"></script>
+  <script src="pixelkit.js?v=31"></script>
+  <script src="sprites.js?v=31"></script>
+  <script src="interiors.js?v=31"></script>
+  <script src="minigames.js?v=31"></script>
+  <script src="trail.js?v=31"></script>
+  <script src="data.js?v=31"></script>
+  <script src="epilogue.js?v=31"></script>
+  <script src="app.js?v=31"></script>
 </body>
 </html>

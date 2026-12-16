@@ -1901,11 +1901,11 @@
     ctx.fillRect(118, 356, 8, 28);
 
     // 6. Припаркованные машины справа (как на dasha-house-courtyard.jpg!)
+    // Четвёртую машину (770, 268) рисует app.js — её можно угнать и покататься!
     const parked = [
       { x: 920, y: 274, col: "#6b1f30" },
       { x: 920, y: 344, col: "#c4cad6" },
       { x: 920, y: 414, col: "#2c3140" },
-      { x: 770, y: 268, col: "#3d4d66" },
     ];
     parked.forEach((car) => {
       if (window.PixelSprites && window.PixelSprites.drawCar) {
@@ -1946,9 +1946,8 @@
       { x: 612, y: 582, w: 468, h: 38 },
       // Детская площадка слева (качели + горка)
       { x: 78, y: 274, w: 136, h: 120 },
-      // Припаркованные машины справа
+      // Припаркованные машины справа (угоняемую машину проверяет app.js динамически)
       { x: 868, y: 244, w: 112, h: 190 },
-      { x: 720, y: 240, w: 96, h: 42 },
     ],
 
     interactables: [
@@ -1985,6 +1984,17 @@
         actionText: "В БОЙ!",
       },
       {
+        id: "yard_swing",
+        kind: "swing",
+        shortLabel: "КАЧЕЛИ 🎠",
+        x: 181,
+        y: 408,
+        radius: 56,
+        badge: "🎠 КАЧЕЛИ",
+        title: "Покачаться на качелях!",
+        actionText: "ПОКАЧАТЬСЯ",
+      },
+      {
         id: "yard_cat",
         kind: "flavor",
         x: 396,
@@ -2015,13 +2025,15 @@
       ctx.fillRect(154, 288, 56, 4);
       ctx.fillRect(154, 290, 4, 48);
       ctx.fillRect(204, 290, 4, 48);
-      ctx.fillStyle = "#d8e0eb";
-      ctx.fillRect(168 + Math.round(swingX * 0.4), 292, 2, 28);
-      ctx.fillRect(190 + Math.round(swingX * 0.4), 292, 2, 28);
-      ctx.fillStyle = "#19438a";
-      ctx.fillRect(162 + swingX, 318, 34, 9);
-      ctx.fillStyle = "#3b8ce0";
-      ctx.fillRect(164 + swingX, 320, 30, 5);
+      if (!window.__swingActive) {
+        ctx.fillStyle = "#d8e0eb";
+        ctx.fillRect(168 + Math.round(swingX * 0.4), 292, 2, 28);
+        ctx.fillRect(190 + Math.round(swingX * 0.4), 292, 2, 28);
+        ctx.fillStyle = "#19438a";
+        ctx.fillRect(162 + swingX, 318, 34, 9);
+        ctx.fillStyle = "#3b8ce0";
+        ctx.fillRect(164 + swingX, 320, 30, 5);
+      }
 
       // Фонарные столбы двора + пышная зимняя ёлка Stardew + рыжий кот у подъезда!
       const flicker = Math.sin(t * 4.5) * 0.5 + 0.5;
@@ -2043,10 +2055,20 @@
       ctx.quadraticCurveTo(540, 120, 1036, 52);
       ctx.stroke();
 
-      if (!window.__yardGopniksDefeated && !window.__yardQuest && window.PixelSprites && window.PixelSprites.drawGopnik) {
-        window.PixelSprites.drawGopnik(ctx, 470, 336, 2, { t, variant: "skinny", state: "squat", facingLeft: false });
-        window.PixelSprites.drawGopnik(ctx, 540, 326, 2, { t, variant: "adidas", state: "squat", facingLeft: false });
-        window.PixelSprites.drawGopnik(ctx, 610, 338, 2, { t, variant: "boss_gopnik", state: "squat", facingLeft: true });
+      // Гопники УЖЕ стоят во дворе на тех же местах, откуда потом начнут драку (без спавна!)
+      const G = window.PixelSprites;
+      const yq = window.__yardQuest;
+      if (!window.__yardGopniksDefeated && G && G.drawGopnik) {
+        if (!yq) {
+          G.drawGopnik(ctx, 350, 340, 2.1, { t, variant: "skinny", state: "squat", facingLeft: false });
+          G.drawGopnik(ctx, 540, 310, 2.1, { t, variant: "adidas", state: "squat", facingLeft: false });
+          G.drawGopnik(ctx, 730, 345, 2.1, { t, variant: "adidas", state: "squat", facingLeft: true });
+        }
+        if (!yq || yq.wave === 1) {
+          G.drawGopnik(ctx, 262, 300, 2.1, { t, variant: "adidas", state: "squat", facingLeft: false });
+          G.drawGopnik(ctx, 650, 252, 2.4, { t, variant: "boss_gopnik", state: "squat", facingLeft: true });
+          G.drawGopnik(ctx, 840, 330, 2.1, { t, variant: "adidas", state: "squat", facingLeft: true });
+        }
       }
       ctx.restore();
     },

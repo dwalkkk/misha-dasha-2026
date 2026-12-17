@@ -489,6 +489,8 @@
 
     const titlePix = document.createElement("canvas");
     const tpCtx = titlePix.getContext("2d");
+    const titleFgPix = document.createElement("canvas");
+    const tpFgCtx = titleFgPix.getContext("2d");
     let lastCW = 0;
     let lastCH = 0;
     let lastK = 0;
@@ -508,6 +510,8 @@
       canvas.height = artH * 2;
       titlePix.width = artW;
       titlePix.height = artH;
+      titleFgPix.width = artW;
+      titleFgPix.height = artH;
     }
     resize();
     window._titleResize = resize;
@@ -564,20 +568,28 @@
           if (fh.life <= 0) floatHearts.splice(i, 1);
         }
 
+        const isHdChars = Boolean(window.PixelSprites && window.PixelSprites.getCharRes && window.PixelSprites.getCharRes() === "64");
+        const snapCamX = Math.floor(baseCamX / 2) * 2;
+        const snapCamY = Math.floor(baseCamY / 2) * 2;
+        const drawTitleCouple = (c) => {
+          drawPixelPad(c, heroX, heroY + 4, Math.round(13 * sc), Math.round(3.5 * sc), "rgba(22, 28, 44, 0.28)", "rgba(22, 28, 44, 0.12)");
+          window.PixelSprites.drawCharacter(c, "misha", mishaX, charY - idleBob, sc, 0, "winter", false, "right");
+          window.PixelSprites.drawCharacter(c, "dasha", dashaX, charY - (idleBob ? 0 : 2), sc, 0, "winter", false, "left");
+          floatHearts.forEach((fh) => {
+            c.save();
+            c.globalAlpha = Math.max(0, Math.min(1, fh.life / 1.5));
+            window.PixelSprites.drawPixelHeart(c, fh.x - 5, fh.y, 2, "#ff4d6d", "#ffd0d9");
+            c.restore();
+          });
+        };
+
+        const fgOut = [];
         const actors = [
           {
+            x: heroX,
             y: heroY + 4,
-            draw: (c) => {
-              drawPixelPad(c, heroX, heroY + 4, Math.round(13 * sc), Math.round(3.5 * sc), "rgba(22, 28, 44, 0.28)", "rgba(22, 28, 44, 0.12)");
-              window.PixelSprites.drawCharacter(c, "misha", mishaX, charY - idleBob, sc, 0, true, false, "right");
-              window.PixelSprites.drawCharacter(c, "dasha", dashaX, charY - (idleBob ? 0 : 2), sc, 0, true, false, "left");
-              floatHearts.forEach((fh) => {
-                c.save();
-                c.globalAlpha = Math.max(0, Math.min(1, fh.life / 1.5));
-                window.PixelSprites.drawPixelHeart(c, fh.x - 5, fh.y, 2, "#ff4d6d", "#ffd0d9");
-                c.restore();
-              });
-            },
+            hiRes: isHdChars,
+            draw: drawTitleCouple,
           },
         ];
 
@@ -585,9 +597,31 @@
           actors,
           openedChests: state.trail.opened,
           nextChest: 0,
+          hiResSplit: isHdChars,
+          splitX: heroX,
+          splitY: heroY + 4,
+          fgOut,
         });
 
         ctx.drawImage(titlePix, 0, 0, vw, vh);
+        if (isHdChars) {
+          ctx.save();
+          ctx.imageSmoothingEnabled = false;
+          ctx.translate(-snapCamX, -snapCamY);
+          drawTitleCouple(ctx);
+          ctx.restore();
+          if (fgOut.length) {
+            tpFgCtx.save();
+            tpFgCtx.setTransform(1, 0, 0, 1, 0, 0);
+            tpFgCtx.clearRect(0, 0, pw, ph);
+            tpFgCtx.setTransform(0.5, 0, 0, 0.5, 0, 0);
+            tpFgCtx.imageSmoothingEnabled = false;
+            tpFgCtx.translate(-snapCamX, -snapCamY);
+            for (let i = 0; i < fgOut.length; i++) fgOut[i].draw(tpFgCtx);
+            tpFgCtx.restore();
+            ctx.drawImage(titleFgPix, 0, 0, vw, vh);
+          }
+        }
         TW.drawOverlay(ctx, baseCamX, baseCamY, vw, vh, elapsed, {
           nextChest: 0,
           skipVignette: true,
@@ -599,8 +633,6 @@
         ctx.fillRect(0, 0, vw, vh);
 
         // Имена над парой (белый пиксельный текст с чёткой тёмной обводкой)
-        const snapCamX = Math.floor(baseCamX / 2) * 2;
-        const snapCamY = Math.floor(baseCamY / 2) * 2;
         drawOutlinedNameTag(ctx, DATA.meta.boyName || "Миша", mishaX + 8 * sc - snapCamX - 2, charY - snapCamY - 6);
         drawOutlinedNameTag(ctx, DATA.meta.girlName || "Даша", dashaX + 8 * sc - snapCamX + 2, charY - snapCamY - 6);
       }
@@ -3126,28 +3158,40 @@
         },
       });
     }
+    const isHdChars = Boolean(S && S.getCharRes && S.getCharRes() === "64");
+    const hiResDrawList = [];
+    let playerSortX = state.player.x;
+    let playerSortY = state.player.y + 4;
+
     if (cs && (cs.kind === "june_pond" || cs.kind === "july_bench")) {
+      playerSortX = cs.x;
+      playerSortY = cs.y + 6;
+      const drawBenchScene = (c) => {
+        const sc = 2;
+        const bx = Math.round(cs.x / 2) * 2;
+        const by = Math.round(cs.y / 2) * 2;
+        c.save();
+        c.beginPath();
+        c.rect(bx - 60, by - 80, 120, 74);
+        c.clip();
+        S.drawCharacter(c, "dasha", bx - 14 * sc, by - 19 * sc, sc, 0, "summer", false, "down");
+        S.drawCharacter(c, "misha", bx + 0 * sc, by - 19 * sc, sc, 0, "summer", false, "down");
+        c.restore();
+        if (cs.kind === "july_bench" && S.drawSodaCan) {
+          S.drawSodaCan(c, bx - 2, by - 10, 2);
+        }
+        S.drawPixelHeart(c, bx - 6, by - 56 + Math.round(Math.sin(t * 5) * 2), 2, "#ff4d6d", "#ffe07d");
+      };
+      if (isHdChars) hiResDrawList.push(drawBenchScene);
       actors.push({
+        x: cs.x,
         y: cs.y + 6,
-        draw: (c) => {
-          const sc = 2;
-          const bx = Math.round(cs.x / 2) * 2;
-          const by = Math.round(cs.y / 2) * 2;
-          c.save();
-          c.beginPath();
-          c.rect(bx - 60, by - 80, 120, 74);
-          c.clip();
-          S.drawCharacter(c, "dasha", bx - 14 * sc, by - 19 * sc, sc, 0, false, false, "down");
-          S.drawCharacter(c, "misha", bx + 0 * sc, by - 19 * sc, sc, 0, false, false, "down");
-          c.restore();
-          if (cs.kind === "july_bench" && S.drawSodaCan) {
-            S.drawSodaCan(c, bx - 2, by - 10, 2);
-          }
-          S.drawPixelHeart(c, bx - 6, by - 56 + Math.round(Math.sin(t * 5) * 2), 2, "#ff4d6d", "#ffe07d");
-        },
+        hiRes: isHdChars,
+        draw: drawBenchScene,
       });
     } else if (tcar.driving) {
       actors.push({
+        x: state.player.x,
         y: state.player.y + 4,
         draw: (c) => {
           const bob = state.player.frame !== 0 ? (Math.floor(t * 18) % 2) * 2 : 0;
@@ -3163,14 +3207,19 @@
         },
       });
     } else {
+      const drawCoupleFn = (c) => drawCoupleOnMap(c, t, false);
+      if (isHdChars) hiResDrawList.push(drawCoupleFn);
       actors.push({
+        x: state.player.x,
         y: state.player.y + 4,
-        draw: (c) => drawCoupleOnMap(c, t, false),
+        hiRes: isHdChars,
+        draw: drawCoupleFn,
       });
       const curCh = TW.monthAt(state.player.x);
       if (state.story.bonya && (curCh === 4 || curCh === 5) && S && S.drawPuppy) {
         const behind = state.player.dir === "left" ? 34 : -34;
         actors.push({
+          x: state.player.x + behind,
           y: state.player.y + 6,
           draw: (c) => S.drawPuppy(c, Math.round(state.player.x + behind), Math.round(state.player.y + 6), 2.4, t),
         });
@@ -3179,6 +3228,7 @@
 
     if (state.mapSparks.length) {
       actors.push({
+        x: state.player.x,
         y: TW.H + 100,
         draw: (c) => {
           state.mapSparks.forEach((sp) => {
@@ -3193,6 +3243,8 @@
       });
     }
 
+    const useHiResSplit = isHdChars && hiResDrawList.length > 0;
+    const fgOut = [];
     TW.draw(mapPixCtx, camX, camY, vw, vh, t, {
       actors,
       openedChests: state.trail.opened,
@@ -3202,11 +3254,33 @@
       walkToS: state.trail.targetS,
       story: state.story,
       isChestLocked,
+      hiResSplit: useHiResSplit,
+      splitX: playerSortX,
+      splitY: playerSortY,
+      fgOut,
     });
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(mapPixCanvas, 0, 0, vw, vh);
+    if (useHiResSplit) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(-camX, -camY);
+      for (let i = 0; i < hiResDrawList.length; i++) hiResDrawList[i](ctx);
+      ctx.restore();
+      if (fgOut.length) {
+        mapFgPixCtx.save();
+        mapFgPixCtx.setTransform(1, 0, 0, 1, 0, 0);
+        mapFgPixCtx.clearRect(0, 0, pw, ph);
+        mapFgPixCtx.setTransform(0.5, 0, 0, 0.5, 0, 0);
+        mapFgPixCtx.imageSmoothingEnabled = false;
+        mapFgPixCtx.translate(-camX, -camY);
+        for (let i = 0; i < fgOut.length; i++) fgOut[i].draw(mapFgPixCtx);
+        mapFgPixCtx.restore();
+        ctx.drawImage(mapFgPixCanvas, 0, 0, vw, vh);
+      }
+    }
     if (cs && cs.kind === "july_bench") {
       ctx.fillStyle = "rgba(255, 140, 60, 0.18)";
       ctx.fillRect(0, 0, vw, vh);
@@ -3285,6 +3359,54 @@
         runSceneTransition(() => showScreen("title"));
       });
     }
+
+    const syncCharModeButtons = () => {
+      const S = window.PixelSprites;
+      if (!S || !S.getCharRes) return;
+      const isHd = S.getCharRes() === "64";
+      const isJeans = S.getDashaAutumnPants && S.getDashaAutumnPants() === "jeans";
+      ["btn-char-res", "btn-int-char-res"].forEach((id) => {
+        const el = $(id);
+        if (!el) return;
+        el.textContent = isHd ? "HD" : "32px";
+        el.classList.toggle("is-hd-active", isHd);
+      });
+      const bp = $("btn-dasha-pants");
+      if (bp) {
+        bp.textContent = isJeans ? "Джинсы" : "Сапоги";
+        bp.classList.toggle("is-hd-active", isJeans);
+      }
+      if ($("rotate-couple") && S.getCoupleDataURL) {
+        $("rotate-couple").src = S.getCoupleDataURL(0, "winter");
+      }
+    };
+
+    ["btn-char-res", "btn-int-char-res"].forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener("click", () => {
+        const S = window.PixelSprites;
+        if (!S || !S.setCharRes) return;
+        playSfx("click");
+        const next = S.getCharRes() === "64" ? "32" : "64";
+        S.setCharRes(next);
+        syncCharModeButtons();
+      });
+    });
+
+    const btnPants = $("btn-dasha-pants");
+    if (btnPants) {
+      btnPants.addEventListener("click", () => {
+        const S = window.PixelSprites;
+        if (!S || !S.setDashaAutumnPants) return;
+        playSfx("click");
+        const next = S.getDashaAutumnPants() === "jeans" ? "boots" : "jeans";
+        S.setDashaAutumnPants(next);
+        syncCharModeButtons();
+      });
+    }
+
+    syncCharModeButtons();
   }
 
   // ТОЛЬКО НАШИ РЕАЛЬНЫЕ МЕСТА НА КАРТЕ (Медведевская гимназия, Маршрутка №30, Остановка Даши, Астрон)!
@@ -3372,6 +3494,8 @@
   // Единый 16-битный пиксельный буфер для карты и интерьеров (каждый арт-пиксель = ровно 2×2 на экране!)
   const mapPixCanvas = document.createElement("canvas");
   const mapPixCtx = mapPixCanvas.getContext("2d");
+  const mapFgPixCanvas = document.createElement("canvas");
+  const mapFgPixCtx = mapFgPixCanvas.getContext("2d");
 
   function startMapLoop() {
     if (state.mapAnimId) return;
@@ -3425,6 +3549,8 @@
         canvas.height = artH * 2;
         mapPixCanvas.width = artW;
         mapPixCanvas.height = artH;
+        mapFgPixCanvas.width = artW;
+        mapFgPixCanvas.height = artH;
       }
       CrispText.resizeText(cw, ch);
     }
@@ -4463,17 +4589,19 @@
     ctx.fillRect(x, y + u, 2 * u, u);
   }
 
-  // Сцепленные ладони 2–3 арт-пикселя как естественное продолжение рук Миши и Даши (MCP 32x32)
-  function drawHoldingHands(ctx, px, dy, sc, winter, dir, frame, forceIndoor) {
-    const u = forceIndoor ? 1 : 2;
+  // Сцепленные ладони 2–3 арт-пикселя как естественное продолжение рук Миши и Даши
+  function drawHoldingHands(ctx, px, dy, sc, seasonOrWinter, dir, frame) {
+    const u = 2;
+    const isWinter = seasonOrWinter === "winter" || seasonOrWinter === true;
+    const isAutumn = seasonOrWinter === "spring" || seasonOrWinter === "autumn";
     const snap = (v) => Math.round(v / u) * u;
     const swing = frame === 1 ? -u : frame === 3 ? u : 0;
     const side = dir === "left" || dir === "right";
     const out = "#1c1418";
-    const skin = winter ? "#252938" : "#f6be98";
-    const skinSh = winter ? "#1a1d28" : "#dfa07a";
-    const sleeveM = winter ? "#26334a" : "#261c22";
-    const sleeveD = winter ? "#4d2230" : "#f6be98";
+    const skin = isWinter ? "#252938" : "#f4c29e";
+    const skinSh = isWinter ? "#1a1d28" : "#dca07a";
+    const sleeveM = isWinter ? "#20232d" : (isAutumn ? "#222533" : "#221e28");
+    const sleeveD = isWinter ? "#20232e" : (isAutumn ? "#583824" : "#f4c29e");
 
     const footY = dy + 23 * sc;
     const hy = snap(footY - 9 * u) + (side ? 0 : swing);
@@ -4503,15 +4631,16 @@
     }
   }
 
-  function drawEmotePose(ctx, px, py, sc, winter, t) {
+  function drawEmotePose(ctx, px, py, sc, season, t) {
     const S = window.PixelSprites;
     const em = state.emote;
+    const isWinter = season === "winter" || season === true;
     const snap = (v) => Math.round(v / 2) * 2;
     const ease = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k));
     const baseY = py - 23 * sc;
     const inK = em.t / 0.3;
     const outK = (em.t - (em.dur - 0.32)) / 0.32;
-    const armCol = winter ? "#24212c" : "#f0c4a4";
+    const armCol = isWinter ? "#242733" : (season === "spring" || season === "autumn" ? "#583824" : "#f0c4a4");
 
     if (em.kind === "spin") {
       const ang = em.t * 7.5;
@@ -4522,8 +4651,8 @@
       const dY = baseY - lift + Math.sin(ang) * 2 * sc;
       const mDir = Math.cos(ang) >= 0 ? "right" : "left";
       const dDir = Math.cos(ang) >= 0 ? "left" : "right";
-      const drawM = () => S.drawCharacter(ctx, "misha", snap(px - 8 * sc), snap(baseY), sc, 0, winter, false, mDir);
-      const drawD = () => S.drawCharacter(ctx, "dasha", snap(dCx - 8 * sc), snap(dY), sc, 1, winter, false, dDir);
+      const drawM = () => S.drawCharacter(ctx, "misha", snap(px - 8 * sc), snap(baseY), sc, 0, season, false, mDir);
+      const drawD = () => S.drawCharacter(ctx, "dasha", snap(dCx - 8 * sc), snap(dY), sc, 1, season, false, dDir);
       if (Math.sin(ang) > 0) { drawM(); drawD(); } else { drawD(); drawM(); }
       ctx.fillStyle = "#17141a";
       ctx.fillRect(snap(Math.min(px, dCx)) - 2, snap(baseY + 13 * sc) - 2, snap(Math.abs(dCx - px)) + 4, snap(2 * sc) + 4);
@@ -4555,8 +4684,8 @@
 
     const dCx = px - gap * sc;
     const mCx = px + gap * sc;
-    S.drawCharacter(ctx, "dasha", snap(dCx - 8 * sc), snap(baseY - dLift * sc), sc, 0, winter, false, "right");
-    S.drawCharacter(ctx, "misha", snap(mCx - 8 * sc), snap(baseY - mLift * sc), sc, 0, winter, false, "left");
+    S.drawCharacter(ctx, "dasha", snap(dCx - 8 * sc), snap(baseY - dLift * sc), sc, 0, season, false, "right");
+    S.drawCharacter(ctx, "misha", snap(mCx - 8 * sc), snap(baseY - mLift * sc), sc, 0, season, false, "left");
 
     if (em.kind === "hug" && gap < 6) {
       const x0 = snap(dCx - 3 * sc);
@@ -4565,10 +4694,10 @@
       ctx.fillRect(x0 - 2, snap(baseY + 14 * sc) - 2, w + 4, snap(2 * sc) + 4);
       ctx.fillStyle = armCol;
       ctx.fillRect(x0, snap(baseY + 14 * sc), w, snap(2 * sc));
-      drawRoundHand(ctx, x0 - 4, snap(baseY + 13 * sc), winter);
+      drawRoundHand(ctx, x0 - 4, snap(baseY + 13 * sc), isWinter);
       ctx.fillStyle = "#17141a";
       ctx.fillRect(x0 + 4, snap(baseY + 11 * sc) - 2, snap(w * 0.6) + 4, snap(1.5 * sc) + 4);
-      ctx.fillStyle = winter ? "#2e2a38" : "#ecbea0";
+      ctx.fillStyle = isWinter ? "#242733" : (season === "spring" || season === "autumn" ? "#222533" : "#ecbea0");
       ctx.fillRect(x0 + 6, snap(baseY + 11 * sc), snap(w * 0.6), snap(1.5 * sc));
     }
     if (extra === "kiss") {
@@ -4590,9 +4719,10 @@
     const p = state.player;
     const sc = forceIndoor ? 2.4 : 2;
     const dir = p.dir || "down";
-    const winter = !forceIndoor
-      ? (window.TrailWorld ? window.TrailWorld.seasonAt(p.x) === "winter" : true)
-      : (state.interior && state.interior.landmark === "dasha_house");
+    const season = !forceIndoor
+      ? (window.TrailWorld ? window.TrailWorld.seasonAt(p.x) : "winter")
+      : ((state.interior && state.interior.landmark === "dasha_house") ? "winter" : "summer");
+    const winter = season === "winter";
     const celebrateHop = state.celebrateTimer > 0 ? Math.round(Math.abs(Math.sin(t * 14)) * 5) * 2 : 0;
     const bob = (p.frame === 0 ? (Math.sin(t * 3) > 0.3 ? 2 : 0) : 0) + celebrateHop;
     const px = Math.round(p.x / 2) * 2;
@@ -4602,7 +4732,7 @@
     if (state.yardQuest && (state.yardQuest.stage === "fight" || state.yardQuest.stage === "intro" || state.yardQuest.stage === "lost")) {
       drawPixelPad(ctx, px, py + 4, Math.round(7 * sc), Math.round(2.5 * sc), "rgba(18, 26, 48, 0.32)", "rgba(18, 26, 48, 0.12)");
       const dy = Math.round((py - 23 * sc - bob) / 2) * 2;
-      window.PixelSprites.drawCharacter(ctx, "misha", Math.round((px - 8 * sc) / 2) * 2, dy, sc, p.frame, true, false, dir);
+      window.PixelSprites.drawCharacter(ctx, "misha", Math.round((px - 8 * sc) / 2) * 2, dy, sc, p.frame, "winter", false, dir);
       return;
     }
 
@@ -4614,7 +4744,7 @@
 
     // Обнимашки на месте: объятие, чмок, кружение, бум лбами, сердечки
     if (state.emote) {
-      drawEmotePose(ctx, px, py, sc, winter, t);
+      drawEmotePose(ctx, px, py, sc, season, t);
       return;
     }
 
@@ -4623,16 +4753,16 @@
       const sep = forceIndoor ? 5 * sc : 8;
       const mishaX = Math.round((px - 8 * sc + lead * sep) / 2) * 2;
       const dashaX = Math.round((px - 8 * sc - lead * sep) / 2) * 2;
-      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - 2, sc, mishaFrame, winter, false, dir);
-      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + 2, sc, p.frame, winter, false, dir);
+      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - 2, sc, mishaFrame, season, false, dir);
+      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + 2, sc, p.frame, season, false, dir);
     } else {
       const dashaX = Math.round((px - (forceIndoor ? 14 * sc : 28)) / 2) * 2;
       const mishaX = Math.round((px - (forceIndoor ? 2 * sc : 4)) / 2) * 2;
-      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy, sc, p.frame, winter, false, dir);
-      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy, sc, mishaFrame, winter, false, dir);
+      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy, sc, p.frame, season, false, dir);
+      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy, sc, mishaFrame, season, false, dir);
     }
     // Идём за ручку: маленькие сцепленные кисти 2–3 арт-px продолжением руки
-    drawHoldingHands(ctx, px, dy, sc, winter, dir, p.frame, forceIndoor);
+    drawHoldingHands(ctx, px, dy, sc, season, dir, p.frame);
     window.PixelSprites.drawPixelHeart(ctx, px - 6, dy - 10 + Math.round(Math.sin(t * 4)) * 2, forceIndoor ? 1.5 : 2, "#ff4d6d", "#ffd0d9");
 
     // Пиксельный пар изо рта на морозе!
@@ -7200,7 +7330,9 @@
     ctx.imageSmoothingEnabled = false;
 
     const month = DATA.months[state.currentMonthIdx];
-    const isWinter = !month || month.season === "winter";
+    const calSeason = (month && month.season)
+      || ["winter", "winter", "spring", "spring", "spring", "summer", "summer", "summer", "autumn", "autumn", "autumn", "winter"][state.currentMonthIdx]
+      || "winter";
     const sc = 3;
     const dir = calWalker.dir || "down";
     const f = calWalker.frame || 0;
@@ -7218,11 +7350,11 @@
       const lead = dir === "right" ? 1 : -1;
       const mishaX = 24 + lead * 14;
       const dashaX = 24 - lead * 14;
-      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - 2, sc, mishaFrame, isWinter, false, dir);
-      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + 2, sc, f, isWinter, false, dir);
+      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - 2, sc, mishaFrame, calSeason, false, dir);
+      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + 2, sc, f, calSeason, false, dir);
     } else {
-      window.PixelSprites.drawCharacter(ctx, "dasha", 8, dy + 1, sc, f, isWinter, false, dir);
-      window.PixelSprites.drawCharacter(ctx, "misha", 40, dy, sc, mishaFrame, isWinter, false, dir);
+      window.PixelSprites.drawCharacter(ctx, "dasha", 8, dy + 1, sc, f, calSeason, false, dir);
+      window.PixelSprites.drawCharacter(ctx, "misha", 40, dy, sc, mishaFrame, calSeason, false, dir);
     }
 
     if (!calWalker.walking) {

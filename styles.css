@@ -720,6 +720,18 @@ html.force-touch .editor-fab {
 .trail-sq-btn:hover { filter: brightness(1.04); }
 .trail-sq-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #24191e; }
 .trail-sq-btn.is-music-on { background: #588247; }
+.trail-pill-btn {
+  width: auto;
+  min-width: 36px;
+  padding: 0 8px;
+  font-size: 8px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.trail-pill-btn.is-hd-active {
+  background: #f5cf5b;
+  color: #17141a;
+}
 
 .trail-bottom-nav {
   position: absolute;
@@ -2697,6 +2709,7 @@ html.force-touch .emote-btn {
   }
   .trail-ch-btn { font-size: 8px; padding: 2px 4px; }
   .trail-sq-btn { width: 30px; height: 30px; font-size: 8px; }
+  .trail-sq-btn.trail-pill-btn { width: auto; min-width: 32px; padding: 0 6px; }
   .trail-bottom-nav { bottom: 8px; gap: 6px; }
   .trail-prev-btn { padding: 7px 10px; font-size: 8px; }
   .trail-next-btn { padding: 7px 15px; font-size: 8px; min-width: 168px; }

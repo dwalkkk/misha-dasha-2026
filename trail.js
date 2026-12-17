@@ -1470,7 +1470,7 @@
       if (it.kind === "pond" || it.kind === "park_fountain") {
         drawDecorItem(pctx, it, t, story);
       } else {
-        renderList.push({ y: it.y, draw: (c) => drawDecorItem(c, it, t, story) });
+        renderList.push({ x: it.x, y: it.y, draw: (c) => drawDecorItem(c, it, t, story) });
       }
     }
 
@@ -1480,6 +1480,7 @@
       storyPoints.flowers.forEach((fl) => {
         if (fl.x < minX || fl.x > maxX || picked.includes(fl.id)) return;
         renderList.push({
+          x: fl.x,
           y: fl.y,
           draw: (c) => S.drawTrailFlower(c, fl.x, fl.y, 2.4, t, fl.colorIdx),
         });
@@ -1531,6 +1532,7 @@
         const isNext = o.nextChest === sp.monthIdx || o.nearSpotId === sp.id;
         const s1Chest = inStage1Autumn(sp.x) && S.drawStage1AutumnChest;
         renderList.push({
+          x: sp.x,
           y: sp.y,
           draw: (c) => s1Chest
             ? S.drawStage1AutumnChest(c, sp.x, sp.y, 2, { open: isOpen, glow: isNext || !isOpen, locked: isLocked, t })
@@ -1539,6 +1541,7 @@
       } else if (sp.kind === "building") {
         const s1House = inStage1Autumn(sp.x) && sp.landmark === "dasha_house" && S.drawStage1DashaHouse;
         renderList.push({
+          x: sp.x,
           y: sp.y,
           draw: (c) => s1House
             ? S.drawStage1DashaHouse(c, sp.x, sp.y, 2, t)
@@ -1547,18 +1550,21 @@
       } else if (sp.kind === "memory") {
         const img = getThumbImage(sp.thumbSrc);
         renderList.push({
+          x: sp.x,
           y: sp.y,
           draw: (c) => S.drawPhotoSign(c, sp.x, sp.y, 2, img),
         });
       } else if (sp.kind === "story") {
         if (sp.storyId === "bonya" && !(story && story.bonya) && S.drawPuppy) {
           renderList.push({
+            x: sp.x,
             y: sp.y,
             draw: (c) => S.drawPuppy(c, sp.x, sp.y, 2.8, t),
           });
         } else if (sp.storyId === "july_bench" && story && story.july === 2) {
           // Подсвечиваем нашу лавочку, когда газява и хрумки уже куплены!
           renderList.push({
+            x: sp.x,
             y: sp.y - 1,
             draw: (c) => {
               const bob = Math.round(Math.sin(t * 5) * 3);
@@ -1567,6 +1573,7 @@
           });
         } else if (sp.storyId === "pond" && !(story && story.pond)) {
           renderList.push({
+            x: sp.x,
             y: sp.y + 1,
             draw: (c) => {
               const bob = Math.round(Math.sin(t * 4.5) * 2);
@@ -1575,6 +1582,7 @@
           });
         } else if (sp.storyId === "sep_home" && !(story && story.sep)) {
           renderList.push({
+            x: sp.x,
             y: sp.y + 1,
             draw: (c) => {
               const bob = Math.round(Math.sin(t * 4.5) * 2);
@@ -1584,6 +1592,7 @@
         }
       } else if (sp.kind === "finale") {
         renderList.push({
+          x: sp.x,
           y: sp.y,
           draw: (c) => S.drawHeartGate(c, sp.x, sp.y, 3, t),
         });
@@ -1595,8 +1604,17 @@
     }
 
     renderList.sort((a, b) => a.y - b.y);
+    const useHiResSplit = Boolean(o.hiResSplit && Array.isArray(o.fgOut));
+    const splitY = typeof o.splitY === "number" ? o.splitY : Infinity;
+    const splitX = typeof o.splitX === "number" ? o.splitX : 0;
     for (let i = 0; i < renderList.length; i++) {
-      renderList[i].draw(pctx);
+      const item = renderList[i];
+      if (useHiResSplit && item.hiRes) continue;
+      if (useHiResSplit && item.y > splitY && (item.x == null || Math.abs(item.x - splitX) <= 220)) {
+        o.fgOut.push(item);
+        continue;
+      }
+      item.draw(pctx);
     }
 
     pctx.restore();

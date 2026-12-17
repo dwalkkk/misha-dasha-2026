@@ -3363,13 +3363,20 @@
     const syncCharModeButtons = () => {
       const S = window.PixelSprites;
       if (!S || !S.getCharRes) return;
-      const isHd = S.getCharRes() === "64";
+      const is64 = S.getCharRes() === "64";
       const isJeans = S.getDashaAutumnPants && S.getDashaAutumnPants() === "jeans";
+      const isSlim = S.getDashaSlim ? S.getDashaSlim() : true;
       ["btn-char-res", "btn-int-char-res"].forEach((id) => {
         const el = $(id);
         if (!el) return;
-        el.textContent = isHd ? "HD" : "32px";
-        el.classList.toggle("is-hd-active", isHd);
+        el.textContent = is64 ? "64px" : "32px";
+        el.classList.toggle("is-hd-active", is64);
+      });
+      ["btn-dasha-slim", "btn-int-dasha-slim"].forEach((id) => {
+        const el = $(id);
+        if (!el) return;
+        el.textContent = isSlim ? "Стройн." : "Обычн.";
+        el.classList.toggle("is-hd-active", isSlim);
       });
       const bp = $("btn-dasha-pants");
       if (bp) {
@@ -3390,6 +3397,18 @@
         playSfx("click");
         const next = S.getCharRes() === "64" ? "32" : "64";
         S.setCharRes(next);
+        syncCharModeButtons();
+      });
+    });
+
+    ["btn-dasha-slim", "btn-int-dasha-slim"].forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener("click", () => {
+        const S = window.PixelSprites;
+        if (!S || !S.setDashaSlim) return;
+        playSfx("click");
+        S.setDashaSlim(!S.getDashaSlim());
         syncCharModeButtons();
       });
     });

@@ -2675,141 +2675,141 @@
       }
 
       case "kb_shop": {
-        // «КРАСНОЕ&БЕЛОЕ», бульвар 75-летия Победы, 7А — 16-bit Stardew Valley 3/4 фасад!
-        const O = "#332926";
-        if (PK) PK.shadowEllipse(ctx, x, y + 2 * s, 48, 5, s, 0.24);
+        // ВЫСОКАЯ 9-ЭТАЖКА «КРАСНОЕ&БЕЛОЕ» (бульвар 75-летия Победы, 7А) — 3/4 под углом вдоль дороги!
+        const O = "#2d2320";
+        const skewY = (rx) => Math.round((rx + 42) * -0.16); // наклон фасада вдоль кривой дороги!
+        const rpx = (dx, dy, w, h, col) => {
+          // Рисуем колонками по 2 арт-px, чтобы весь фасад и пристройка плавно шли под углом 3/4!
+          for (let ix = 0; ix < w; ix += 2) {
+            const cw = Math.min(2, w - ix);
+            px(dx + ix, dy + skewY(dx + ix), cw, h, col);
+          }
+        };
 
-        // Асфальт и светлый бордюр перед магазином
-        px(-48, -1, 96, 4, "#63676e");
-        px(-48, -1, 96, 1, "#8d929c");
-        px(-30, 2, 4, 1, "#e2e6ed");
-        px(26, 2, 4, 1, "#e2e6ed");
+        // Мягкая угловая тень основания (без наезда на дорогу)
+        for (let ix = -44; ix < 48; ix += 4) {
+          const sy = skewY(ix);
+          px(ix, sy + 1, 5, 4, "rgba(28, 20, 36, 0.28)");
+        }
+        // Тёмный асфальтовый отмосток и бордюр строго вдоль фасада под тем же углом
+        rpx(-44, -2, 84, 5, "#5c6068");
+        rpx(-44, -2, 84, 1, "#8d929c");
 
-        // ===== Нижние этажи 16-этажки «Ясной поляны» над пристройкой =====
-        const towerTop = -70;
-        px(-45, towerTop - 1, 90, 46, O);
-        px(-44, towerTop, 88, 44, "#eae6dd");
-        px(-44, towerTop, 88, 2, "#63483b");
-        for (let f = 0; f < 4; f++) {
-          const fy = towerTop + 3 + f * 10;
-          const topFloor = f === 0;
-          for (let b = 0; b < 8; b++) {
-            const bx = -43 + b * 11;
+        // ===== 1. БОКОВОЙ УХОДЯЩИЙ ВГЛУБЬ 3/4 ТОРЕЦ 9-ЭТАЖКИ (справа, x = 40..56) =====
+        const sideBaseY = skewY(40);
+        for (let sx = 0; sx < 16; sx += 2) {
+          const sy = sideBaseY - Math.round(sx * 0.45);
+          // 9 этажей боковой стены в глубокой 3/4 тени
+          px(40 + sx, sy - 114, 2, 115, sx === 14 ? O : "#8c573c");
+          px(40 + sx, sy - 114, 2, 2, O);
+          px(40 + sx, sy, 2, 1, O);
+          // Боковые узкие лестничные окошки на каждом этаже (2..9 этажи)
+          if (sx >= 4 && sx <= 10) {
+            for (let fl = 0; fl < 8; fl++) {
+              const fy = sy - 108 + fl * 11;
+              px(40 + sx, fy, 2, 5, sx === 6 ? "#394d66" : "#253345");
+              if (sx === 6 && fl % 3 === 1) px(40 + sx, fy + 1, 2, 3, "#f7d47c");
+            }
+          }
+          // Боковая часть 1-го торгового этажа (тёмно-оранжевый фриз + цоколь)
+          px(40 + sx, sy - 24, 2, 6, "#b03d0a");
+          px(40 + sx, sy - 18, 2, 17, "#4d382f");
+        }
+        // Косая крыша 3/4 сверху над всем 9-этажным корпусом
+        for (let sx = 0; sx < 16; sx += 2) {
+          const sy = -Math.round(sx * 0.45);
+          rpx(-42 + sx, -116 + sy, 82, 2, sx === 0 || sx === 14 ? O : (isWinter ? "#e8f2fc" : "#6b727d"));
+        }
+        // Лифтовая надстройка и телеантенна на крыше 9-этажки
+        rpx(-14, -125, 24, 9, O);
+        rpx(-13, -124, 22, 8, "#c2b8a8");
+        rpx(-13, -124, 22, 2, isWinter ? "#f0f7ff" : "#808791");
+        px(16, skewY(16) - 133, 1, 16, "#3a404d");
+        px(13, skewY(16) - 131, 7, 1, "#3a404d");
+        px(14, skewY(16) - 128, 5, 1, "#3a404d");
+
+        // ===== 2. 8 ЖИЛЫХ ЭТАЖЕЙ НАД ПРИСТРОЙКОЙ (ИТОГО 9 ЭТАЖЕЙ!) =====
+        const topFloorY = -114;
+        rpx(-43, topFloorY - 1, 84, 90, O);
+        rpx(-42, topFloorY, 82, 88, "#eae5db");
+        rpx(-42, topFloorY, 82, 2, "#6b4c3d");
+        for (let f = 0; f < 8; f++) {
+          const fy = topFloorY + 3 + f * 10.5;
+          const ify = Math.round(fy);
+          const isTopBand = f < 2;
+          for (let b = 0; b < 7; b++) {
+            const bx = -40 + b * 11;
             if (b % 2 === 0) {
-              // Остеклённая лоджия с небесными бликами
-              px(bx, fy, 10, 9, "#f4f5f2");
-              px(bx + 1, fy + 1, 8, 4, topFloor ? "#3862ad" : "#8b963e");
-              px(bx + 1, fy + 1, 8, 1, topFloor ? "#6e99e6" : "#b5bd59");
-              px(bx + 2, fy + 2, 2, 2, topFloor ? "#b8dcff" : "#d6de85");
-              px(bx + 1, fy + 6, 8, 2, "#d8dad4");
-              px(bx + 4, fy + 1, 1, 4, "#f4f5f2");
+              // Остеклённая лоджия с небесными бликами и цветами «Ясной поляны»
+              rpx(bx, ify, 10, 9, "#f3f4f0");
+              rpx(bx + 1, ify + 1, 8, 4, isTopBand ? "#3c69b5" : (f % 3 === 0 ? "#4e7c9e" : "#89943d"));
+              rpx(bx + 1, ify + 1, 8, 1, isTopBand ? "#74a1ed" : "#b8c064");
+              rpx(bx + 2, ify + 2, 2, 2, "#dff0ff");
+              rpx(bx + 1, ify + 6, 8, 2, "#d4d6cf");
+              px(bx + 5, ify + skewY(bx + 5) + 1, 1, 4, "#f3f4f0");
             } else {
-              // Фактурная терракотовая кирпичная вставка с окном
-              px(bx, fy, 10, 9, "#bf6d43");
-              px(bx, fy, 10, 1, "#d9855b");
-              px(bx, fy + 8, 10, 1, "#9e5530");
-              px(bx + 3, fy + 2, 4, 5, "#f4f5f2");
-              px(bx + 4, fy + 3, 2, 3, (f + b) % 3 === 0 ? "#ffe28a" : "#3a5775");
+              // Терракотовая кирпичная секция + окно квартиры (часть окон светится тёплым светом!)
+              rpx(bx, ify, 10, 9, "#bf6b41");
+              rpx(bx, ify, 10, 1, "#d98459");
+              rpx(bx, ify + 8, 10, 1, "#9a502c");
+              const lit = ((f * 5 + b * 3) % 4 === 0);
+              rpx(bx + 3, ify + 2, 4, 5, "#f4f5f2");
+              rpx(bx + 4, ify + 3, 2, 3, lit ? "#ffe388" : "#385573");
             }
           }
         }
-        px(40, towerTop + 2, 4, 42, "#63483b");
-        px(-22, towerTop + 2, 1, 42, "rgba(48, 34, 28, 0.32)");
-        px(-44, -28, 88, 2, "#a3a9b0");
+        // Тёмный межэтажный пояс-карниз над 1-м этажом
+        rpx(-42, -28, 82, 2, "#8f969e");
 
-        // ===== Торговая пристройка с 4-тоновым оранжевым фризом и витринами =====
-        px(-45, -26, 90, 26, O);
-        px(-44, -25, 88, 7, "#eb5812");
-        px(-44, -25, 88, 1, "#ff8c4d");
-        px(-44, -24, 88, 1, "#ff7229");
-        px(-44, -19, 88, 1, "#b33d09");
-        for (let sx = -38; sx < 44; sx += 8) {
-          px(sx, -24, 1, 5, "#c9450a");
-          px(sx + 1, -24, 1, 5, "#ff7d3b");
-        }
-        // Витражи в белых рамах (сквозь стекло видны полки с газявой и хрумками!)
-        px(-44, -18, 88, 15, "#eff2ee");
-        for (let vx = -43; vx < 43; vx += 6) {
-          px(vx, -17, 5, 2, "#2c343d");
-          px(vx, -14, 5, 6, "#202730");
-          px(vx, -7, 5, 3, "#262e38");
-          // Подсвеченные товары за витриной К&Б слева и в центре
+        // ===== 3. 1-Й ЭТАЖ: «КРАСНОЕ&БЕЛОЕ» + ВИТРИНЫ + АПТЕКА ПОД ТЕМ ЖЕ УГЛОМ =====
+        rpx(-43, -26, 84, 26, O);
+        // Фирменный оранжево-красный торговый фриз
+        rpx(-42, -25, 82, 7, "#e85410");
+        rpx(-42, -25, 82, 1, "#ff8b4a");
+        rpx(-42, -19, 82, 1, "#ad3908");
+        // Красно-белая фирменная полоса вывески К&Б слева и в центре
+        rpx(-38, -24, 30, 5, "#d62424");
+        rpx(-8, -24, 24, 5, "#f5f4f0");
+        // Зелёный светящийся крест аптеки справа
+        const ax = 24;
+        const ay = skewY(ax) - 23;
+        px(ax, ay - 1, 3, 5, "#24a344");
+        px(ax - 1, ay, 5, 3, "#3bd162");
+        px(ax, ay, 3, 1, "#b2ffc6");
+
+        // Витрины с газявой и хрумками за стеклом
+        rpx(-42, -18, 82, 15, "#eef2ee");
+        for (let vx = -40; vx < 38; vx += 6) {
+          rpx(vx, -17, 5, 2, "#2a323b");
+          rpx(vx, -14, 5, 6, "#1f262e");
+          rpx(vx, -7, 5, 3, "#252d36");
           if (vx < 10) {
-            px(vx + 1, -12, 1, 2, "#ff5964"); // газява
-            px(vx + 3, -12, 1, 2, "#ffd166"); // хрумки
-            px(vx + 2, -10, 2, 1, "#6ec6ff");
+            px(vx + 1, skewY(vx) - 12, 1, 2, "#ff5964");
+            px(vx + 3, skewY(vx) - 12, 1, 2, "#ffd166");
           }
-          px(vx + 1, -14, 1, 4, "rgba(185, 215, 245, 0.36)");
+          px(vx + 1, skewY(vx) - 14, 1, 4, "rgba(185, 218, 248, 0.35)");
         }
-        px(12, -4, 32, 3, "#4f372e");
 
-        // Аптека справа: светящийся зелёный крест и синяя табличка
-        drawPixelDitherHalo(px, 23, -22, 4, 4, "rgba(80, 230, 120, 0.24)", "rgba(80, 230, 120, 0.12)");
-        px(22, -24, 3, 5, "#28a848");
-        px(21, -23, 5, 3, "#3bd162");
-        px(22, -23, 3, 1, "#a8ffbe");
-        px(27, -23, 8, 1, "#ffffff");
-        px(27, -21, 6, 1, "#ffffff");
-        px(37, -24, 6, 3, "#1e56a0");
-        px(38, -23, 4, 1, "#ffffff");
-
-        // Кондиционер слева с решёткой вентилятора
-        px(-42, -11, 6, 8, "#e2e6eb");
-        px(-41, -10, 4, 6, "#b5bcc7");
-        px(-40, -9, 2, 4, "#6f7785");
-
-        // Плиточное крыльцо 3/4, ступеньки с жёлтой полосой и пандус
-        px(-24, -4, 40, 4, "#30353d");
-        px(-24, -4, 40, 1, "#555d69");
-        for (let tx = -22; tx < 16; tx += 5) px(tx, -3, 1, 3, "#3d434d");
-        px(-30, -3, 6, 3, "#3d434d");
-        px(-28, -2, 4, 2, "#555d69");
-        px(-30, 0, 6, 1, "#f0c424");
-        for (let r = 0; r < 24; r++) px(16 + r, -4 + Math.floor(r / 6), 1, 4 - Math.floor(r / 6), "#353b45");
-
-        // ===== Объёмный серый входной портал К&Б =====
-        px(-17, -31, 30, 30, O);
-        px(-16, -30, 28, 8, "#8f959e");
-        px(-16, -30, 28, 1, "#b8bec7");
-        px(-16, -29, 28, 1, "#a3a9b3");
-        px(-16, -23, 28, 1, "#6b7078");
-        px(-16, -22, 3, 19, "#8f959e");
-        px(-15, -22, 1, 19, "#b8bec7");
-        px(9, -22, 3, 19, "#8f959e");
-        px(11, -22, 1, 19, "#6b7078");
-        // Светящаяся ниша входа
-        px(-13, -22, 22, 2, "#636870");
-        px(-11, -21, 9, 1, "#fff9d6");
-        drawPixelDitherHalo(px, -7, -14, 7, 7, "rgba(255, 240, 185, 0.20)", "rgba(255, 220, 140, 0.10)");
-        // Белая стеклянная дверь К&Б с тёплым светом магазина внутри
-        px(-11, -19, 9, 16, "#f2f4f0");
-        px(-10, -18, 3, 14, "#28323d");
-        px(-6, -18, 3, 14, "#28323d");
-        px(-10, -17, 2, 4, "#6f99bd");
-        px(-6, -17, 2, 4, "#6f99bd");
-        px(-10, -11, 7, 1, "#f2f4f0");
-        px(-10, -7, 2, 2, "#e02828");
-        px(-2, -14, 2, 2, "#e02828");
-        // Соседняя дверь аптеки
-        px(0, -21, 8, 2, "#2c3038");
-        px(1, -20, 6, 1, "#d2d6de");
-        px(0, -19, 8, 16, "#2c3038");
-        px(1, -18, 6, 14, "#404a54");
-        px(2, -17, 2, 4, "#7ea6c7");
-        px(3, -13, 2, 2, "#f59031");
-        px(-1, -16, 1, 12, "#eb5812");
-        px(-2, -16, 1, 5, "#eb5812");
-        px(8, -16, 1, 12, "#eb5812");
-        px(9, -16, 1, 5, "#eb5812");
-
-        // Металлические перила с верхним бликом
-        px(-24, -9, 40, 1, "#262b33");
-        px(-24, -10, 40, 1, "rgba(180, 192, 210, 0.45)");
-        for (let rx = -24; rx <= 15; rx += 3) px(rx, -9, 1, 5, "#262b33");
-        for (let r = 0; r < 6; r++) px(-30 + r, -6 - Math.floor(r / 2), 1, 1, "#262b33");
-        px(-30, -6, 1, 4, "#262b33");
-        for (let r = 0; r < 26; r++) px(16 + r, -9 + Math.floor(r / 6), 1, 1, "#262b33");
-        for (let r = 0; r < 26; r += 4) px(16 + r, -9 + Math.floor(r / 6), 1, 4, "#262b33");
+        // Объёмный входной портал К&Б + крыльцо со ступеньками и перилами
+        const doorX = -16;
+        const dsy = skewY(doorX);
+        px(doorX - 1, dsy - 29, 24, 28, O);
+        px(doorX, dsy - 28, 22, 6, "#8d939c");
+        px(doorX, dsy - 28, 22, 1, "#b8bec7");
+        px(doorX, dsy - 22, 2, 20, "#8d939c");
+        px(doorX + 20, dsy - 22, 2, 20, "#6b7078");
+        // Стеклянные двери К&Б с тёплым светом
+        px(doorX + 3, dsy - 20, 16, 17, "#f2f4f0");
+        px(doorX + 4, dsy - 19, 6, 15, "#28323d");
+        px(doorX + 12, dsy - 19, 6, 15, "#28323d");
+        px(doorX + 5, dsy - 18, 2, 4, "#74a1c7");
+        px(doorX + 13, dsy - 18, 2, 4, "#74a1c7");
+        px(doorX + 5, dsy - 8, 3, 2, "#e02828");
+        px(doorX + 13, dsy - 8, 3, 2, "#f0f2f0");
+        // Крыльцо и жёлтая ступенька
+        rpx(-22, -3, 34, 4, "#30353d");
+        rpx(-22, -3, 34, 1, "#555d69");
+        rpx(-22, 0, 12, 1, "#f0c424");
         break;
       }
 
@@ -4488,6 +4488,304 @@
     }
   }
 
+  /* ==================== РАЗНООБРАЗНАЯ ГОРОДСКАЯ АРХИТЕКТУРА И ПРОПЫ v57 ==================== */
+  function drawTownhouse2F(ctx, x, y, s, style, winter) {
+    const PK = window.PixelKit;
+    const step = Math.max(1, Math.round(s));
+    const bx = Math.round(x / step) * step;
+    const by = Math.round(y / step) * step;
+    const px = pxHelper(ctx, bx, by, step);
+    const pal = style === "sage"
+      ? { w: "#a8bfa8", hi: "#c7dbc7", sh: "#7f9680", roof: "green", trim: "#eef2eb" }
+      : style === "terracotta"
+        ? { w: "#cf8263", hi: "#e69e80", sh: "#a15c42", roof: "blue", trim: "#f5ebd8" }
+        : { w: "#e2c88f", hi: "#f5dfb0", sh: "#ba9f68", roof: "red", trim: "#f7f3e8" };
+    const O = "#342a26";
+    drawPixelOval(px, 2, 2, 26, 5, "rgba(28, 20, 38, 0.26)");
+    // 2 этажа стен + каменный цоколь + межэтажный карниз
+    px(-22, -32, 44, 33, O);
+    px(-21, -31, 42, 31, pal.w);
+    px(-21, -31, 42, 2, pal.sh);
+    px(-21, -17, 42, 2, pal.trim);
+    px(-21, -15, 42, 1, pal.sh);
+    px(-21, -3, 42, 3, "#6d6864");
+    px(-21, -3, 42, 1, "#948e88");
+    // Боковой правый объём 3/4
+    px(17, -31, 4, 28, pal.sh);
+    // Крыльцо и деревянная дверь с козырьком
+    px(-6, -13, 12, 13, O);
+    px(-5, -12, 10, 12, "#6b4228");
+    px(-4, -11, 8, 4, "#96603b");
+    px(-7, -14, 14, 2, "#3a404c");
+    px(-8, 0, 16, 2, "#9a948c");
+    // Окна 1-го и 2-го этажа + балкончик на 2-м этаже
+    [[-18, -12], [9, -12], [-18, -27], [-4, -27], [9, -27]].forEach(([wx, wy], idx) => {
+      px(wx, wy, 7, 7, pal.trim);
+      px(wx + 1, wy + 1, 5, 5, (winter || idx % 2 === 0) ? "#ffdf85" : "#4d789e");
+      px(wx + 1, wy + 1, 2, 2, (winter || idx % 2 === 0) ? "#fff5c4" : "#8cc2eb");
+      px(wx + 3, wy + 1, 1, 5, pal.trim);
+    });
+    // Кованый балкончик по центру 2-го этажа
+    px(-7, -21, 13, 2, "#2a2f3a");
+    for (let rx = -6; rx <= 5; rx += 2) px(rx, -23, 1, 3, "#3c4352");
+    px(-7, -24, 13, 1, "#4c5566");
+    // Труба и высокая мансардная крыша
+    px(11, -50, 5, 11, O);
+    px(12, -49, 3, 9, "#a35339");
+    if (winter) px(11, -51, 5, 2, "#eef6ff");
+    if (PK) {
+      const rPal = PK.PAL.roof[pal.roof] || PK.PAL.roof.red;
+      PK.shingleRoof(ctx, bx - 25 * step, by - 45 * step, 50 * step, 14 * step, rPal, step, !!winter);
+    } else {
+      px(-24, -45, 48, 14, winter ? "#e5f0fc" : "#a34636");
+    }
+    // Слуховое окошко в мансарде
+    px(-4, -41, 8, 7, O);
+    px(-3, -40, 6, 5, pal.trim);
+    px(-2, -39, 4, 3, winter ? "#ffe694" : "#5d8db5");
+  }
+
+  function drawMidRise5F(ctx, x, y, s, style, winter) {
+    const step = Math.max(1, Math.round(s));
+    const bx = Math.round(x / step) * step;
+    const by = Math.round(y / step) * step;
+    const px = pxHelper(ctx, bx, by, step);
+    const pal = style === "panel"
+      ? { w: "#d6d4cc", hi: "#eae8e1", sh: "#aba89e", acc: "#8fa8ba" }
+      : style === "slate"
+        ? { w: "#b8c2cf", hi: "#d2dce8", sh: "#8994a3", acc: "#d6a96c" }
+        : { w: "#c97b59", hi: "#e09572", sh: "#965438", acc: "#e8dfc8" };
+    const O = "#2d2626";
+    drawPixelOval(px, 3, 2, 34, 6, "rgba(26, 20, 38, 0.28)");
+    // 5-этажный корпус 60×64 + правый затенённый торец 3/4
+    px(-31, -65, 62, 66, O);
+    px(-30, -64, 54, 64, pal.w);
+    px(24, -64, 6, 64, pal.sh);
+    px(-30, -64, 60, 2, pal.hi);
+    px(-30, -62, 60, 2, pal.sh);
+    // Каменный цоколь
+    px(-30, -5, 60, 5, "#595c63");
+    px(-30, -5, 60, 1, "#7c808a");
+    // Крыша + техбудка + антенны
+    px(-32, -68, 64, 4, O);
+    px(-31, -67, 62, 2, winter ? "#eef6ff" : "#676f7a");
+    px(-10, -74, 16, 6, O);
+    px(-9, -73, 14, 5, pal.sh);
+    px(14, -78, 1, 10, "#3a404d");
+    px(11, -76, 7, 1, "#3a404d");
+    // Подъезд с козырьком и вертикальная лента окон лестницы
+    px(-6, -13, 11, 13, O);
+    px(-5, -12, 9, 12, "#454c57");
+    px(-4, -10, 7, 10, "#2b3038");
+    px(-7, -14, 13, 2, "#353c47");
+    if (winter) px(-7, -15, 13, 1, "#f0f7ff");
+    for (let fl = 0; fl < 4; fl++) {
+      const fy = -57 + fl * 11;
+      px(-4, fy, 7, 7, "#3a4b5e");
+      px(-3, fy + 1, 5, 5, fl % 2 === 0 ? "#85b6db" : "#f7db86");
+      px(-1, fy + 1, 1, 5, "#eef2f5");
+    }
+    // 5 этажей квартир с балконами слева и справа
+    for (let fl = 0; fl < 5; fl++) {
+      const fy = -59 + fl * 11;
+      [-26, -15, 8, 17].forEach((wx, wi) => {
+        const lit = ((fl * 3 + wi * 5) % 4 === 0);
+        px(wx, fy, 6, 6, "#f0f2f0");
+        px(wx + 1, fy + 1, 4, 4, lit ? "#ffe388" : "#3d5e7d");
+        px(wx + 1, fy + 1, 2, 2, lit ? "#fff6cc" : "#7cb0d9");
+        // Балконы на 2..5 этажах
+        if (fl < 4 && (wi === 0 || wi === 2)) {
+          px(wx - 1, fy + 4, 8, 4, O);
+          px(wx, fy + 5, 6, 2, pal.acc);
+          if (winter) px(wx, fy + 4, 6, 1, "#eef6ff");
+        }
+      });
+    }
+  }
+
+  function drawKiosk(ctx, x, y, s, kind, t) {
+    const step = Math.max(1, Math.round(s));
+    const bx = Math.round(x / step) * step;
+    const by = Math.round(y / step) * step;
+    const px = pxHelper(ctx, bx, by, step);
+    const k = kind || "coffee";
+    const O = "#2d2420";
+    const main = k === "flowers" ? "#548a5b" : (k === "bakery" ? "#c98944" : "#5e4334");
+    const stripe1 = k === "flowers" ? "#ff7aa2" : (k === "bakery" ? "#f2b84b" : "#d94a38");
+    const stripe2 = "#f7f3eb";
+    drawPixelOval(px, 1, 2, 16, 3, "rgba(28, 20, 38, 0.25)");
+    px(-14, -18, 28, 19, O);
+    px(-13, -17, 26, 17, main);
+    px(-13, -6, 26, 6, shadeHex(main, 0.78));
+    // Большое окно-прилавок
+    px(-10, -14, 20, 8, "#262f3b");
+    px(-9, -13, 18, 6, k === "bakery" ? "#ffdf8c" : "#6ea1c7");
+    px(-8, -13, 5, 2, "#fff8d6");
+    px(-11, -6, 22, 2, "#e8dec8"); // подоконник-прилавок
+    // Полосатый маркиз-козырёк
+    px(-15, -21, 30, 5, O);
+    for (let sx = -14; sx < 14; sx += 4) {
+      px(sx, -20, 2, 4, stripe1);
+      px(sx + 2, -20, 2, 4, stripe2);
+    }
+    // Детали по типу киоска
+    if (k === "flowers") {
+      // Ведёрки с цветами перед витриной
+      [-10, -4, 3, 9].forEach((fx, fi) => {
+        px(fx, -3, 3, 4, "#4b5563");
+        px(fx - 1, -5, 5, 2, fi % 2 === 0 ? "#ff6b9d" : "#ffe066");
+        px(fx, -6, 3, 1, "#fff0f5");
+      });
+    } else if (k === "coffee") {
+      // Иконка чашки кофе и пар над крышей
+      px(-3, -26, 6, 5, O);
+      px(-2, -25, 4, 3, "#f7f3eb");
+      const steam = Math.round(Math.sin((t || 0) * 4));
+      px(-1 + steam, -28, 1, 2, "rgba(255,255,255,0.75)");
+      px(1 - steam, -29, 1, 2, "rgba(255,255,255,0.6)");
+    } else {
+      // Золотистый крендель-вывеска
+      px(-4, -26, 8, 5, O);
+      px(-3, -25, 6, 3, "#f5be4f");
+      px(-2, -24, 4, 1, "#fff0b3");
+    }
+  }
+
+  function drawGazebo(ctx, x, y, s, winter) {
+    const step = Math.max(1, Math.round(s));
+    const bx = Math.round(x / step) * step;
+    const by = Math.round(y / step) * step;
+    const px = pxHelper(ctx, bx, by, step);
+    const O = "#3a2518";
+    drawPixelOval(px, 0, 2, 22, 5, "rgba(28, 20, 38, 0.26)");
+    // Деревянный подиум-пол
+    px(-18, -3, 36, 5, O);
+    px(-17, -2, 34, 3, "#9c6d45");
+    px(-17, -2, 34, 1, "#bf8d5e");
+    // Внутренняя скамейка и перила
+    px(-12, -8, 24, 3, "#7a4e2c");
+    px(-16, -9, 32, 2, "#b58255");
+    // 4 резные стойки
+    [-16, -7, 6, 15].forEach((cx) => {
+      px(cx, -22, 2, 20, O);
+      px(cx, -22, 1, 19, "#c99666");
+    });
+    // Тёплый висящий фонарик под сводом
+    px(-1, -21, 3, 4, "#382b24");
+    px(0, -20, 1, 2, "#ffe880");
+    // Шатровая восьмигранная крыша с черепицей
+    for (let row = 0; row < 12; row++) {
+      const hw = 21 - Math.floor(row * 1.5);
+      const col = winter
+        ? (row % 2 === 0 ? "#e6f1fc" : "#d0e1f5")
+        : (row % 2 === 0 ? "#a64532" : "#8c3525");
+      px(-hw, -22 - row, hw * 2, 1, col);
+      px(-hw - 1, -22 - row, 1, 1, O);
+      px(hw, -22 - row, 1, 1, O);
+    }
+    px(-1, -35, 3, 2, "#e8be4a");
+  }
+
+  function drawBenchVariant(ctx, x, y, s, variant, withHeart, t) {
+    if (!variant || variant === "classic") {
+      drawBench(ctx, x, y, s, withHeart, t);
+      return;
+    }
+    if (variant === "boulevard") {
+      drawBoulevardBench(ctx, x, y, s);
+      return;
+    }
+    const step = Math.max(1, Math.round(s));
+    const px = pxHelper(ctx, Math.round(x), Math.round(y), step);
+    drawPixelOval(px, 0, 2, 11, 2, "rgba(28, 20, 38, 0.25)");
+    if (variant === "iron") {
+      // Кованая тёмно-зелёная парковая скамья с деревянными рейками
+      px(-10, -8, 20, 7, "#1b2b24");
+      px(-9, -7, 18, 2, "#7d5233");
+      px(-9, -4, 18, 2, "#9c6b46");
+      px(-10, -8, 2, 10, "#243b31");
+      px(8, -8, 2, 10, "#243b31");
+      px(-11, -5, 2, 2, "#3d6151");
+      px(9, -5, 2, 2, "#3d6151");
+    } else if (variant === "stone") {
+      // Каменная скверная скамья со светлой мраморной плитой
+      px(-11, -6, 22, 6, "#454a54");
+      px(-10, -5, 20, 3, "#cfd4de");
+      px(-10, -5, 20, 1, "#eef2fa");
+      px(-8, -2, 4, 4, "#7a808f");
+      px(4, -2, 4, 4, "#7a808f");
+    }
+    if (withHeart) {
+      const bob = Math.round(Math.sin((t || 0) * 4) * 1.2);
+      drawPixelHeart(ctx, Math.round(x + 7 * step), Math.round(y - 16 * step + bob), Math.max(1, Math.round(step * 0.7)), "#ff4d6d", "#ffd0d9");
+    }
+  }
+
+  function drawLampVariant(ctx, x, y, s, variant, lit) {
+    if (!variant || variant === "vintage") {
+      drawStreetlamp(ctx, x, y, s, lit);
+      return;
+    }
+    if (variant === "l_lamp") {
+      drawLLamp(ctx, x, y, s, lit !== false);
+      return;
+    }
+    const step = Math.max(1, Math.round(s));
+    const px = pxHelper(ctx, Math.round(x), Math.round(y), step);
+    const isLit = lit !== false;
+    if (variant === "double") {
+      // Двойной парковый фонарь с двумя тёплыми плафонами
+      drawPixelOval(px, 0, 1, 4, 1, "rgba(22, 18, 34, 0.25)");
+      px(-2, -2, 5, 3, "#252b38");
+      px(-1, -24, 3, 23, "#2e3647");
+      px(0, -24, 1, 22, "#515e78");
+      px(-7, -23, 15, 2, "#252b38");
+      [-7, 5].forEach((gx) => {
+        if (isLit) drawPixelDitherHalo(px, gx + 1, -24, 5, 5, "rgba(255, 232, 130, 0.24)", "rgba(255, 214, 96, 0.10)");
+        px(gx, -27, 3, 4, "#1e232e");
+        px(gx + 1, -26, 1, 2, isLit ? "#fff4a8" : "#7e8ea3");
+      });
+    } else if (variant === "bollard") {
+      // Низкий уютный садовый столбик-светильник
+      drawPixelOval(px, 0, 1, 3, 1, "rgba(22, 18, 34, 0.22)");
+      if (isLit) drawPixelDitherHalo(px, 0, -7, 4, 4, "rgba(255, 234, 140, 0.26)", "rgba(255, 210, 96, 0.12)");
+      px(-2, -10, 4, 11, "#262c38");
+      px(-1, -9, 2, 9, "#3d4657");
+      px(-1, -8, 2, 3, isLit ? "#fff2a3" : "#7d8b9e");
+    }
+  }
+
+  function drawPlanterUrn(ctx, x, y, s, season) {
+    const step = Math.max(1, Math.round(s));
+    const px = pxHelper(ctx, Math.round(x), Math.round(y), step);
+    drawPixelOval(px, 0, 1, 6, 2, "rgba(26, 20, 36, 0.22)");
+    px(-5, -5, 10, 6, "#4d4742");
+    px(-4, -4, 8, 4, "#b8afa2");
+    px(-5, -5, 10, 1, "#dfd8cc");
+    const leaf = season === "winter" ? "#3b6e58" : (season === "autumn" ? "#c96228" : "#44913b");
+    const bloom = season === "winter" ? "#eef6ff" : (season === "spring" ? "#ff99bb" : (season === "autumn" ? "#f5c242" : "#ff5978"));
+    px(-4, -8, 8, 3, leaf);
+    px(-3, -9, 6, 2, shadeHex(leaf, 1.2));
+    px(-3, -8, 2, 1, bloom);
+    px(1, -9, 2, 1, bloom);
+  }
+
+  function drawNoticeBoard(ctx, x, y, s, winter) {
+    const step = Math.max(1, Math.round(s));
+    const px = pxHelper(ctx, Math.round(x), Math.round(y), step);
+    drawPixelOval(px, 0, 1, 9, 2, "rgba(26, 20, 36, 0.22)");
+    px(-7, -15, 2, 16, "#4a2e1b");
+    px(5, -15, 2, 16, "#4a2e1b");
+    px(-9, -16, 18, 11, "#3d2415");
+    px(-8, -15, 16, 9, "#b38759");
+    // Пёстрые объявления и сердечко-записка
+    px(-6, -14, 4, 4, "#fff8dc");
+    px(-1, -13, 5, 4, "#d9ecff");
+    px(-5, -9, 4, 2, "#ffd1dc");
+    px(1, -8, 4, 2, "#fff2a6");
+    px(-10, -18, 20, 3, winter ? "#e8f2fc" : "#7a4427");
+  }
+
   window.PixelSprites = {
     drawCharacter,
     getCoupleDataURL,
@@ -4520,6 +4818,14 @@
     drawGopnik,
     drawPixelCat,
     drawLandmark,
+    drawTownhouse2F,
+    drawMidRise5F,
+    drawKiosk,
+    drawGazebo,
+    drawBenchVariant,
+    drawLampVariant,
+    drawPlanterUrn,
+    drawNoticeBoard,
     drawRoundTree,
     drawBush,
     drawRock,

@@ -518,10 +518,33 @@ html.force-touch .editor-fab {
   touch-action: none;
 }
 
-/* Режим тропинки: прячем старый HUD улицы; квест-плашка вверху по центру! */
-.app.on-trail .map-hud-top,
-.app.on-trail .minimap-wrap {
+/* Режим открытого мира: прячем интерьерный HUD, показываем мини-карту справа сверху! */
+.app.on-trail .map-hud-top {
   display: none !important;
+}
+
+.app.on-trail .minimap-wrap {
+  display: block !important;
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 56px);
+  right: calc(env(safe-area-inset-right) + 10px);
+  left: auto;
+  bottom: auto;
+  z-index: 7;
+  padding: 3px;
+  background: #f8f2e2;
+  border: 3px solid #17141a;
+  border-radius: 3px;
+  box-shadow: 0 4px 0 #17141a;
+  cursor: pointer;
+}
+
+.app.on-trail .minimap-wrap canvas {
+  display: block;
+  width: 156px;
+  height: 104px;
+  image-rendering: pixelated;
+  border: 1.5px solid #17141a;
 }
 
 .app.on-trail .gamepad-controls {
@@ -612,6 +635,87 @@ html.force-touch .editor-fab {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 3px 5px;
+}
+
+.trail-panel-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+
+.trail-tab-btn {
+  padding: 3px 5px;
+  border: 2px solid #17141a;
+  border-radius: 2px;
+  background: #e9dfc7;
+  color: #3a342e;
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  cursor: pointer;
+  line-height: 1.1;
+}
+
+.trail-tab-btn.is-active {
+  background: #f5d33f;
+  color: #17141a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.trail-quests-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 176px;
+}
+
+.trail-q-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 1.5px solid rgba(23, 20, 26, 0.22);
+  border-radius: 2px;
+  background: rgba(255, 252, 242, 0.72);
+  color: #1f1b24;
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  line-height: 1.15;
+}
+
+.trail-q-btn:hover {
+  background: rgba(245, 211, 63, 0.32);
+}
+
+.trail-q-btn.is-pinned {
+  background: #f5d33f;
+  border-color: #17141a;
+}
+
+.trail-q-btn.is-done {
+  background: #ddf2d8;
+  border-color: #2f6b36;
+  color: #1e4d24;
+}
+
+.trail-q-tag {
+  font-size: 10px;
+  color: #6b5f52;
+  white-space: nowrap;
+}
+
+.trail-q-btn.is-done .trail-q-tag {
+  color: #1f6b29;
+}
+
+.trail-prev-btn {
+  width: auto !important;
+  min-width: 68px;
+  padding: 0 10px !important;
+  font-size: 14px !important;
 }
 
 .trail-ch-btn {
@@ -2701,6 +2805,14 @@ html.force-touch .emote-btn {
     min-width: 108px;
   }
   .trail-chapters-head { padding-bottom: 3px; margin-bottom: 3px; }
+  .trail-panel-tabs { margin-bottom: 3px; gap: 3px; }
+  .trail-tab-btn { font-size: 10px; padding: 2px 4px; }
+  .trail-quests-list { max-width: 132px; gap: 2px; max-height: 126px; overflow-y: auto; }
+  .trail-q-btn { font-size: 9px; padding: 2px 4px; }
+  .trail-q-tag { font-size: 8px; }
+  .trail-prev-btn { min-width: 52px; padding: 0 7px !important; font-size: 10px !important; }
+  .app.on-trail .minimap-wrap { top: calc(env(safe-area-inset-top) + 46px); padding: 2px; }
+  .app.on-trail .minimap-wrap canvas { width: 108px; height: 72px; }
   .trail-ch-names { font-size: 8px; }
   .trail-ch-count { font-size: 8px; }
   .trail-chapters-list {

@@ -105,12 +105,18 @@
     gymLive: null,
     trailCar: { s: null, off: 72, driving: false, col: "#c23b4a", facingLeft: false, dir8: 0, vx: 0, vy: 0, wheelPhase: 0, brake: false, hornPulse: 0, exhaustT: 0 },
 
-    // Состояние тропинки 2026 (стиль референс-видео)
+    // Состояние открытого мира 2026 (Йошкар-Ола + Медведево, свободный 2D-выбор!)
     trail: {
       s: 230,
       off: 0,
+      x: null,
+      y: null,
+      targetX: null,
+      targetY: null,
       targetS: null,
       targetOff: null,
+      waypoint: null,
+      panelTab: "quests",
       pendingSit: null,
       lastBannerCh: -1,
       walkSpeed: 280,
@@ -121,6 +127,7 @@
       bannerTimer: null,
       lastRenderedChapter: -1,
       lastRenderedOpenedSize: -1,
+      lastRenderedQuestSig: "",
     },
 
     // Состояние живой маршрутки №30 (Медведево → остановка Даши → Астрон и обратно!)
@@ -183,8 +190,10 @@
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_TRAIL) || "null");
       if (raw && typeof raw === "object") {
-        if (typeof raw.s === "number" && Number.isFinite(raw.s)) {
-          state.trail.s = Math.max(80, Math.min(window.TrailWorld ? window.TrailWorld.length - 40 : 12000, raw.s));
+        if (typeof raw.x === "number" && typeof raw.y === "number" && Number.isFinite(raw.x) && Number.isFinite(raw.y)) {
+          const TW = window.TrailWorld;
+          state.trail.x = Math.max(110, Math.min((TW ? TW.W : 3840) - 110, raw.x));
+          state.trail.y = Math.max(120, Math.min((TW ? TW.H : 2560) - 110, raw.y));
         }
         if (Array.isArray(raw.opened)) {
           state.trail.opened = new Set(raw.opened.filter((n) => Number.isInteger(n) && n >= 0 && n < 12));
@@ -195,7 +204,9 @@
   function saveTrailState() {
     try {
       localStorage.setItem(STORAGE_TRAIL, JSON.stringify({
-        s: Math.round(state.trail.s),
+        x: Math.round(state.player.x || state.trail.x || 1160),
+        y: Math.round(state.player.y || state.trail.y || 640),
+        s: Math.round(state.trail.s || 0),
         opened: [...state.trail.opened],
       }));
     } catch {}
@@ -540,8 +551,8 @@
 
       if (window.TrailWorld) {
         const TW = window.TrailWorld;
-        const heroX = 220;
-        const heroY = Math.round(TW.yAtX(heroX));
+        const heroX = (TW.START_POS && TW.START_POS.x) || 1160;
+        const heroY = (TW.START_POS && TW.START_POS.y) || 640;
         const drift = Math.sin(elapsed * 0.45) * 18;
         const baseCamX = Math.max(0, Math.min(TW.W - vw, heroX - vw * 0.25 + drift));
         const baseCamY = Math.max(0, Math.min(Math.max(0, TW.H - vh), heroY - vh * 0.56));
@@ -1148,14 +1159,15 @@
     }
   }
 
-  function trailSurfaceAt(x, y, off) {
+  function trailSurfaceAt(x, y) {
     const TW = window.TrailWorld;
     if (!TW) return "grass";
-    if (TW.monthAt(x) === 6 && Math.abs(off) < 70) return "stone";
-    const season = TW.seasonAt(x);
-    if (season === "winter") return "snow";
-    if (season === "autumn") return Math.abs(off) < 22 ? "dirt" : "leaves";
-    return Math.abs(off) < 22 ? "dirt" : "grass";
+    const rt = typeof TW.roadTypeAt === "function" ? TW.roadTypeAt(x, y) : null;
+    if (rt === "blvd" || rt === "blvd_curb" || rt === "plaza") return "stone";
+    const season = TW.seasonAt(x, y);
+    if (season === "winter") return rt ? "stone" : "snow";
+    if (season === "autumn") return rt ? "dirt" : "leaves";
+    return rt ? "dirt" : "grass";
   }
 
   function interiorSurface() {
@@ -1184,7 +1196,7 @@
       Sfx.updateNature("winter", 0.30, 0);
       return;
     }
-    const season = TW.seasonAt(state.player.x);
+    const season = TW.seasonAt(state.player.x, state.player.y);
     const mode = season === "winter" ? "winter" : season === "autumn" ? "autumn" : "summer";
     let pondW = 0;
     if (TW.storyPoints && TW.storyPoints.juneBench) {
@@ -2096,25 +2108,23 @@
       return;
     }
 
-    // На тропе 2026 - показываем актуальный сюжетный шаг первой неоткрытой главы!
+    // Открытый 2D-мир 2026: показываем текущий район + активную цель (без линейных блокировок!)
+    const TW = window.TrailWorld;
+    const distInfo = TW && typeof TW.districtAt === "function"
+      ? TW.districtAt(state.player.x, state.player.y)
+      : { name: "Йошкар-Ола 2026" };
     if (state.trailCar && state.trailCar.driving) {
-      txt.textContent = "Катаемся, нажми E чтобы выйти";
+      txt.textContent = `${distInfo.name} · За рулём (E - выйти, H - сигнал)`;
       return;
     }
-    const curCh = state.trail.chapter;
-    const curReq = curCh >= 0 && curCh < 12 ? storyRequirement(curCh) : null;
-    if (curReq) {
-      txt.textContent = curReq.quest;
+    if (state.trail.waypoint && state.trail.waypoint.label) {
+      const distM = Math.round(Math.hypot(state.trail.waypoint.x - state.player.x, state.trail.waypoint.y - state.player.y) / 10);
+      txt.textContent = `${distInfo.name} · Цель: ${state.trail.waypoint.label} (${distM}м)`;
       return;
     }
-    for (let i = 0; i < 12; i++) {
-      if (!state.trail.opened.has(i)) {
-        const mName = (DATA.months[i] && DATA.months[i].name) || MONTHS_SHORT[i];
-        txt.textContent = `Гуляем: ${mName.toLowerCase()} (${state.trail.opened.size} из 12)`;
-        return;
-      }
-    }
-    txt.textContent = "Дойти до конца тропы";
+    const qs = getOpenWorldQuests();
+    const doneQ = qs.filter((q) => q.done).length;
+    txt.textContent = `${distInfo.name} · Дела ${doneQ}/${qs.length} · Свободная прогулка`;
   }
 
   function findSpotAtWorldPoint(wx, wy) {
@@ -2295,7 +2305,8 @@
 
   function exitInterior() {
     if (!state.interior) return;
-    const savedS = typeof state.interior.returnS === "number" ? state.interior.returnS : state.trail.s;
+    const retX = typeof state.interior.returnX === "number" ? state.interior.returnX : null;
+    const retY = typeof state.interior.returnY === "number" ? state.interior.returnY : null;
     runSceneTransition(() => {
       stopSchoolScenario();
       stopYardScenario();
@@ -2309,7 +2320,10 @@
       hideDialogue();
       state.interior = null;
       state.idleTime = 0;
-      state.trail.s = savedS;
+      if (retX != null && retY != null) {
+        state.trail.x = retX;
+        state.trail.y = retY;
+      }
       $("app").classList.toggle("on-trail", state.screen === "map");
       if (window._mapResize) window._mapResize();
       syncPlayerToTrail();
@@ -2341,32 +2355,37 @@
   function syncPlayerToTrail() {
     if (!window.TrailWorld) return;
     const TW = window.TrailWorld;
-    state.trail.s = Math.max(80, Math.min(TW.length - 40, state.trail.s));
-    state.trail.off = 0;
-    const pt = TW.pointAt(state.trail.s);
-    state.player.x = pt.x;
-    state.player.y = pt.y;
-    state.trail.chapter = TW.monthAt(pt.x);
+    const sx = typeof state.trail.x === "number" ? state.trail.x : ((TW.START_POS && TW.START_POS.x) || 1160);
+    const sy = typeof state.trail.y === "number" ? state.trail.y : ((TW.START_POS && TW.START_POS.y) || 640);
+    state.player.x = Math.max(110, Math.min(TW.W - 110, sx));
+    state.player.y = Math.max(120, Math.min(TW.H - 110, sy));
+    state.trail.x = state.player.x;
+    state.trail.y = state.player.y;
+    state.trail.chapter = TW.monthAt(state.player.x, state.player.y);
 
     const canvas = $("map-canvas");
     const vw = (canvas && (canvas.width || canvas.clientWidth)) || window.innerWidth;
     const vh = (canvas && (canvas.height || canvas.clientHeight)) || window.innerHeight;
     state.camera.x = vw >= TW.W
       ? -(vw - TW.W) / 2
-      : Math.max(0, Math.min(TW.W - vw, pt.x - vw / 2));
+      : Math.max(0, Math.min(TW.W - vw, state.player.x - vw / 2));
     state.camera.y = vh >= TW.H
       ? -(vh - TW.H) / 2
-      : Math.max(0, Math.min(TW.H - vh, pt.y - vh / 2));
+      : Math.max(0, Math.min(TW.H - vh, state.player.y - vh / 2));
+  }
+
+  function walkOpenWorldTo(wx, wy, pendingSpot) {
+    if (!window.TrailWorld || state.trail.bannerActive) return;
+    const TW = window.TrailWorld;
+    state.trail.targetX = Math.max(110, Math.min(TW.W - 110, wx));
+    state.trail.targetY = Math.max(120, Math.min(TW.H - 110, wy));
+    state.trail.pendingSpot = pendingSpot || null;
   }
 
   function walkTrailTo(targetS, pendingSpot) {
-    if (!window.TrailWorld || state.trail.bannerActive) return;
-    const TW = window.TrailWorld;
-    const clamped = Math.max(80, Math.min(TW.length - 40, targetS));
-    const dist = Math.abs(clamped - state.trail.s);
-    state.trail.targetS = clamped;
-    state.trail.walkSpeed = Math.max(260, dist / 3.2);
-    state.trail.pendingSpot = pendingSpot || null;
+    if (pendingSpot && typeof pendingSpot.doorX === "number" && typeof pendingSpot.doorY === "number") {
+      walkOpenWorldTo(pendingSpot.doorX, pendingSpot.doorY, pendingSpot);
+    }
   }
 
   function hideChapterBanner() {
@@ -2413,49 +2432,31 @@
   }
 
   function goToFinale() {
-    if (state.trail.opened.size < 12) {
-      playSfx("blip");
-      const left = 12 - state.trail.opened.size;
-      setSpeech(`Сначала догуляй весь год  (осталось месяцев: ${left})`, 3.6, "dasha", "happy");
-      return;
-    }
+    // Открытый мир: финал доступен на Центральной площади или по кнопке в любой момент!
     playSfx("ach");
     runSceneTransition(() => showScreen("finale"));
   }
 
-  function trailNormalAt(s) {
-    const pt = window.TrailWorld.pointAt(s);
-    return { pt, nx: -Math.sin(pt.angle), ny: Math.cos(pt.angle) };
-  }
-
   // Пара сама подходит к лавочке (без телепорта) и садится
   function walkToBenchThenSit(kind, bx, by, dur) {
-    const TW = window.TrailWorld;
-    const s = TW.nearestS(bx, by);
-    const { pt, nx, ny } = trailNormalAt(s);
-    const off = Math.max(-TRAIL_MAX_OFF, Math.min(TRAIL_MAX_OFF, (bx - pt.x) * nx + (by - pt.y) * ny));
-    walkTrailTo(s, null);
-    state.trail.targetOff = off;
+    walkOpenWorldTo(bx, by, null);
     state.trail.pendingSit = { kind, x: bx, y: by, dur };
   }
 
   function ensureTrailCar() {
     const TW = window.TrailWorld;
     const car = state.trailCar;
-    if (car.s == null && TW) {
-      car.s = TW.sAtX(TW.INTRO + 3 * TW.CH + Math.round(TW.CH * 0.62));
+    if (typeof car.x !== "number" || typeof car.y !== "number") {
+      car.x = (TW && TW.CAR_START && TW.CAR_START.x) || 2180;
+      car.y = (TW && TW.CAR_START && TW.CAR_START.y) || 640;
+      car.s = car.x;
+      car.off = 0;
     }
     return car;
   }
 
   function trailCarPos() {
     const car = ensureTrailCar();
-    if (typeof car.x === "number" && typeof car.y === "number") {
-      return { x: car.x, y: car.y };
-    }
-    const { pt, nx, ny } = trailNormalAt(car.s);
-    car.x = pt.x + nx * car.off;
-    car.y = pt.y + ny * car.off;
     return { x: car.x, y: car.y };
   }
 
@@ -2636,6 +2637,8 @@
       playSfx("horn");
       setSpeech("Врум-врум! Пристёгивайся, Даш ", 3, "misha", "happy");
       Sfx.startEngine();
+      updateTrailNextButton();
+      updateQuestPill();
     } else {
       car.driving = false;
       car.vx = 0;
@@ -2648,8 +2651,12 @@
       const exitPos = resolveTrailObstacles(car.x, car.y + 30, car.x, car.y, 14, 9);
       state.player.x = exitPos.x;
       state.player.y = exitPos.y;
+      tr.x = exitPos.x;
+      tr.y = exitPos.y;
       Sfx.stopEngine();
-      setSpeech("Припарковались  Пойдём дальше пешком ", 3, "dasha", "happy");
+      setSpeech("Припарковались! Пойдём дальше пешком", 3, "dasha", "happy");
+      updateTrailNextButton();
+      updateQuestPill();
     }
   }
 
@@ -2681,35 +2688,110 @@
     return { kind: "chest", monthIdx: nextIdx, spot: TW.getChestSpot(nextIdx) };
   }
 
+  /* ==================== ДНЕВНИК ДЕЛ 2026 (ЛЮБОЙ ПОРЯДОК!) ==================== */
+  function getOpenWorldQuests() {
+    const TW = window.TrailWorld;
+    const st = state.story;
+    const spots = TW ? TW.spots : [];
+    const byId = (id) => spots.find((sp) => sp.id === id) || null;
+    const sch = byId("b-school");
+    const kb = byId("b-kb");
+    const gym = byId("b-gym");
+    const dasha = byId("b-dasha");
+    const bonya = byId("story-bonya");
+    const pond = byId("story-pond");
+    const sep = byId("story-sep-home");
+    const jBench = byId("story-july-bench");
+    const fl = (TW && TW.storyPoints && TW.storyPoints.flowers && TW.storyPoints.flowers[0]) || { x: 2290, y: 560 };
+    const octL = (TW && TW.storyPoints && TW.storyPoints.octLamps && TW.storyPoints.octLamps[0]) || { x: 780, y: 1915 };
+    const gymCount = ["bar", "kettlebell", "true_machine", "treadmill", "bench"].filter((g) => state.gymDone.has(g)).length;
+    return [
+      { id: "q-school", label: "Гимназия", tag: "Зима", done: Boolean(st.febLesson), x: sch ? sch.doorX : 640, y: sch ? sch.doorY : 580, spot: sch },
+      { id: "q-flowers", label: `Цветы ${st.flowers.length}/3`, tag: "Весна", done: st.flowers.length >= 3, x: fl.x, y: fl.y },
+      { id: "q-bonya", label: "Малышка Боня", tag: "Весна", done: Boolean(st.bonya), x: bonya ? bonya.doorX : 3240, y: bonya ? bonya.doorY : 560, spot: bonya },
+      { id: "q-pond", label: "Пруд 2-летия", tag: "Лето", done: Boolean(st.pond), x: pond ? pond.doorX : 2252, y: pond ? pond.doorY : 2330, spot: pond },
+      {
+        id: "q-kb",
+        label: st.july >= 2 ? "Лавка заката" : "9-эт. К&Б",
+        tag: "Лето",
+        done: st.july >= 3,
+        x: (st.july === 2 && jBench) ? jBench.doorX : (kb ? kb.doorX : 2510),
+        y: (st.july === 2 && jBench) ? jBench.doorY : (kb ? kb.doorY : 1760),
+        spot: st.july === 2 ? jBench : kb,
+      },
+      { id: "q-gym", label: "Зал «Астрон»", tag: "Лето", done: Boolean(st.aug || gymCount >= 5), x: gym ? gym.doorX : 3360, y: gym ? gym.doorY : 1712, spot: gym },
+      { id: "q-autumn", label: "Осень и огни", tag: "Осень", done: Boolean(st.sep && st.octLamps.length >= 4), x: (!st.sep && sep) ? sep.doorX : octL.x, y: (!st.sep && sep) ? sep.doorY : octL.y, spot: !st.sep ? sep : null },
+      { id: "q-dasha", label: "Двор Даши", tag: "Зима", done: Boolean(st.nov || state.gymDone.has("yard_gopniks")), x: dasha ? dasha.doorX : 580, y: dasha ? dasha.doorY : 1188, spot: dasha },
+    ];
+  }
+
+  function pinWaypoint(x, y, label, id) {
+    state.trail.waypoint = { x, y, label, id: id || "" };
+    renderTrailChaptersUI(true);
+    updateTrailNextButton();
+    updateQuestPill();
+  }
+
   function updateTrailNextButton() {
     const lbl = $("trail-next-label");
     const prevBtn = $("btn-trail-prev");
     if (!lbl || !window.TrailWorld) return;
-    const nxt = getNextTrailTarget();
-    if (nxt.kind === "finale") {
-      lbl.textContent = "Финал";
-    } else {
-      const m = DATA.months[nxt.monthIdx] || { name: "" };
-      lbl.textContent = `Дальше: ${String(m.name || "").toLowerCase()}`;
-    }
     if (prevBtn) {
-      prevBtn.disabled = state.trail.chapter <= 0 && state.trail.s <= window.TrailWorld.getChestSpot(0).s - 40;
+      prevBtn.disabled = false;
+      prevBtn.textContent = state.trailCar.driving ? "Выйти" : "Тачка";
+    }
+    const qs = getOpenWorldQuests();
+    const nextQ = qs.find((q) => !q.done);
+    if (state.trail.waypoint && state.trail.waypoint.label) {
+      lbl.textContent = `К цели: ${state.trail.waypoint.label}`;
+    } else if (nextQ) {
+      lbl.textContent = `Цель: ${nextQ.label}`;
+    } else {
+      lbl.textContent = "Финал 2026";
     }
   }
 
   function renderTrailChaptersUI(force) {
     const list = $("trail-chapters-list");
+    const qList = $("trail-quests-list");
     const countEl = $("trail-ch-count");
     if (!list) return;
     const ch = state.trail.chapter;
     const openedSize = state.trail.opened.size;
-    if (!force && ch === state.trail.lastRenderedChapter && openedSize === state.trail.lastRenderedOpenedSize) {
+    const qs = getOpenWorldQuests();
+    const qSig = qs.map((q) => `${q.id}:${q.done ? 1 : 0}`).join(",") + `|${state.trail.waypoint ? state.trail.waypoint.id : ""}|${state.trail.panelTab}`;
+    if (!force && ch === state.trail.lastRenderedChapter && openedSize === state.trail.lastRenderedOpenedSize && qSig === state.trail.lastRenderedQuestSig) {
       return;
     }
     state.trail.lastRenderedChapter = ch;
     state.trail.lastRenderedOpenedSize = openedSize;
+    state.trail.lastRenderedQuestSig = qSig;
 
-    if (countEl) countEl.textContent = `${ch + 1} / 12`;
+    const doneQ = qs.filter((q) => q.done).length;
+    if (countEl) {
+      countEl.textContent = state.trail.panelTab === "quests"
+        ? `Дела ${doneQ}/${qs.length}`
+        : `Альбомы ${openedSize}/12`;
+    }
+
+    if (qList) {
+      qList.classList.toggle("hidden", state.trail.panelTab !== "quests");
+      list.classList.toggle("hidden", state.trail.panelTab === "quests");
+      qList.innerHTML = "";
+      qs.forEach((q) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const isPinned = Boolean(state.trail.waypoint && state.trail.waypoint.id === q.id);
+        btn.className = `trail-q-btn${q.done ? " is-done" : ""}${isPinned ? " is-pinned" : ""}`;
+        btn.innerHTML = `<span>${q.label}</span><span class="trail-q-tag">${q.done ? "OK" : q.tag}</span>`;
+        btn.addEventListener("click", () => {
+          playSfx("click");
+          pinWaypoint(q.x, q.y, q.label, q.id);
+          setSpeech(`Отметил «${q.label}» (${q.tag}) на карте - погнали!`, 2.8, "misha", "happy");
+        });
+        qList.appendChild(btn);
+      });
+    }
 
     if (!list.children.length) {
       for (let i = 0; i < 12; i++) {
@@ -2721,12 +2803,16 @@
         btn.addEventListener("click", () => {
           if (!window.TrailWorld) return;
           playSfx("click");
-          if (!state.trail.opened.has(i)) {
-            const mName = (DATA.months[i] && DATA.months[i].name) || MONTHS_SHORT[i];
-            setSpeech(` Догуляй «${mName}» до конца - тогда откроется альбом`, 3, "misha", "happy");
+          if (state.trail.opened.has(i)) {
+            openMonthAlbum(i);
             return;
           }
-          openMonthAlbum(i);
+          const chest = window.TrailWorld.getChestSpot(i);
+          const mName = (DATA.months[i] && DATA.months[i].name) || MONTHS_SHORT[i];
+          if (chest) {
+            pinWaypoint(chest.doorX, chest.doorY, `Сундук ${mName}`, `chest-${i}`);
+            setSpeech(`Отметил сундук «${mName}» на карте - дойди и открой!`, 3, "dasha", "happy");
+          }
         });
         list.appendChild(btn);
       }
@@ -2737,9 +2823,9 @@
       const isOpen = state.trail.opened.has(i);
       btn.classList.toggle("is-active", i === ch);
       btn.classList.toggle("is-opened", isOpen);
-      btn.classList.toggle("is-locked", !isOpen);
+      btn.classList.toggle("is-locked", false);
       const dot = btn.querySelector(".trail-ch-dot");
-      if (dot) dot.textContent = isOpen ? "" : "";
+      if (dot) dot.textContent = isOpen ? "*" : "";
     }
   }
 
@@ -2753,10 +2839,11 @@
     if (spot.kind === "chest") {
       const idx = spot.monthIdx;
       if (!state.trail.opened.has(idx)) {
-        const mName = (DATA.months[idx] && DATA.months[idx].name) || MONTHS_SHORT[idx];
-        playSfx("blip");
-        setSpeech(`Догуляй «${mName}» до конца - и альбом откроется `, 3.4, "dasha", "happy");
-        return;
+        state.trail.opened.add(idx);
+        saveTrailState();
+        renderTrailChaptersUI(true);
+        updateTrailNextButton();
+        playSfx("ach");
       }
       openMonthAlbum(idx);
     } else if (spot.kind === "story") {
@@ -2938,27 +3025,28 @@
     const vLen = Math.hypot(vx, vy);
     const driving = state.trailCar.driving;
     const tcar = state.trailCar;
-    const offYMax = TW.H - 85;
-    let usedManualMove = false;
+    const minX = 110;
+    const maxX = TW.W - 110;
+    const minY = 120;
+    const maxY = TW.H - 110;
 
     if (driving) {
       tcar.hornPulse = Math.max(0, (tcar.hornPulse || 0) - dt * 2.2);
     }
 
-    if (vLen > 0.05 || (driving && Math.hypot(tcar.vx || 0, tcar.vy || 0) > 6 && tr.targetS == null)) {
-      usedManualMove = true;
+    if (vLen > 0.05 || (driving && Math.hypot(tcar.vx || 0, tcar.vy || 0) > 6 && tr.targetX == null)) {
       if (vLen > 0.05) {
         state.emote = null;
-        tr.targetS = null;
+        tr.targetX = null;
+        tr.targetY = null;
         tr.pendingSpot = null;
         tr.pendingSit = null;
-        tr.targetOff = null;
       }
 
       let candX = oldX;
       let candY = oldY;
       if (driving) {
-        // Честное 2D-управление машиной в экранных координатах (вверх/вниз едет строго ровно без диагонального увода!)
+        // Свободная 2D-езда по всему открытому городу без привязки к тропинке!
         const tvx = vLen > 0.05 ? vx * TRAIL_CAR_SPEED : 0;
         const tvy = vLen > 0.05 ? vy * TRAIL_CAR_SPEED : 0;
         const accel = vLen > 0.05 ? Math.min(1, dt * 8.5) : Math.min(1, dt * 7.0);
@@ -2978,62 +3066,32 @@
         candY = oldY + vy * TRAIL_SPEED * dt;
       }
 
-      candX = Math.max(80, Math.min(TW.W - 80, candX));
-      candY = Math.max(TRAIL_OFF_Y_MIN, Math.min(offYMax, candY));
+      candX = Math.max(minX, Math.min(maxX, candX));
+      candY = Math.max(minY, Math.min(maxY, candY));
 
-      // Твёрдые коллизии со всеми домами, зданиями, сундуками, прудом и лавочками (со скольжением вдоль стен!)
+      // Твёрдые коллизии со всеми домами, зданиями, 9-этажкой К&Б, сундуками, прудом и лавочками!
       const res = resolveTrailObstacles(candX, candY, oldX, oldY, driving ? 26 : 14, driving ? 12 : 9);
-      candX = res.x;
-      candY = res.y;
       if (driving) {
-        if (Math.abs(candX - (oldX + tcar.vx * dt)) > 1) tcar.vx *= 0.2;
-        if (Math.abs(candY - (oldY + tcar.vy * dt)) > 1) tcar.vy *= 0.2;
+        if (Math.abs(res.x - candX) > 1) tcar.vx *= 0.2;
+        if (Math.abs(res.y - candY) > 1) tcar.vy *= 0.2;
       }
-
-      // Проецируем на коридор тропинки ±100px без искажения прямого движения внутри свободной зоны
-      const ns = Math.max(80, Math.min(TW.length - 40, TW.nearestS(candX, candY)));
-      const npt = TW.pointAt(ns);
-      const nnx = -Math.sin(npt.angle);
-      const nny = Math.cos(npt.angle);
-      let noff = (candX - npt.x) * nnx + (candY - npt.y) * nny;
-      if (Math.abs(noff) > TRAIL_MAX_OFF) {
-        noff = Math.sign(noff) * TRAIL_MAX_OFF;
-        const clampedX = Math.max(80, Math.min(TW.W - 80, npt.x + nnx * noff));
-        const clampedY = Math.max(TRAIL_OFF_Y_MIN, Math.min(offYMax, npt.y + nny * noff));
-        const res2 = resolveTrailObstacles(clampedX, clampedY, oldX, oldY, driving ? 26 : 14, driving ? 12 : 9);
-        candX = res2.x;
-        candY = res2.y;
-      }
-      tr.s = ns;
-      tr.off = noff;
-      p.x = candX;
-      p.y = candY;
-    } else if (tr.targetS != null) {
-      const diff = tr.targetS - tr.s;
-      const step = tr.walkSpeed * dt;
-      let sDone = false;
-      if (Math.abs(diff) <= Math.max(8, step)) {
-        tr.s = tr.targetS;
-        sDone = true;
-      } else {
-        tr.s += Math.sign(diff) * step;
-      }
-
-      let offDone = true;
-      if (tr.targetOff != null) {
-        const od = tr.targetOff - tr.off;
-        const ostep = TRAIL_SPEED * dt;
-        if (Math.abs(od) <= Math.max(3, ostep)) {
-          tr.off = tr.targetOff;
-        } else {
-          tr.off += Math.sign(od) * ostep;
-          offDone = false;
-        }
-      }
-
-      if (sDone && offDone) {
-        tr.targetS = null;
-        tr.targetOff = null;
+      p.x = res.x;
+      p.y = res.y;
+      tr.x = p.x;
+      tr.y = p.y;
+    } else if (tr.targetX != null && tr.targetY != null) {
+      const dx = tr.targetX - oldX;
+      const dy = tr.targetY - oldY;
+      const dist = Math.hypot(dx, dy);
+      const step = (driving ? TRAIL_CAR_SPEED * 0.72 : TRAIL_SPEED) * dt;
+      if (dist <= Math.max(8, step)) {
+        const res = resolveTrailObstacles(tr.targetX, tr.targetY, oldX, oldY, driving ? 26 : 14, driving ? 12 : 9);
+        p.x = res.x;
+        p.y = res.y;
+        tr.x = p.x;
+        tr.y = p.y;
+        tr.targetX = null;
+        tr.targetY = null;
         const arriveSpot = tr.pendingSpot;
         tr.pendingSpot = null;
         const sit = tr.pendingSit;
@@ -3044,52 +3102,39 @@
         } else if (arriveSpot) {
           openTrailSpot(arriveSpot);
         }
+      } else {
+        const candX = Math.max(minX, Math.min(maxX, oldX + (dx / dist) * step));
+        const candY = Math.max(minY, Math.min(maxY, oldY + (dy / dist) * step));
+        const res = resolveTrailObstacles(candX, candY, oldX, oldY, driving ? 26 : 14, driving ? 12 : 9);
+        if (Math.hypot(res.x - oldX, res.y - oldY) < 0.4) {
+          tr.targetX = null;
+          tr.targetY = null;
+          tr.pendingSpot = null;
+          tr.pendingSit = null;
+        } else {
+          p.x = res.x;
+          p.y = res.y;
+          tr.x = p.x;
+          tr.y = p.y;
+        }
       }
-      const pt = TW.pointAt(tr.s);
-      const nnx = -Math.sin(pt.angle);
-      const nny = Math.cos(pt.angle);
-      p.x = pt.x + nnx * tr.off;
-      p.y = Math.max(TRAIL_OFF_Y_MIN, Math.min(offYMax, pt.y + nny * tr.off));
     }
 
-    // Мягкий возврат к отметке ±75px только когда игрок отпустил клавиши (не уводит машину вбок при езде!)
-    if (
-      !usedManualMove
-      && Math.abs(tr.off) > TRAIL_FREE_OFF
-      && tr.targetOff == null
-      && !state.storyCutscene
-    ) {
-      const limit = Math.sign(tr.off) * TRAIL_FREE_OFF;
-      const excess = tr.off - limit;
-      const k = driving ? 1.4 : TRAIL_SPRING * 1.6;
-      tr.off -= excess * Math.min(1, k * dt);
-      if (Math.abs(tr.off - limit) < 0.35) tr.off = limit;
-      const pt = TW.pointAt(tr.s);
-      const nnx = -Math.sin(pt.angle);
-      const nny = Math.cos(pt.angle);
-      const pullX = pt.x + nnx * tr.off;
-      const pullY = Math.max(TRAIL_OFF_Y_MIN, Math.min(offYMax, pt.y + nny * tr.off));
-      const res = resolveTrailObstacles(pullX, pullY, p.x, p.y, driving ? 26 : 14, driving ? 12 : 9);
-      p.x = res.x;
-      p.y = res.y;
+    // Снимаем GPS-метку, когда дошли до цели
+    if (tr.waypoint && Math.hypot(p.x - tr.waypoint.x, p.y - tr.waypoint.y) < 78) {
+      tr.waypoint = null;
+      renderTrailChaptersUI(true);
+      updateTrailNextButton();
+      updateQuestPill();
     }
 
-    // Если не было движения — синхронизируем стартовую точку один раз без дёрганий
-    if (!usedManualMove && tr.targetS == null && (p.x === 0 && p.y === 0)) {
-      const pt = TW.pointAt(tr.s);
-      const nnx = -Math.sin(pt.angle);
-      const nny = Math.cos(pt.angle);
-      p.x = pt.x + nnx * tr.off;
-      p.y = Math.max(TRAIL_OFF_Y_MIN, Math.min(offYMax, pt.y + nny * tr.off));
-    }
-
-    // Сюжетные авто-триггеры на тропе: март (цветочки), июль (жажда газявы), октябрь (4 фонаря)
+    // Сюжетные авто-триггеры в открытом 2D-мире (в любом порядке!)
     const spPts = TW.storyPoints;
     if (spPts) {
       if (Array.isArray(spPts.flowers) && state.story.flowers.length < 3) {
         for (let fi = 0; fi < spPts.flowers.length; fi++) {
           const fl = spPts.flowers[fi];
-          if (!state.story.flowers.includes(fl.id) && Math.abs(p.x - fl.x) < 26) {
+          if (!state.story.flowers.includes(fl.id) && Math.hypot(p.x - fl.x, p.y - fl.y) < 38) {
             state.story.flowers.push(fl.id);
             saveStory();
             playSfx("click");
@@ -3097,24 +3142,25 @@
               playDialogueSeq([
                 { who: "misha", text: "Это тебе ", expr: "love" },
                 { who: "dasha", text: "Миш… ", expr: "love" },
-              ], null);
+              ], () => renderTrailChaptersUI(true));
             } else {
-              setSpeech(` ${state.story.flowers.length}/3`, 2.4, "misha", "happy");
+              setSpeech(`Цветы для Даши: ${state.story.flowers.length}/3`, 2.4, "misha", "happy");
             }
+            renderTrailChaptersUI(true);
             updateQuestPill();
           }
         }
       }
-      if (state.story.july === 0 && p.x > TW.INTRO + 6 * TW.CH + 60) {
+      if (state.story.july === 0 && TW.seasonAt(p.x, p.y) === "summer") {
         state.story.july = 1;
         saveStory();
-        setSpeech("Жарко… хочу газявы ", 4, "dasha", "happy");
+        setSpeech("Жарко… заглянем в 9-этажное К&Б за газявой?", 4, "dasha", "happy");
         updateQuestPill();
       }
       if (Array.isArray(spPts.octLamps) && state.story.octLamps.length < 4) {
         for (let li = 0; li < spPts.octLamps.length; li++) {
           const lm = spPts.octLamps[li];
-          if (!state.story.octLamps.includes(lm.idx) && Math.abs(p.x - lm.x) < 36) {
+          if (!state.story.octLamps.includes(lm.idx) && Math.hypot(p.x - lm.x, p.y - lm.y) < 62) {
             state.story.octLamps.push(lm.idx);
             saveStory();
             playSfx("click");
@@ -3131,32 +3177,35 @@
                   gravity: 22,
                 });
               }
-              setSpeech("Как красиво… ", 4, "dasha", "love");
+              setSpeech("Как красиво зажглись все осенние фонари…", 4, "dasha", "love");
             }
+            renderTrailChaptersUI(true);
             updateQuestPill();
           }
         }
       }
-      if (!state.story.pond && spPts.juneBench && Math.hypot(p.x - spPts.juneBench.x, p.y - spPts.juneBench.y) < 42) {
+      if (!state.story.pond && spPts.juneBench && Math.hypot(p.x - spPts.juneBench.x, p.y - spPts.juneBench.y) < 52) {
         state.story.pond = true;
         saveStory();
         playSfx("ach");
-        setSpeech("2 года вместе у нашего пруда… ", 4, "dasha", "love");
+        setSpeech("2 года вместе у нашего пруда…", 4, "dasha", "love");
         for (let k = 0; k < 14; k++) {
           const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
           state.mapSparks.push({ x: spPts.juneBench.x, y: spPts.juneBench.y - 34, vx: Math.cos(ang) * 55, vy: Math.sin(ang) * 55 - 20, col: k % 2 ? "#ff4d6d" : "#ffe066", life: 1.0, heart: true, gravity: 45 });
         }
+        renderTrailChaptersUI(true);
         updateQuestPill();
       }
-      if (state.story.july === 2 && spPts.julyBench && Math.hypot(p.x - spPts.julyBench.x, p.y - spPts.julyBench.y) < 42) {
+      if (state.story.july === 2 && spPts.julyBench && Math.hypot(p.x - spPts.julyBench.x, p.y - spPts.julyBench.y) < 52) {
         state.story.july = 3;
         state.story.bag = [];
         saveStory();
         playSfx("ach");
-        setSpeech("Газява, хрумки и закат на нашей лавочке ", 4, "dasha", "love");
+        setSpeech("Газява, хрумки и закат на нашей лавочке!", 4, "dasha", "love");
         for (let k = 0; k < 14; k++) {
           state.mapSparks.push({ x: spPts.julyBench.x + (Math.random() - 0.5) * 28, y: spPts.julyBench.y - 26, vx: (Math.random() - 0.5) * 45, vy: -35 - Math.random() * 25, col: k % 2 ? "#f5c242" : "#ff6b8b", life: 1.0, heart: k % 2 === 0, gravity: 40 });
         }
+        renderTrailChaptersUI(true);
         updateQuestPill();
       }
     }
@@ -3175,7 +3224,7 @@
       }
       tcar.wheelPhase = (tcar.wheelPhase || 0) + (movedDist / Math.max(0.001, dt)) * dt * 0.14;
       Sfx.setEngineSpeed(Math.min(1, carSpd / Math.max(1, TRAIL_CAR_SPEED)));
-      spawnCarPuffs(p.x, p.y, tcar.dir8 || 0, carSpd, TW.seasonAt(p.x), dt, tcar);
+      spawnCarPuffs(p.x, p.y, tcar.dir8 || 0, carSpd, TW.seasonAt(p.x, p.y), dt, tcar);
     }
     const isMoving = movedDist > 0.35 * dt * 60;
     if (isMoving || (!driving && vLen > 0.05)) {
@@ -3195,7 +3244,7 @@
           p.walkTimer = 0;
           p.frame = (p.frame % 4) + 1;
           if (!driving && (p.frame === 1 || p.frame === 3)) {
-            const surf = trailSurfaceAt(p.x, p.y, tr.off);
+            const surf = trailSurfaceAt(p.x, p.y);
             Sfx.step(surf);
             addTrailFootprints(p, surf, dxw, dyw);
           }
@@ -3217,10 +3266,12 @@
       state.idleTime += dt;
     }
 
-    // Альбом месяца открывается, когда пара догуляла до его конца
+    // Нелинейное открытие альбомов: подошёл к ЛЮБОМУ сундуку месяца -> альбом открыт!
     let newlyOpened = -1;
     for (let i = 0; i < 12; i++) {
-      if (!tr.opened.has(i) && p.x > TW.INTRO + (i + 1) * TW.CH - 30) {
+      if (tr.opened.has(i)) continue;
+      const chSpot = TW.getChestSpot(i);
+      if (chSpot && Math.hypot(p.x - chSpot.x, p.y - chSpot.y) < 76) {
         tr.opened.add(i);
         newlyOpened = i;
       }
@@ -3232,16 +3283,10 @@
       updateQuestPill();
       playSfx("ach");
       const mName = (DATA.months[newlyOpened] && DATA.months[newlyOpened].name) || MONTHS_SHORT[newlyOpened];
-      setSpeech(` Альбом «${mName}» открыт - жми на месяц слева`, 3.4, "dasha", "love");
+      setSpeech(`Альбом «${mName}» открыт! Можно смотреть в любой момент`, 3.4, "dasha", "love");
     }
 
-    const newCh = TW.monthAt(p.x);
-    if (newCh !== tr.chapter) {
-      if (newCh !== tr.lastBannerCh && newCh >= 0 && newCh < 12) {
-        tr.lastBannerCh = newCh;
-        flashChapterBanner(newCh);
-      }
-    }
+    const newCh = TW.monthAt(p.x, p.y);
     if (newCh !== tr.chapter || tr.opened.size !== tr.lastRenderedOpenedSize) {
       tr.chapter = newCh;
       renderTrailChaptersUI(false);
@@ -3289,7 +3334,7 @@
       actors.push({
         y: cp.y + 2,
         draw: (c) => {
-          const isWin = TW.seasonAt(cp.x) === "winter";
+          const isWin = TW.seasonAt(cp.x, cp.y) === "winter";
           if (S.drawCar8) S.drawCar8(c, Math.round(cp.x / 2) * 2, Math.round(cp.y / 2) * 2, 2.4, tcar.col, tcar.dir8 || 0, { snow: isWin, people: false });
           else S.drawCar(c, Math.round(cp.x / 2) * 2, Math.round(cp.y / 2) * 2, 2.4, tcar.col, tcar.facingLeft);
         },
@@ -3333,7 +3378,7 @@
         draw: (c) => {
           const cx = Math.round(state.player.x / 2) * 2;
           const cy = Math.round(state.player.y / 2) * 2;
-          const isWin = TW.seasonAt(state.player.x) === "winter";
+          const isWin = TW.seasonAt(state.player.x, state.player.y) === "winter";
           const carSpd = Math.hypot(tcar.vx || 0, tcar.vy || 0);
           if (S.drawCar8) {
             S.drawCar8(c, cx, cy, 2.4, tcar.col, tcar.dir8 || 0, {
@@ -3359,8 +3404,8 @@
         hiRes: isHdChars,
         draw: drawCoupleFn,
       });
-      const curCh = TW.monthAt(state.player.x);
-      if (state.story.bonya && (curCh === 4 || curCh === 5) && S && S.drawPuppy) {
+      const curCh = TW.monthAt(state.player.x, state.player.y);
+      if (state.story.bonya && S && S.drawPuppy) {
         const behind = state.player.dir === "left" ? 34 : -34;
         actors.push({
           x: state.player.x + behind,
@@ -3398,7 +3443,8 @@
       walkFromS: state.trail.targetS != null ? state.trail.s : null,
       walkToS: state.trail.targetS,
       story: state.story,
-      isChestLocked,
+      isChestLocked: () => false,
+      waypoint: state.trail.waypoint,
       hiResSplit: useHiResSplit,
       splitX: playerSortX,
       splitY: playerSortY,
@@ -3438,8 +3484,25 @@
       nearSpotId: state.nearSpot ? state.nearSpot.id : null,
       nextChest: nextChestIdx,
       story: state.story,
-      isChestLocked,
+      isChestLocked: () => false,
+      waypoint: state.trail.waypoint,
     });
+
+    // Обновляем живую пиксельную мини-карту открытого города!
+    const mini = $("minimap-canvas");
+    if (mini && typeof TW.drawMinimap === "function") {
+      const mctx = mini.getContext("2d");
+      if (mctx) {
+        TW.drawMinimap(mctx, mini.width, mini.height, {
+          px: state.player.x,
+          py: state.player.y,
+          carPos: trailCarPos(),
+          driving: tcar.driving,
+          opened: state.trail.opened,
+          waypoint: state.trail.waypoint,
+        });
+      }
+    }
 
     if (cs && cs.kind === "june_pond") {
       CrispText.label(cs.x, cs.y - 70, "2 ГОДА ", {
@@ -3470,16 +3533,56 @@
     const btnFin = $("btn-trail-finale");
     const btnHome = $("btn-trail-home");
 
+    const tabQuests = $("tab-btn-quests");
+    const tabAlbums = $("tab-btn-albums");
+    const setTab = (tab) => {
+      state.trail.panelTab = tab;
+      if (tabQuests) {
+        tabQuests.classList.toggle("is-active", tab === "quests");
+        tabQuests.setAttribute("aria-selected", tab === "quests" ? "true" : "false");
+      }
+      if (tabAlbums) {
+        tabAlbums.classList.toggle("is-active", tab === "albums");
+        tabAlbums.setAttribute("aria-selected", tab === "albums" ? "true" : "false");
+      }
+      renderTrailChaptersUI(true);
+    };
+    if (tabQuests) tabQuests.addEventListener("click", () => { playSfx("click"); setTab("quests"); });
+    if (tabAlbums) tabAlbums.addEventListener("click", () => { playSfx("click"); setTab("albums"); });
+
+    // Клик по мини-карте ставит золотую GPS-метку в любой точке города!
+    const mini = $("minimap-canvas");
+    if (mini) {
+      mini.addEventListener("click", (e) => {
+        if (!window.TrailWorld || state.interior) return;
+        const rect = mini.getBoundingClientRect();
+        const fx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        const fy = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+        const wx = Math.round(fx * window.TrailWorld.W);
+        const wy = Math.round(fy * window.TrailWorld.H);
+        const dist = window.TrailWorld.districtAt ? window.TrailWorld.districtAt(wx, wy) : { name: "Точка на карте" };
+        playSfx("click");
+        pinWaypoint(wx, wy, dist.name, "custom");
+        setSpeech(`Поставил метку: ${dist.name}!`, 2.6, "misha", "happy");
+      });
+    }
+
     if (btnNext) {
       btnNext.addEventListener("click", () => {
         if (!window.TrailWorld) return;
         playSfx("click");
-        const nxt = getNextTrailTarget();
-        if (!nxt.spot) return;
-        if (Math.abs(state.trail.s - nxt.spot.s) < 30) {
-          openTrailSpot(nxt.spot);
+        const qs = getOpenWorldQuests();
+        const nextQ = qs.find((q) => !q.done);
+        if (state.trail.waypoint && Math.hypot(state.player.x - state.trail.waypoint.x, state.player.y - state.trail.waypoint.y) < 120) {
+          const sp = window.TrailWorld.findSpotAt(state.trail.waypoint.x, state.trail.waypoint.y);
+          if (sp) { openTrailSpot(sp); return; }
+        }
+        if (nextQ) {
+          pinWaypoint(nextQ.x, nextQ.y, nextQ.label, nextQ.id);
+          walkOpenWorldTo(nextQ.x, nextQ.y, nextQ.spot || null);
+          setSpeech(`Идём к цели: ${nextQ.label} (${nextQ.tag})`, 2.8, "dasha", "happy");
         } else {
-          walkTrailTo(nxt.spot.s, nxt.spot);
+          goToFinale();
         }
       });
     }
@@ -3487,9 +3590,17 @@
       btnPrev.addEventListener("click", () => {
         if (!window.TrailWorld) return;
         playSfx("click");
-        const prevIdx = Math.max(0, state.trail.chapter - 1);
-        const chest = window.TrailWorld.getChestSpot(prevIdx);
-        if (chest) walkTrailTo(chest.s, null);
+        if (state.trailCar.driving) {
+          toggleTrailCar();
+          return;
+        }
+        const cp = trailCarPos();
+        if (Math.hypot(state.player.x - cp.x, state.player.y - cp.y) < 90) {
+          toggleTrailCar();
+        } else {
+          pinWaypoint(cp.x, cp.y, "Наша тачка", "car");
+          setSpeech("Отметил нашу красную тачку на карте!", 2.8, "misha", "happy");
+        }
       });
     }
     if (btnFin) {
@@ -4885,7 +4996,7 @@
     const sc = forceIndoor ? 2.4 : 2;
     const dir = p.dir || "down";
     const season = !forceIndoor
-      ? (window.TrailWorld ? window.TrailWorld.seasonAt(p.x) : "winter")
+      ? (window.TrailWorld ? window.TrailWorld.seasonAt(p.x, p.y) : "winter")
       : ((state.interior && state.interior.landmark === "dasha_house") ? "winter" : "summer");
     const winter = season === "winter";
     const celebrateHop = state.celebrateTimer > 0 ? Math.round(Math.abs(Math.sin(t * 14)) * 5) * 2 : 0;
@@ -7232,21 +7343,14 @@
           || (sp.storyId === "sep_home" && st.sep)
         )) ? sp : null;
         if (activeSp) {
-          if (Math.abs(state.trail.s - activeSp.s) < 30) {
+          if (Math.hypot(state.player.x - activeSp.doorX, state.player.y - activeSp.doorY) < 76) {
             openTrailSpot(activeSp);
           } else {
-            walkTrailTo(activeSp.s, activeSp);
-            state.trail.targetOff = 0;
+            walkOpenWorldTo(activeSp.doorX, activeSp.doorY, activeSp);
           }
           return;
         }
-        const ns = window.TrailWorld.nearestS(wx, wy);
-        const npt = window.TrailWorld.pointAt(ns);
-        const nnx = -Math.sin(npt.angle);
-        const nny = Math.cos(npt.angle);
-        const offT = Math.max(-TRAIL_MAX_OFF, Math.min(TRAIL_MAX_OFF, (wx - npt.x) * nnx + (wy - npt.y) * nny));
-        walkTrailTo(ns, null);
-        state.trail.targetOff = offT;
+        walkOpenWorldTo(wx, wy, null);
         return;
       }
 
@@ -8999,7 +9103,20 @@
       sparks: state.mapSparks.length,
       tirePrints: (state.trailPrints || []).filter((p) => p.kind === "tire_snow" || p.kind === "tire_dirt").length,
       near: state.nearSpot ? state.nearSpot.id : null,
+      district: window.TrailWorld && window.TrailWorld.districtAt ? window.TrailWorld.districtAt(state.player.x, state.player.y).name : "",
+      season: window.TrailWorld ? window.TrailWorld.seasonAt(state.player.x, state.player.y) : "",
       toggleCar: toggleTrailCar,
+      teleport: (x, y) => {
+        state.player.x = x;
+        state.player.y = y;
+        state.trail.x = x;
+        state.trail.y = y;
+        state.trail.targetX = null;
+        state.trail.targetY = null;
+        syncPlayerToTrail();
+        renderTrailChaptersUI(true);
+        updateQuestPill();
+      },
     });
   })();
 })();

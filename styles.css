@@ -314,10 +314,18 @@ img, canvas {
 html.force-touch .editor-fab {
   right: calc(env(safe-area-inset-right) + 116px) !important;
 }
+html.force-touch .app.is-driving .editor-fab {
+  right: calc(env(safe-area-inset-right) + 16px) !important;
+  bottom: calc(env(safe-area-inset-bottom) + 110px) !important;
+}
 
 @media (pointer: coarse) {
   .editor-fab {
     right: calc(env(safe-area-inset-right) + 116px) !important;
+  }
+  .app.is-driving .editor-fab {
+    right: calc(env(safe-area-inset-right) + 16px) !important;
+    bottom: calc(env(safe-area-inset-bottom) + 110px) !important;
   }
 }
 
@@ -2790,6 +2798,32 @@ html.force-touch .lawn-btn {
   letter-spacing: 0px;
 }
 
+.car-drift-btn {
+  width: 68px;
+  height: 68px;
+  background: #2b3242;
+  border-color: #0b0e17;
+  color: #ffe066;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.car-drift-btn.is-drifting,
+.car-drift-btn:active {
+  background: #d94a38;
+  color: #ffffff;
+  transform: translateY(2px);
+}
+
+.car-drift-btn .boss-dash-label {
+  font-size: 12px;
+}
+
+.app.is-driving .emote-btn {
+  display: none !important;
+}
+
 .action-btn.is-boss-ult-ready {
   background: #e8b858 !important;
   color: #17131c !important;
@@ -3022,8 +3056,8 @@ html.force-touch .lawn-btn {
   }
   .action-cluster {
     display: flex;
-    flex-direction: column;
-    align-items: center;
+    flex-direction: row;
+    align-items: flex-end;
     gap: 10px;
   }
   .trail-bottom-nav {
@@ -3059,7 +3093,7 @@ html.force-touch .action-btn {
 
 html.force-touch .action-cluster {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  flex-direction: row;
+  align-items: flex-end;
   gap: 10px;
 }

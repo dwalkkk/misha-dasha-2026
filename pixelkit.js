@@ -144,48 +144,39 @@
     };
   }
 
-  function shadowEllipse(ctx, cx, cy, rx, ry, s, alpha) {
-    // Единое солнце сверху-слева (NW) → направленная тень всегда ложится вправо-вниз (SE)!
-    const step = s || 1;
-    const bx = Math.round(cx + rx * 0.34 * step);
-    const by = Math.round(cy + ry * 0.32 * step);
-    ctx.fillStyle = `rgba(22, 26, 52, ${alpha != null ? alpha : 0.27})`;
+  function shadowEllipse(ctx, cx, cy, rx, ry, s) {
+    if (window.PixelSprites && window.PixelSprites.drawUnifiedShadowWorld) {
+      window.PixelSprites.drawUnifiedShadowWorld(ctx, cx, cy, Math.max(1, Math.round(s || 2)), {
+        kind: "oval", rx: Math.max(2, Math.round(rx)), ry: Math.max(1, Math.round(ry)), castY: 3, yBase: 0,
+      });
+      return;
+    }
+    const step = Math.max(1, Math.round(s || 1));
+    ctx.fillStyle = "rgba(18, 24, 42, 0.26)";
     for (let dy = -ry; dy <= ry; dy++) {
       const span = Math.floor(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry + 0.35))));
       const skewX = Math.round((dy + ry) * 0.55);
       if (span >= 0) {
-        ctx.fillRect(
-          Math.round(bx + (skewX - span) * step),
-          Math.round(by + dy * step),
-          Math.round((span * 2 + 1) * step),
-          Math.max(1, Math.round(step))
-        );
+        ctx.fillRect(Math.round(cx + (skewX - span) * step), Math.round(cy + dy * step), Math.round((span * 2 + 1) * step), step);
       }
     }
   }
 
-  // Направленная архитектурная/объектная тень на землю в сторону Юго-Востока (солнце сверху-слева NW!)
-  function castShadow(ctx, x, y, w, h, s, opts) {
-    const step = s || 1;
-    const o = opts || {};
-    const alpha = o.alpha != null ? o.alpha : (o.winter ? 0.22 : 0.27);
-    const col = o.winter ? `rgba(56, 82, 128, ${alpha})` : `rgba(20, 24, 48, ${alpha})`;
-    const lenY = Math.max(3, Math.round(h * (o.scaleY || 0.24)));
-    const slantX = o.slantX != null ? o.slantX : 1.45;
-    const bx = Math.round(x);
-    const by = Math.round(y);
+  function castShadow(ctx, x, y, w, h, s) {
+    const step = Math.max(1, Math.round(s || 2));
+    if (window.PixelSprites && window.PixelSprites.drawUnifiedShadowWorld) {
+      const hw = Math.max(2, Math.round((w / 2) / step));
+      window.PixelSprites.drawUnifiedShadowWorld(ctx, x, y, step, {
+        kind: "box", xLeft: -hw, xRight: hw, yBase: 0, height: Math.max(6, Math.round(h / step)), scale: 0.26,
+      });
+      return;
+    }
+    ctx.fillStyle = "rgba(18, 24, 42, 0.26)";
+    const lenY = Math.max(2, Math.round(h * 0.24));
     const hw = Math.round(w / 2);
-    ctx.fillStyle = col;
     for (let row = 0; row < lenY; row++) {
-      const shiftX = Math.round(row * slantX);
-      const shrink = Math.floor(row * 0.12);
-      const rw = Math.max(2, w - shrink);
-      ctx.fillRect(
-        Math.round(bx + (-hw + shiftX) * step),
-        Math.round(by + row * step),
-        Math.round(rw * step),
-        Math.max(1, Math.round(step))
-      );
+      const shiftX = Math.round(row * 1.32);
+      ctx.fillRect(Math.round(x + (-hw + shiftX) * step), Math.round(y + row * step), Math.round(w * step), step);
     }
   }
 

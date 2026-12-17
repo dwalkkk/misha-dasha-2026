@@ -899,103 +899,431 @@
     }
   }
 
-  // Единая направленная тень для пропов/фонарей/лавочек/Бони без отрыва от основания (yBase=0)!
-  function drawSunShadow(px, xLeft, xRight, yBase, height, opts) {
-    const o = opts || {};
-    const yb = (yBase == null || yBase <= 2) ? 0 : yBase;
-    const col = o.winter ? "rgba(52, 78, 124, 0.23)" : "rgba(20, 24, 48, 0.26)";
-    const lenY = Math.max(2, Math.min(12, Math.round(height * (o.scale || 0.22))));
-    const slant = o.slant != null ? o.slant : 1.45;
-    const w = Math.max(2, Math.round(xRight - xLeft));
-    for (let row = 0; row < lenY; row++) {
-      const sx = Math.round(xLeft + row * slant);
-      const shrink = Math.floor(row * 0.18);
-      const rw = Math.max(2, w - shrink);
-      px(sx, yb + row, rw, 1, col);
-    }
+  // ==================== ЕДИНАЯ СИСТЕМА ПИКСЕЛЬНЫХ ТЕНЕЙ (СВЕТ NW -> ТЕНЬ SE) ====================
+  // Один цвет, одна прозрачность, чёткий пиксельный край без двойного наложения, 0px просвета от основания!
+  const UNIFIED_SHADOW_COL = "rgba(18, 24, 42, 0.26)";
+  const SUN_SLANT_X = 1.32; // на каждый 1 арт-px вниз тень сдвигается на +1.32 арт-px вправо (строго SE!)
+
+  function createShadowAccumulator() {
+    const rows = new Map();
+    return {
+      span(ry, x0, x1) {
+        const iy = Math.round(ry);
+        const a = Math.round(x0);
+        const b = Math.round(x1);
+        if (b < a) return;
+        let list = rows.get(iy);
+        if (!list) {
+          rows.set(iy, [[a, b]]);
+          return;
+        }
+        list.push([a, b]);
+      },
+      oval(cx, cy, rx, ry) {
+        const irx = Math.max(1, Math.round(rx));
+        const iry = Math.max(1, Math.round(ry));
+        for (let dy = -iry; dy <= iry; dy++) {
+          const w = Math.floor(irx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (iry * iry + 0.28))));
+          if (w >= 0) this.span(cy + dy, cx - w, cx + w);
+        }
+      },
+      flush(px) {
+        rows.forEach((intervals, ry) => {
+          intervals.sort((u, v) => u[0] - v[0]);
+          let cur0 = intervals[0][0];
+          let cur1 = intervals[0][1];
+          for (let i = 1; i < intervals.length; i++) {
+            const nxt = intervals[i];
+            if (nxt[0] <= cur1 + 1) {
+              if (nxt[1] > cur1) cur1 = nxt[1];
+            } else {
+              px(cur0, ry, cur1 - cur0 + 1, 1, UNIFIED_SHADOW_COL);
+              cur0 = nxt[0];
+              cur1 = nxt[1];
+            }
+          }
+          px(cur0, ry, cur1 - cur0 + 1, 1, UNIFIED_SHADOW_COL);
+        });
+      },
+    };
   }
 
-  // ЗАЗЕМЛЁННАЯ ТЕНЬ ЗДАНИЙ В СТИЛЕ STARDEW VALLEY 3/4 (0 левитации!):
-  // Плотный контакт фундамента на y=0..1 + направленная тень от солнца NW строго ВПРАВО-ВНИЗ от правой 3D-стены!
-  function drawBuildingGroundShadow(px, xLeft, xRight, sideDepth, height, opts) {
-    const o = opts || {};
-    const aoCol = o.winter ? "rgba(38, 60, 102, 0.36)" : "rgba(16, 22, 34, 0.38)";
-    const aoSoft = o.winter ? "rgba(46, 72, 118, 0.16)" : "rgba(18, 24, 38, 0.17)";
-    const castCol = o.winter ? "rgba(48, 76, 124, 0.25)" : "rgba(18, 24, 42, 0.28)";
-    const fw = Math.max(4, Math.round(xRight - xLeft));
-    px(xLeft, 0, fw, 1, aoCol);
-    px(xLeft + 1, 1, fw - 1, 1, aoSoft);
-    const shW = Math.max(8, Math.min(28, Math.round(height * (o.scale || 0.28))));
-    const depth = Math.max(4, sideDepth || 10);
-    for (let d = 0; d <= depth; d++) {
-      const gx = xRight + d;
-      const gy = -Math.floor((d + 1) * 0.5);
-      const curW = Math.max(4, shW - Math.floor(d * 0.34));
-      for (let k = 0; k < curW; k++) {
-        const dropY = Math.min(2, gy + Math.floor(k * 0.26));
-        px(gx + k, dropY, 1, 2, castCol);
+  function drawUnifiedShadow(px, spec) {
+    if (!px || !spec) return;
+    const acc = createShadowAccumulator();
+    const kind = spec.kind || "box";
+
+    if (kind === "building") {
+      // Полное основание 3D-здания: фасад [xLeft..xRight] на y=0 + уходящая правая 3D-стена [xRight..xRight+sideDepth]
+      const xL = Math.round(spec.xLeft);
+      const xR = Math.round(spec.xRight);
+      const depth = Math.max(0, Math.round(spec.sideDepth || 0));
+      const castY = Math.max(3, Math.min(12, Math.round((spec.height || 36) * 0.12)));
+      // Тень от передней стены вплотную от y=-1..0 вниз-вправо (SE) без единого пикселя отрыва!
+      acc.span(-1, xL, xR);
+      for (let r = 0; r <= castY; r++) {
+        const dx = Math.round(r * SUN_SLANT_X);
+        acc.span(r, xL + dx, xR + dx);
+      }
+      // Тень от правой 3D боковой стены (идёт вдоль её нижнего края sy = -floor(d*0.5) и падает вправо-вниз SE!)
+      const sideCastX = Math.round(castY * SUN_SLANT_X) + Math.max(3, Math.min(11, Math.round((spec.height || 36) * 0.14)));
+      for (let d = 0; d <= depth; d++) {
+        const sy = -Math.floor(d * 0.5);
+        for (let r = 0; r <= castY; r++) {
+          const t = r / Math.max(1, castY);
+          const dx = Math.round(t * sideCastX);
+          const spanW = Math.max(2, Math.round(sideCastX * 0.55));
+          acc.span(sy + r, xR + d + Math.floor(dx * 0.45) - 1, xR + d + dx + Math.floor(spanW * (1 - t * 0.35)));
+        }
+      }
+    } else if (kind === "tree") {
+      // Вплотную от корней ствола (y=-1..0) -> наклонная тень ствола -> эллипс тени кроны строго вправо-вниз (SE)!
+      const rootR = Math.max(3, Math.round(spec.rootR || 4));
+      const rx = Math.max(5, Math.round(spec.rx || 11));
+      const ry = Math.max(3, Math.round(spec.ry || 4));
+      const trunkH = Math.max(8, Math.round(spec.trunkH || 16));
+      const shY = Math.max(3, Math.round(trunkH * 0.28));
+      const shX = Math.round(shY * SUN_SLANT_X);
+      acc.oval(0, 0, rootR, 1);
+      for (let r = 0; r <= shY; r++) {
+        const cx = Math.round((r / shY) * shX);
+        acc.span(r, cx - Math.max(2, rootR - 1), cx + Math.max(2, rootR - 1));
+      }
+      for (let dy = -ry; dy <= ry; dy++) {
+        const span = Math.floor((rx + 1) * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry + 0.3))));
+        const skew = Math.round((dy + ry) * 0.55);
+        if (span >= 0) {
+          acc.span(shY + dy, shX + 2 + skew - span, shX + 2 + skew + span);
+        }
+      }
+    } else if (kind === "oval") {
+      const rx = Math.max(2, Math.round(spec.rx || 6));
+      const ry = Math.max(1, Math.round(spec.ry || 2));
+      const castY = Math.max(1, Math.min(9, Math.round(spec.castY != null ? spec.castY : (spec.height || 8) * 0.20)));
+      const oy = spec.yBase != null ? Math.round(spec.yBase) : 0;
+      const ox = spec.xOff != null ? Math.round(spec.xOff) : 0;
+      for (let r = 0; r <= castY; r++) {
+        const dx = Math.round(r * SUN_SLANT_X);
+        acc.oval(ox + dx, oy + r, Math.max(1, rx - Math.floor(r * 0.15)), ry);
+      }
+      if (spec.topRx && spec.topRy) {
+        const tipX = ox + Math.round(castY * SUN_SLANT_X);
+        const tipY = oy + castY;
+        acc.oval(tipX, tipY, spec.topRx, spec.topRy);
+      }
+    } else if (kind === "car") {
+      // Вращающаяся вместе с кузовом тень Audi RS / маршрутки:
+      // 1) Точный контур реальных колёс и днища текущего ракурса (0px просвета под каждым колесом!)
+      // 2) Повёрнутый по углу машины контур базы, сдвинутый строго вправо-вниз (SE) на (+4, +2) арт-px!
+      const ang = typeof spec.angle === "number" ? spec.angle : 0;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      const halfL = spec.halfL || 32;
+      const halfW = spec.halfW || 13;
+      const foreshorten = 0.56;
+      const centerY = spec.centerY != null ? spec.centerY : -6;
+      const castSteps = spec.castSteps != null ? spec.castSteps : 2;
+
+      // Если передан точный нижний контур спрайта [(x0, yBot), ...], прижимаем тень вплотную к каждому колесу и порогу!
+      if (Array.isArray(spec.contour)) {
+        for (let i = 0; i < spec.contour.length; i++) {
+          const pt = spec.contour[i];
+          const cx0 = pt[0];
+          const cy0 = pt[1];
+          const thick = pt[2] || 3;
+          for (let t = 0; t <= castSteps; t++) {
+            const sx = cx0 + Math.round(t * SUN_SLANT_X);
+            const sy = cy0 + t;
+            for (let ty = -thick; ty <= 0; ty++) {
+              acc.span(sy + ty, sx, sx + 1);
+            }
+          }
+        }
+      } else {
+        const maxR = Math.ceil(halfL + halfW) + 4;
+        for (let gy = -maxR; gy <= maxR; gy++) {
+          const wy = gy / foreshorten;
+          let rowMin = Infinity;
+          let rowMax = -Infinity;
+          for (let gx = -maxR; gx <= maxR; gx++) {
+            const u = gx * ca + wy * sa;
+            const v = -gx * sa + wy * ca;
+            const nu = Math.abs(u) / halfL;
+            const nv = Math.abs(v) / halfW;
+            if (nu <= 1 && nv <= 1 && (nu * nu * nu * nu + nv * nv * nv * nv) <= 1.12) {
+              if (gx < rowMin) rowMin = gx;
+              if (gx > rowMax) rowMax = gx;
+            }
+          }
+          if (rowMin <= rowMax) {
+            for (let t = 0; t <= castSteps; t++) {
+              const dx = Math.round(t * SUN_SLANT_X);
+              acc.span(centerY + gy + t, rowMin + dx, rowMax + dx);
+            }
+          }
+        }
+      }
+    } else {
+      // Прямоугольное основание объекта [xLeft..xRight] вплотную от y=0 со сдвигом вправо-вниз (SE)
+      const xL = Math.round(spec.xLeft != null ? spec.xLeft : -6);
+      const xR = Math.round(spec.xRight != null ? spec.xRight : 6);
+      const yb = Math.round(spec.yBase != null ? spec.yBase : 0);
+      const castY = Math.max(2, Math.min(11, Math.round((spec.height || 12) * (spec.scale || 0.22))));
+      acc.span(yb - 1, xL, xR);
+      for (let r = 0; r < castY; r++) {
+        const dx = Math.round(r * SUN_SLANT_X);
+        const shrink = Math.floor(r * 0.16);
+        acc.span(yb + r, xL + dx, Math.max(xL + dx + 1, xR + dx - shrink));
       }
     }
+
+    acc.flush(px);
   }
 
-  // Направленная тень кроны дерева на землю (вытянутый эллипс строго вправо-вниз SE!)
-  function drawTreeSunShadow(px, rx, ry, trunkH, winter) {
-    const col = winter ? "rgba(52, 78, 124, 0.23)" : "rgba(20, 24, 48, 0.26)";
-    // Тень ствола вправо-вниз
-    const shX = Math.round(trunkH * 0.55);
-    const shY = Math.round(trunkH * 0.26);
-    for (let i = 0; i <= shY; i++) {
-      px(Math.round((i / Math.max(1, shY)) * shX) - 1, 1 + i, 4, 1, col);
-    }
-    // Вытянутая тень кроны вправо-вниз (SE)
-    for (let dy = -ry; dy <= ry; dy++) {
-      const span = Math.floor((rx + 2) * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry + 0.3))));
-      const skew = Math.round((dy + ry) * 0.65);
-      if (span >= 0) px(shX + 3 + skew - span, shY + 1 + dy, span * 2 + 1, 1, col);
-    }
+  function drawUnifiedShadowWorld(ctx, x, y, s, spec) {
+    const px = pxHelper(ctx, x, y, s || 2);
+    drawUnifiedShadow(px, spec);
   }
 
-  // Настоящая объёмная 3D боковая правая стена (уходит вглубь вверх-вправо под 1:2, единый объём всех зданий!)
+  // Обратная совместимость: все старые вызовы теней идут через ОДНУ общую функцию drawUnifiedShadow!
+  function drawSunShadow(px, xLeft, xRight, yBase, height, opts) {
+    const o = opts || {};
+    drawUnifiedShadow(px, {
+      kind: "box",
+      xLeft,
+      xRight,
+      yBase: (yBase == null || yBase <= 2) ? 0 : yBase,
+      height: height || 12,
+      scale: o.scale || 0.22,
+    });
+  }
+
+  function drawBuildingGroundShadow(px, xLeft, xRight, sideDepth, height) {
+    drawUnifiedShadow(px, {
+      kind: "building",
+      xLeft,
+      xRight,
+      sideDepth: sideDepth || 10,
+      height: height || 40,
+    });
+  }
+
+  function drawTreeSunShadow(px, rx, ry, trunkH) {
+    drawUnifiedShadow(px, {
+      kind: "tree",
+      rootR: 5,
+      rx: rx || 11,
+      ry: ry || 4,
+      trunkH: trunkH || 16,
+    });
+  }
+
+  // ==================== ОБЪЁМНАЯ 3D АРХИТЕКТУРА: БОКОВАЯ СТЕНА + ВЕРХНЯЯ ПЛОСКОСТЬ КРЫШИ ====================
+  // Правая 3D-стена: темнее фасада, верхний и нижний края строго параллельны (-1:2),
+  // высота в углу sx=0 (sy=0) в точности равна высоте фасада (yBot - yTop)!
   function draw3DSideWall(px, xRight, yTop, yBot, depth, pal, opts) {
     const o = opts || {};
     const O = pal.out || "#2d2420";
     const wall = pal.wall || "#8c6b54";
     const wallDark = pal.wallDark || shadeHex(wall, 0.82);
-    const roof = pal.roof || "#68707d";
     const plinth = pal.plinth || "#434852";
-    const winCol = pal.win || "#2f4761";
-    const litCol = pal.lit || "#f5d47a";
+    const winCol = pal.win || "#273b52";
+    const litCol = pal.lit || "#dec06d";
     const h = Math.max(4, yBot - yTop);
     for (let sx = 0; sx < depth; sx++) {
-      const sy = -Math.floor((sx + 1) * 0.5);
-      const isEdge = sx === depth - 1;
-      px(xRight + sx, yTop + sy, 1, h + 1, isEdge ? O : (sx > depth * 0.6 ? wallDark : wall));
-      px(xRight + sx, yTop + sy, 1, 1, O);
-      px(xRight + sx, yBot + sy, 1, 1, O);
-      if (o.plinthH && !isEdge) {
+      const sy = -Math.floor(sx * 0.5);
+      const isBackEdge = sx === depth - 1;
+      const isCorner = sx === 0;
+      const col = isBackEdge || isCorner ? O : (sx > depth * 0.58 ? wallDark : wall);
+      px(xRight + sx, yTop + sy, 1, h + 1, col);
+      if (!isBackEdge && !isCorner && o.plinthH) {
         px(xRight + sx, yBot - o.plinthH + sy, 1, o.plinthH, plinth);
       }
-      if (o.roofH && !isEdge) {
-        px(xRight + sx, yTop - o.roofH + sy, 1, o.roofH, sx === 0 ? O : roof);
-        px(xRight + sx, yTop - o.roofH + sy, 1, 1, O);
-      }
-      if (o.winter && !isEdge) {
-        px(xRight + sx, yTop - (o.roofH || 0) - 1 + sy, 1, 2, "#e8f2fc");
-      }
+      px(xRight + sx, yTop + sy, 1, 1, O);
+      px(xRight + sx, yBot + sy, 1, 1, O);
     }
-    // Боковые 3D-окна на уходящей стене (если указаны этажи)
     if (o.floors && o.floors > 0 && depth >= 8) {
       const floorStep = Math.max(7, Math.floor((h - 10) / o.floors));
       for (let fl = 0; fl < o.floors; fl++) {
         const fyBase = yTop + 4 + fl * floorStep;
         if (fyBase + 5 >= yBot - 4) continue;
-        for (let sx = 3; sx <= Math.min(depth - 4, 8); sx += 4) {
-          const sy = -Math.floor((sx + 1) * 0.5);
+        for (let sx = 3; sx <= Math.min(depth - 4, 9); sx += 4) {
+          const sy = -Math.floor(sx * 0.5);
           const lit = ((fl * 3 + sx) % 4 === 0);
           px(xRight + sx, fyBase + sy, 2, 4, O);
           px(xRight + sx, fyBase + sy + 1, 2, 2, lit ? litCol : winCol);
         }
       }
+    }
+  }
+
+  // Настоящая 3D ПЛОСКАЯ КРЫША С БОРТИКОМ (параллелограмм верхней плоскости накрывает И фасад [xLeft..xRight], И весь бок [xRight..xRight+depth]!)
+  function draw3DFlatRoof(px, xLeft, xRight, yTop, depth, pal, opts) {
+    const o = opts || {};
+    const O = pal.out || "#2d2420";
+    const paraFront = o.winter ? "#e6f0fc" : (pal.parapet || "#dfd7c5");
+    const paraHi = o.winter ? "#ffffff" : shadeHex(paraFront, 1.12);
+    const paraSide = o.winter ? "#b7cbe3" : (pal.parapetSide || shadeHex(paraFront, 0.74));
+    const deck = o.winter ? "#d3e3f7" : (pal.deck || "#636a78");
+    const deckDark = o.winter ? "#b5cae3" : shadeHex(deck, 0.84);
+    const paraH = o.paraH || 3;
+    const dMax = Math.max(4, Math.round(depth || 10));
+    const w = Math.max(4, xRight - xLeft);
+    const yRoof = yTop - paraH;
+
+    // 1. Верхняя плоскость крыши (косоугольный параллелограмм от z=dMax до z=0) с каменным бортиком по всем 4 сторонам!
+    for (let sx = dMax - 1; sx >= 0; sx--) {
+      const sy = -Math.floor(sx * 0.5);
+      const rx = xLeft + sx;
+      const ry = yRoof + sy;
+      if (sx >= dMax - 2) {
+        // Дальний (северный) бортик крыши + контур
+        px(rx, ry, w + 1, 1, sx === dMax - 1 ? O : paraFront);
+      } else if (sx === 0) {
+        // Передний край верхней площадки
+        px(rx, ry, w + 1, 1, paraHi);
+        px(rx, ry, 1, 1, O);
+        px(rx + w, ry, 1, 1, O);
+      } else {
+        // Внутренняя плоскость кровли (рубероид/бетон или снег зимой) + левый и правый бортики!
+        px(rx, ry, w + 1, 1, sx >= dMax - 4 ? deckDark : deck);
+        px(rx, ry, 1, 1, O);
+        px(rx + 1, ry, 2, 1, paraFront);
+        px(rx + w - 2, ry, 2, 1, paraSide);
+        px(rx + w, ry, 1, 1, O);
+      }
+    }
+
+    // Аккуратные вентиляционные люки на верхней плоскости широких крыш
+    if (w >= 34 && dMax >= 10 && !o.noVents) {
+      const vx = xLeft + Math.round(w * 0.28) + Math.round(dMax * 0.5);
+      const vy = yRoof - Math.floor(dMax * 0.25) - 2;
+      px(vx, vy, 6, 3, O);
+      px(vx + 1, vy + 1, 4, 1, o.winter ? "#f5faff" : "#9aa2b0");
+    }
+
+    // 2. Передняя вертикальная грань парапета крыши над фасадом
+    px(xLeft, yRoof, w + 1, paraH + 1, O);
+    px(xLeft + 1, yRoof + 1, w - 1, Math.max(1, paraH - 1), paraFront);
+    px(xLeft + 1, yRoof + 1, w - 1, 1, paraHi);
+
+    // 3. Боковая 3D-грань парапета крыши над правой стеной (стыкуется с углом фасада 1-в-1 без ступеньки!)
+    for (let sx = 0; sx < dMax; sx++) {
+      const sy = -Math.floor(sx * 0.5);
+      const isEdge = sx === 0 || sx === dMax - 1;
+      px(xRight + sx, yRoof + sy, 1, paraH + 1, isEdge ? O : paraSide);
+      px(xRight + sx, yRoof + sy, 1, 1, O);
+      px(xRight + sx, yTop + sy, 1, 1, O);
+    }
+  }
+
+  // Настоящая 3D СКАТНАЯ ЧЕРЕПИЧНАЯ КРЫША (передний скат + темнее треугольный боковой 3D-скат вальмы, точно сходящийся к заднему карнизу без «плавника»!)
+  function draw3DPitchedRoof(px, xLeft, xRight, yTop, depth, roofH, rPal, opts) {
+    const o = opts || {};
+    const p = rPal || { out: "#45151e", dark: "#7a2331", mid: "#a83445", light: "#cc4b5b", hi: "#e3707e", ridge: "#5e1a25" };
+    const winter = !!o.winter;
+    const O = p.out || "#38181c";
+    const dMax = Math.max(0, Math.round(depth == null ? 10 : depth));
+    const rh = Math.max(6, Math.round(roofH || 14));
+    const over = o.overhang != null ? o.overhang : 1;
+    const fL = xLeft - over;
+    const fR = xRight;
+    const eaveFrontY = yTop + 1;
+    const peakSx = dMax > 1 ? Math.max(2, Math.round(dMax * 0.45)) : 0;
+    const ridgeY = eaveFrontY - rh - Math.floor(peakSx * 0.35);
+    const ridgeRightX = fR + peakSx;
+    const ridgeLeftX = fL + Math.max(2, Math.round(peakSx * 0.65) + 2);
+
+    // 1. Правый боковой 3D-скат вальмы: треугольник (FR -> RR -> BR), темнее переднего ската,
+    // от конька RR плавно спускается ВНИЗ-ВПРАВО ровно к заднему углу боковой 3D-стены BR!
+    if (dMax > 1 && !o.noSideHip) {
+      const sideBaseCol = winter ? "#b8cde6" : p.dark;
+      const sideShadeCol = winter ? "#9cb5d4" : (p.ridge || shadeHex(p.dark, 0.80));
+      const backEaveY = eaveFrontY - Math.floor((dMax - 1) * 0.5);
+      for (let sx = 0; sx < dMax; sx++) {
+        const eaveY = eaveFrontY - Math.floor(sx * 0.5);
+        let topY;
+        if (sx <= peakSx) {
+          const tUp = sx / Math.max(1, peakSx);
+          topY = Math.round(eaveFrontY + (ridgeY - eaveFrontY) * tUp);
+        } else {
+          const tDown = (sx - peakSx) / Math.max(1, (dMax - 1) - peakSx);
+          topY = Math.round(ridgeY + (backEaveY - ridgeY) * tDown);
+        }
+        topY = Math.min(topY, eaveY - 1);
+        const colH = Math.max(2, eaveY - topY + 1);
+        const isOuter = sx === dMax - 1;
+        px(fR + sx, topY, 1, colH, isOuter ? O : (sx > peakSx ? sideShadeCol : sideBaseCol));
+        px(fR + sx, topY, 1, 1, O);
+        px(fR + sx, eaveY, 1, 1, O);
+        if (!isOuter && !winter && colH > 5) {
+          for (let ry = topY + 3; ry < eaveY - 1; ry += 4) {
+            px(fR + sx, ry, 1, 1, O);
+          }
+        }
+      }
+    }
+
+    // 2. Передний освещённый скат крыши: трапеция (FL -> FR -> RR -> RL) с чёткой черепицей и ребром стыка с боковым 3D-скатом!
+    const totalRows = Math.max(4, eaveFrontY - ridgeY);
+    for (let row = 0; row <= totalRows; row++) {
+      const t = row / totalRows;
+      const ry = eaveFrontY - row;
+      const curL = Math.round(fL + (ridgeLeftX - fL) * t);
+      const curR = Math.round(fR + (ridgeRightX - fR) * t);
+      const spanW = Math.max(3, curR - curL + 1);
+      const isBottom = row === 0;
+      const isTop = row >= totalRows - 1;
+
+      if (isBottom || isTop) {
+        px(curL, ry, spanW, 1, O);
+      } else if (winter) {
+        const snowCol = row >= totalRows - 3 ? "#ffffff" : (row % 4 === 0 ? "#c8daf0" : "#eaf3fc");
+        px(curL, ry, spanW, 1, O);
+        px(curL + 1, ry, Math.max(1, spanW - 2), 1, snowCol);
+      } else {
+        const isShingleLine = (row % 4) === 0;
+        const baseCol = row >= totalRows - 2 ? p.hi : (isShingleLine ? p.dark : (row > totalRows * 0.55 ? p.light : p.mid));
+        px(curL, ry, spanW, 1, O);
+        px(curL + 1, ry, Math.max(1, spanW - 2), 1, baseCol);
+        if (!isShingleLine && spanW > 8) {
+          const tabOff = ((row >> 2) & 1) * 3;
+          for (let cx = curL + 3 + tabOff; cx < curR - 2; cx += 6) {
+            px(cx, ry, 1, 1, p.dark);
+            if (cx - 2 > curL) px(cx - 2, ry, 2, 1, row > totalRows * 0.5 ? p.hi : p.light);
+          }
+        }
+      }
+      // Тёмное диагональное ребро стыка переднего ската и боковой 3D-вальмы
+      px(curR, ry, 1, 1, O);
+    }
+  }
+
+  // Живые корни и пучки травы / клевера / снега вокруг основания ствола дерева (0 эффекта «наклейки»!)
+  function drawTreeBaseGrass(px, season, seedX) {
+    const s = season || "summer";
+    const flip = ((Math.round(seedX || 0) >> 3) & 1) === 1 ? -1 : 1;
+    if (s === "winter") {
+      px(-6, 0, 12, 2, "#b8cce3");
+      px(-5, -1, 10, 2, "#e8f2fc");
+      px(-3, -1, 6, 1, "#ffffff");
+      return;
+    }
+    const gDark = s === "autumn" ? "#6e4214" : (s === "spring" ? "#467d22" : "#163d16");
+    const gMid = s === "autumn" ? "#b86b1e" : (s === "spring" ? "#6eb835" : "#256624");
+    const gHi = s === "autumn" ? "#edb43a" : (s === "spring" ? "#aae65c" : "#4ca33e");
+    // Травинки и кустики у самых корней перекрывают нижний срез ствола!
+    px(-6, 0, 3, 2, gDark);
+    px(-5, -1, 2, 2, gMid);
+    px(-6, -2, 1, 2, gHi);
+    px(-1, 0, 3, 2, gDark);
+    px(0, -1, 2, 2, gMid);
+    px(0, -2, 1, 1, gHi);
+    px(4, 0, 3, 2, gDark);
+    px(4, -1, 2, 2, gMid);
+    px(5, -2, 1, 2, gHi);
+    if (s === "spring" || s === "summer") {
+      px(3 * flip, 0, 1, 1, s === "spring" ? "#ff9ec4" : "#ffe066");
     }
   }
 
@@ -1024,19 +1352,20 @@
     const p = palettes[season] || palettes.winter;
     const px = pxHelper(ctx, x, y, s);
 
-    // Направленная тень дерева на землю (солнце NW → тень строго SE!)
-    drawTreeSunShadow(px, 12, 4, 16, !season || season === "winter");
-    if (!season || season === "winter") {
-      drawPixelOval(px, 0, 1, 8, 2, "#d8e6f7");
-      px(-5, 0, 10, 1, "#f5faff");
-    }
+    // Единая тень дерева вплотную от корней (солнце NW -> тень строго SE!)
+    drawUnifiedShadow(px, { kind: "tree", rootR: 5, rx: 12, ry: 4, trunkH: 16 });
 
-    // Ствол с корнями и бликом коры слева
-    px(-4, -5, 8, 7, p.trunkOut);
-    px(-5, 0, 10, 2, p.trunkOut);
-    px(-3, -5, 6, 6, p.trunk);
-    px(-4, 0, 8, 1, p.trunk);
+    // Ствол с расходящимися корнями и пучками травы/снега у земли
+    px(-4, -5, 8, 6, p.trunkOut);
+    px(-6, -1, 12, 2, p.trunkOut);
+    px(-7, 0, 3, 2, p.trunkOut);
+    px(4, 0, 3, 2, p.trunkOut);
+    px(-3, -5, 6, 5, p.trunk);
+    px(-5, -1, 10, 2, p.trunk);
+    px(-6, 0, 2, 1, p.trunk);
+    px(4, 0, 2, 1, p.trunk);
     px(-2, -4, 2, 5, p.trunkHi);
+    drawTreeBaseGrass(px, season || "winter", x);
 
     // 5 пышных ярусов еловых лап с тёплой подсветкой сверху-слева
     const tiers = [
@@ -1093,23 +1422,26 @@
     };
     const cp = palettes[st] || palettes.winter;
 
-    drawTreeSunShadow(px, 11, 4, 18, st === "winter");
-    if (st === "winter") {
-      drawPixelOval(px, 0, 1, 7, 2, "#dceaf9");
-      px(-4, 0, 8, 1, "#f7fbff");
-    }
+    drawUnifiedShadow(px, { kind: "tree", rootR: 5, rx: 11, ry: 4, trunkH: 18 });
 
-    // Стройный белый берёзовый ствол с корнями и чёрными чечевичками
-    px(-4, -1, 8, 3, "#303847");
-    px(-3, -18, 6, 20, "#303847");
-    px(-2, -18, 4, 19, "#f0f3f7");
-    px(-3, 0, 6, 1, "#e2e8f0");
-    px(1, -18, 1, 19, "#c4d0e0");
+    // Стройный белый берёзовый ствол с живыми расходящимися корнями и травой вокруг основания!
+    px(-3, -18, 6, 19, "#303847");
+    px(-5, -2, 10, 3, "#303847");
+    px(-7, -1, 4, 2, "#303847");
+    px(3, -1, 4, 2, "#303847");
+    px(-2, -18, 4, 18, "#f0f3f7");
+    px(-4, -2, 8, 2, "#d8e0eb");
+    px(-6, -1, 3, 1, "#c4cedb");
+    px(3, -1, 3, 1, "#aeb9c9");
+    px(1, -18, 1, 18, "#c4d0e0");
+    // Тёмный комлевой узор у корней берёзы + чечевички коры
+    px(-3, -2, 2, 2, "#464e5e");
+    px(1, -1, 2, 2, "#333947");
     px(-2, -15, 2, 1, "#333947");
     px(0, -11, 2, 1, "#333947");
     px(-2, -7, 3, 1, "#333947");
-    px(0, -3, 2, 1, "#333947");
-    px(-2, 0, 2, 1, "#333947");
+    px(0, -4, 2, 1, "#333947");
+    drawTreeBaseGrass(px, st, x);
 
     // Веточки
     px(-6 + sway, -21, 4, 1, "#455269");
@@ -1199,7 +1531,7 @@
   function drawBrickNeighbor(ctx, x, y, s) {
     // Настоящее 16-битное краснокирпичное здание с текстурой кирпичей, снегом, сосульками и трубой!
     const px = pxHelper(ctx, x, y, s);
-    drawPixelOval(px, 0, 2, 29, 4, "rgba(22, 34, 58, 0.28)");
+    drawBuildingGroundShadow(px, -26, 26, 0, 32);
 
     // Контур и кирпичная кладка
     px(-26, -30, 52, 31, "#1f2538");
@@ -1261,18 +1593,25 @@
     px(5, -2, 20, 2, "#eef6ff");
   }
 
-  function drawBusStop(ctx, x, y, s, label, t) {
+  function drawBusStop(ctx, x, y, s, label, t, opts) {
+    const isWinter = !(opts && opts.winter === false);
     const px = pxHelper(ctx, x, y, s);
-    drawPixelOval(px, 0, 2, 27, 4, "rgba(18, 28, 52, 0.28)");
+    drawBuildingGroundShadow(px, -24, 14, 7, 24);
+    draw3DSideWall(px, 14, -21, 0, 7, {
+      out: "#151924", wall: "#3c5e80", wallDark: "#2c4661", plinth: "#202636",
+    }, { plinthH: 3, winter: isWinter });
+    draw3DFlatRoof(px, -25, 14, -21, 7, {
+      out: "#151924", parapet: "#2c549c", parapetSide: "#1d396e", deck: "#365f9c",
+    }, { paraH: 3, winter: isWinter, noVents: true });
 
     // Задняя стеклянная стенка павильона
-    px(-24, -20, 38, 20, "#151924");
-    px(-22, -18, 34, 16, "#4d769e");
-    px(-21, -17, 15, 14, "#7eb1db");
-    px(-20, -16, 4, 12, "#a8d2f2"); // блик стекла
-    px(-4, -17, 15, 14, "#5d8ab5");
+    px(-24, -21, 38, 21, "#151924");
+    px(-22, -19, 34, 17, "#4d769e");
+    px(-21, -18, 15, 15, "#7eb1db");
+    px(-20, -17, 4, 13, "#a8d2f2"); // блик стекла
+    px(-4, -18, 15, 15, "#5d8ab5");
     // Рама стекла
-    px(-6, -18, 2, 16, "#222838");
+    px(-6, -19, 2, 17, "#222838");
 
     // Подсвеченное расписание №30
     px(-18, -14, 10, 8, "#1c2233");
@@ -1280,15 +1619,12 @@
     px(-16, -11, 6, 1, "#2a3040");
     px(-16, -9, 5, 1, "#2a3040");
 
-    // Крыша павильона + пушистый снег + сосульки!
-    px(-27, -24, 44, 4, "#151924");
-    px(-26, -23, 42, 3, "#1f4280");
-    px(-26, -23, 42, 1, "#3566bd");
-    px(-27, -26, 44, 3, "#e4f0fc");
-    px(-25, -27, 40, 2, "#ffffff");
-    [-23, -14, -4, 6, 12].forEach((ix, i) => {
-      px(ix, -20, 1, 2 + (i % 2), "#c8e7ff");
-    });
+    // Сосульки вдоль карниза павильона только зимой
+    if (isWinter) {
+      [-23, -14, -4, 6, 12].forEach((ix, i) => {
+        px(ix, -20, 1, 2 + (i % 2), "#c8e7ff");
+      });
+    }
 
     // Стойки + деревянная скамейка со снежком по краям
     px(-24, -20, 2, 21, "#252c3d");
@@ -1337,12 +1673,14 @@
     // НАСТОЯЩАЯ БЕЛАЯ МАРШРУТКА №30 (ГАЗель City / Вектор Next, Йошкар-Ола — Медведево, по реальным фото!)
     const o = opts || {};
     const bounce = o.moving ? Math.round(Math.sin((t || 0) * 26) * 0.9) : 0;
+    // Единая тень SE ДО зеркалирования кузова (всегда падает строго вправо-вниз!)
+    const shPx = pxHelper(ctx, Math.round(x), Math.round(y), s);
+    drawUnifiedShadow(shPx, { kind: "box", xLeft: -33, xRight: 32, yBase: 0, height: 22, scale: 0.20 });
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     if (facingLeft) ctx.scale(-1, 1);
 
     const px = pxHelper(ctx, 0, bounce, s);
-    drawPixelOval(px, 0, 3, 35, 3, "rgba(10, 14, 24, 0.38)");
 
     // Тёплый белый пар из выхлопа на морозе
     if (o.moving || o.headlights) {
@@ -1493,7 +1831,7 @@
         phase2 ? "rgba(255, 195, 70, 0.25)" : "rgba(230, 65, 95, 0.16)"
       );
     }
-    drawPixelOval(px, 0, 2, 13, 3, "rgba(14, 16, 26, 0.36)");
+    drawUnifiedShadow(px, { kind: "char", rx: 10, ry: 2, castY: 5, yBase: 0 });
 
     // Брюки и туфли (чёрные классические!)
     px(-7, -14, 6, 13, O); px(-6, -14, 4, 12, B1); px(-5, -13, 1, 10, B2);
@@ -1611,6 +1949,8 @@
   }
 
   function drawCar(ctx, x, y, s, color, facingLeft) {
+    const wPx = pxHelper(ctx, Math.round(x), Math.round(y), s);
+    drawUnifiedShadow(wPx, { kind: "box", xLeft: -17, xRight: 16, yBase: 0, height: 14, scale: 0.24 });
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     if (facingLeft) ctx.scale(-1, 1);
@@ -1623,8 +1963,6 @@
     const bodyHi = shadeHex(baseCol, 1.24);
     const bodySpec = shadeHex(baseCol, 1.44);
     const roofCol = shadeHex(baseCol, 1.12);
-
-    drawPixelOval(px, 0, 2, 18, 2, "rgba(22, 18, 34, 0.30)");
     // Мягкий пиксельный свет фар
     for (let bx = 2; bx <= 12; bx += 2) {
       px(16 + bx, -7, 2, 3, bx > 8 ? "rgba(255, 244, 184, 0.14)" : "rgba(255, 244, 184, 0.24)");
@@ -1748,31 +2086,82 @@
     const by = Math.round(y / 2) * 2;
     const px = pxHelper(ctx, bx, by, 2);
 
-    // Плотная заземлённая тень строго под колёсами крупной Audi RS (0 левитации!)
-    if (d === 2 || d === 6) {
-      drawPixelOval(px, 1, -2, 20, 18, "rgba(16, 20, 34, 0.30)");
-    } else if (d === 1 || d === 3 || d === 5 || d === 7) {
-      drawPixelOval(px, 2, -2, 31, 13, "rgba(16, 20, 34, 0.28)");
+    // Опорная точка ячейки audi_rs_8dir.png так, чтобы центр 4 колёс на земле ВСЕГДА совпадал с (bx, by - 18),
+    // а контур тени оставался вплотную (0px зазора) к нижней кромке шин и бампера в каждом из 8 ракурсов!
+    let anchorY = 50;
+    let rawBottomY = 50;
+    let roofTopY = 16;
+    if (row === 0 && col === 1) { anchorY = 54; rawBottomY = 56; roofTopY = 11; }       // SE / SW
+    else if (row === 0 && col === 2) { anchorY = 53; rawBottomY = 59; roofTopY = 8; }   // S (фронт)
+    else if (row === 0 && col === 3) { anchorY = 52; rawBottomY = 54; roofTopY = 12; }  // NE / NW
+    else if (row === 1 && col === 0) { anchorY = 52; rawBottomY = 58; roofTopY = 9; }   // N (корма)
+    else if (row === 1 && col === 1) { anchorY = 51; rawBottomY = 52; roofTopY = 16; }  // pass_open
+    const contourDyShift = rawBottomY - anchorY;
+
+    // Точный нижний контур контакта шин и днища с землёй в координатах ячейки, поворачивающийся вместе с машиной!
+    let baseContour;
+    if (row === 0 && col === 1) {
+      // SE / SW: заднее колесо (y=40), порог кузова по диагонали (40..55), переднее ближнее колесо (y=56), бампер (55..49)
+      baseContour = [
+        [-30, -16, 3], [-28, -17, 4], [-26, -17, 4], [-24, -16, 4], [-22, -15, 3], [-20, -14, 3],
+        [-18, -13, 3], [-16, -11, 3], [-14, -10, 3], [-12, -9, 3], [-10, -8, 3], [-8, -7, 3],
+        [-6, -6, 3], [-4, -3, 4], [-2, -1, 4], [0, 0, 5], [2, 0, 5], [4, -1, 4], [6, -1, 4],
+        [8, -1, 4], [10, -1, 4], [12, -1, 4], [14, -1, 4], [16, -1, 4], [18, -1, 4],
+        [20, -2, 4], [22, -3, 3], [24, -3, 3], [26, -4, 3], [28, -5, 3], [30, -6, 3],
+      ];
+    } else if (row === 0 && col === 3) {
+      // NE / NW: ближнее заднее колесо внизу слева (y=54), порог уходит вверх-вправо к переднему колесу (y=36)
+      baseContour = [
+        [-32, -7, 3], [-30, -6, 3], [-28, -5, 3], [-26, -4, 4], [-24, -3, 4], [-22, -2, 4],
+        [-20, -2, 4], [-18, -1, 5], [-16, 0, 5], [-14, 0, 5], [-12, 0, 4], [-10, 0, 4],
+        [-8, -1, 4], [-6, 0, 4], [-4, 0, 4], [-2, 0, 4], [0, -1, 4], [2, -3, 3],
+        [4, -6, 3], [6, -7, 3], [8, -8, 3], [10, -9, 3], [12, -11, 3], [14, -12, 3],
+        [16, -13, 3], [18, -14, 3], [20, -15, 3], [22, -16, 4], [24, -18, 4], [26, -17, 4], [28, -17, 3],
+      ];
+    } else if (row === 0 && col === 2 || row === 1 && col === 0) {
+      // S (фронт) / N (корма): левая и правая шины на y=0 + низ бампера/днища вглубь кузова
+      baseContour = [];
+      for (let cx0 = -19; cx0 <= 18; cx0 += 2) {
+        const isWheel = (cx0 >= -18 && cx0 <= -11) || (cx0 >= 10 && cx0 <= 17);
+        baseContour.push([cx0, isWheel ? 0 : -1, 14]);
+      }
     } else {
-      drawPixelOval(px, 2, 1, 38, 8, "rgba(16, 20, 34, 0.32)");
+      // E / W (вид сбоку): заднее колесо (-26..-20, y=0), днище (-18..+18, y=-2), переднее колесо (+20..+26, y=0)
+      baseContour = [];
+      for (let cx0 = -36; cx0 <= 34; cx0 += 2) {
+        const isWheel = (cx0 >= -26 && cx0 <= -19) || (cx0 >= 19 && cx0 <= 27);
+        const isBumper = cx0 < -28 || cx0 > 29;
+        baseContour.push([cx0, isWheel ? 0 : (isBumper ? -3 : -2), isWheel ? 4 : 3]);
+      }
     }
+    const finalContour = baseContour.map((pt) => [
+      mirror ? (-pt[0] - 1) : pt[0],
+      pt[1] + contourDyShift,
+      pt[2],
+    ]);
+    drawUnifiedShadow(px, {
+      kind: "car",
+      angle: typeof o.angle === "number" ? o.angle : (d * Math.PI) / 4,
+      contour: finalContour,
+      castSteps: 2,
+    });
 
     // Мягкие лучи LED-фар вперёд, когда пара внутри машины
+    const carAng = typeof o.angle === "number" ? o.angle : (d * Math.PI) / 4;
     if (people || doorState === "both_in") {
-      const ang = (d * Math.PI) / 4;
-      const fx = Math.round(Math.cos(ang) * 42);
-      const fy = Math.round(Math.sin(ang) * 24) - 8;
+      const fx = Math.round(Math.cos(carAng) * 42);
+      const fy = Math.round(Math.sin(carAng) * 24) - 8;
       drawPixelDitherHalo(px, fx, fy, 14, 8, "rgba(255, 248, 196, 0.24)", "rgba(255, 234, 150, 0.12)");
     }
     if (brake && (d === 0 || d === 4 || d === 6 || d === 7 || d === 5)) {
-      const rx = d === 0 ? -38 : (d === 4 ? 38 : 0);
-      drawPixelDitherHalo(px, rx, -12, 8, 5, "rgba(255, 42, 68, 0.28)", "rgba(255, 80, 100, 0.14)");
+      const rx = Math.round(-Math.cos(carAng) * 34);
+      const ry = Math.round(-Math.sin(carAng) * 18) - 10;
+      drawPixelDitherHalo(px, rx, ry, 8, 5, "rgba(255, 42, 68, 0.28)", "rgba(255, 80, 100, 0.14)");
     }
 
-    // Отрисовка крупного спрайта Audi RS из Nano Banana (опорная точка y — линия контакта ближних колёс с дорогой!)
+    // Отрисовка крупного спрайта Audi RS + силуэты Миши и Даши СТРОГО ВНУТРИ ОКОН САЛОНА во всех 8 ракурсах!
     const drawW = CW * pixStep;
     const drawH = CH * pixStep;
-    const anchorY = (d === 2 || d === 6) ? 54 : 50;
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -1783,21 +2172,50 @@
       col * CW, row * CH, CW, CH,
       -Math.round(drawW / 2), -anchorY * pixStep, drawW, drawH
     );
-    ctx.restore();
 
-    // Силуэты Миши и Даши через лобовое стекло в диагональных/фронтальных ракурсах
-    if (people && (d === 1 || d === 2 || d === 3)) {
-      const sgn = mirror ? -1 : 1;
-      if (d === 2) {
-        px(-5, -24 + susp, 4, 4, "#171620");
-        px(-4, -21 + susp, 3, 2, "#f5cbb0");
-        px(2, -25 + susp, 5, 4, "#543321");
-        px(3, -21 + susp, 3, 2, "#efc09e");
-      } else {
-        px(-3 * sgn, -23 + susp, 4, 3, "#171620");
-        px(3 * sgn, -22 + susp, 4, 3, "#543321");
+    if (people && doorState === "both_in") {
+      // Прямая привязка к пикселям окна ячейки 88x64 (sx, sy) — всегда ровно 2 человека (Миша за рулём, Даша рядом)!
+      const spx = (sx, sy, w, h, colStr) => {
+        ctx.fillStyle = colStr;
+        ctx.fillRect(
+          (Math.round(sx) - 44) * pixStep,
+          (Math.round(sy) - anchorY) * pixStep,
+          Math.round(w) * pixStep,
+          Math.round(h) * pixStep
+        );
+      };
+      if (row === 0 && col === 1) {
+        // SE (и зеркально SW): через лобовое стекло видны ровно двое — Даша (пассажир) и Миша (водитель)
+        const leftHair = mirror ? "#543321" : "#171620";
+        const rightHair = mirror ? "#171620" : "#543321";
+        spx(45, 23, 4, 3, leftHair);
+        spx(46, 25, 3, 2, "#f5cbb0");
+        spx(52, 22, 5, 3, rightHair);
+        spx(53, 24, 3, 2, "#efc09e");
+      } else if (row === 0 && col === 2) {
+        // S (фронт): через лобовое стекло слева на экране Даша, справа за рулём Миша
+        spx(36, 24, 5, 4, "#171620");
+        spx(37, 27, 3, 2, "#f5cbb0");
+        spx(36, 29, 5, 1, "#22242e");
+        spx(47, 23, 5, 4, "#543321");
+        spx(48, 27, 3, 2, "#efc09e");
+        spx(47, 29, 5, 1, "#1e222b");
+      } else if (row === 0 && col === 3) {
+        // NE (и зеркально NW): ближний силуэт в боковом окне (x=50..55, y=23..27) + дальний в заднем стекле (x=27..31, y=26..29)
+        const nearHair = mirror ? "#543321" : "#171620";
+        const farHair = mirror ? "#171620" : "#543321";
+        spx(51, 23, 4, 3, nearHair);
+        spx(52, 25, 2, 2, "#f2c6a8");
+        spx(27, 26, 4, 3, farHair);
+      } else if (row === 1 && col === 0) {
+        // N (корма): через заднее стекло (x=33..54, y=30..36) видны затылки Миши (слева) и Даши (справа)
+        spx(37, 30, 5, 4, "#543321");
+        spx(37, 34, 5, 2, "#20242e");
+        spx(46, 30, 5, 4, "#171620");
+        spx(46, 34, 5, 2, "#232530");
       }
     }
+    ctx.restore();
 
     // Звуковая волна клаксона (клавиша H)
     if (hornPulse > 0.02) {
@@ -1812,7 +2230,8 @@
 
     if (people) {
       const heartBob = Math.round(Math.sin(time * 5.5) * 2);
-      drawPixelHeart(ctx, bx - 7, by - 72 + heartBob, 2, "#ff4d6d", "#ffd0d9");
+      const roofTopOff = (anchorY - roofTopY) * pixStep + 14;
+      drawPixelHeart(ctx, bx - 7, by - roofTopOff + heartBob, 2, "#ff4d6d", "#ffd0d9");
     }
   }
 
@@ -2009,19 +2428,21 @@
           px(-35, -1, 26, 2, "#b0aaa0");
         }
 
-        // 3D боковой торец 2-этажного правого крыла гимназии (+48..+61)
+        // 3D боковой торец 2-этажного правого крыла (+48..+61) и уступ 3-этажного корпуса (+8..+19)
         draw3DSideWall(px, 48, -46, 0, 13, {
-          out: O, wall: "#9c9378", wallDark: "#827a61", roof: isWinter ? "#dce9f7" : "#565e69", plinth: "#30343a",
-        }, { plinthH: 6, roofH: 8, floors: 2, winter: isWinter });
+          out: O, wall: "#9c9378", wallDark: "#827a61", plinth: "#30343a",
+        }, { plinthH: 6, floors: 2, winter: isWinter });
+        draw3DFlatRoof(px, 8, 48, -46, 13, {
+          out: O, parapet: "#dfd6ba", deck: "#626a75",
+        }, { paraH: 3, winter: isWinter });
 
-        // 1. 3-этажный главный корпус слева (-52..+8, высота стен 62 арт-px = 186 world px!)
-        if (PK) {
-          PK.flatRoof(ctx, x - 52 * s, y - 71 * s, 61 * s, 10 * s, {
-            out: O, parapet: "#dfd6ba", deck: "#69717d",
-          }, s, isWinter);
-        } else {
-          px(-52, -71, 61, 10, isWinter ? "#eef5fc" : "#69717d");
-        }
+        // 1. 3-этажный главный корпус слева (-52..+8) с собственной 3D-стеной уступа (+8..+19) и 3D-крышей!
+        draw3DSideWall(px, 8, -62, -46, 11, {
+          out: O, wall: "#9c9378", wallDark: "#827a61",
+        }, {});
+        draw3DFlatRoof(px, -52, 8, -62, 11, {
+          out: O, parapet: "#dfd6ba", deck: "#626a75",
+        }, { paraH: 3, winter: isWinter });
         px(-52, -62, 61, 62, O);
         px(-51, -61, 59, 60, "#c8be9f");
         px(-51, -61, 59, 1, "#e6dec3");
@@ -2064,14 +2485,7 @@
           px(dx + 1, -62, 1, 61, "#aebbc9");
         });
 
-        // 2. 2-этажное правое крыло (+8..+48, высота стен 46 арт-px: 1-й этаж 24 арт-px = 72 world px!)
-        if (PK) {
-          PK.flatRoof(ctx, x + 8 * s, y - 54 * s, 40 * s, 9 * s, {
-            out: O, parapet: "#dfd6ba", deck: "#69717d",
-          }, s, isWinter);
-        } else {
-          px(8, -54, 40, 9, isWinter ? "#eef5fc" : "#69717d");
-        }
+        // 2. 2-этажное правое крыло (+8..+48, накрыто единой 3D-крышей с боковой стеной!)
         px(8, -46, 40, 46, O);
         px(9, -45, 38, 44, "#c8be9f");
         px(9, -45, 38, 1, "#e6dec3");
@@ -2155,16 +2569,10 @@
           px(13, -1, 50, 2, "#484d57");
         }
 
-        // 1. 3D плоская кровля основного 2-этажного корпуса (-52..+16)
-        if (PK) {
-          PK.flatRoof(ctx, x - 52 * s, y - 58 * s, 68 * s, 9 * s, {
-            out: Oc, parapet: "#ede3c4", deck: "#595f6b",
-          }, s, isWinter);
-        } else {
-          px(-52, -58, 68, 9, "#595f6b");
-        }
-        px(-36, -60, 10, 5, "#434852");
-        px(-35, -59, 8, 3, "#8790a1");
+        // 1. 3D плоская кровля основного 2-этажного корпуса (-52..+16) с уходом вглубь к башне!
+        draw3DFlatRoof(px, -52, 16, -50, 13, {
+          out: Oc, parapet: "#ede3c4", deck: "#565c69",
+        }, { paraH: 3, winter: isWinter });
 
         // 2. Левое кремово-бежевое крыло (-52..-18, высота 2 этажей = 45 арт-px = 135 world px!)
         px(-52, -45, 35, 45, Oc);
@@ -2230,23 +2638,18 @@
         px(-51, -49, 66, 1, "#f24e56");
         px(-51, -46, 66, 1, "#8f1b21");
 
-        // 5. ВЫСОКАЯ ОБЪЁМНАЯ 3D БАШНЯ «АСТРОН» (+15..+60, ширина 45 арт-px = 135 world px!) + 3D стена (+60..+75)!
+        // 5. ВЫСОКАЯ ОБЪЁМНАЯ 3D БАШНЯ «АСТРОН» (+15..+60) + 3D стена (+60..+75) + верхняя 3D-плоскость крыши!
         draw3DSideWall(px, 60, -58, 0, 15, {
-          out: Oc, wall: "#b8ae88", wallDark: "#968c69", roof: isWinter ? "#dce9f7" : "#4f5561", plinth: "#3a3e47", win: "#3a6180", lit: "#ffe28a",
-        }, { plinthH: 6, roofH: 8, floors: 3, winter: isWinter });
-        // Продолжение алой короны логотипа по 3D боковой грани башни!
-        for (let sx = 0; sx < 14; sx++) {
-          const sy = -Math.floor((sx + 1) * 0.5);
-          px(60 + sx, -56 + sy, 1, 18, sx === 13 ? "#47141d" : "#a31c23");
+          out: Oc, wall: "#b8ae88", wallDark: "#968c69", plinth: "#3a3e47", win: "#3a6180", lit: "#ffe28a",
+        }, { plinthH: 6, floors: 3, winter: isWinter });
+        for (let sx = 1; sx < 14; sx++) {
+          const sy = -Math.floor(sx * 0.5);
+          px(60 + sx, -56 + sy, 1, 17, "#a31c23");
           px(60 + sx, -56 + sy, 1, 1, "#de3a42");
         }
-        if (PK) {
-          PK.flatRoof(ctx, x + 15 * s, y - 66 * s, 45 * s, 9 * s, {
-            out: Oc, parapet: "#f0e8cc", deck: "#595f6b",
-          }, s, isWinter);
-        } else {
-          px(15, -66, 45, 9, "#595f6b");
-        }
+        draw3DFlatRoof(px, 15, 60, -58, 15, {
+          out: Oc, parapet: "#f0e8cc", deck: "#545a66",
+        }, { paraH: 3, winter: isWinter });
         px(15, -58, 45, 58, Oc);
         px(16, -57, 43, 56, "#e0d7ad");
         px(16, -57, 2, 56, "#f2ebd0");
@@ -2270,13 +2673,13 @@
         px(24, -31, 26, 1, "#3b4859");
         px(37, -37, 1, 13, "#3b4859");
 
-        // 6. Полноростовой 3D СТЕКЛЯННЫЙ ТАМБУР под толстым КРАСНЫМ КОЗЫРЬКОМ (двери 17 арт-px = 51 world px!)
-        draw3DSideWall(px, 51, -20, 0, 6, {
-          out: "#2c313d", wall: "#6c7482", wallDark: "#4e5461", roof: "#9c1e25",
-        }, { roofH: 4 });
-        px(21, -24, 32, 5, "#47141d");
-        px(22, -23, 30, 3, "#d6242c");
-        px(22, -23, 30, 1, "#f5535b");
+        // 6. Полноростовой 3D СТЕКЛЯННЫЙ ТАМБУР под объёмной 3D КРАСНОЙ КРЫШЕЙ-КОЗЫРЬКОМ!
+        draw3DSideWall(px, 51, -19, 0, 6, {
+          out: "#2c313d", wall: "#6c7482", wallDark: "#4e5461",
+        }, {});
+        draw3DFlatRoof(px, 22, 51, -19, 6, {
+          out: "#47141d", parapet: "#d6242c", parapetSide: "#9c1e25", deck: "#871920",
+        }, { paraH: 3, winter: isWinter, noVents: true });
         px(25, -20, 3, 1, "#fff7cc");
         px(35, -20, 3, 1, "#fff7cc");
         px(45, -20, 3, 1, "#fff7cc");
@@ -2307,7 +2710,7 @@
       }
 
       case "newyear_tree": {
-        drawPixelOval(px, 0, 2, 19, 4, "rgba(22, 36, 68, 0.28)");
+        drawUnifiedShadow(px, { kind: "tree", rootR: 5, rx: 16, ry: 5, trunkH: 20 });
         px(-4, -5, 8, 7, "#362016");
         px(-3, -5, 6, 6, "#66402b");
         px(-1, -4, 2, 5, "#8a5a3c");
@@ -2382,51 +2785,49 @@
           }
         }
 
-        // 1. Высокая угловая 8-этажная секция в глубине справа (+30..+56, y=-86..0)
-        draw3DSideWall(px, 56, -85, 0, 14, {
-          out: Ob, wall: "#a88740", wallDark: "#8c6f30", roof: "#691e28", plinth: "#3e444d", win: "#355575", lit: "#ffe28a",
-        }, { plinthH: 18, roofH: 8, floors: 6, winter: isWinter });
-        px(30, -85, 26, 85, Ob);
-        px(31, -21, 24, 20, "#5c636e");
-        px(31, -33, 24, 12, "#c2654c");
-        px(31, -76, 24, 43, "#d4af57");
-        px(29, -87, 28, 11, Om);
-        px(30, -86, 26, 9, "#822a36");
-        if (isWinter) px(30, -88, 26, 2, "#eef6ff");
+        // 1. Высокая угловая 8-этажная секция справа (+35..+56) + 3D боковая стена (+56..+70) + ровная 3D скатная бордовая крыша!
+        draw3DSideWall(px, 56, -77, 0, 14, {
+          out: Ob, wall: "#a88740", wallDark: "#8c6f30", plinth: "#3e444d", win: "#355575", lit: "#ffe28a",
+        }, { plinthH: 18, floors: 6, winter: isWinter });
+        px(35, -77, 22, 77, Ob);
+        px(36, -21, 20, 20, "#5c636e");
+        px(36, -33, 20, 12, "#c2654c");
+        px(36, -76, 20, 43, "#d4af57");
+        draw3DPitchedRoof(px, 35, 56, -77, 14, 10, {
+          out: Om, dark: "#631e2b", mid: "#852b37", light: "#a33c4c", hi: "#bf5868", ridge: "#4d1721",
+        }, { winter: isWinter, overhang: 1 });
         for (let wy = -73; wy <= -25; wy += 10) {
-          [34, 41, 48].forEach((wx) => {
+          [39, 47].forEach((wx) => {
             const lit = (wx + wy) % 3 !== 0;
             px(wx, wy, 5, 6, "#3b342b");
             px(wx + 1, wy + 1, 3, 4, lit ? "#ffe28a" : "#5b87ad");
           });
         }
 
-        // 2. Основной 6-этажный кирпичный корпус ул. Мира, 18 (-58..+44, высота 74 арт-px = 222 world px!)
-        px(-58, -74, 102, 74, Ob);
-        px(-57, -3, 100, 2, "#302724");
+        // 2. Основной 6-этажный кирпичный корпус ул. Мира, 18 (-58..+35, примыкает вплотную к угловой секции +35..+56 без перехлёста крыш!)
+        px(-58, -64, 94, 64, Ob);
+        px(-57, -3, 92, 2, "#302724");
         // Высокий 1-й этаж (22 арт-px = 66 world px!)
-        px(-57, -22, 100, 19, "#5c646e");
-        px(-57, -17, 100, 1, "#d9b452");
-        px(-57, -10, 100, 1, "#d9b452");
-        px(-57, -23, 100, 1, "#f2ead5");
+        px(-57, -22, 92, 19, "#5c646e");
+        px(-57, -17, 92, 1, "#d9b452");
+        px(-57, -10, 92, 1, "#d9b452");
+        px(-57, -23, 92, 1, "#f2ead5");
         px(-54, -26, 11, 3, "#153870");
         px(-53, -25, 9, 1, "#ffffff");
         // 2-й терракотовый этаж
-        px(-57, -33, 100, 10, "#c2654c");
-        px(-57, -33, 100, 1, "#de836a");
+        px(-57, -33, 92, 10, "#c2654c");
+        px(-57, -33, 92, 1, "#de836a");
         // 3–5-й этажи: жёлто-охристый кирпич Stardew
-        px(-57, -63, 100, 30, "#d9b760");
-        px(-57, -63, 100, 2, "#b38d39");
+        px(-57, -63, 92, 30, "#d9b760");
+        px(-57, -63, 92, 2, "#b38d39");
         for (let ky = -60; ky <= -36; ky += 4) {
-          px(-57, ky, 100, 1, "rgba(145, 106, 35, 0.30)");
+          px(-57, ky, 92, 1, "rgba(145, 106, 35, 0.30)");
         }
 
-        // 3. Бордовая мансарда (6-й этаж, y=-75..-63)
-        px(-59, -75, 104, 12, Om);
-        px(-58, -74, 102, 10, "#852b37");
-        px(-58, -74, 102, 2, "#ad4050");
-        for (let rx = -54; rx <= 40; rx += 6) px(rx, -72, 1, 8, "#691e28");
-        if (isWinter) px(-59, -76, 104, 2, "#eef6ff");
+        // 3. Скатная мансардная крыша над основным 6-этажным корпусом (-58..+35), аккуратно примыкающая к высокой угловой башне справа!
+        draw3DPitchedRoof(px, -58, 35, -64, 0, 11, {
+          out: Om, dark: "#631e2b", mid: "#852b37", light: "#a33c4c", hi: "#bf5868", ridge: "#4d1721",
+        }, { winter: isWinter, overhang: 1, noSideHip: true });
 
         // 4. Три терракотовые пилястры подъездов (1, 2, 3)
         [-38, -7, 24].forEach((pxX) => {
@@ -2442,8 +2843,8 @@
           px(pxX - 1, -73, 1, 71, "#f0f5fc");
         });
 
-        // 5. Квартирные окна + тёплое окно Даши с сердечком!
-        const winXs = [-53, -45, -24, -15, 7, 16, 36];
+        // 5. Квартирные окна основного корпуса + тёплое окно Даши с сердечком!
+        const winXs = [-53, -45, -24, -15, 7, 16];
         const floorsY = [-71, -60, -50, -40, -31, -18];
         floorsY.forEach((wy, fi) => {
           winXs.forEach((wx, wi) => {
@@ -2496,34 +2897,34 @@
         px(-44, -1, 86, 2, "#5c6068");
         px(-44, -1, 86, 1, "#8d929c");
 
-        // ===== 1. ГЛУБОКАЯ 3D БОКОВАЯ ПРАВАЯ СТЕНА 9-ЭТАЖКИ (+40..+58, уходит вглубь вверх-вправо!) =====
+        // ===== 1. ГЛУБОКАЯ 3D БОКОВАЯ СТЕНА (+40..+58) + ВЕРХНЯЯ 3D-ПЛОСКОСТЬ КРЫШИ С БОРТИКОМ! =====
         draw3DSideWall(px, 40, -114, 0, 18, {
           out: O,
           wall: "#9c6244",
           wallDark: "#7d4c33",
-          roof: isWinter ? "#dce9f7" : "#5e6570",
           plinth: "#4a352c",
           win: "#293c52",
           lit: "#f7d47c",
-        }, { plinthH: 18, roofH: 5, floors: 8, winter: isWinter });
-        // Продолжение оранжевого торгового фриза по 3D боковой стене
-        for (let sx = 0; sx < 17; sx++) {
-          const sy = -Math.floor((sx + 1) * 0.5);
-          px(40 + sx, -25 + sy, 1, 7, sx === 16 ? O : "#b53f0a");
+        }, { plinthH: 18, floors: 8, winter: isWinter });
+        for (let sx = 1; sx < 17; sx++) {
+          const sy = -Math.floor(sx * 0.5);
+          px(40 + sx, -25 + sy, 1, 7, "#b53f0a");
           px(40 + sx, -25 + sy, 1, 1, "#e66224");
         }
 
-        // Ровная 3D плоская крыша с парапетом, лифтовой будкой и антенной
-        px(-44, -120, 85, 7, O);
-        px(-43, -119, 83, 5, isWinter ? "#e8f2fc" : "#6b727d");
-        px(-43, -119, 83, 1, isWinter ? "#ffffff" : "#8d95a3");
-        px(-14, -129, 26, 10, O);
-        px(-13, -128, 24, 8, "#c2b8a8");
-        px(-13, -128, 24, 2, isWinter ? "#f0f7ff" : "#808791");
-        draw3DSideWall(px, 12, -128, -119, 6, { out: O, wall: "#968c7e", wallDark: "#786f63" }, {});
-        px(18, -138, 1, 18, "#3a404d");
-        px(15, -136, 7, 1, "#3a404d");
-        px(16, -133, 5, 1, "#3a404d");
+        // Верхняя 3D-плоскость крыши 9-этажки накрывает И фасад (-43..+40), И боковую стену (+40..+58)!
+        draw3DFlatRoof(px, -43, 40, -114, 18, {
+          out: O, parapet: "#ded8cc", parapetSide: "#9c9488", deck: "#5f6673",
+        }, { paraH: 4, winter: isWinter });
+
+        // Объёмная 3D лифтовая будка и антенна прямо на крыше
+        draw3DSideWall(px, 16, -129, -121, 7, { out: O, wall: "#968c7e", wallDark: "#786f63" }, {});
+        draw3DFlatRoof(px, -10, 16, -129, 7, { out: O, parapet: "#ded8cc", deck: "#585f6b" }, { paraH: 2, winter: isWinter, noVents: true });
+        px(-10, -129, 26, 9, O);
+        px(-9, -128, 24, 7, "#c2b8a8");
+        px(22, -140, 1, 16, "#3a404d");
+        px(19, -138, 7, 1, "#3a404d");
+        px(20, -135, 5, 1, "#3a404d");
 
         // ===== 2. 8 РОВНЫХ ЖИЛЫХ ЭТАЖЕЙ НАД ПРИСТРОЙКОЙ (ИТОГО 9 ЭТАЖЕЙ!) =====
         const topFloorY = -114;
@@ -2612,6 +3013,9 @@
     const facingLeft = !!o.facingLeft;
     const hurtFlash = !!o.hurtFlash;
 
+    const isBoss = variant === "boss_gopnik";
+    const gopWorldPx = pxHelper(ctx, Math.round(x), Math.round(y), s);
+
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     if (facingLeft) ctx.scale(-1, 1);
@@ -2623,9 +3027,8 @@
     const T1 = hurtFlash ? "#ffffff" : (variant === "boss_gopnik" ? "#1e1a24" : variant === "skinny" ? "#293347" : "#151822");
     const T2 = hurtFlash ? "#ffe6ea" : (variant === "boss_gopnik" ? "#342d40" : variant === "skinny" ? "#3e4d69" : "#262b3b");
     const stripe = "#eef3fa";
-    const isBoss = variant === "boss_gopnik";
 
-    drawPixelOval(px, 0, 2, isBoss ? 12 : 9, 2, "rgba(12, 16, 28, 0.34)");
+    drawUnifiedShadow(gopWorldPx, { kind: "char", rx: isBoss ? 10 : 8, ry: 2, castY: 4, yBase: 0 });
 
     if (state === "ko") {
       // Лежит нокаутированный со звёздочками
@@ -2739,14 +3142,18 @@
   /* ==================== СПРАЙТЫ STARDEW VALLEY ДЛЯ ТРОПИНКИ И ЛЕТНИХ ЛОКАЦИЙ ==================== */
   function drawRoundTree(ctx, x, y, s, season) {
     const px = pxHelper(ctx, x, y, s);
-    drawTreeSunShadow(px, 12, 4, 16, season === "winter");
+    drawUnifiedShadow(px, { kind: "tree", rootR: 5, rx: 12, ry: 4, trunkH: 16 });
 
     if (season === "winter") {
-      // Зимнее заснеженное раскидистое деревце с корнями и веточками в инее
-      px(-4, -1, 8, 3, "#36251c");
+      // Зимнее заснеженное раскидистое деревце с корнями и снегом у основания
       px(-3, -15, 6, 16, "#36251c");
-      px(-2, -14, 4, 15, "#5e4334");
+      px(-6, -2, 12, 3, "#36251c");
+      px(-7, -1, 3, 2, "#36251c");
+      px(4, -1, 3, 2, "#36251c");
+      px(-2, -14, 4, 14, "#5e4334");
+      px(-5, -1, 10, 1, "#5e4334");
       px(-2, -14, 1, 14, "#7d5b48");
+      drawTreeBaseGrass(px, "winter", x);
       for (let i = 0; i < 7; i++) {
         px(-3 - i, -15 - i, 3, 2, "#36251c");
         px(-2 - i, -15 - i, 1, 1, "#705140");
@@ -2772,12 +3179,18 @@
     };
     const p = palettes[season] || palettes.summer;
 
-    // Толстый ствол Stardew с расходящимися корнями и тёплой корой
-    px(-5, 0, 10, 3, p.trunkOut);
-    px(-4, -14, 8, 16, p.trunkOut);
-    px(-3, -13, 6, 14, p.trunk);
-    px(-4, 0, 8, 2, p.trunk);
-    px(-2, -12, 2, 13, p.trunkHi);
+    // Толстый ствол Stardew с расходящимися корнями и пучками травы вокруг корней
+    px(-4, -14, 8, 15, p.trunkOut);
+    px(-6, -2, 12, 3, p.trunkOut);
+    px(-8, -1, 4, 2, p.trunkOut);
+    px(4, -1, 4, 2, p.trunkOut);
+    px(-3, -13, 6, 13, p.trunk);
+    px(-5, -2, 10, 2, p.trunk);
+    px(-7, -1, 3, 1, p.trunk);
+    px(4, -1, 3, 1, p.trunk);
+    px(-2, -12, 2, 12, p.trunkHi);
+    px(-5, -1, 2, 1, p.trunkHi);
+    drawTreeBaseGrass(px, season || "summer", x);
 
     // Богатая многокластерная крона Stardew (4 оттенка + свет сверху-слева!)
     const puffs = [
@@ -2842,7 +3255,7 @@
 
   function drawRock(ctx, x, y, s, winter) {
     const px = pxHelper(ctx, x, y, s);
-    drawPixelOval(px, 1, 1, 8, 2, "rgba(30, 20, 40, 0.24)");
+    drawUnifiedShadow(px, { kind: "oval", rx: 7, ry: 2, castY: 2, yBase: 0 });
     drawPixelOval(px, 0, -2, 7, 4, "#363c4a");
     drawPixelOval(px, 0, -2, 6, 3, "#6e7687");
     drawPixelOval(px, -1, -3, 5, 2, "#97a0b3");
@@ -2856,7 +3269,7 @@
 
   function drawSnowMound(ctx, x, y, s) {
     const px = pxHelper(ctx, x, y, s);
-    drawPixelOval(px, 1, 1, 8, 2, "rgba(50, 70, 108, 0.18)");
+    drawUnifiedShadow(px, { kind: "oval", rx: 7, ry: 2, castY: 2, yBase: 0 });
     drawPixelOval(px, -4, -2, 5, 3, "#687e9e");
     drawPixelOval(px, 4, -2, 5, 3, "#687e9e");
     drawPixelOval(px, 0, -4, 6, 4, "#687e9e");
@@ -2923,8 +3336,7 @@
     const open = !!o.open;
     const locked = !!o.locked;
 
-    // Мягкая овальная тень под сундуком
-    drawPixelOval(px, 0, 1, 10, 3, "rgba(30, 20, 40, 0.28)");
+    // Единая тень сундука уже отрисована через drawUnifiedShadow без двойного наложения
 
     // Тёплое золотое сияние, если это следующий доступный сундук
     if (o.glow && !locked) {
@@ -3013,14 +3425,15 @@
     const by = Math.round(y / step) * step;
     const px = pxHelper(ctx, bx, by, step);
 
-    // Заземлённая контактная тень + 3D боковая стена коттеджа (1-й этаж 25 арт-px = 75 world px, выше персонажей!)
-    drawBuildingGroundShadow(px, -22, 22, 10, 38, { winter: !!winter, scale: 0.28 });
+    drawBuildingGroundShadow(px, -22, 22, 10, 38);
     draw3DSideWall(px, 22, -25, 0, 10, {
-      out: "#4a4035", wall: "#bfb397", wallDark: "#a1967c", roof: winter ? "#dce8f7" : "#7a2c38", plinth: "#5d5853",
-    }, { plinthH: 4, roofH: 13, floors: 1, winter: !!winter });
+      out: "#4a4035", wall: "#b8ac90", wallDark: "#998e75", plinth: "#54504b",
+    }, { plinthH: 4, floors: 1, winter: !!winter });
 
+    const rPal = (PK && PK.PAL.roof[roof || "red"]) || {
+      out: "#45151e", dark: "#7a2331", mid: "#a83445", light: "#cc4b5b", hi: "#e3707e", ridge: "#5e1a25",
+    };
     if (PK) {
-      const rPal = PK.PAL.roof[roof || "red"] || PK.PAL.roof.red;
       PK.sidingWall(ctx, bx - 21 * step, by - 25 * step, 42 * step, 25 * step, PK.PAL.wall.cream, step, false);
       px(-22, -25, 44, 1, PK.PAL.wall.cream.out);
       px(-22, -25, 1, 26, PK.PAL.wall.cream.out);
@@ -3030,11 +3443,9 @@
       px(-21, -4, 42, 1, "#9c968e");
       px(-21, -24, 42, 2, "rgba(30, 20, 40, 0.22)");
 
-      // Полноростовая дубовая дверь (17 арт-px = 51 world px!) + крыльцо
       PK.door(ctx, bx - 4 * step, by - 17 * step, 9 * step, 17 * step, { fill: "#7a4a2b", hi: "#a3673f" }, step);
       px(-6, 0, 13, 1, "#9c948a");
 
-      // Большие уютные окна 9x9 + цветочный ящик
       PK.window(ctx, bx - 18 * step, by - 19 * step, 9 * step, 9 * step, { lit: true }, step);
       PK.window(ctx, bx + 9 * step, by - 19 * step, 9 * step, 9 * step, { lit: !!winter }, step);
       if (!winter) {
@@ -3042,21 +3453,21 @@
         px(-17, -10, 2, 1, "#ff7a94");
         px(-13, -10, 2, 1, "#ffe066");
       }
-
-      PK.brickWall(ctx, bx + 9 * step, by - 48 * step, 6 * step, 11 * step, PK.PAL.wall.terraBrick, step);
-      px(8, -49, 8, 2, "#4f2318");
-      if (winter) px(9, -50, 6, 2, "#f0f7ff");
-
-      PK.shingleRoof(ctx, bx - 25 * step, by - 42 * step, 50 * step, 18 * step, rPal, step, !!winter);
     } else {
       px(-22, -25, 44, 26, "#4a4035");
       px(-21, -24, 42, 24, "#ebe3ce");
     }
+    // Настоящая объёмная 3D скатная крыша (накрывает И фасад -22..+22, И боковую 3D-стену +22..+32!) + кирпичная труба
+    draw3DPitchedRoof(px, -22, 22, -25, 10, 15, rPal, { winter: !!winter });
+    px(11, -45, 6, 9, "#3d1e16");
+    px(12, -44, 4, 7, "#a8573c");
+    px(15, -44, 1, 7, "#753723");
+    if (winter) px(11, -46, 6, 2, "#f0f7ff");
   }
 
   function drawPhotoSign(ctx, x, y, s, img) {
     const px = pxHelper(ctx, x, y, s);
-    drawSunShadow(px, -6, 6, 1, 22, { scale: 0.28, slant: 1.55 });
+    drawUnifiedShadow(px, { kind: "oval", rx: 2, ry: 1, castY: 6, yBase: 0, topRx: 7, topRy: 2 });
     // Дубовый столбик
     px(-2, -9, 4, 11, "#3d2415");
     px(-1, -8, 2, 9, "#8c5733");
@@ -3095,7 +3506,7 @@
 
   function drawMailbox(ctx, x, y, s, color) {
     const px = pxHelper(ctx, x, y, s);
-    drawPixelOval(px, 1, 1, 5, 2, "rgba(30, 20, 40, 0.22)");
+    drawUnifiedShadow(px, { kind: "oval", rx: 2, ry: 1, castY: 5, yBase: 0, topRx: 4, topRy: 2 });
     px(-2, -10, 4, 12, "#3d2415");
     px(-1, -9, 2, 10, "#8c5733");
     px(-5, -17, 10, 8, "#222b45");
@@ -3106,7 +3517,7 @@
 
   function drawYearSign(ctx, x, y, s) {
     const px = pxHelper(ctx, x, y, s);
-    drawPixelOval(px, 1, 1, 8, 2, "rgba(30, 20, 40, 0.24)");
+    drawUnifiedShadow(px, { kind: "oval", rx: 2, ry: 1, castY: 6, yBase: 0, topRx: 8, topRy: 2 });
     px(-2, -12, 4, 14, "#3d2415");
     px(-1, -11, 2, 12, "#875331");
     px(-13, -24, 26, 13, "#3d2415");
@@ -3123,7 +3534,7 @@
 
   function drawFlowerBed(ctx, x, y, s, season) {
     const px = pxHelper(ctx, x, y, s);
-    drawPixelOval(px, 1, 2, 13, 3, "rgba(30, 20, 40, 0.22)");
+    drawUnifiedShadow(px, { kind: "box", xLeft: -12, xRight: 12, yBase: 0, height: 10, scale: 0.26 });
     // Деревянная клумба-коробок
     px(-12, -6, 24, 8, "#3d2415");
     px(-11, -5, 22, 6, "#8c5834");
@@ -3146,7 +3557,7 @@
 
   function drawStump(ctx, x, y, s, winter) {
     const px = pxHelper(ctx, x, y, s);
-    drawPixelOval(px, 1, 2, 7, 2, "rgba(30, 20, 40, 0.24)");
+    drawUnifiedShadow(px, { kind: "oval", rx: 6, ry: 2, castY: 3, yBase: 0 });
     px(-6, -1, 12, 3, "#3d2415");
     px(-5, -6, 10, 7, "#3d2415");
     px(-4, -5, 8, 5, "#784c2e");
@@ -3159,7 +3570,7 @@
 
   function drawLog(ctx, x, y, s, winter) {
     const px = pxHelper(ctx, x, y, s);
-    drawPixelOval(px, 1, 2, 12, 3, "rgba(30, 20, 40, 0.24)");
+    drawUnifiedShadow(px, { kind: "box", xLeft: -11, xRight: 11, yBase: 0, height: 10, scale: 0.25 });
     px(-11, -5, 22, 6, "#3d2415");
     px(-10, -4, 20, 4, "#75492c");
     px(-10, -4, 20, 1, winter ? "#eef5fc" : "#a36c45");
@@ -3228,8 +3639,8 @@
       px(ax, ay, 1, 1, "#e0896d");
     });
 
-    // 2. Тень и резная каменная чаша нижнего бассейна (3/4 перспектива)
-    drawPixelOval(px, 1, 4, 26, 9, "rgba(28, 20, 42, 0.26)");
+    // 2. Единая SE-тень и резная каменная чаша нижнего бассейна
+    drawUnifiedShadow(px, { kind: "oval", rx: 25, ry: 7, castY: 4, yBase: 3 });
     // Фронтальная каменная стенка бассейна (объёмные тёсаные блоки)
     drawPixelOval(px, 0, 3, 25, 8, "#3d3745");
     drawPixelOval(px, 0, 2, 24, 7, "#7d7787");
@@ -3327,9 +3738,8 @@
   }
 
   function drawPergola(ctx, x, y, s, t) {
-    // Реальная тёмно-деревянная пергола-навес с качелями (park_3.png, park_4.png)!
     const px = pxHelper(ctx, x, y, s);
-    drawPixelOval(px, 2, 3, 28, 6, "rgba(30, 20, 40, 0.25)");
+    drawUnifiedShadow(px, { kind: "box", xLeft: -24, xRight: 24, yBase: 0, height: 24, scale: 0.22 });
     // Задняя резная решётка и 4 деревянных столба
     px(-24, -24, 4, 25, "#331e12");
     px(-23, -23, 2, 23, "#6e4226");
@@ -3366,25 +3776,31 @@
     const groundH = 25;
     const topY = -groundH - bodyH;
 
-    // 0. Плотная заземлённая тень + SE-тень от правой 3D-стены (0 висящей серой плиты под фасадом!)
-    drawBuildingGroundShadow(px, -32, 32, 14, bodyH + groundH, { scale: 0.26 });
+    drawBuildingGroundShadow(px, -32, 32, 14, bodyH + groundH);
 
-    // 1. Настоящая единая 3D боковая правая стена от самого фундамента (y=0) до крыши (topY)!
+    // 1. Единая 3D боковая правая стена от фундамента (y=0) ровно до карниза фасада (topY)
     draw3DSideWall(px, 32, topY, 0, 14, {
       out: "#453930",
       wall: v === 2 ? "#7a5c44" : "#bd5c22",
       wallDark: v === 2 ? "#5e4633" : "#994818",
-      roof: "#5c626e",
       plinth: "#252a33",
       win: "#2c4663",
       lit: "#ffe28a",
-    }, { plinthH: groundH - 5, roofH: 7, floors: floors, winter: false });
-    // Продолжение ярко-оранжевого фриза 1-го этажа по 3D боковой стене!
+    }, { plinthH: groundH - 5, floors: floors, winter: false });
     for (let sx = 0; sx < 13; sx++) {
-      const sy = -Math.floor((sx + 1) * 0.5);
-      px(32 + sx, -groundH + sy, 1, 6, sx === 12 ? "#453930" : "#b8410d");
-      px(32 + sx, -groundH + sy, 1, 1, "#f05e1d");
+      const sy = -Math.floor(sx * 0.5);
+      px(32 + sx, -groundH + sy, 1, 6, sx === 0 || sx === 12 ? "#453930" : "#b8410d");
+      if (sx > 0 && sx < 12) px(32 + sx, -groundH + sy, 1, 1, "#f05e1d");
     }
+
+    // 2. Объёмная 3D плоская крыша с бортиком, накрывающая И фасад (-32..+32), И всю боковую стену (+32..+46)!
+    draw3DFlatRoof(px, -32, 32, topY, 14, {
+      out: "#453930", parapet: "#e6e0d3", parapetSide: "#b5aea0", deck: "#686f7d",
+    }, { paraH: 4 });
+    // Лифтовая будка на 3D-крыше
+    draw3DSideWall(px, 11, topY - 11, topY - 6, 5, { out: "#453930", wall: "#b5aea0" }, {});
+    px(-5, topY - 11, 16, 6, "#453930");
+    px(-4, topY - 10, 14, 4, "#ded8cb");
 
     if (PK) {
       PK.brickWall(ctx, bx - 31 * step, by + topY * step, 62 * step, bodyH * step, {
@@ -3396,12 +3812,7 @@
       PK.brickWall(ctx, bx - 29 * step, by + (topY + 2) * step, 15 * step, (bodyH - 4) * step, sideCol, step);
       PK.brickWall(ctx, bx + 14 * step, by + (topY + 2) * step, 15 * step, (bodyH - 4) * step, sideCol, step);
       px(-31, topY, 62, 2, "rgba(58, 44, 34, 0.28)");
-      PK.flatRoof(ctx, bx - 32 * step, by + (topY - 8) * step, 64 * step, 9 * step, {
-        out: "#453930", parapet: "#e6e0d3", deck: "#727885",
-      }, step, false);
     }
-    px(-8, topY - 12, 16, 5, "#453930");
-    px(-7, topY - 11, 14, 4, "#ded8cb");
     px(-32, topY, 1, -topY, "#453930");
     px(31, topY, 1, -topY, "#453930");
 
@@ -3525,13 +3936,13 @@
       : (Math.abs(Math.sin((t || 0) * 5.2)) > 0.72 ? -1 : 0);
     const earBob = moving ? (hop < 0 ? -1 : 0) : 0;
 
+    // Единая тень SE ДО зеркалирования Бони (всегда падает вправо-вниз SE!)
+    const shPx = pxHelper(ctx, Math.round(x), Math.round(y), s);
+    drawUnifiedShadow(shPx, { kind: "oval", rx: 5, ry: 1, castY: 3, yBase: 0 });
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     if (dir === "right") ctx.scale(-1, 1);
     const px = pxHelper(ctx, 0, 0, s);
-
-    // Направленная тень SE под Боней
-    drawSunShadow(px, -5, 5, 1, 9, { scale: 0.32, slant: 1.3 });
 
     if (dir === "down") {
       // Вид спереди (бежит на камеру, 4 подпалые лапки по очереди!)
@@ -3618,7 +4029,7 @@
       { main: "#b572ff", hi: "#e8ccff", dark: "#6d38b5" },
     ];
     const c = cols[(colorIdx || 0) % cols.length];
-    drawPixelOval(px, 0, 1, 5, 2, "rgba(30, 20, 40, 0.2)");
+    drawUnifiedShadow(px, { kind: "oval", rx: 3, ry: 1, castY: 2, yBase: 0 });
     drawPixelDitherHalo(px, 0, -6, 8, 7, "rgba(255, 240, 160, 0.22)", "rgba(255, 180, 210, 0.16)");
     // Стебель и листики
     px(-1, -5, 2, 6, "#2c6b27");
@@ -3650,7 +4061,7 @@
     // Живая детская площадка в стиле Stardew Valley 3/4: деревянная башенка с синей черепичной крышей и флажком,
     // лесенка, объёмная горка с бортиками, зелёные А-образные качели и яркая качалка на тёплом покрытии!
     const px = pxHelper(ctx, x, y, s);
-    drawPixelOval(px, 1, 3, 25, 6, "rgba(30, 20, 40, 0.24)");
+    drawUnifiedShadow(px, { kind: "box", xLeft: -24, xRight: 24, yBase: 5, height: 20, scale: 0.20 });
 
     // Тёплое терракотовое покрытие с деревянным бордюром и цветными классиками
     px(-24, -5, 48, 12, "#523224");
@@ -3726,6 +4137,8 @@
       "rgba(255, 110, 148, 0.24)",
       "rgba(255, 224, 125, 0.22)"
     );
+    drawUnifiedShadow(px, { kind: "box", xLeft: -20, xRight: -15, yBase: 1, height: 28, scale: 0.24 });
+    drawUnifiedShadow(px, { kind: "box", xLeft: 16, xRight: 21, yBase: 1, height: 28, scale: 0.24 });
     [-20, 16].forEach((gx) => {
       px(gx, -30, 5, 32, "#3d2415");
       px(gx + 1, -29, 3, 30, "#8c5938");
@@ -4357,10 +4770,10 @@
         : { w: "#e2c88f", hi: "#f5dfb0", sh: "#ba9f68", roof: "red", trim: "#f7f3e8" };
     const O = "#342a26";
     // Заземлённая тень + 2 высоких этажа (1-й этаж 25 арт-px = 75 world px, выше персонажей!)
-    drawBuildingGroundShadow(px, -25, 25, 11, 56, { winter: !!winter, scale: 0.27 });
+    drawBuildingGroundShadow(px, -25, 25, 11, 56);
     draw3DSideWall(px, 25, -45, 0, 11, {
-      out: O, wall: pal.sh, wallDark: shadeHex(pal.sh, 0.82), roof: winter ? "#dce8f7" : "#732c24", plinth: "#524e4b",
-    }, { plinthH: 5, roofH: 13, floors: 2, winter: !!winter });
+      out: O, wall: pal.sh, wallDark: shadeHex(pal.sh, 0.80), plinth: "#524e4b",
+    }, { plinthH: 5, floors: 2, winter: !!winter });
 
     px(-25, -45, 50, 46, O);
     px(-24, -44, 48, 44, pal.w);
@@ -4387,18 +4800,18 @@
     for (let rx = -6; rx <= 6; rx += 2) px(rx, -32, 1, 4, "#3c4352");
     px(-7, -33, 15, 1, "#4c5566");
 
-    px(13, -67, 6, 12, O);
-    px(14, -66, 4, 10, "#a35339");
-    if (winter) px(13, -68, 6, 2, "#eef6ff");
-    if (PK) {
-      const rPal = PK.PAL.roof[pal.roof] || PK.PAL.roof.red;
-      PK.shingleRoof(ctx, bx - 28 * step, by - 61 * step, 56 * step, 17 * step, rPal, step, !!winter);
-    } else {
-      px(-27, -61, 54, 17, winter ? "#e5f0fc" : "#a34636");
-    }
-    px(-5, -55, 10, 8, O);
-    px(-4, -54, 8, 6, pal.trim);
-    px(-3, -53, 6, 4, winter ? "#ffe694" : "#5d8db5");
+    const rPal2 = (PK && PK.PAL.roof[pal.roof]) || {
+      out: "#45151e", dark: "#7a2331", mid: "#a83445", light: "#cc4b5b", hi: "#e3707e", ridge: "#5e1a25",
+    };
+    draw3DPitchedRoof(px, -25, 25, -45, 11, 16, rPal2, { winter: !!winter });
+    px(14, -65, 6, 10, O);
+    px(15, -64, 4, 8, "#a35339");
+    px(18, -64, 1, 8, "#733522");
+    if (winter) px(14, -66, 6, 2, "#eef6ff");
+    // Мансардное слуховое окошко на переднем скате
+    px(-4, -55, 10, 8, O);
+    px(-3, -54, 8, 6, pal.trim);
+    px(-2, -53, 6, 4, winter ? "#ffe694" : "#5d8db5");
   }
 
   function drawMidRise5F(ctx, x, y, s, style, winter) {
@@ -4413,10 +4826,23 @@
         : { w: "#c97b59", hi: "#e09572", sh: "#965438", acc: "#e8dfc8" };
     const O = "#2d2626";
     // Заземлённая тень + полноценные 5 этажей (высота 80 арт-px = 240 world px, 1-й этаж 23 арт-px = 69 world px!)
-    drawBuildingGroundShadow(px, -34, 34, 14, 84, { winter: !!winter, scale: 0.25 });
+    drawBuildingGroundShadow(px, -34, 34, 14, 84);
     draw3DSideWall(px, 34, -80, 0, 14, {
-      out: O, wall: pal.sh, wallDark: shadeHex(pal.sh, 0.80), roof: winter ? "#dce8f7" : "#555c66", plinth: "#45484f",
-    }, { plinthH: 6, roofH: 4, floors: 5, winter: !!winter });
+      out: O, wall: pal.sh, wallDark: shadeHex(pal.sh, 0.80), plinth: "#45484f",
+    }, { plinthH: 6, floors: 5, winter: !!winter });
+
+    // Объёмная верхняя 3D-плоскость плоской крыши с парапетом на всю ширину фасада и боковой стены!
+    draw3DFlatRoof(px, -34, 34, -80, 14, {
+      out: O, parapet: pal.hi, parapetSide: pal.sh, deck: "#5b6270",
+    }, { paraH: 3, winter: !!winter });
+
+    // Лифтовая надстройка и антенна прямо на 3D-плоскости кровли
+    draw3DSideWall(px, 11, -91, -85, 5, { out: O, wall: shadeHex(pal.sh, 0.82) }, {});
+    draw3DFlatRoof(px, -7, 11, -91, 5, { out: O, parapet: pal.w, deck: "#525866" }, { paraH: 2, winter: !!winter, noVents: true });
+    px(-7, -91, 18, 7, O);
+    px(-6, -90, 16, 5, pal.sh);
+    px(20, -98, 1, 12, "#3a404d");
+    px(17, -96, 7, 1, "#3a404d");
 
     px(-34, -80, 68, 81, O);
     px(-33, -79, 60, 79, pal.w);
@@ -4425,13 +4851,6 @@
     px(-33, -77, 66, 2, pal.sh);
     px(-33, -6, 66, 6, "#595c63");
     px(-33, -6, 66, 1, "#7c808a");
-
-    px(-35, -84, 70, 5, O);
-    px(-34, -83, 68, 3, winter ? "#eef6ff" : "#676f7a");
-    px(-11, -91, 18, 7, O);
-    px(-10, -90, 16, 6, pal.sh);
-    px(15, -96, 1, 12, "#3a404d");
-    px(12, -94, 7, 1, "#3a404d");
 
     // Полноростовой подъезд (18 арт-px = 54 world px!) с козырьком
     px(-7, -18, 13, 18, O);
@@ -4474,12 +4893,19 @@
     const stripe1 = k === "flowers" ? "#ff7aa2" : (k === "bakery" ? "#f0a830" : "#d94a38");
     const stripe2 = "#f7f3eb";
 
-    drawBuildingGroundShadow(px, -22, 22, 10, 32, { scale: 0.28 });
+    drawBuildingGroundShadow(px, -22, 22, 10, 32);
+    // 1. Объёмная боковая 3D-стена (строго той же высоты 26 арт-px, что и фасад, темнее фасада, без торчащего забора!)
     draw3DSideWall(px, 22, -26, 0, 10, {
-      out: O, wall: shadeHex(main, 0.74), wallDark: shadeHex(main, 0.58), roof: stripe1, plinth: "#4b4744",
-    }, { plinthH: 4, roofH: 6 });
+      out: O, wall: shadeHex(main, 0.72), wallDark: shadeHex(main, 0.58), plinth: "#423e3b",
+    }, { plinthH: 4 });
 
-    // Стены павильона 44x26 арт-px + каменный цоколь
+    // 2. Полноценная верхняя 3D-плоскость крыши с каменным бортиком, накрывающая И фасад (-22..+22), И всю боковую стену (+22..+32)!
+    const roofDeckCol = k === "flowers" ? "#4e6b54" : (k === "bakery" ? "#7a583b" : "#524640");
+    draw3DFlatRoof(px, -22, 22, -26, 10, {
+      out: O, parapet: "#e8dec8", deck: roofDeckCol,
+    }, { paraH: 3, noVents: true });
+
+    // 3. Фасад павильона 44x26 арт-px + каменный цоколь
     px(-22, -26, 44, 27, O);
     px(-21, -25, 42, 25, main);
     px(-21, -9, 42, 6, shadeHex(main, 0.80));
@@ -4494,13 +4920,12 @@
     px(-12, -8, 1, 2, "#ffd966");
     px(-19, 0, 10, 1, "#a69e94");
 
-    // Большая тёплая витрина-пекарня / прилавок справа (-6..+19, y=-20..-7)
-    px(-6, -20, 25, 13, "#262f3b");
-    px(-5, -19, 23, 11, k === "bakery" ? "#ffe294" : (k === "flowers" ? "#9ad1b0" : "#6ea1c7"));
-    px(-4, -18, 6, 3, "#fff9de");
-    px(6, -19, 1, 11, "#3b4554");
+    // Большая тёплая витрина справа (-6..+19, y=-19..-7)
+    px(-6, -19, 25, 12, "#262f3b");
+    px(-5, -18, 23, 10, k === "bakery" ? "#ffe294" : (k === "flowers" ? "#9ad1b0" : "#6ea1c7"));
+    px(-4, -17, 6, 3, "#fff9de");
+    px(6, -18, 1, 10, "#3b4554");
     if (k === "bakery") {
-      // Полочки со свежими круассанами, багетами и пирогами в витрине!
       px(-4, -13, 21, 1, "#8c5327");
       [-3, 2, 8, 13].forEach((bx0) => {
         px(bx0, -15, 3, 2, "#d97d24");
@@ -4508,36 +4933,40 @@
         px(bx0, -11, 4, 2, "#c76a1c");
       });
     }
-    px(-7, -7, 27, 2, "#ede2cc"); // дубовый подоконник-прилавок
+    px(-7, -7, 27, 2, "#ede2cc");
 
-    // Объёмный полосатый маркиз-козырёк и парапет крыши
-    px(-23, -32, 46, 7, O);
-    px(-22, -32, 44, 2, "#e8dec8");
-    for (let sx = -22; sx < 22; sx += 4) {
-      px(sx, -30, 2, 5, stripe1);
-      px(sx + 2, -30, 2, 5, stripe2);
+    // Аккуратный полосатый козырёк-маркиза НА ФАСАДЕ над дверью и витриной (под карнизом крыши, с мягкой тенью!)
+    px(-21, -20, 42, 1, "rgba(20, 18, 28, 0.28)");
+    px(-22, -25, 44, 5, O);
+    for (let sx = -21; sx < 21; sx += 4) {
+      px(sx, -24, 2, 3, stripe1);
+      px(sx + 2, -24, 2, 3, stripe2);
     }
 
-    // Фирменные детали и вывеска на крыше
+    // Фирменные детали и объёмная вывеска прямо НА верхней 3D-плоскости крыши!
     if (k === "flowers") {
       [-4, 4, 11, 17].forEach((fx, fi) => {
         px(fx, -4, 3, 4, "#4b5563");
         px(fx - 1, -6, 5, 2, fi % 2 === 0 ? "#ff6b9d" : "#ffe066");
         px(fx, -7, 3, 1, "#fff0f5");
       });
+      // Цветочная клумба-вывеска на крыше
+      px(-4, -35, 14, 5, O);
+      px(-3, -34, 12, 3, "#ff7aa2");
+      px(-1, -34, 3, 2, "#ffe066");
+      px(5, -34, 3, 2, "#fff5f8");
     } else if (k === "coffee") {
-      px(-5, -38, 10, 6, O);
-      px(-4, -37, 8, 4, "#f7f3eb");
+      px(-3, -36, 10, 6, O);
+      px(-2, -35, 8, 4, "#f7f3eb");
       const steam = Math.round(Math.sin((t || 0) * 4));
-      px(-1 + steam, -41, 1, 3, "rgba(255,255,255,0.78)");
-      px(2 - steam, -42, 1, 3, "rgba(255,255,255,0.62)");
+      px(1 + steam, -39, 1, 3, "rgba(255,255,255,0.78)");
+      px(4 - steam, -40, 1, 3, "rgba(255,255,255,0.62)");
     } else {
-      // Крупный золотистый крендель-вывеска над пекарней!
-      px(-7, -39, 14, 7, O);
-      px(-6, -38, 12, 5, "#f0a830");
-      px(-4, -37, 3, 2, "#5c3418");
-      px(1, -37, 3, 2, "#5c3418");
-      px(-5, -38, 10, 1, "#ffe89e");
+      px(-4, -37, 14, 6, O);
+      px(-3, -36, 12, 4, "#f0a830");
+      px(-1, -35, 3, 2, "#5c3418");
+      px(4, -35, 3, 2, "#5c3418");
+      px(-2, -36, 10, 1, "#ffe89e");
     }
   }
 
@@ -4741,5 +5170,8 @@
     drawPicnicBlanket,
     drawHeldTreat,
     drawBuildingOpenDoor,
+    drawUnifiedShadow,
+    drawUnifiedShadowWorld,
+    UNIFIED_SHADOW_COL,
   };
 })();

@@ -901,9 +901,9 @@
       }
     });
 
-    // 9. Твёрдые AABB-коллайдеры для ВСЕХ зданий, домов, башен, киосков, беседок, пруда, сундуков и лавочек!
+    // 9. Твёрдые AABB-коллайдеры по основанию для ВСЕХ зданий (включая правую 3D-стену!), деревьев (только ствол!), табличек, сундуков, лавочек, фонарей и декора!
     const addObs = (x0, y0, x1, y1, kind) => {
-      if (x1 - x0 < 10 || y1 - y0 < 8) return;
+      if (x1 - x0 < 6 || y1 - y0 < 5) return;
       obstacles.push({
         x0: Math.round(x0),
         y0: Math.round(y0),
@@ -915,47 +915,91 @@
 
     spots.forEach((sp) => {
       if (sp.kind === "building") {
-        let hw = 128;
-        let hUp = 96;
-        if (sp.landmark === "school") { hw = 152; hUp = 104; }
-        else if (sp.landmark === "dasha_house") { hw = 166; hUp = 112; }
-        else if (sp.landmark === "gym") { hw = 154; hUp = 104; }
-        else if (sp.landmark === "kb_shop") { hw = 122; hUp = 92; }
-        addObs(sp.x - hw, sp.y - hUp, sp.x + hw, sp.y - 4, "building");
+        // Включаем и фасад, и всю ширину правой объёмной 3D-стены!
+        let wLeft = 132;
+        let wRight = 168;
+        let hBase = 84;
+        if (sp.landmark === "school") { wLeft = 156; wRight = 183; hBase = 78; }
+        else if (sp.landmark === "dasha_house") { wLeft = 174; wRight = 210; hBase = 84; }
+        else if (sp.landmark === "gym") { wLeft = 162; wRight = 225; hBase = 82; }
+        else if (sp.landmark === "kb_shop") { wLeft = 132; wRight = 174; hBase = 84; }
+        addObs(sp.x - wLeft, sp.y - hBase, sp.x + wRight, sp.y, "building");
       } else if (sp.kind === "chest") {
-        addObs(sp.x - 18, sp.y - 22, sp.x + 18, sp.y - 4, "chest");
+        addObs(sp.x - 26, sp.y - 22, sp.x + 26, sp.y, "chest");
+      } else if (sp.kind === "memory") {
+        addObs(sp.x - 9, sp.y - 8, sp.x + 9, sp.y + 1, "photo_sign");
+      } else if (sp.kind === "finale") {
+        // Две деревянные колонны арки-сердца (сквозь сам проём ворот можно свободно пройти!)
+        addObs(sp.x - 61, sp.y - 12, sp.x - 44, sp.y + 3, "gate_pillar");
+        addObs(sp.x + 47, sp.y - 12, sp.x + 64, sp.y + 3, "gate_pillar");
       }
     });
 
-    const isStoryBench = (it) => (
-      (storyPoints.juneBench && Math.hypot(it.x - storyPoints.juneBench.x, it.y - storyPoints.juneBench.y) < 26)
-      || (storyPoints.julyBench && Math.hypot(it.x - storyPoints.julyBench.x, it.y - storyPoints.julyBench.y) < 26)
-    );
-
     decorItems.forEach((it) => {
-      const sc = Math.max(1, Math.round(it.s || 2));
+      const s = it.s || 2;
+      const sc = Math.max(1, Math.round(s));
       if (it.kind === "house") {
-        addObs(it.x - 21 * sc, it.y - 24 * sc, it.x + 21 * sc, it.y - 2, "house");
+        // Фасад [-22..+22] + правая 3D-стена [+22..+32]
+        addObs(it.x - 22 * sc, it.y - 19 * sc, it.x + 32 * sc, it.y, "house");
       } else if (it.kind === "townhouse2") {
-        addObs(it.x - 24 * sc, it.y - 28 * sc, it.x + 24 * sc, it.y - 2, "townhouse2");
+        // Фасад [-25..+25] + правая 3D-стена [+25..+36]
+        addObs(it.x - 25 * sc, it.y - 23 * sc, it.x + 36 * sc, it.y, "townhouse2");
       } else if (it.kind === "midrise5") {
-        addObs(it.x - 33 * sc, it.y - 36 * sc, it.x + 33 * sc, it.y - 2, "midrise5");
+        // Фасад [-34..+34] + правая 3D-стена [+34..+48]
+        addObs(it.x - 34 * sc, it.y - 26 * sc, it.x + 48 * sc, it.y, "midrise5");
       } else if (it.kind === "kiosk") {
-        addObs(it.x - 21 * sc, it.y - 22 * sc, it.x + 21 * sc, it.y - 2, "kiosk");
-      } else if (it.kind === "gazebo") {
-        addObs(it.x - 18 * sc, it.y - 16 * sc, it.x + 18 * sc, it.y - 2, "gazebo");
+        // Фасад [-22..+22] + правая 3D-стена [+22..+32] (исключает заезд в бок магазина!)
+        addObs(it.x - 22 * sc, it.y - 20 * sc, it.x + 32 * sc, it.y, "kiosk");
       } else if (it.kind === "yasnaya_tower") {
-        addObs(it.x - 31 * sc, it.y - 36 * sc, it.x + 31 * sc, it.y - 2, "tower");
+        // Фасад [-32..+32] + правая 3D-стена [+32..+46]
+        addObs(it.x - 32 * sc, it.y - 26 * sc, it.x + 46 * sc, it.y, "tower");
+        if ((it.variant || 0) === 0) {
+          addObs(it.x - 25 * sc, it.y - 2, it.x - 9 * sc, it.y + 3 * sc, "bench");
+        }
+      } else if (it.kind === "gazebo") {
+        addObs(it.x - 19 * s, it.y - 14 * s, it.x + 19 * s, it.y, "gazebo");
       } else if (it.kind === "pond") {
-        addObs(it.x - 28 * sc, it.y - 14 * sc, it.x + 28 * sc, it.y + 10 * sc, "pond");
+        addObs(it.x - 31 * s, it.y - 13 * s, it.x + 31 * s, it.y + 12 * s, "pond");
+      } else if (it.kind === "park_fountain") {
+        addObs(it.x - 24 * s, it.y - 7 * s, it.x + 24 * s, it.y + 7 * s, "fountain");
       } else if (it.kind === "playground") {
-        addObs(it.x - 24 * sc, it.y - 16 * sc, it.x + 24 * sc, it.y - 2, "playground");
+        addObs(it.x - 23 * s, it.y - 10 * s, it.x + 23 * s, it.y + 5 * s, "playground");
       } else if (it.kind === "pergola") {
-        addObs(it.x - 20 * sc, it.y - 12 * sc, it.x + 20 * sc, it.y - 2, "pergola");
+        addObs(it.x - 24 * s, it.y - 11 * s, it.x + 24 * s, it.y, "pergola");
       } else if (it.kind === "bus_stop") {
-        addObs(it.x - 16 * sc, it.y - 12 * sc, it.x + 16 * sc, it.y - 2, "bus_stop");
-      } else if ((it.kind === "bench" || it.kind === "boulevard_bench") && !isStoryBench(it)) {
-        addObs(it.x - 10 * sc, it.y - 6 * sc, it.x + 10 * sc, it.y - 1, "bench");
+        addObs(it.x - 25 * s, it.y - 12 * s, it.x + 26 * s, it.y, "bus_stop");
+      } else if (it.kind === "bus30") {
+        addObs(it.x - 34 * s, it.y - 11 * s, it.x + 33 * s, it.y, "bus30");
+      } else if (it.kind === "bench" || it.kind === "boulevard_bench") {
+        const bHalf = (it.kind === "boulevard_bench" || it.variant === "boulevard") ? 14 : 11;
+        addObs(it.x - bHalf * s, it.y - 5 * s, it.x + bHalf * s, it.y, "bench");
+      } else if (it.kind === "birch") {
+        // Только ствол у земли — за крону дерева можно свободно заходить!
+        addObs(it.x - 10, it.y - 10, it.x + 10, it.y + 1, "tree_trunk");
+      } else if (it.kind === "pine" || it.kind === "round_tree") {
+        addObs(it.x - 12, it.y - 11, it.x + 12, it.y + 1, "tree_trunk");
+      } else if (it.kind === "bush") {
+        addObs(it.x - 13, it.y - 8, it.x + 13, it.y + 1, "bush");
+      } else if (it.kind === "lamp" || it.kind === "l_lamp") {
+        addObs(it.x - 6, it.y - 6, it.x + 6, it.y + 1, "lamp");
+      } else if (it.kind === "year_sign") {
+        addObs(it.x - 11, it.y - 7, it.x + 11, it.y + 1, "sign");
+      } else if (it.kind === "notice_board") {
+        addObs(it.x - 17, it.y - 7, it.x + 17, it.y + 1, "sign");
+      } else if (it.kind === "mailbox") {
+        addObs(it.x - 6, it.y - 6, it.x + 6, it.y + 1, "sign");
+      } else if (it.kind === "flower_bed") {
+        addObs(it.x - 23, it.y - 10, it.x + 23, it.y + 1, "flower_bed");
+      } else if (it.kind === "planter") {
+        addObs(it.x - 5 * s, it.y - 5 * s, it.x + 5 * s, it.y + 1, "planter");
+      } else if (it.kind === "snowman") {
+        addObs(it.x - 13, it.y - 9, it.x + 13, it.y + 1, "snowman");
+      } else if (it.kind === "rock") {
+        addObs(it.x - 13, it.y - 7, it.x + 13, it.y + 1, "rock");
+      } else if (it.kind === "stump") {
+        addObs(it.x - 11, it.y - 7, it.x + 11, it.y + 1, "stump");
+      } else if (it.kind === "log") {
+        addObs(it.x - 21, it.y - 8, it.x + 21, it.y + 1, "log");
       }
     });
 
@@ -1320,7 +1364,7 @@
         break;
       }
       case "year_sign": S.drawYearSign(pctx, it.x, it.y, it.s); break;
-      case "bus_stop": S.drawBusStop(pctx, it.x, it.y, it.s, null, t); break;
+      case "bus_stop": S.drawBusStop(pctx, it.x, it.y, it.s, null, t, { winter: false }); break;
       case "bus30": S.drawMarshrutka30(pctx, it.x, it.y, it.s, false, t, { moving: false, headlights: false, skipLabel: true }); break;
       default: break;
     }
@@ -1363,14 +1407,18 @@
     const renderList = [];
     const story = o.story || null;
 
-    // 2. Плоские объекты до Y-сортировки и объёмные объекты в renderList
+    // 2. Плоский водоём пруда до Y-сортировки, а ВСЕ объёмные объекты (включая каменный фонтан!) — строго в renderList по нижней точке основания!
     for (let i = 0; i < decorItems.length; i++) {
       const it = decorItems[i];
       if (it.x < minX || it.x > maxX || it.y < minY || it.y > maxY) continue;
-      if (it.kind === "pond" || it.kind === "park_fountain") {
+      if (it.kind === "pond") {
         drawDecorItem(pctx, it, t, story);
       } else {
-        renderList.push({ x: it.x, y: it.y, draw: (c) => drawDecorItem(c, it, t, story) });
+        let sortY = it.y;
+        if (it.kind === "park_fountain") sortY = it.y + Math.round(7 * (it.s || 2.1));
+        else if (it.kind === "playground") sortY = it.y + Math.round(5 * (it.s || 2.1));
+        else if (it.kind === "birch" || it.kind === "pine" || it.kind === "round_tree") sortY = it.y + 1;
+        renderList.push({ x: it.x, y: sortY, draw: (c) => drawDecorItem(c, it, t, story) });
       }
     }
 

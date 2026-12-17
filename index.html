@@ -12,7 +12,8 @@
   <meta name="theme-color" content="#24191e" />
   <title>Даша и Миша - Игра о нашем 2026</title>
 
-  <link rel="stylesheet" href="styles.css?v=46" />
+  <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
+  <link rel="stylesheet" href="styles.css?v=50" />
 </head>
 <body>
   <!-- Оверлей поворота экрана -->
@@ -56,7 +57,6 @@
             </button>
             <div class="title-sub-actions">
               <button id="btn-title-music" class="pixel-btn pixel-btn-light pixel-btn-sm title-music-btn is-music-on" type="button" title="Звуки природы"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" /> Звук</button>
-              <button id="btn-title-chars" class="pixel-btn pixel-btn-light pixel-btn-sm title-chars-btn" type="button" title="Переключить модели персонажей (клавиша C)"><img class="px-ui-icon" src="media/sprites/ui/chars.png" alt="" /> Классика</button>
             </div>
           </div>
         </div>
@@ -79,7 +79,6 @@
       </aside>
 
       <div id="trail-top-right" class="trail-top-right">
-        <button id="btn-trail-chars" class="trail-sq-btn" type="button" title="Модели персонажей (C)" aria-label="Модели персонажей"><img class="px-ui-icon" src="media/sprites/ui/chars.png" alt="" /></button>
         <button id="btn-trail-music" class="trail-sq-btn is-music-on" type="button" title="Звук" aria-label="Звук"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" /></button>
         <button id="btn-trail-finale" class="trail-sq-btn" type="button" title="Финал" aria-label="Финал"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" /></button>
         <button id="btn-trail-home" class="trail-sq-btn" type="button" title="На стартовый экран" aria-label="На старт"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" /></button>
@@ -113,7 +112,6 @@
           </div>
         </div>
         <div class="hud-right">
-          <button id="btn-map-chars" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button" title="Модели персонажей (C)"><img class="px-ui-icon" src="media/sprites/ui/chars.png" alt="" /> Классика</button>
           <button id="btn-music-toggle" class="pixel-btn pixel-btn-xs pixel-btn-dark is-music-on" type="button" title="Звуки природы"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" /> Звук</button>
           <button id="btn-map-places" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button">Места</button>
           <button id="btn-map-finale" class="pixel-btn pixel-btn-xs pixel-btn-gold" type="button"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" /> Финал</button>
@@ -146,11 +144,8 @@
         </div>
       </div>
 
-      <!-- 16-битный RPG-диалог -->
+      <!-- 16-битный RPG-диалог (без громоздких портретов) -->
       <button id="rpg-dialogue" class="rpg-dialogue hidden" type="button" aria-live="polite">
-        <div class="rpg-portrait-frame">
-          <img id="rpg-portrait" class="rpg-portrait" alt="" />
-        </div>
         <div class="rpg-dialogue-body">
           <div class="rpg-dialogue-head">
             <span id="rpg-speaker" class="rpg-speaker">Миша</span>
@@ -486,14 +481,14 @@
     <div id="scene-transition" class="scene-transition" aria-hidden="true"></div>
   </div>
 
-  <script src="pixelkit.js?v=46"></script>
-  <script src="sprites.js?v=46"></script>
-  <script src="interiors.js?v=46"></script>
-  <script src="minigames.js?v=46"></script>
-  <script src="trail.js?v=46"></script>
-  <script src="data.js?v=46"></script>
-  <script src="media/sfx/sfx-data.js?v=46"></script>
-  <script src="epilogue.js?v=46"></script>
-  <script src="app.js?v=46"></script>
+  <script src="pixelkit.js?v=50"></script>
+  <script src="sprites.js?v=50"></script>
+  <script src="interiors.js?v=50"></script>
+  <script src="minigames.js?v=50"></script>
+  <script src="trail.js?v=50"></script>
+  <script src="data.js?v=50"></script>
+  <script src="media/sfx/sfx-data.js?v=50"></script>
+  <script src="epilogue.js?v=50"></script>
+  <script src="app.js?v=50"></script>
 </body>
 </html>

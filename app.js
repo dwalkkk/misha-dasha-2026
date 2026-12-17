@@ -1224,62 +1224,9 @@
   if ($("btn-title-music")) $("btn-title-music").addEventListener("click", toggleAmbientMusic);
   if ($("btn-trail-music")) $("btn-trail-music").addEventListener("click", toggleAmbientMusic);
   syncMusicButtons();
-
-  function getActiveCharStyle() {
-    return (window.PixelSprites && window.PixelSprites.getCharStyle)
-      ? window.PixelSprites.getCharStyle()
-      : "classic";
+  if ($("rotate-couple") && window.PixelSprites && window.PixelSprites.getCoupleDataURL) {
+    $("rotate-couple").src = window.PixelSprites.getCoupleDataURL(0, true);
   }
-
-  function syncCharStyleUI() {
-    const style = getActiveCharStyle();
-    const isAlt = style === "alt";
-    const fullHtml = `${pxIconHtml("chars")} ${isAlt ? "Аниме" : "Классика"}`;
-    ["btn-title-chars", "btn-map-chars"].forEach((id) => {
-      const b = $(id);
-      if (!b) return;
-      b.innerHTML = fullHtml;
-      b.classList.toggle("is-chars-alt", isAlt);
-    });
-    const tb = $("btn-trail-chars");
-    if (tb) {
-      tb.innerHTML = pxIconHtml("chars");
-      tb.classList.toggle("is-chars-alt", isAlt);
-      tb.title = isAlt
-        ? "Модели: аниме (нажми или C)"
-        : "Модели: классика (нажми или C)";
-    }
-    if ($("rotate-couple") && window.PixelSprites && window.PixelSprites.getCoupleDataURL) {
-      $("rotate-couple").src = window.PixelSprites.getCoupleDataURL(0, true);
-    }
-    if (state.dialogue && state.dialogue.active && $("rpg-portrait") && window.PixelSprites && window.PixelSprites.getPortraitDataURL) {
-      const portraitWho = state.dialogue.who === "cashier" ? "misha" : state.dialogue.who;
-      $("rpg-portrait").src = window.PixelSprites.getPortraitDataURL(portraitWho, state.dialogue.expr, !state.interior);
-    }
-    if (state.screen === "calendar" && typeof drawCalWalkerSprite === "function") {
-      drawCalWalkerSprite(performance.now());
-    }
-  }
-
-  function toggleCharModels() {
-    if (!window.PixelSprites || !window.PixelSprites.toggleCharStyle) return;
-    playSfx("click");
-    const next = window.PixelSprites.toggleCharStyle();
-    syncCharStyleUI();
-    if (state.screen === "map" && !state.dialogueSeq) {
-      setSpeech(
-        next === "alt" ? "Альтернативные модели" : "Классические модели",
-        2.1,
-        "dasha",
-        "love"
-      );
-    }
-  }
-
-  ["btn-title-chars", "btn-trail-chars", "btn-map-chars"].forEach((id) => {
-    const b = $(id);
-    if (b) b.addEventListener("click", toggleCharModels);
-  });
 
   /* ==================== ЭКРАН 2: ВЫСОКОПИКСЕЛЬНАЯ КАРТА МЕДВЕДЕВО → №30 → АСТРОН ==================== */
   function hashMap(x, y) {
@@ -1822,17 +1769,11 @@
     d.typeTimer = 0;
 
     const box = $("rpg-dialogue");
-    const img = $("rpg-portrait");
     const spk = $("rpg-speaker");
     const txt = $("rpg-text");
-    if (!box || !img || !spk || !txt) return;
+    if (!box || !spk || !txt) return;
 
-    const winter = !state.interior;
-    if (window.PixelSprites && window.PixelSprites.getPortraitDataURL) {
-      const portraitWho = d.who === "cashier" ? "misha" : d.who;
-      img.src = window.PixelSprites.getPortraitDataURL(portraitWho, d.expr, winter);
-    }
-    spk.textContent = o.speaker || SPEAKER_NAMES[d.who] || "МИША";
+    spk.textContent = o.speaker || SPEAKER_NAMES[d.who] || "Миша";
     txt.textContent = "";
     box.classList.remove("hidden");
   }
@@ -3083,10 +3024,10 @@
         : (dxw < 0 ? "left" : "right");
       p.facingLeft = p.dir === "left";
       p.walkTimer += dt;
-      if (p.walkTimer >= 0.14) {
+      if (p.walkTimer >= 0.11) {
         p.walkTimer = 0;
-        p.frame = p.frame === 1 ? 2 : 1;
-        if (!driving) {
+        p.frame = (p.frame % 4) + 1;
+        if (!driving && (p.frame === 1 || p.frame === 3)) {
           const surf = trailSurfaceAt(p.x, p.y, tr.off);
           Sfx.step(surf);
           addTrailFootprints(p, surf, dxw, dyw);
@@ -3290,10 +3231,9 @@
     } else if (!cs && !tcar.driving) {
       // Белые пиксельные имена «Миша» и «Даша» над парой через CrispText!
       const p = state.player;
-      const sc = 2;
       const dir = p.dir || "down";
       const wx = Math.round(p.x / 2) * 2;
-      const wy = Math.round(p.y / 2) * 2 - 23 * sc - 12;
+      const wy = Math.round(p.y / 2) * 2 - 56;
       if (dir === "left" || dir === "right") {
         const lead = dir === "right" ? 1 : -1;
         CrispText.label(wx + lead * 22, wy - 4, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
@@ -3668,28 +3608,30 @@
         p.dir = dy < 0 ? "up" : "down";
       }
       p.walkTimer += dt;
-      if (p.walkTimer > 0.14) {
+      if (p.walkTimer > 0.11) {
         p.walkTimer = 0;
-        p.frame = p.frame === 1 ? 2 : 1;
-        const inYard = Boolean(state.interior && state.interior.landmark === "dasha_house");
-        const fpHoriz = Math.abs(dx) >= Math.abs(dy);
-        const fpFlip = dx < 0 || (!fpHoriz && dy < 0);
-        const fpSide = p.frame === 1 ? -3 : 3;
-        const fpLife = inYard ? 12 : 2.2;
-        const fpOffs = fpHoriz ? [[-7, -3], [7, 3]] : [[-14, 0], [14, 0]];
-        fpOffs.forEach(([ox, oy], i) => {
-          const sd = i === 0 ? fpSide : -fpSide;
-          state.footprints.push({
-            x: Math.round((p.x + ox + (fpHoriz ? 0 : sd)) / 2) * 2,
-            y: Math.round((p.y + 4 + oy + (fpHoriz ? sd : 0)) / 2) * 2,
-            life: fpLife,
-            max: fpLife,
-            horiz: fpHoriz,
-            flip: fpFlip,
+        p.frame = (p.frame % 4) + 1;
+        if (p.frame === 1 || p.frame === 3) {
+          const inYard = Boolean(state.interior && state.interior.landmark === "dasha_house");
+          const fpHoriz = Math.abs(dx) >= Math.abs(dy);
+          const fpFlip = dx < 0 || (!fpHoriz && dy < 0);
+          const fpSide = p.frame === 1 ? -3 : 3;
+          const fpLife = inYard ? 12 : 2.2;
+          const fpOffs = fpHoriz ? [[-7, -3], [7, 3]] : [[-14, 0], [14, 0]];
+          fpOffs.forEach(([ox, oy], i) => {
+            const sd = i === 0 ? fpSide : -fpSide;
+            state.footprints.push({
+              x: Math.round((p.x + ox + (fpHoriz ? 0 : sd)) / 2) * 2,
+              y: Math.round((p.y + 4 + oy + (fpHoriz ? sd : 0)) / 2) * 2,
+              life: fpLife,
+              max: fpLife,
+              horiz: fpHoriz,
+              flip: fpFlip,
+            });
           });
-        });
-        Sfx.step(interiorSurface());
-        if (state.footprints.length > (inYard ? 140 : 26)) state.footprints.splice(0, state.footprints.length - (inYard ? 140 : 26));
+          Sfx.step(interiorSurface());
+          if (state.footprints.length > (inYard ? 140 : 26)) state.footprints.splice(0, state.footprints.length - (inYard ? 140 : 26));
+        }
       }
       state.idleTime = 0;
     } else {
@@ -4521,26 +4463,24 @@
     ctx.fillRect(x, y + u, 2 * u, u);
   }
 
-  // Сцепленные ладони 2–3 арт-пикселя как естественное продолжение рук Миши и Даши
+  // Сцепленные ладони 2–3 арт-пикселя как естественное продолжение рук Миши и Даши (MCP 32x32)
   function drawHoldingHands(ctx, px, dy, sc, winter, dir, frame, forceIndoor) {
     const u = forceIndoor ? 1 : 2;
     const snap = (v) => Math.round(v / u) * u;
-    const swing = frame === 1 ? -u : frame === 2 ? u : 0;
+    const swing = frame === 1 ? -u : frame === 3 ? u : 0;
     const side = dir === "left" || dir === "right";
-    const isAlt = getActiveCharStyle() === "alt";
-    const out = winter ? "#1a1824" : "#3b2318";
-    const skin = winter ? "#282b3a" : "#f3c5a2";
-    const skinSh = winter ? "#1c1e29" : "#d99d77";
-    const sleeveM = winter ? "#242c42" : "#1c202e";
-    const sleeveD = winter ? "#1c1f2b" : "#f3c5a2";
+    const out = "#1c1418";
+    const skin = winter ? "#252938" : "#f6be98";
+    const skinSh = winter ? "#1a1d28" : "#dfa07a";
+    const sleeveM = winter ? "#26334a" : "#261c22";
+    const sleeveD = winter ? "#4d2230" : "#f6be98";
 
-    const handRow = isAlt ? 15.0 : 14.5;
-    const hy = snap(dy + handRow * sc) + (side ? 0 : swing);
+    const footY = dy + 23 * sc;
+    const hy = snap(footY - 9 * u) + (side ? 0 : swing);
     const cx = snap(px + (side ? swing : 0));
 
     if (side) {
       const lead = dir === "right" ? 1 : -1;
-      // Непрерывные предплечья от каждого персонажа к маленькой кисти 2x2 арт-px
       ctx.fillStyle = out;
       ctx.fillRect(cx - 3 * u, hy - u, 6 * u, 3 * u);
       ctx.fillRect(cx - u, hy + 2 * u, 2 * u, u);
@@ -4553,7 +4493,6 @@
       ctx.fillStyle = skinSh;
       ctx.fillRect(cx - u, hy + u, 2 * u, u);
     } else {
-      // Вид спереди / со спины: аккуратный замок ладошек 2x2 арт-px ровно между запястьями
       ctx.fillStyle = out;
       ctx.fillRect(cx - 2 * u, hy - u, 4 * u, 3 * u);
       ctx.fillRect(cx - u, hy + 2 * u, 2 * u, u);
@@ -4671,7 +4610,7 @@
     drawPixelPad(ctx, px, py + 4, Math.round(9.5 * sc), Math.round(2.8 * sc), "rgba(30, 20, 40, 0.30)", "rgba(30, 20, 40, 0.12)");
 
     const dy = Math.round((py - 23 * sc - bob) / 2) * 2;
-    const mishaFrame = (p.frame + (p.frame ? 1 : 0)) % 3;
+    const mishaFrame = p.frame ? ((p.frame + 1) % 4) + 1 : 0;
 
     // Обнимашки на месте: объятие, чмок, кружение, бум лбами, сердечки
     if (state.emote) {
@@ -4687,8 +4626,8 @@
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - 2, sc, mishaFrame, winter, false, dir);
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + 2, sc, p.frame, winter, false, dir);
     } else {
-      const dashaX = Math.round((px - 14 * sc) / 2) * 2;
-      const mishaX = Math.round((px - 2 * sc) / 2) * 2;
+      const dashaX = Math.round((px - (forceIndoor ? 14 * sc : 28)) / 2) * 2;
+      const mishaX = Math.round((px - (forceIndoor ? 2 * sc : 4)) / 2) * 2;
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy, sc, p.frame, winter, false, dir);
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy, sc, mishaFrame, winter, false, dir);
     }
@@ -7265,7 +7204,7 @@
     const sc = 3;
     const dir = calWalker.dir || "down";
     const f = calWalker.frame || 0;
-    const mishaFrame = f ? (f === 1 ? 2 : 1) : 0;
+    const mishaFrame = f ? ((f + 1) % 4) + 1 : 0;
     const hop = calWalker.hopTimer > 0
       ? Math.round(Math.sin(Math.min(1, 1 - calWalker.hopTimer / 0.14) * Math.PI) * 7)
       : (f === 0 ? (Math.sin((ts || performance.now()) * 0.0045) > 0.35 ? 2 : 0) : 0);
@@ -8327,17 +8266,6 @@
       return;
     }
 
-    const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
-    const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(e.target && e.target.isContentEditable);
-    if (!isTyping && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !isAnyModalOpen()) {
-      const ck = e.key.toLowerCase();
-      if (ck === "c" || ck === "с") {
-        e.preventDefault();
-        toggleCharModels();
-        return;
-      }
-    }
-
     if (state.screen === "map" && !isAnyModalOpen()) {
       const k = e.key.toLowerCase();
       if (e.key === "ArrowUp" || k === "w" || k === "ц") { state.input.up = true; e.preventDefault(); }
@@ -8654,11 +8582,6 @@
     if (q.get("touch") === "1") {
       document.documentElement.classList.add("force-touch");
     }
-    const charsParam = q.get("chars");
-    if ((charsParam === "alt" || charsParam === "classic") && window.PixelSprites && window.PixelSprites.setCharStyle) {
-      window.PixelSprites.setCharStyle(charsParam);
-    }
-    syncCharStyleUI();
     const storyParam = q.get("story");
     if (storyParam === "reset") {
       try {

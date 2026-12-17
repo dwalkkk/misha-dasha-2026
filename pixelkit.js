@@ -31,48 +31,48 @@
         foliageHi: "#eef6ff",
       },
       spring: {
-        base: "#7eb84c",
-        mid: "#6da63f",
-        shade: "#578f2f",
-        deep: "#3d6e20",
-        hi: "#a0d662",
-        outline: "#284218",
-        accent1: "#ffb8d0",
-        accent2: "#ffe97d",
-        accent3: "#fff7f0",
-        clover: "#488026",
-        pathBase: "#cc995e",
-        pathMid: "#b88249",
-        pathDark: "#8f5e2f",
-        pathHi: "#e3b67b",
-        pathEdge: "#6e4722",
-        foliageOut: "#213b1a",
-        foliageDeep: "#2b6929",
-        foliageMid: "#4c9e3b",
-        foliageLight: "#7bc952",
-        foliageHi: "#b6e677",
+        base: "#a6db63",
+        mid: "#92cc4e",
+        shade: "#7ab53a",
+        deep: "#5b9427",
+        hi: "#c9f285",
+        outline: "#31541b",
+        accent1: "#ff9cc2",
+        accent2: "#ffe875",
+        accent3: "#ffffff",
+        clover: "#69a832",
+        pathBase: "#b59a82",
+        pathMid: "#9e836b",
+        pathDark: "#7a624e",
+        pathHi: "#d1baa5",
+        pathEdge: "#614c3c",
+        foliageOut: "#4a2234",
+        foliageDeep: "#b85678",
+        foliageMid: "#eb8aab",
+        foliageLight: "#ffb8d0",
+        foliageHi: "#ffe6ef",
       },
       summer: {
-        base: "#68a63e",
-        mid: "#599532",
-        shade: "#467d25",
-        deep: "#315e18",
-        hi: "#88c450",
-        outline: "#1e3814",
+        base: "#428a30",
+        mid: "#357525",
+        shade: "#285e1c",
+        deep: "#1b4512",
+        hi: "#5ea642",
+        outline: "#142e11",
         accent1: "#ffdc5e",
-        accent2: "#ff7592",
-        accent3: "#82c8ff",
-        clover: "#3b701f",
-        pathBase: "#d4a266",
-        pathMid: "#bd8a4f",
-        pathDark: "#946331",
-        pathHi: "#ebbf86",
-        pathEdge: "#704920",
-        foliageOut: "#183017",
-        foliageDeep: "#1e5424",
-        foliageMid: "#358535",
-        foliageLight: "#5cb347",
-        foliageHi: "#94d665",
+        accent2: "#ff6b8b",
+        accent3: "#7cc8ff",
+        clover: "#2d6b20",
+        pathBase: "#dea862",
+        pathMid: "#c7904a",
+        pathDark: "#9c6a2f",
+        pathHi: "#f2c383",
+        pathEdge: "#754c1e",
+        foliageOut: "#122b15",
+        foliageDeep: "#184722",
+        foliageMid: "#2c7330",
+        foliageLight: "#4ea143",
+        foliageHi: "#82cc58",
       },
       autumn: {
         base: "#cc933f",
@@ -145,20 +145,47 @@
   }
 
   function shadowEllipse(ctx, cx, cy, rx, ry, s, alpha) {
+    // Единое солнце сверху-слева (NW) → направленная тень всегда ложится вправо-вниз (SE)!
     const step = s || 1;
-    const bx = Math.round(cx);
-    const by = Math.round(cy);
-    ctx.fillStyle = `rgba(30, 20, 40, ${alpha != null ? alpha : 0.25})`;
+    const bx = Math.round(cx + rx * 0.34 * step);
+    const by = Math.round(cy + ry * 0.32 * step);
+    ctx.fillStyle = `rgba(22, 26, 52, ${alpha != null ? alpha : 0.27})`;
     for (let dy = -ry; dy <= ry; dy++) {
       const span = Math.floor(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry + 0.35))));
+      const skewX = Math.round((dy + ry) * 0.55);
       if (span >= 0) {
         ctx.fillRect(
-          Math.round(bx - span * step),
+          Math.round(bx + (skewX - span) * step),
           Math.round(by + dy * step),
           Math.round((span * 2 + 1) * step),
           Math.max(1, Math.round(step))
         );
       }
+    }
+  }
+
+  // Направленная архитектурная/объектная тень на землю в сторону Юго-Востока (солнце сверху-слева NW!)
+  function castShadow(ctx, x, y, w, h, s, opts) {
+    const step = s || 1;
+    const o = opts || {};
+    const alpha = o.alpha != null ? o.alpha : (o.winter ? 0.22 : 0.27);
+    const col = o.winter ? `rgba(56, 82, 128, ${alpha})` : `rgba(20, 24, 48, ${alpha})`;
+    const lenY = Math.max(3, Math.round(h * (o.scaleY || 0.24)));
+    const slantX = o.slantX != null ? o.slantX : 1.45;
+    const bx = Math.round(x);
+    const by = Math.round(y);
+    const hw = Math.round(w / 2);
+    ctx.fillStyle = col;
+    for (let row = 0; row < lenY; row++) {
+      const shiftX = Math.round(row * slantX);
+      const shrink = Math.floor(row * 0.12);
+      const rw = Math.max(2, w - shrink);
+      ctx.fillRect(
+        Math.round(bx + (-hw + shiftX) * step),
+        Math.round(by + row * step),
+        Math.round(rw * step),
+        Math.max(1, Math.round(step))
+      );
     }
   }
 
@@ -883,6 +910,7 @@
     hash,
     makePx,
     shadowEllipse,
+    castShadow,
     outlineRect,
     grassTile,
     dirtPathTile,

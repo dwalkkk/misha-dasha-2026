@@ -103,6 +103,7 @@
     car: null,
     swing: null,
     gymLive: null,
+    bonyaFollow: { x: null, y: null, dir: "left", moving: false, phase: 0 },
     trailCar: { s: null, off: 72, driving: false, col: "#c23b4a", facingLeft: false, dir8: 0, vx: 0, vy: 0, wheelPhase: 0, brake: false, hornPulse: 0, exhaustT: 0 },
 
     // Состояние открытого мира 2026 (Йошкар-Ола + Медведево, свободный 2D-выбор!)
@@ -3286,6 +3287,35 @@
       setSpeech(`Альбом «${mName}» открыт! Можно смотреть в любой момент`, 3.4, "dasha", "love");
     }
 
+    // Плавный живой бег малышки Бони за парой (4 направления + анимация лапок!)
+    if (state.story.bonya && !driving) {
+      const bf = state.bonyaFollow;
+      if (bf.x == null || bf.y == null || Math.hypot(bf.x - p.x, bf.y - p.y) > 420) {
+        bf.x = p.x - 36;
+        bf.y = p.y + 8;
+      }
+      const offX = p.dir === "left" ? 36 : (p.dir === "right" ? -36 : -26);
+      const offY = p.dir === "up" ? 28 : (p.dir === "down" ? -18 : 8);
+      const tx = p.x + offX;
+      const ty = p.y + offY;
+      const bdx = tx - bf.x;
+      const bdy = ty - bf.y;
+      const bdist = Math.hypot(bdx, bdy);
+      if (bdist > 6) {
+        const bSpd = Math.min(265, Math.max(90, bdist * 4.2));
+        const step = Math.min(bdist, bSpd * dt);
+        bf.x += (bdx / bdist) * step;
+        bf.y += (bdy / bdist) * step;
+        bf.moving = true;
+        bf.phase += dt * (10 + Math.min(8, bSpd * 0.03));
+        bf.dir = Math.abs(bdy) > Math.abs(bdx) * 1.15
+          ? (bdy < 0 ? "up" : "down")
+          : (bdx < 0 ? "left" : "right");
+      } else {
+        bf.moving = false;
+      }
+    }
+
     const newCh = TW.monthAt(p.x, p.y);
     if (newCh !== tr.chapter || tr.opened.size !== tr.lastRenderedOpenedSize) {
       tr.chapter = newCh;
@@ -3404,13 +3434,14 @@
         hiRes: isHdChars,
         draw: drawCoupleFn,
       });
-      const curCh = TW.monthAt(state.player.x, state.player.y);
       if (state.story.bonya && S && S.drawPuppy) {
-        const behind = state.player.dir === "left" ? 34 : -34;
+        const bf = state.bonyaFollow;
+        const bx = Math.round((bf.x != null ? bf.x : state.player.x - 34) / 2) * 2;
+        const by = Math.round((bf.y != null ? bf.y : state.player.y + 6) / 2) * 2;
         actors.push({
-          x: state.player.x + behind,
-          y: state.player.y + 6,
-          draw: (c) => S.drawPuppy(c, Math.round(state.player.x + behind), Math.round(state.player.y + 6), 2.4, t),
+          x: bx,
+          y: by,
+          draw: (c) => S.drawPuppy(c, bx, by, 2.4, t, { dir: bf.dir || "left", moving: bf.moving, phase: bf.phase }),
         });
       }
     }
@@ -5012,8 +5043,12 @@
       return;
     }
 
-    // Чёткая пиксельная тень под парой
-    drawPixelPad(ctx, px, py + 4, Math.round(9.5 * sc), Math.round(2.8 * sc), "rgba(30, 20, 40, 0.30)", "rgba(30, 20, 40, 0.12)");
+    // Единая направленная SE-тень под парой (солнце сверху-слева NW → тень падает вправо-вниз SE!)
+    if (window.PixelKit && typeof window.PixelKit.castShadow === "function") {
+      window.PixelKit.castShadow(ctx, px + 6, py + 2, Math.round(22 * sc), Math.round(14 * sc), 1, { winter, scaleY: 0.34, slantX: 1.45, alpha: winter ? 0.24 : 0.28 });
+    } else {
+      drawPixelPad(ctx, px + 10, py + 6, Math.round(10 * sc), Math.round(3 * sc), "rgba(22, 26, 52, 0.28)", "rgba(22, 26, 52, 0.12)");
+    }
 
     const dy = Math.round((py - 23 * sc - bob) / 2) * 2;
     const mishaFrame = p.frame === 0 ? 0 : (p.frame === 1 ? 3 : p.frame === 3 ? 1 : p.frame);

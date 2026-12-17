@@ -1201,10 +1201,17 @@
         });
       } else if (sp.kind === "story") {
         if (sp.storyId === "bonya" && !(story && story.bonya) && S.drawPuppy) {
+          // Боня весело гуляет по весенней полянке ещё до того, как её погладят!
+          const ang = t * 1.15;
+          const bx = Math.round(sp.x + Math.cos(ang) * 26);
+          const by = Math.round(sp.y + Math.sin(ang) * 14);
+          const vx = -Math.sin(ang);
+          const vy = Math.cos(ang) * 0.55;
+          const bDir = Math.abs(vx) >= Math.abs(vy) ? (vx < 0 ? "left" : "right") : (vy < 0 ? "up" : "down");
           renderList.push({
-            x: sp.x,
-            y: sp.y,
-            draw: (c) => S.drawPuppy(c, sp.x, sp.y, 2.8, t),
+            x: bx,
+            y: by,
+            draw: (c) => S.drawPuppy(c, bx, by, 2.8, t, { dir: bDir, moving: true, phase: t * 12 }),
           });
         } else if (sp.storyId === "july_bench" && story && story.july === 2) {
           renderList.push({
@@ -1297,13 +1304,21 @@
         putLabel(sp.x, sp.y + 22, sp.label, isNear ? "#ffe066" : "#f5f4f0", 12);
       } else if (sp.kind === "building") {
         const topOff = sp.landmark === "kb_shop" ? 395 : (sp.landmark === "dasha_house" ? 200 : 186);
-        const by = Math.max(snapCamY + 56, Math.round(sp.y - topOff));
+        const hudTopPad = Math.round(Math.max(25, Math.min(30, vh * 0.085)));
+        const by = Math.max(snapCamY + hudTopPad, Math.round(sp.y - topOff));
+        const boxX = sp.landmark === "gym" ? (sp.x - 28) : sp.x;
         if (CT) {
-          CT.box(sp.x, by, sp.label, sp.place, isNear);
-          if (sp.landmark === "kb_shop" && by < sp.y - 122) {
-            CT.label(sp.x - 16, sp.y - 78, "Красное", { color: "#e02a2a", size: 12, outline: "#3a0d0d", align: "right" });
-            CT.label(sp.x - 14, sp.y - 78, "&Белое", { color: "#f2f0ec", size: 12, outline: "#2b2b2b", align: "left" });
+          if (sp.landmark === "kb_shop" && by + 32 < sp.y - 76) {
+            CT.label(sp.x - 16, sp.y - 72, "Красное", { color: "#e02a2a", size: 12, outline: "#3a0d0d", align: "right" });
+            CT.label(sp.x - 14, sp.y - 72, "&Белое", { color: "#f2f0ec", size: 12, outline: "#2b2b2b", align: "left" });
+          } else if (sp.landmark === "gym") {
+            // Фирменная вывеска и логотип «АСТРОН» (как на Яндекс Картах: башня + красный фриз!)
+            CT.label(sp.x + 92, sp.y - 122, "АСТРОН", { color: "#ffffff", size: 12, outline: "#6e1319" });
+            if (by + 30 < sp.y - 102) {
+              CT.label(sp.x - 28, sp.y - 98, "фитнес-клуб", { color: "#fff5d6", size: 12, outline: "#5c1218" });
+            }
           }
+          CT.box(boxX, by, sp.label, sp.place, isNear);
         }
       } else if (sp.kind === "story") {
         const showLbl =
@@ -1422,10 +1437,10 @@
     const sx = mw / W;
     const sy = mh / H;
     ctx.imageSmoothingEnabled = false;
-    // 4 сезонных района
+    // 4 сезонных района (Весна — светло-салатовая с сакурой, Лето — глубокий изумруд!)
     ctx.fillStyle = "#dce8f7"; ctx.fillRect(0, 0, mw / 2, mh / 2);
-    ctx.fillStyle = "#88c456"; ctx.fillRect(mw / 2, 0, mw / 2, mh / 2);
-    ctx.fillStyle = "#69ad42"; ctx.fillRect(mw / 2, mh / 2, mw / 2, mh / 2);
+    ctx.fillStyle = "#a6db63"; ctx.fillRect(mw / 2, 0, mw / 2, mh / 2);
+    ctx.fillStyle = "#428a30"; ctx.fillRect(mw / 2, mh / 2, mw / 2, mh / 2);
     ctx.fillStyle = "#d99b43"; ctx.fillRect(0, mh / 2, mw / 2, mh / 2);
 
     // Сетка улиц и бульвар

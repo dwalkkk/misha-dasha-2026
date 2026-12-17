@@ -4608,22 +4608,23 @@
     ctx.fillRect(x, y + u, 2 * u, u);
   }
 
-  // Сцепленные ладони 2–3 арт-пикселя как естественное продолжение рук Миши и Даши
+  // Сцепленные ладони как естественное продолжение рук Миши и Даши
   function drawHoldingHands(ctx, px, dy, sc, seasonOrWinter, dir, frame) {
-    const u = 2;
+    const is64 = window.PixelSprites && window.PixelSprites.getCharRes && window.PixelSprites.getCharRes() === "64";
+    const u = is64 ? 1 : 2;
     const isWinter = seasonOrWinter === "winter" || seasonOrWinter === true;
     const isAutumn = seasonOrWinter === "spring" || seasonOrWinter === "autumn";
     const snap = (v) => Math.round(v / u) * u;
     const swing = frame === 1 ? -u : frame === 3 ? u : 0;
     const side = dir === "left" || dir === "right";
     const out = "#1c1418";
-    const skin = isWinter ? "#252938" : "#f4c29e";
-    const skinSh = isWinter ? "#1a1d28" : "#dca07a";
+    const skin = "#f4c29e";
+    const skinSh = "#dca07a";
     const sleeveM = isWinter ? "#20232d" : (isAutumn ? "#222533" : "#221e28");
     const sleeveD = isWinter ? "#20232e" : (isAutumn ? "#583824" : "#f4c29e");
 
     const footY = dy + 23 * sc;
-    const hy = snap(footY - 9 * u) + (side ? 0 : swing);
+    const hy = snap(footY - (is64 ? 19 : 18)) + (side ? 0 : swing);
     const cx = snap(px + (side ? swing : 0));
 
     if (side) {
@@ -4775,8 +4776,11 @@
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - 2, sc, mishaFrame, season, false, dir);
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + 2, sc, p.frame, season, false, dir);
     } else {
-      const dashaX = Math.round((px - (forceIndoor ? 14 * sc : 28)) / 2) * 2;
-      const mishaX = Math.round((px - (forceIndoor ? 2 * sc : 4)) / 2) * 2;
+      const is32 = !window.PixelSprites || !window.PixelSprites.getCharRes || window.PixelSprites.getCharRes() === "32";
+      const dOff = forceIndoor ? 14 * sc : (is32 ? 32 : 28);
+      const mOff = forceIndoor ? 2 * sc : (is32 ? 0 : 4);
+      const dashaX = Math.round((px - dOff) / 2) * 2;
+      const mishaX = Math.round((px - mOff) / 2) * 2;
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy, sc, p.frame, season, false, dir);
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy, sc, mishaFrame, season, false, dir);
     }

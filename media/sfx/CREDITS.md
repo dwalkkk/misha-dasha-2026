@@ -71,6 +71,7 @@ All audio clips in `media/sfx/` were edited for this project (trimmed to remove 
 
 | File | Font | Author | Source | License |
 |---|---|---|---|---|
+| `fonts/minecraft.ttf` | Minecraft Rus Regular (`MinecraftPixel`, active 8px pixel font across UI and `CrispText`) | Local user-supplied Cyrillic/Latin pixel font | `fonts/minecraft.ttf` | Bundled local font |
 | `fonts/ark-pixel-12px.woff2` | Ark Pixel Font (12px proportional/monospaced pixel font) | TakWolf | https://github.com/TakWolf/ark-pixel-font | SIL Open Font License 1.1 |
 | `fonts/minecraft-pixel.woff2`, `fonts/minecraft-pixel-bold.woff2` | MinecraftPixel (derived from Pixeloid Sans) | GGBotNet | https://ggbot.net/fonts/ | SIL Open Font License 1.1 (`fonts/LICENSE-FONT.txt`) |
 | `fonts/monocraft.woff2`, `fonts/monocraft-bold.woff2` | Monocraft v4.2.1 | Idrees Hassan | https://github.com/IdreesInc/Monocraft | SIL Open Font License 1.1 (`fonts/Monocraft-OFL.txt`) |

@@ -1,4 +1,6 @@
 media/references/
+.agent/
+skills-lock.json
 Thumbs.db
 .DS_Store
 *.log

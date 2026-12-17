@@ -1,27 +1,28 @@
 /* ==========================================================================
-   epilogue.js — «ЭПИЛОГ • 2035»
-   Даша и Миша мчатся на чёрной матовой Audi по мосту на закате.
-   Synthwave / Hotline Miami, всё процедурно, без внешних ассетов.
+   epilogue.js — «ЭПИЛОГ • 2035» (GTA VI / Vice City • Leonida Keys)
+   Даша и Миша мчатся на матово-чёрной тюнингованной Audi по мосту
+   Overseas Highway на тропическом закате Вейс-Сити.
+   Всё процедурно в высоком пиксель-арте, тихий эмбиент без музыки.
 
    API:
-     window.Epilogue.start(onExit)  — открыть полноэкранную сцену
-     window.Epilogue.stop()         — закрыть и всё освободить
-     window.Epilogue.isOpen()       — открыта ли сцена
+     window.Epilogue.start(onExit, opts) — открыть полноэкранную сцену
+     window.Epilogue.stop()              — закрыть и всё освободить
+     window.Epilogue.isOpen()            — открыта ли сцена
    ========================================================================== */
 (function () {
   "use strict";
 
-  /* ------------------------------------------------------------------ *
-   * Helpers
-   * ------------------------------------------------------------------ */
   var S = null; // runtime state while open
 
+  /* ------------------------------------------------------------------ *
+   * Helpers & Math
+   * ------------------------------------------------------------------ */
   function fontFamily() {
     var f = "";
     try {
       f = getComputedStyle(document.documentElement).getPropertyValue("--font-pixel").trim();
     } catch (e) { f = ""; }
-    return f || '"Monocraft", "ArkPixel", monospace';
+    return f || '"MinecraftPixel", monospace';
   }
 
   function mulberry32(a) {
@@ -35,24 +36,47 @@
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
+  function snap9(px) { return Math.max(9, Math.round(px / 9) * 9); }
 
   function hexToRgb(h) {
     h = h.replace("#", "");
-    return [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)];
+    return [
+      parseInt(h.substr(0, 2), 16),
+      parseInt(h.substr(2, 2), 16),
+      parseInt(h.substr(4, 2), 16)
+    ];
   }
-  function mixStops(stops, t) {
-    // stops: [[pos, "#rrggbb"], ...]
+
+  function mixRgb(stops, t) {
     t = clamp(t, 0, 1);
     for (var i = 1; i < stops.length; i++) {
       if (t <= stops[i][0]) {
         var a = stops[i - 1], b = stops[i];
         var k = (t - a[0]) / Math.max(1e-6, b[0] - a[0]);
-        var ca = hexToRgb(a[1]), cb = hexToRgb(b[1]);
-        return "rgb(" + Math.round(lerp(ca[0], cb[0], k)) + "," + Math.round(lerp(ca[1], cb[1], k)) + "," + Math.round(lerp(ca[2], cb[2], k)) + ")";
+        return [
+          Math.round(lerp(a[1][0], b[1][0], k)),
+          Math.round(lerp(a[1][1], b[1][1], k)),
+          Math.round(lerp(a[1][2], b[1][2], k))
+        ];
       }
     }
     return stops[stops.length - 1][1];
   }
+
+  function prepStops(hexStops) {
+    var out = [];
+    for (var i = 0; i < hexStops.length; i++) {
+      out.push([hexStops[i][0], hexToRgb(hexStops[i][1])]);
+    }
+    return out;
+  }
+
+  var BAYER4 = [
+    [0, 8, 2, 10],
+    [12, 4, 14, 6],
+    [3, 11, 1, 9],
+    [15, 7, 13, 5]
+  ];
 
   function interp(P, x) {
     if (x <= P[0][0]) return P[0][1];
@@ -78,7 +102,7 @@
   function disk(g, cx, cy, r, col) {
     g.fillStyle = col;
     for (var dy = -r; dy <= r; dy++) {
-      var w = Math.floor(Math.sqrt((r + 0.5) * (r + 0.5) - dy * dy));
+      var w = Math.floor(Math.sqrt((r + 0.45) * (r + 0.45) - dy * dy));
       g.fillRect(cx - w, cy + dy, w * 2 + 1, 1);
     }
   }
@@ -91,7 +115,7 @@
         if (ch === ".") continue;
         var col = fill;
         if (ch === "H" && hi) col = hi;
-        else if (shade && (r >= 3 && c >= 4 || r === 2 && c === 6)) col = shade;
+        else if (shade && ((r >= 3 && c >= 4) || (r === 2 && c === 6))) col = shade;
         g.fillStyle = col;
         g.fillRect(x + c * u, y + r * u, u, u);
       }
@@ -102,31 +126,82 @@
     var c = makeCanvas(size, size), g = c.getContext("2d");
     var gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
     gr.addColorStop(0, "rgba(" + rgb + "," + a + ")");
-    gr.addColorStop(0.35, "rgba(" + rgb + "," + (a * 0.45) + ")");
+    gr.addColorStop(0.38, "rgba(" + rgb + "," + (a * 0.42) + ")");
     gr.addColorStop(1, "rgba(" + rgb + ",0)");
     g.fillStyle = gr;
     g.fillRect(0, 0, size, size);
     return c;
   }
 
+  /* Compact 3x5 pixel font for green interstate highway signs */
+  var MINI_FONT = {
+    A: ["010", "101", "111", "101", "101"],
+    B: ["110", "101", "110", "101", "110"],
+    C: ["011", "100", "100", "100", "011"],
+    D: ["110", "101", "101", "101", "110"],
+    E: ["111", "100", "110", "100", "111"],
+    H: ["101", "101", "111", "101", "101"],
+    I: ["111", "010", "010", "010", "111"],
+    K: ["101", "101", "110", "101", "101"],
+    L: ["100", "100", "100", "100", "111"],
+    N: ["101", "111", "111", "101", "101"],
+    O: ["010", "101", "101", "101", "010"],
+    S: ["011", "100", "010", "001", "110"],
+    T: ["111", "010", "010", "010", "010"],
+    U: ["101", "101", "101", "101", "010"],
+    V: ["101", "101", "101", "101", "010"],
+    Y: ["101", "101", "010", "010", "010"],
+    "1": ["010", "110", "010", "010", "111"],
+    " ": ["000", "000", "000", "000", "000"]
+  };
+
+  function drawMiniText(g, str, x, y, col) {
+    g.fillStyle = col;
+    var cx = x;
+    for (var i = 0; i < str.length; i++) {
+      var gl = MINI_FONT[str[i]];
+      if (gl) {
+        for (var r = 0; r < 5; r++) {
+          for (var c = 0; c < 3; c++) {
+            if (gl[r][c] === "1") g.fillRect(cx + c, y + r, 1, 1);
+          }
+        }
+      }
+      cx += 4;
+    }
+  }
+
   /* ------------------------------------------------------------------ *
-   * Car sprite (side view, facing right). Local origin: rear, ground.
+   * Matte-Black Widebody Tuned Audi Coupe (~124x42 art px, facing right)
+   * Local origin: (0, 0) = rear edge at road ground level.
    * ------------------------------------------------------------------ */
-  var CAR_L = 84;
-  var WHEEL_X = [17, 67];
-  var WHEEL_Y = -7;
-  var CAR_TOP = [[0, -12], [1, -15], [2, -17], [9, -17], [10, -16], [12, -16], [30, -27], [52, -27], [66, -16], [70, -15], [80, -13], [84, -10], [84, -6]];
-  var CAR_BOT = [[0, -6], [3, -3], [81, -3], [84, -6]];
-  var BELT = -16;
+  var CAR_W = 124;
+  var WHEEL_X = [25, 98];
+  var WHEEL_Y = -9;
+  var WHEEL_R = 9;
+  var BELT = -22;
+
+  var CAR_TOP = [
+    [0, -17], [3, -21], [18, -22], [24, -24],
+    [34, -28], [46, -37], [55, -39], [73, -39], [80, -36],
+    [92, -24], [97, -23], [110, -21], [118, -19], [122, -16],
+    [124, -12], [124, -6]
+  ];
+  var CAR_BOT = [
+    [0, -7], [4, -4], [119, -4], [124, -5]
+  ];
 
   function buildCarSprite() {
-    var OX = 4, OY = 30;
-    var c = makeCanvas(CAR_L + 10, 34), g = c.getContext("2d");
+    var OX = 8, OY = 46;
+    var c = makeCanvas(CAR_W + 18, 52), g = c.getContext("2d");
     function px(x, y, col) { g.fillStyle = col; g.fillRect(OX + x, OY + y, 1, 1); }
     function hl(x0, x1, y, col) { g.fillStyle = col; g.fillRect(OX + x0, OY + y, x1 - x0 + 1, 1); }
+
     var tops = [], bots = [];
     var x, r;
-    for (x = 0; x < CAR_L; x++) {
+
+    // 1. Sculpted matte-black / satin-charcoal body shell
+    for (x = 0; x < CAR_W; x++) {
       var xm = x + 0.5;
       var top = Math.round(interp(CAR_TOP, xm));
       var origBot = Math.round(interp(CAR_BOT, xm));
@@ -134,45 +209,105 @@
       var inArch = false;
       for (var w = 0; w < WHEEL_X.length; w++) {
         var dx = xm - WHEEL_X[w];
-        if (Math.abs(dx) < 8.5) {
-          var at = Math.round(WHEEL_Y - Math.sqrt(8.5 * 8.5 - dx * dx)) + 1;
+        if (Math.abs(dx) < WHEEL_R + 2.2) {
+          var ar = WHEEL_R + 2.2;
+          var at = Math.round(WHEEL_Y - Math.sqrt(ar * ar - dx * dx)) + 1;
           if (at < bot) { bot = at; inArch = true; }
         }
       }
-      tops[x] = top; bots[x] = bot;
+      tops[x] = top;
+      bots[x] = bot;
+
       for (r = top; r < bot; r++) {
-        var col = r < BELT ? "#2a2433" : r < -12 ? "#2a2432" : r < -9 ? "#221d29" : r < -6 ? "#1b1721" : "#141118";
+        var col;
+        if (r < BELT) {
+          col = "#2a2e3c";
+        } else if (r < BELT + 3) {
+          col = "#2f3342"; // sunlit satin upper shoulder
+        } else if (r < -15) {
+          col = "#222530"; // mid satin door panel
+        } else if (r < -10) {
+          col = "#1a1d26"; // lower flank
+        } else {
+          col = "#15171e"; // deep matte lower skirt
+        }
         px(x, r, col);
       }
-      // rim light from the sunset
-      px(x, top, x >= 66 ? "#d0688a" : x >= 30 && x < 52 ? "#9a4a86" : "#7a3a78");
-      if (top + 1 < bot) px(x, top + 1, x >= 66 ? "#6a3058" : "#3a2c46");
+
+      // Warm golden-coral sunset rim lighting along roof, rear haunch & hood
+      var rimCol = x >= 92 ? "#ffb874" : (x >= 46 && x <= 78 ? "#ffcf8c" : "#f28e88");
+      var subRim = x >= 92 ? "#6e4b52" : (x >= 46 && x <= 78 ? "#5c4a5e" : "#4a384c");
+      px(x, top, rimCol);
+      if (top + 1 < bot) px(x, top + 1, subRim);
+
+      // Deep dark wheel arch liner + widebody flare edge
       if (inArch) {
-        px(x, bot - 1, "#09080c");
-        g.fillStyle = "#07060a";
-        g.fillRect(OX + x, OY + bot, 1, Math.max(0, Math.min(origBot, WHEEL_Y + 1) - bot));
+        if (bot - 2 >= top) px(x, bot - 2, "#383d4f");
+        px(x, bot - 1, "#090a0f");
+        g.fillStyle = "#07080c";
+        g.fillRect(OX + x, OY + bot, 1, Math.max(0, Math.min(origBot, WHEEL_Y + 2) - bot));
       }
     }
-    // shoulder crease + lower crease
-    for (x = 3; x <= 79; x++) {
-      if (BELT + 1 < bots[x] && BELT + 1 > tops[x]) px(x, BELT + 1, "#3e3549");
-      if (x > 22 && x < 74 && -10 < bots[x]) px(x, -10, "#100d14");
-      if (x > 25 && x < 60 && -9 < bots[x]) px(x, -9, "#2c2536");
+
+    // 2. Carbon GT wing with crisp daylight gap & twin struts above rear deck (x = 0..16)
+    hl(0, 15, -26, "#ffbd7c");
+    hl(0, 15, -25, "#232632");
+    hl(1, 14, -24, "#12141b");
+    px(0, -24, "#2f3342"); // wing endplate
+    px(5, -23, "#141620"); px(6, -23, "#2f3342");
+    px(5, -22, "#141620"); px(6, -22, "#2f3342");
+    px(11, -23, "#141620"); px(12, -23, "#2f3342");
+    px(11, -22, "#141620"); px(12, -22, "#2f3342");
+
+    // 3. Sharp Audi tornado shoulder crease & lower sculpted sill
+    for (x = 5; x <= 116; x++) {
+      if (BELT + 2 < bots[x] && BELT + 2 > tops[x] + 1) {
+        px(x, BELT + 1, "#454a5e");
+        px(x, BELT + 2, "#12141b");
+      }
+      if (x > 37 && x < 86 && -11 < bots[x]) {
+        px(x, -12, "#0e1017");
+        px(x, -11, "#2a2e3d");
+      }
     }
-    // windows
+
+    // Front fender side aero vent behind wheel arch
+    for (r = -17; r <= -11; r++) {
+      px(83, r, "#0c0d13");
+      px(84, r, r % 2 === 0 ? "#2f3342" : "#0c0d13");
+    }
+
+    // Carbon side skirt between wheels
+    for (x = 37; x <= 86; x++) {
+      px(x, -6, "#2c3040");
+      px(x, -5, "#11131a");
+      px(x, -4, "#090a0f");
+    }
+
+    // 4. Cabin windows (clear dark tinted glass + crisp B-pillar)
     function inWin(cx, ry) {
-      if (cx < 19 || cx > 63 || cx === 38 || cx === 39) return false;
+      if (cx < 32 || cx > 89) return false;
+      if (cx >= 58 && cx <= 60) return false; // sleek B-pillar
+      if (cx >= 86 && ry > -26) return false; // A-pillar base
       return ry >= tops[cx] + 2 && ry <= BELT - 1;
     }
-    for (x = 19; x <= 63; x++) {
+
+    for (x = 32; x <= 89; x++) {
+      if (tops[x] + 1 <= BELT - 1 && (x < 58 || x > 60)) {
+        px(x, tops[x] + 1, "#0d0e14"); // black rubber window trim
+      }
       for (r = tops[x] + 2; r <= BELT - 1; r++) {
         if (!inWin(x, r)) continue;
-        px(x, r, r <= tops[x] + 2 ? "#5a2a6a" : r <= tops[x] + 4 ? "#3a1a4c" : "#24112f");
+        // Sunset reflection tint in upper glass, clear dark interior below
+        var gCol = r <= tops[x] + 3 ? "#4b3859"
+          : r <= tops[x] + 5 ? "#322742"
+          : "#1d182b";
+        px(x, r, gCol);
       }
-      // black window trim
-      if (x !== 38 && x !== 39 && tops[x] + 1 <= BELT - 1) px(x, tops[x] + 1, "#0d0a11");
     }
-    function sprite(map, x0, y0, pal) {
+
+    // Helper to stamp interior sprites strictly inside window glass
+    function stampWin(map, x0, y0, pal) {
       for (var yy = 0; yy < map.length; yy++) {
         for (var xx = 0; xx < map[yy].length; xx++) {
           var ch = map[yy][xx];
@@ -181,251 +316,487 @@
         }
       }
     }
-    // Миша — driver (far seat), tall, brown fluffy wolf-cut
-    sprite([
-      ".bBBb..",
-      "BBBBBB.",
-      "BbBBBBb",
-      "BBBBBSS",
-      "BBBSESS",
-      "BBSSSSs",
-      ".BSSSs.",
-      "..sN...",
-      "..KKK..",
-    ], 47, -27, { B: "#7a4a2a", b: "#a06a3e", S: "#f2c29a", s: "#d39a78", E: "#1a1020", N: "#d39a78", K: "#0b090e" });
-    // steering wheel + hands
-    sprite(["W.", "WS", "W."], 54, -21, { W: "#4a4452", S: "#f2c29a" });
-    // Даша — passenger (near seat), long straight black hair
-    sprite([
-      ".HHHH.",
-      "HHhhHH",
-      "HHHHSS",
-      "HHHSES",
-      "HHHSSS",
-      "HHHSSs",
-      "HH.N..",
-      "HHKKK.",
-      "HHKKK.",
-    ], 40, -25, { H: "#0c0a10", h: "#3a3346", S: "#f4c8a2", s: "#d39a78", E: "#1a1020", N: "#d8a07e", K: "#0b090e" });
-    // glass reflections (only away from faces)
-    for (x = 19; x <= 63; x++) {
-      for (r = -27; r <= BELT - 1; r++) {
+
+    // Interior seats headrests (subtle dark leather)
+    stampWin([
+      ".dd.",
+      "dddd",
+      "dddd",
+      "dddd"
+    ], 42, -31, { d: "#14111c" });
+
+    // МИША — driver (front seat, tall, fluffy brown wolf-cut hair, hands on wheel)
+    stampWin([
+      "..bBBb...",
+      ".BBBBBB..",
+      "bBBbBBBB.",
+      "BBBBBBSS.",
+      "BBBBBSESS",
+      "BBBBSSSSs",
+      ".BBSSSSs.",
+      "..BsNN...",
+      "..KKKKK..",
+      ".KKKKKKK.",
+      ".KKKKKKK."
+    ], 63, -36, {
+      B: "#754426",
+      b: "#a66c40",
+      S: "#f4c69e",
+      s: "#d49b76",
+      E: "#181020",
+      N: "#d8a07c",
+      K: "#12141c"
+    });
+    // Steering wheel + Misha's hands gripping it
+    stampWin([
+      ".W..",
+      "WW..",
+      "WSS.",
+      "WW..",
+      ".W.."
+    ], 77, -29, { W: "#4b4d5e", S: "#f4c69e" });
+
+    // ДАША — passenger (near open window, long straight black hair, happy smile)
+    stampWin([
+      "..HHHH...",
+      ".HHhhHH..",
+      "HHHHHHSS.",
+      "HHHHHSESS",
+      "HHHHHSSSS",
+      "HHHHHSSs.",
+      "HHHH.NN..",
+      "HHHKKKK..",
+      "HHHKKKK..",
+      "HH.KKKK.."
+    ], 46, -34, {
+      H: "#0d0b12",
+      h: "#3b344d",
+      S: "#f6cca8",
+      s: "#d8a07e",
+      E: "#181020",
+      N: "#dea684",
+      K: "#1a1424"
+    });
+
+    // Subtle glass sheen away from faces (rear quarter & windshield front)
+    for (x = 33; x <= 88; x++) {
+      if (x >= 44 && x <= 79) continue;
+      for (r = -38; r <= BELT - 1; r++) {
         if (!inWin(x, r)) continue;
-        if (x >= 39 && x <= 57) continue;
-        var d = (x + r * 1) % 11;
-        if (d === 0 || d === 1) px(x, r, "#6a3478");
+        var diag = (x + r) % 9;
+        if (diag === 0 || diag === 1) px(x, r, "#6e4e73");
       }
     }
-    // pillars detail
-    for (r = tops[38] + 1; r <= BELT; r++) { px(38, r, "#18151d"); px(39, r, "#2a2431"); }
-    // door seams + handles
-    for (r = BELT + 2; r <= -5; r++) { px(39, r, "#0c0a0f"); if (r <= -6) px(64, r, "#0c0a0f"); }
-    hl(31, 33, -14, "#4a4256");
-    hl(56, 58, -14, "#4a4256");
-    // mirror
-    hl(61, 64, -19, "#a0507e");
-    hl(61, 64, -18, "#2a2433");
-    hl(62, 63, -17, "#2a2433");
-    // side skirt (subtle)
-    for (x = 26; x <= 58; x++) { px(x, -4, "#2a2332"); px(x, -3, "#0b0a0e"); }
-    // front: splitter, grille, headlight
-    hl(76, 84, -3, "#0b0a0e");
-    for (r = -9; r <= -6; r++) { px(82, r, "#0a090d"); px(83, r, r % 2 ? "#2a2833" : "#0a090d"); }
-    hl(77, 83, -12, "#e6f7ff");
-    hl(79, 83, -11, "#8fd3ff");
-    // rear: taillight + LED strip + diffuser + exhaust
-    for (r = -15; r <= -12; r++) { px(0, r, "#ff2a48"); px(1, r, "#ff4d63"); }
-    hl(2, 11, -14, "#ff2f4f");
-    hl(3, 9, -13, "#7a0f22");
-    px(1, -13, "#ffb3bf");
-    hl(0, 10, -4, "#0b0a0e");
-    hl(1, 3, -5, "#5a5563");
-    px(0, -5, "#08080a");
-    // spoiler highlight
-    hl(2, 9, -17, "#c25a80");
-    return { canvas: c, ox: OX, oy: OY };
+
+    // Sleek gloss-black B-pillar + door shut lines + flush handle
+    for (r = tops[59] + 1; r <= BELT; r++) {
+      px(58, r, "#11131a");
+      px(59, r, "#222633");
+      px(60, r, "#11131a");
+    }
+    for (r = BELT + 2; r <= -7; r++) {
+      px(41, r, "#0d0e14");
+      if (r <= -8) px(86, r, "#0d0e14");
+    }
+    hl(52, 56, BELT + 4, "#4b5166");
+    hl(52, 56, BELT + 5, "#101218");
+
+    // Sculpted aero side mirror
+    hl(85, 90, -25, "#ffba7c");
+    hl(84, 90, -24, "#2c3040");
+    hl(85, 89, -23, "#15171e");
+    px(86, -22, "#101218");
+
+    // 5. Front: carbon splitter, aggressive grille, bright white-blue LED matrix headlights
+    hl(114, 125, -5, "#0b0c11");
+    hl(116, 125, -4, "#222532");
+    for (r = -13; r <= -7; r++) {
+      px(122, r, "#0a0b10");
+      px(123, r, r % 2 === 0 ? "#2b2f3d" : "#0a0b10");
+    }
+    // Audi LED matrix DRL signature
+    hl(113, 122, -16, "#effbff");
+    hl(115, 123, -15, "#a8e4ff");
+    hl(117, 122, -14, "#5cb8f5");
+    px(114, -15, "#ffffff");
+
+    // 6. Rear: full-width glowing red Audi LED tailbar, rear diffuser, dual oval RS exhaust
+    for (r = -21; r <= -16; r++) {
+      px(0, r, "#ff2240");
+      px(1, r, "#ff4f66");
+    }
+    hl(2, 17, -19, "#ff2644");
+    hl(2, 15, -18, "#ff6b80");
+    hl(3, 14, -17, "#7d0e22");
+    hl(1, 5, -19, "#ffd1d9"); // hot LED core
+
+    // Rear diffuser + dual oval RS exhaust tips
+    hl(0, 14, -6, "#0b0c11");
+    hl(1, 13, -5, "#161822");
+    // Dual oval exhaust tips sticking slightly out
+    hl(0, 4, -8, "#7e8599");
+    hl(0, 4, -7, "#b8bfd1");
+    hl(0, 3, -6, "#4d5263");
+    px(0, -7, "#090a0f");
+    px(1, -7, "#1a1d26");
+
+    return { canvas: c, ox: OX, oy: OY, tops: tops, bots: bots };
   }
 
   /* ------------------------------------------------------------------ *
-   * Static layers (rebuilt on resize)
+   * Static & Parallax Art Builders (rebuilt on resize)
    * ------------------------------------------------------------------ */
-  function buildSky(L) {
+  var SKY_STOPS = prepStops([
+    [0.00, "#3568a8"], // cerulean-periwinkle
+    [0.24, "#676ba8"], // periwinkle transition
+    [0.44, "#9c6ca6"], // soft lavender-orchid
+    [0.66, "#f26a8d"], // vibrant Vice coral-pink
+    [0.84, "#ff9e5a"], // warm apricot-peach
+    [0.95, "#ffd06b"], // sunlit amber
+    [1.00, "#ffe27a"]  // glowing golden horizon
+  ]);
+
+  var SEA_STOPS = prepStops([
+    [0.00, "#f2a47a"], // warm horizon reflection band
+    [0.06, "#b58b92"], // coral-aqua blend
+    [0.16, "#22a5a8"], // bright Keys turquoise
+    [0.45, "#1a8e99"], // rich tropical teal
+    [0.78, "#157c8f"], // deeper bay teal
+    [1.00, "#0f5c73"]  // deep ocean under bridge
+  ]);
+
+  function buildSkyAndOcean(L) {
     var BW = L.BW, BH = L.BH, HZ = L.HZ;
     var c = makeCanvas(BW, BH), g = c.getContext("2d");
-    var rnd = mulberry32(2035);
-    var skyStops = [[0, "#12042a"], [0.3, "#2e0a55"], [0.55, "#6d1677"], [0.78, "#d9267f"], [0.92, "#ff5a6e"], [1, "#ff9a4a"]];
-    for (var y = 0; y < HZ; y++) {
-      // banded gradient (posterized) for pixel look
-      var tq = Math.floor((y / HZ) * 28) / 28;
-      g.fillStyle = mixStops(skyStops, tq);
-      g.fillRect(0, y, BW, 1);
-    }
-    // dither band edges
-    for (y = 1; y < HZ; y++) {
-      var t0 = Math.floor(((y - 1) / HZ) * 28), t1 = Math.floor((y / HZ) * 28);
-      if (t0 !== t1) {
-        g.fillStyle = mixStops(skyStops, t0 / 28);
-        for (var dx = (y % 2); dx < BW; dx += 2) g.fillRect(dx, y, 1, 1);
+    var img = g.createImageData(BW, BH);
+    var d = img.data;
+    var x, y, idx, t, v, q, frac, b, rgb;
+
+    // 1. Bayer-dithered tropical sunset sky (0 .. HZ)
+    var SKY_LEVELS = 26;
+    for (y = 0; y < HZ; y++) {
+      t = y / Math.max(1, HZ - 1);
+      v = t * SKY_LEVELS;
+      q = Math.floor(v);
+      frac = v - q;
+      for (x = 0; x < BW; x++) {
+        b = BAYER4[y & 3][x & 3] / 16;
+        var lv = (q + (frac > b ? 1 : 0)) / SKY_LEVELS;
+        rgb = mixRgb(SKY_STOPS, lv);
+        idx = (y * BW + x) * 4;
+        d[idx] = rgb[0];
+        d[idx + 1] = rgb[1];
+        d[idx + 2] = rgb[2];
+        d[idx + 3] = 255;
       }
     }
-    // stars
-    for (var i = 0; i < BW * 0.5; i++) {
-      var sx = Math.floor(rnd() * BW), sy = Math.floor(rnd() * rnd() * HZ * 0.55);
-      g.fillStyle = rnd() < 0.7 ? "rgba(255,220,255," + (0.3 + rnd() * 0.6).toFixed(2) + ")" : "rgba(120,240,255,0.8)";
+
+    // 2. Bayer-dithered turquoise-to-coral tropical ocean (HZ .. BH)
+    var SEA_LEVELS = 20;
+    var seaH = Math.max(1, BH - HZ);
+    for (y = HZ; y < BH; y++) {
+      t = (y - HZ) / seaH;
+      v = t * SEA_LEVELS;
+      q = Math.floor(v);
+      frac = v - q;
+      for (x = 0; x < BW; x++) {
+        b = BAYER4[y & 3][x & 3] / 16;
+        var lv2 = (q + (frac > b ? 1 : 0)) / SEA_LEVELS;
+        rgb = mixRgb(SEA_STOPS, lv2);
+        idx = (y * BW + x) * 4;
+        d[idx] = rgb[0];
+        d[idx + 1] = rgb[1];
+        d[idx + 2] = rgb[2];
+        d[idx + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+
+    // 3. Faint early-evening stars high up in the periwinkle zenith
+    var rnd = mulberry32(2035);
+    var starCount = Math.round(BW * 0.08);
+    for (var i = 0; i < starCount; i++) {
+      var sx = Math.floor(rnd() * BW);
+      var sy = Math.floor(rnd() * rnd() * HZ * 0.34);
+      var sa = (0.28 + rnd() * 0.45).toFixed(2);
+      g.fillStyle = rnd() < 0.7 ? "rgba(255,248,232," + sa + ")" : "rgba(210,238,255," + sa + ")";
       g.fillRect(sx, sy, 1, 1);
     }
-    // sun halo
-    var R = L.SUN_R, SX = L.SUN_X;
+
+    // 4. Warm atmospheric horizon solar glow
+    var SX = L.SUN_X, SY = L.SUN_Y, R = L.SUN_R;
     g.save();
-    g.beginPath(); g.rect(0, 0, BW, HZ); g.clip();
-    var halo = g.createRadialGradient(SX, HZ, R * 0.6, SX, HZ, R * 2.4);
-    halo.addColorStop(0, "rgba(255,120,150,0.55)");
-    halo.addColorStop(0.5, "rgba(255,60,140,0.18)");
-    halo.addColorStop(1, "rgba(255,60,140,0)");
+    g.beginPath();
+    g.rect(0, 0, BW, HZ);
+    g.clip();
+    var halo = g.createRadialGradient(SX, SY, R * 0.45, SX, SY, R * 3.8);
+    halo.addColorStop(0, "rgba(255,242,165,0.62)");
+    halo.addColorStop(0.28, "rgba(255,176,105,0.34)");
+    halo.addColorStop(0.62, "rgba(255,112,140,0.14)");
+    halo.addColorStop(1, "rgba(255,112,140,0)");
     g.fillStyle = halo;
     g.fillRect(0, 0, BW, HZ);
+
+    // 5. Crisp blazing golden setting sun disc with subtle dithered radial warmth
+    var sunStops = prepStops([
+      [0.0, "#fffef0"],
+      [0.42, "#fff1a0"],
+      [0.75, "#ffd066"],
+      [1.0, "#ffa45b"]
+    ]);
+    for (y = Math.max(0, Math.floor(SY - R)); y < HZ; y++) {
+      var dy = y - SY + 0.5;
+      var hw = Math.sqrt(Math.max(0, R * R - dy * dy));
+      if (hw < 0.5) continue;
+      var x0 = Math.round(SX - hw), x1 = Math.round(SX + hw);
+      for (x = x0; x <= x1; x++) {
+        if (x < 0 || x >= BW) continue;
+        var dist = Math.sqrt((x - SX) * (x - SX) + dy * dy) / R;
+        var sv = clamp(dist, 0, 1) * 6;
+        var sq = Math.floor(sv);
+        var sf = sv - sq;
+        var sb = BAYER4[y & 3][x & 3] / 16;
+        var cRgb = mixRgb(sunStops, (sq + (sf > sb ? 1 : 0)) / 6);
+        g.fillStyle = "rgb(" + cRgb[0] + "," + cRgb[1] + "," + cRgb[2] + ")";
+        g.fillRect(x, y, 1, 1);
+      }
+    }
     g.restore();
-    // sun with retro stripes
-    var sunStops = [[0, "#fff27a"], [0.35, "#ffc24a"], [0.62, "#ff7a52"], [0.85, "#ff3d7f"], [1, "#ff2e9a"]];
-    var gaps = {};
-    var ys = Math.round(HZ - R * 0.62), gap = 1, band = 7;
-    while (ys < HZ) {
-      for (var k = 0; k < gap; k++) gaps[ys + k] = true;
-      ys += gap + band;
-      gap += 1; band = Math.max(2, band - 1);
-    }
-    for (y = HZ - R; y < HZ; y++) {
-      if (gaps[y]) continue;
-      var dy = y - HZ + 0.5;
-      var w = Math.sqrt(Math.max(0, R * R - dy * dy));
-      var tq2 = Math.floor(((y - (HZ - R)) / R) * 14) / 14;
-      g.fillStyle = mixStops(sunStops, tq2);
-      g.fillRect(Math.round(SX - w), y, Math.round(w * 2), 1);
-    }
-    // thin purple clouds over the sun
-    var clouds = [[-0.86, 0.9, 2], [-0.74, 1.4, 1], [-0.45, 1.1, 1]];
-    for (i = 0; i < clouds.length; i++) {
-      var cy = Math.round(HZ + clouds[i][0] * R), cw = Math.round(R * clouds[i][1]);
-      var cx = Math.round(SX - R * 0.9 + rnd() * R * 0.5);
-      g.fillStyle = "#5a1263";
-      g.fillRect(cx, cy, cw, clouds[i][2]);
-      g.fillStyle = "#8a2a7a";
-      g.fillRect(cx + 4, cy - 1, Math.round(cw * 0.6), 1);
-    }
-    // long streak clouds across sky
-    for (i = 0; i < 6; i++) {
-      var ly = Math.round(HZ * (0.25 + rnd() * 0.55));
-      var lw = Math.round(30 + rnd() * 90), lx = Math.round(rnd() * BW);
-      g.fillStyle = "rgba(255,120,200,0.18)";
-      g.fillRect(lx, ly, lw, 1);
-      g.fillStyle = "rgba(40,6,60,0.35)";
-      g.fillRect(lx + 6, ly + 1, Math.round(lw * 0.7), 1);
-    }
-    // sea
-    var seaStops = [[0, "#5a1463"], [0.12, "#3a0c52"], [0.5, "#1d0733"], [1, "#0b0318"]];
-    for (y = HZ; y < BH; y++) {
-      var ts = Math.floor(((y - HZ) / Math.max(1, BH - HZ)) * 16) / 16;
-      g.fillStyle = mixStops(seaStops, ts);
-      g.fillRect(0, y, BW, 1);
-    }
-    g.fillStyle = "#ff8fb4";
-    g.fillRect(0, HZ, BW, 1);
+
+    // Subtle glowing warm horizon seam
+    g.fillStyle = "rgba(255,235,165,0.75)";
+    g.fillRect(0, HZ - 1, BW, 1);
+    g.fillStyle = "rgba(255,248,205,0.9)";
+    g.fillRect(Math.max(0, Math.round(SX - R * 1.8)), HZ - 1, Math.round(R * 3.6), 1);
+
     return c;
   }
 
-  function buildSkyline(L) {
-    var W = 360, H = Math.max(24, Math.round(L.BH * 0.2));
+  /* Sculpted tropical sunlit cumulus clouds (2 parallax layers) */
+  function drawCumulusBank(g, cx, cy, w, h, topCol, midCol, warmCol, rimCol, rnd) {
+    var puffs = 4 + Math.floor(w / 14);
+    var circles = [];
+    for (var i = 0; i < puffs; i++) {
+      var u = puffs > 1 ? i / (puffs - 1) : 0.5;
+      var px = cx + (u - 0.5) * w;
+      var arch = Math.sin(u * Math.PI);
+      var pr = Math.max(4, Math.round(h * (0.42 + arch * 0.58) * (0.82 + rnd() * 0.32)));
+      var py = cy - Math.round(arch * h * 0.42 + rnd() * 2);
+      circles.push([Math.round(px), Math.round(py), pr]);
+    }
+    var minX = Math.floor(cx - w * 0.7 - h), maxX = Math.ceil(cx + w * 0.7 + h);
+    var minY = Math.floor(cy - h * 1.5), maxY = Math.ceil(cy + 3);
+    for (var y = minY; y <= maxY; y++) {
+      if (y > cy + 1) continue; // crisp flat tropical cloud base!
+      for (var x = minX; x <= maxX; x++) {
+        var inside = false;
+        var minDist = 999;
+        for (var j = 0; j < circles.length; j++) {
+          var dx = x - circles[j][0], dy = y - circles[j][1], rr = circles[j][2];
+          var d2 = dx * dx + dy * dy;
+          if (d2 <= rr * rr) {
+            inside = true;
+            var nd = Math.sqrt(d2) / rr;
+            if (nd < minDist) minDist = nd;
+          }
+        }
+        if (!inside) continue;
+        var relY = (y - (cy - h * 1.05)) / Math.max(1, h * 1.15);
+        var b = BAYER4[y & 3][x & 3] / 16;
+        var col;
+        if (y >= cy - 1) {
+          col = rimCol; // blazing golden sunlit underside
+        } else if (relY + (b - 0.5) * 0.16 > 0.74) {
+          col = warmCol; // apricot-coral lower cloud belly
+        } else if (relY + (b - 0.5) * 0.16 > 0.42) {
+          col = midCol; // rose-orchid middle
+        } else {
+          col = topCol; // soft lavender-violet crown
+        }
+        g.fillStyle = col;
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+
+  function buildCloudLayer(L, seed, W, bandTop, bandBot, scale, pal) {
+    var H = Math.max(48, L.HZ);
     var c = makeCanvas(W, H), g = c.getContext("2d");
-    var rnd = mulberry32(777);
-    var x = 0;
-    while (x < W - 8) {
-      var cluster = rnd() < 0.6;
-      if (!cluster) { x += Math.floor(10 + rnd() * 26); continue; }
-      var n = 2 + Math.floor(rnd() * 6);
-      for (var i = 0; i < n && x < W - 8; i++) {
-        var bw = 5 + Math.floor(rnd() * 9);
-        var bh = Math.floor(H * (0.25 + rnd() * rnd() * 0.75));
-        if (bh < 5) bh = 5;
-        g.fillStyle = "#2c0b42";
-        g.fillRect(x, H - bh, bw, bh);
-        g.fillStyle = "#3d1257";
-        g.fillRect(x, H - bh, 1, bh);
-        if (rnd() < 0.3) { g.fillStyle = "#2c0b42"; g.fillRect(x + (bw >> 1), H - bh - 4, 1, 4); }
-        for (var wy = H - bh + 2; wy < H - 1; wy += 2) {
-          for (var wx = x + 1; wx < x + bw - 1; wx += 2) {
-            if (rnd() < 0.16) {
-              g.fillStyle = rnd() < 0.5 ? "rgba(255,150,210,0.85)" : "rgba(255,214,130,0.8)";
+    var rnd = mulberry32(seed);
+    var x = 22;
+    while (x < W - 36) {
+      var cw = Math.round((34 + rnd() * 58) * scale);
+      var ch = Math.round((10 + rnd() * 14) * scale);
+      var cy = Math.round(bandTop + rnd() * Math.max(6, bandBot - bandTop));
+      drawCumulusBank(g, x + cw * 0.5, cy, cw, ch, pal[0], pal[1], pal[2], pal[3], rnd);
+      // Wrap clouds cleanly if close to right edge
+      if (x + cw > W - 12) {
+        drawCumulusBank(g, x + cw * 0.5 - W, cy, cw, ch, pal[0], pal[1], pal[2], pal[3], rnd);
+      }
+      x += cw + Math.round((24 + rnd() * 56) * scale);
+    }
+    return c;
+  }
+
+  /* Distant Vice City Art Deco Skyline (Miami Beach / Brickell silhouettes + pastel neon trim) */
+  function buildSkyline(L) {
+    var W = 680, H = Math.max(44, Math.round(L.BH * 0.21));
+    var c = makeCanvas(W, H), g = c.getContext("2d");
+    var rnd = mulberry32(305);
+
+    // Helper to build a Vice City Art Deco tower cluster
+    function drawCluster(startX, count, maxScale) {
+      var cx = startX;
+      for (var i = 0; i < count && cx < W - 16; i++) {
+        var bw = 8 + Math.floor(rnd() * 13);
+        var centerBias = 1 - Math.abs((i / Math.max(1, count - 1)) - 0.5) * 1.1;
+        var bh = Math.round(H * clamp((0.32 + centerBias * 0.45 + rnd() * 0.26) * maxScale, 0.22, 0.94));
+        var topY = H - bh;
+
+        // Main pastel violet-plum facade
+        g.fillStyle = rnd() < 0.5 ? "#5d4375" : "#6c4e82";
+        g.fillRect(cx, topY, bw, bh);
+
+        // Shaded side
+        g.fillStyle = "#48335e";
+        g.fillRect(cx + bw - Math.max(2, Math.floor(bw * 0.28)), topY, Math.max(2, Math.floor(bw * 0.28)), bh);
+
+        // Sunlit warm coral-gold left rim edge
+        g.fillStyle = "#f2a68d";
+        g.fillRect(cx, topY, 1, bh);
+
+        // Art Deco stepped crown / ziggurat setback
+        if (bw >= 10 && rnd() < 0.72) {
+          var stepW = Math.max(4, bw - 4);
+          var stepH = 3 + Math.floor(rnd() * 4);
+          var stepX = cx + Math.floor((bw - stepW) / 2);
+          g.fillStyle = "#6c4e82";
+          g.fillRect(stepX, topY - stepH, stepW, stepH);
+          g.fillStyle = "#ffbe8c";
+          g.fillRect(stepX, topY - stepH, 1, stepH);
+          // Optional thin Art Deco roof spire
+          if (rnd() < 0.55) {
+            var spX = cx + (bw >> 1);
+            var spH = 4 + Math.floor(rnd() * 6);
+            g.fillStyle = "#8a689e";
+            g.fillRect(spX, topY - stepH - spH, 1, spH);
+          }
+        } else if (rnd() < 0.35) {
+          g.fillStyle = "#8a689e";
+          g.fillRect(cx + (bw >> 1), topY - 5, 1, 5);
+        }
+
+        // Subtle pastel Art Deco neon roof accent band (Vice pink or tropical teal)
+        if (rnd() < 0.6) {
+          g.fillStyle = rnd() < 0.52 ? "#ff6da6" : "#3ce8e0";
+          g.fillRect(cx + 1, topY + 1, Math.max(2, bw - 2), 1);
+        }
+
+        // Warm golden, pink, and cyan lit window grid
+        for (var wy = topY + 4; wy < H - 2; wy += 2) {
+          for (var wx = cx + 2; wx < cx + bw - 2; wx += 2) {
+            if (rnd() < 0.28) {
+              var wc = rnd();
+              g.fillStyle = wc < 0.56 ? "#ffe38c" : wc < 0.8 ? "#ff9ec4" : "#7cf2f0";
               g.fillRect(wx, wy, 1, 1);
             }
           }
         }
-        x += bw + (rnd() < 0.3 ? 1 : 0);
+        cx += bw + (rnd() < 0.35 ? 1 : 0);
       }
-      x += Math.floor(6 + rnd() * 20);
     }
+
+    // Main dramatic Vice City downtown cluster on the right-center horizon
+    drawCluster(295, 14, 1.0);
+    // Secondary South Beach pastel Art Deco hotel cluster
+    drawCluster(512, 9, 0.72);
+    // Distant Brickell/Key Biscayne low cluster on left
+    drawCluster(55, 8, 0.65);
+
     return c;
   }
 
-  function buildPalms(L) {
-    var W = 300, H = Math.max(30, Math.round(L.BH * 0.2));
-    var c = makeCanvas(W, H), g = c.getContext("2d");
-    var rnd = mulberry32(1985);
-    var col = "#16041f";
-    // low coast line
-    for (var x = 0; x < W; x++) {
-      var hh = 2 + Math.round(1.5 + Math.sin(x * 0.05) * 1.5 + Math.sin(x * 0.13 + 1) * 1);
-      g.fillStyle = col;
-      g.fillRect(x, H - hh, 1, hh);
-    }
-    var px = 6;
-    while (px < W - 12) {
-      var th = Math.round(H * (0.45 + rnd() * 0.45));
-      var lean = (rnd() - 0.5) * 0.5;
-      var tx = px, ty = H - 2;
-      for (var k = 0; k < th; k++) {
-        var xx = Math.round(tx + lean * k + Math.sin(k / th * 2.2) * 2 * Math.sign(lean || 1));
-        g.fillStyle = col;
-        g.fillRect(xx, ty - k, k < th * 0.4 ? 2 : 1, 1);
+  /* Mid-distance Florida Keys Palm Islands (data + base sand/foliage for live swaying palms!) */
+  function buildKeyIslands(L) {
+    var W = 640;
+    var rnd = mulberry32(1986);
+    var islands = [];
+    var x = 28;
+    while (x < W - 40) {
+      var iw = 42 + Math.floor(rnd() * 68);
+      var ih = 4 + Math.floor(rnd() * 4);
+      var palms = [];
+      var pCount = 2 + Math.floor(iw / 18);
+      for (var p = 0; p < pCount; p++) {
+        var px = Math.round(x + 8 + (p / Math.max(1, pCount - 1)) * (iw - 16) + (rnd() - 0.5) * 6);
+        palms.push({
+          x: px,
+          h: 11 + Math.floor(rnd() * 9),
+          lean: (rnd() - 0.5) * 0.55,
+          ph: rnd() * Math.PI * 2,
+          len: 5 + Math.floor(rnd() * 3)
+        });
       }
-      var topX = Math.round(tx + lean * th + Math.sin(2.2) * 2 * Math.sign(lean || 1)), topY = ty - th;
-      // fronds
-      var fr = [[-1, -0.25], [1, -0.25], [-1, 0.25], [1, 0.25], [-0.6, 0.65], [0.6, 0.65], [0, -0.6]];
-      for (var f = 0; f < fr.length; f++) {
-        var len = 7 + Math.floor(rnd() * 5);
-        for (var j = 0; j < len; j++) {
-          var fx = Math.round(topX + fr[f][0] * j);
-          var fy = Math.round(topY + fr[f][1] * j + (j * j) * 0.06);
-          g.fillRect(fx, fy, 1, 1);
-          if (j < len - 3) g.fillRect(fx, fy + 1, 1, 1);
+      var hasCabana = rnd() < 0.35;
+      islands.push({
+        x: x,
+        w: iw,
+        h: ih,
+        palms: palms,
+        hasCabana: hasCabana,
+        cabanaX: Math.round(x + iw * 0.45),
+        cabanaCol: rnd() < 0.5 ? "#ff9ec4" : "#5ce6dd"
+      });
+      x += iw + 48 + Math.floor(rnd() * 75);
+    }
+    return { W: W, list: islands };
+  }
+
+  function drawSwayingPalm(g, bx, by, h, lean, sway, frondLen, trunkCol, frondCol, hiCol) {
+    var topX = bx, topY = by - h;
+    for (var k = 0; k < h; k++) {
+      var frac = k / Math.max(1, h);
+      var curve = lean * k + Math.sin(frac * 2.1) * 1.8 * (lean >= 0 ? 1 : -1) + sway * frac * frac;
+      var tx = Math.round(bx + curve);
+      g.fillStyle = trunkCol;
+      g.fillRect(tx, by - k, k < h * 0.35 ? 2 : 1, 1);
+      if (k === h - 1) topX = tx;
+    }
+    // Animated swaying coconut palm fronds
+    var dirs = [
+      [-1.0, -0.35], [1.0, -0.35],
+      [-0.95, 0.18], [0.95, 0.18],
+      [-0.55, 0.55], [0.55, 0.55],
+      [-0.2, -0.75], [0.25, -0.72]
+    ];
+    for (var f = 0; f < dirs.length; f++) {
+      var dx = dirs[f][0], dy = dirs[f][1];
+      for (var j = 1; j <= frondLen; j++) {
+        var fj = j / frondLen;
+        var fx = Math.round(topX + dx * j + sway * fj * 0.55);
+        var fy = Math.round(topY + dy * j + j * j * 0.085);
+        g.fillStyle = (hiCol && dy < 0 && j <= Math.ceil(frondLen * 0.55)) ? hiCol : frondCol;
+        g.fillRect(fx, fy, 1, 1);
+        if (j < frondLen - 1) {
+          g.fillStyle = frondCol;
+          g.fillRect(fx, fy + 1, 1, 1);
         }
       }
-      g.fillRect(topX - 1, topY - 1, 3, 2);
-      px += Math.floor(12 + rnd() * 40);
     }
-    return c;
-  }
-
-  function buildOverlay(W, H, s) {
-    var c = makeCanvas(W, H), g = c.getContext("2d");
-    // scanlines aligned to the low-res rows
-    var lh = Math.max(1, Math.floor(s / 3));
-    g.fillStyle = "rgba(10,0,20,0.22)";
-    for (var y = s - lh; y < H; y += s) g.fillRect(0, y, W, lh);
-    // vignette
-    var v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-    v.addColorStop(0, "rgba(20,0,30,0)");
-    v.addColorStop(1, "rgba(20,0,30,0.6)");
-    g.fillStyle = v;
-    g.fillRect(0, 0, W, H);
-    return c;
+    g.fillStyle = frondCol;
+    g.fillRect(topX - 1, topY - 1, 3, 2);
   }
 
   /* ------------------------------------------------------------------ *
-   * Audio (very quiet, optional)
+   * Quiet Ambient Audio ONLY (NO music! Synced with md2026_mute_v33)
    * ------------------------------------------------------------------ */
-  var MUTE_KEY = "epilogue_muted";
-  function readMuted() { try { return localStorage.getItem(MUTE_KEY) === "1"; } catch (e) { return false; } }
-  function writeMuted(m) { try { localStorage.setItem(MUTE_KEY, m ? "1" : "0"); } catch (e) { /* ignore */ } }
+  var MUTE_KEY = "md2026_mute_v33";
+  function readMuted() {
+    try { return localStorage.getItem(MUTE_KEY) === "1"; } catch (e) { return false; }
+  }
+  function writeMuted(m) {
+    try { localStorage.setItem(MUTE_KEY, m ? "1" : "0"); } catch (e) { /* ignore */ }
+  }
 
   function initAudio() {
     if (!S || S.audio) return;
@@ -434,74 +805,142 @@
     try {
       var ac = new AC();
       var master = ac.createGain();
-      master.gain.value = S.muted ? 0 : 0.55;
+      master.gain.value = S.muted ? 0 : 1.0;
       master.connect(ac.destination);
-      // engine
-      var lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 500; lp.Q.value = 2;
-      var eg = ac.createGain(); eg.gain.value = 0.035;
-      var o1 = ac.createOscillator(); o1.type = "sawtooth"; o1.frequency.value = 70;
-      var o2 = ac.createOscillator(); o2.type = "square"; o2.frequency.value = 35; o2.detune.value = 7;
-      var g2 = ac.createGain(); g2.gain.value = 0.5;
-      o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(eg); eg.connect(master);
-      o1.start(); o2.start();
-      // music bus with soft echo
-      var mus = ac.createGain(); mus.gain.value = 1;
-      var dl = ac.createDelay(1); dl.delayTime.value = 0.36;
-      var fb = ac.createGain(); fb.gain.value = 0.32;
-      var dlf = ac.createBiquadFilter(); dlf.type = "lowpass"; dlf.frequency.value = 1800;
-      mus.connect(master); mus.connect(dl); dl.connect(dlf); dlf.connect(fb); fb.connect(dl); dlf.connect(master);
-      S.audio = { ac: ac, master: master, o1: o1, o2: o2, lp: lp, eg: eg, mus: mus, next: ac.currentTime + 0.1, step: 0 };
+
+      // 1. Soft low V8 engine purr (strictly <= 0.024 cruise, <= 0.034 boost)
+      var engLp = ac.createBiquadFilter();
+      engLp.type = "lowpass";
+      engLp.frequency.value = 190;
+      engLp.Q.value = 0.9;
+      var engGain = ac.createGain();
+      engGain.gain.value = 0.018;
+
+      var o1 = ac.createOscillator();
+      o1.type = "triangle";
+      o1.frequency.value = 54;
+      var o2 = ac.createOscillator();
+      o2.type = "sawtooth";
+      o2.frequency.value = 27;
+      o2.detune.value = 5;
+      var o2g = ac.createGain();
+      o2g.gain.value = 0.32;
+
+      o1.connect(engLp);
+      o2.connect(o2g);
+      o2g.connect(engLp);
+      engLp.connect(engGain);
+      engGain.connect(master);
+      o1.start();
+      o2.start();
+
+      // 2. Soft warm ocean breeze / surf (bandpass pink-ish noise, strictly <= 0.020)
+      var sr = ac.sampleRate || 44100;
+      var bufLen = Math.floor(sr * 2.5);
+      var noiseBuf = ac.createBuffer(1, bufLen, sr);
+      var data = noiseBuf.getChannelData(0);
+      var b0 = 0, b1 = 0, b2 = 0;
+      for (var i = 0; i < bufLen; i++) {
+        var white = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + white * 0.029;
+        b1 = 0.985 * b1 + white * 0.032;
+        b2 = 0.950 * b2 + white * 0.048;
+        data[i] = clamp((b0 + b1 + b2 + white * 0.02) * 1.8, -1, 1);
+      }
+      var surf = ac.createBufferSource();
+      surf.buffer = noiseBuf;
+      surf.loop = true;
+
+      var surfBp = ac.createBiquadFilter();
+      surfBp.type = "bandpass";
+      surfBp.frequency.value = 440;
+      surfBp.Q.value = 0.7;
+
+      var surfGain = ac.createGain();
+      surfGain.gain.value = 0.014;
+
+      surf.connect(surfBp);
+      surfBp.connect(surfGain);
+      surfGain.connect(master);
+      surf.start();
+
+      S.audio = {
+        ac: ac,
+        master: master,
+        o1: o1,
+        o2: o2,
+        engLp: engLp,
+        engGain: engGain,
+        surf: surf,
+        surfBp: surfBp,
+        surfGain: surfGain
+      };
     } catch (e) {
       S.audio = null;
     }
   }
 
-  // Am – F – C – G synthwave arpeggio
-  var CHORDS = [[57, 60, 64, 69], [53, 57, 60, 65], [48, 52, 55, 60], [55, 59, 62, 67]];
-  function midiHz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
-  function note(au, t, hz, dur, type, vol, cutoff) {
-    var ac = au.ac;
-    var o = ac.createOscillator(); o.type = type; o.frequency.value = hz;
-    var f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = cutoff;
-    var g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(f); f.connect(g); g.connect(au.mus);
-    o.start(t); o.stop(t + dur + 0.05);
+  function playJointThump() {
+    if (!S || S.muted || !S.audio) return;
+    var au = S.audio, ac = au.ac;
+    if (!ac || ac.state !== "running") return;
+    try {
+      var now = ac.currentTime;
+      var o = ac.createOscillator();
+      o.type = "sine";
+      o.frequency.setValueAtTime(76 + S.boostAmt * 12, now);
+      o.frequency.exponentialRampToValueAtTime(40, now + 0.055);
+      var lp = ac.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 130;
+      var g = ac.createGain();
+      var peak = Math.min(0.0095, 0.0068 + S.boostAmt * 0.0024);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(peak, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+      o.connect(lp);
+      lp.connect(g);
+      g.connect(au.master);
+      o.start(now);
+      o.stop(now + 0.075);
+    } catch (e) { /* ignore */ }
   }
-  function updateAudio() {
+
+  function updateAudio(t) {
     var au = S && S.audio;
-    if (!au) return;
-    var ac = au.ac, now = ac.currentTime;
-    if (ac.state === "suspended") return;
-    var sp = S.kmh;
-    var f = 34 + sp * 0.3 + S.boostAmt * 14;
-    au.o1.frequency.setTargetAtTime(f, now, 0.08);
-    au.o2.frequency.setTargetAtTime(f * 0.5, now, 0.08);
-    au.lp.frequency.setTargetAtTime(280 + sp * 3 + S.boostAmt * 600, now, 0.1);
-    au.eg.gain.setTargetAtTime(0.022 + S.boostAmt * 0.03, now, 0.1);
-    if (au.next < now - 0.5) au.next = now + 0.05;
-    var stepDur = 60 / 104 / 4; // 16ths @ 104 bpm
-    while (au.next < now + 0.25) {
-      var st = au.step;
-      var chord = CHORDS[Math.floor(st / 32) % 4];
-      var pat = [0, 1, 2, 3, 2, 1, 2, 3];
-      var n = chord[pat[st % 8]] + 12;
-      note(au, au.next, midiHz(n), 0.22, "triangle", 0.03, 2400);
-      if (st % 8 === 0) note(au, au.next, midiHz(chord[0] - 24), stepDur * 7.5, "sawtooth", 0.035, 320);
-      else if (st % 4 === 2) note(au, au.next, midiHz(chord[0] - 12), stepDur * 1.6, "sawtooth", 0.018, 420);
-      au.next += stepDur;
-      au.step++;
-    }
+    if (!au || au.ac.state !== "running") return;
+    var now = au.ac.currentTime;
+    var spNorm = clamp((S.kmh - 120) / (VMAX - 120), 0, 1);
+
+    // Gentle V8 purr pitch & lowpass (gain <= 0.024 cruise, <= 0.034 boost)
+    var baseHz = 46 + spNorm * 28 + S.boostAmt * 10;
+    au.o1.frequency.setTargetAtTime(baseHz, now, 0.12);
+    au.o2.frequency.setTargetAtTime(baseHz * 0.5, now, 0.12);
+    au.engLp.frequency.setTargetAtTime(175 + spNorm * 115 + S.boostAmt * 95, now, 0.12);
+    var targetEng = Math.min(0.033, 0.018 + spNorm * 0.005 + S.boostAmt * 0.010);
+    au.engGain.gain.setTargetAtTime(targetEng, now, 0.12);
+
+    // Warm tropical breeze & gentle ocean surf sway (gain <= 0.020)
+    var waveSway = Math.sin(t * 0.45) * 0.5 + 0.5;
+    au.surfBp.frequency.setTargetAtTime(360 + waveSway * 160 + S.boostAmt * 140, now, 0.2);
+    var targetSurf = Math.min(0.058, 0.036 + waveSway * 0.012 + S.boostAmt * 0.010);
+    au.surfGain.gain.setTargetAtTime(targetSurf, now, 0.2);
   }
+
   function applyMute() {
     if (!S) return;
     if (S.audio) {
-      try { S.audio.master.gain.setTargetAtTime(S.muted ? 0 : 0.55, S.audio.ac.currentTime, 0.05); } catch (e) { /* ignore */ }
+      try {
+        S.audio.master.gain.setTargetAtTime(S.muted ? 0 : 1.0, S.audio.ac.currentTime, 0.05);
+      } catch (e) { /* ignore */ }
     }
-    if (S.soundBtn) S.soundBtn.textContent = S.muted ? "ЗВУК: ВЫКЛ" : "ЗВУК: ВКЛ";
+    if (S.soundBtn) {
+      S.soundBtn.textContent = S.muted ? "\uD83D\uDD07" : "\uD83D\uDD0A";
+      S.soundBtn.setAttribute("aria-label", S.muted ? "Включить звук" : "Выключить звук");
+      S.soundBtn.title = S.muted ? "Включить звук (M)" : "Выключить звук (M)";
+    }
   }
+
   function resumeAudio() {
     if (!S) return;
     if (!S.audio) initAudio();
@@ -509,22 +948,25 @@
       try { S.audio.ac.resume(); } catch (e) { /* ignore */ }
     }
   }
+
   function closeAudio(au) {
     if (!au) return;
-    try { au.o1.stop(); au.o2.stop(); } catch (e) { /* ignore */ }
+    try { au.o1.stop(); au.o2.stop(); au.surf.stop(); } catch (e) { /* ignore */ }
     try { au.master.disconnect(); } catch (e) { /* ignore */ }
     try { if (au.ac.close) au.ac.close(); } catch (e) { /* ignore */ }
   }
 
   /* ------------------------------------------------------------------ *
-   * Layout / resize
+   * Layout / Resize (fine pixel buffer BH ~ 256 px, Monocraft 9px grid)
    * ------------------------------------------------------------------ */
   function readSafeArea() {
     var p = S.probe, cs;
     try { cs = getComputedStyle(p); } catch (e) { return { l: 0, r: 0, t: 0, b: 0 }; }
     return {
-      l: parseFloat(cs.paddingLeft) || 0, r: parseFloat(cs.paddingRight) || 0,
-      t: parseFloat(cs.paddingTop) || 0, b: parseFloat(cs.paddingBottom) || 0
+      l: parseFloat(cs.paddingLeft) || 0,
+      r: parseFloat(cs.paddingRight) || 0,
+      t: parseFloat(cs.paddingTop) || 0,
+      b: parseFloat(cs.paddingBottom) || 0
     };
   }
 
@@ -533,458 +975,1406 @@
     var cssW = S.root.clientWidth || window.innerWidth || 1;
     var cssH = S.root.clientHeight || window.innerHeight || 1;
     var dpr = clamp(window.devicePixelRatio || 1, 1, 2);
-    var W = Math.max(1, Math.round(cssW * dpr)), H = Math.max(1, Math.round(cssH * dpr));
+    var W = Math.max(1, Math.round(cssW * dpr));
+    var H = Math.max(1, Math.round(cssH * dpr));
     if (S.W === W && S.H === H && S.dpr === dpr) return;
     S.W = W; S.H = H; S.dpr = dpr;
-    S.canvas.width = W; S.canvas.height = H;
+    S.canvas.width = W;
+    S.canvas.height = H;
     S.ctx.imageSmoothingEnabled = false;
-    var s = Math.max(1, Math.round(Math.min(H, W / 1.3) / 150));
-    var M = 3; // margin (low-res px) for shake
-    var BW = Math.ceil(W / s) + M * 2, BH = Math.ceil(H / s) + M * 2;
+
+    // Fine pixel resolution: BH ≈ 256+ px, small camera breathing margin M = 4
+    var s = Math.max(1, Math.floor(H / 245));
+    var M = 4;
+    var BW = Math.ceil(W / s) + M * 2;
+    var BH = Math.ceil(H / s) + M * 2;
+
+    var HZ = Math.round(BH * 0.47);
+    var roadTop = Math.round(BH * 0.675);
+    var roadBot = Math.round(BH * 0.855);
+    var medianY = Math.round(roadTop + (roadBot - roadTop) * 0.30);
+
     var L = {
-      s: s, M: M, BW: BW, BH: BH,
-      HZ: Math.round(BH * 0.5),
-      roadTop: Math.round(BH * 0.665),
-      roadBot: Math.round(BH * 0.865)
+      s: s,
+      M: M,
+      BW: BW,
+      BH: BH,
+      HZ: HZ,
+      SUN_R: Math.max(20, Math.round(BH * 0.132)),
+      SUN_X: Math.round(BW * 0.56),
+      SUN_Y: 0,
+      roadTop: roadTop,
+      medianY: medianY,
+      overtakeLane: Math.round(medianY + (roadBot - medianY) * 0.40),
+      roadBot: roadBot,
+      ground: roadBot - 4,
+      deckBot: roadBot + 11,
+      islandY: HZ + Math.max(12, Math.round((roadTop - HZ) * 0.30))
     };
-    L.lane = Math.round(L.roadTop + (L.roadBot - L.roadTop) * 0.42);
-    L.ground = L.roadBot - 5;
-    L.SUN_R = Math.round(BH * 0.29);
-    L.SUN_X = Math.round(BW * 0.64);
-    L.towerTop = Math.round(BH * 0.07);
+    L.SUN_Y = HZ - Math.round(L.SUN_R * 0.28);
     S.L = L;
-    S.buf = makeCanvas(BW, BH); S.g = S.buf.getContext("2d");
-    S.fxR = makeCanvas(BW, BH); S.fxB = makeCanvas(BW, BH);
-    S.sky = buildSky(L);
+
+    S.buf = makeCanvas(BW, BH);
+    S.g = S.buf.getContext("2d");
+    S.sky = buildSkyAndOcean(L);
+    S.cloudsFar = buildCloudLayer(
+      L, 101, 560,
+      Math.round(HZ * 0.24), Math.round(HZ * 0.62), 0.92,
+      ["#846ea8", "#c27da8", "#f79782", "#ffe394"]
+    );
+    S.cloudsNear = buildCloudLayer(
+      L, 202, 640,
+      Math.round(HZ * 0.38), Math.round(HZ * 0.78), 1.15,
+      ["#9b72ac", "#e47a96", "#ffad72", "#fff2a8"]
+    );
     S.skyline = buildSkyline(L);
-    S.palms = buildPalms(L);
-    S.overlay = buildOverlay(W, H, s);
+    S.islands = buildKeyIslands(L);
     S.safe = readSafeArea();
-    var n = clamp(Math.round(H / 150), 2, 8);
-    S.fs = { L: 12 * n, M: 12 * Math.max(1, Math.round(n * 0.62)), S: 12 * Math.max(1, Math.round(n / 2)) };
+
+    // Snap ALL HUD font sizes strictly to multiples of 9px (Monocraft grid!)
+    S.fs = {
+      L: snap9(clamp(H * 0.056, 27, 63)),
+      M: snap9(clamp(H * 0.036, 18, 36)),
+      S: snap9(clamp(H * 0.025, 18, 27))
+    };
+
+    if (!S.seeded) seedWorld();
   }
 
   /* ------------------------------------------------------------------ *
-   * Simulation
+   * Living World Entities & Simulation
    * ------------------------------------------------------------------ */
-  var CRUISE = 186, VMAX = 272;
+  var CRUISE = 165;
+  var VMAX = 268;
+  var LAMP_SPAN = 180;
+  var GANTRY_SPAN = 960;
+  var GANTRY_LABELS = ["VICE CITY", "LEONIDA KEYS", "OCEAN BEACH"];
+
+  var TRAFFIC_STYLES = [
+    { kind: "conv", col: "#ff7eab", hi: "#ffb8d2", sh: "#c44b79" },   // pastel pink Vice convertible
+    { kind: "conv", col: "#5ce0b8", hi: "#a8f7de", sh: "#2fa384" },   // mint Vice convertible
+    { kind: "truck", col: "#26b5b8", hi: "#74e3e3", sh: "#177b82" },  // turquoise Keys surf pickup
+    { kind: "coupe", col: "#f2eef2", hi: "#ffffff", sh: "#bab2c4" },  // white sports coupe
+    { kind: "police", col: "#1b2438", hi: "#eef3fa", sh: "#101624" }  // VCPD / Leonida police cruiser
+  ];
+
+  function pickTrafficStyle(forcePolice) {
+    if (forcePolice) return TRAFFIC_STYLES[4];
+    var r = Math.random();
+    if (r < 0.22) return TRAFFIC_STYLES[0];
+    if (r < 0.42) return TRAFFIC_STYLES[1];
+    if (r < 0.64) return TRAFFIC_STYLES[2];
+    if (r < 0.84) return TRAFFIC_STYLES[3];
+    return TRAFFIC_STYLES[4];
+  }
+
+  function seedWorld() {
+    var L = S.L, BW = L.BW, HZ = L.HZ;
+    S.seeded = true;
+
+    // 2 flocks of pink Leonida flamingos & pelicans
+    S.flocks = [
+      {
+        x: BW * 0.24, y: HZ * 0.38, vx: 11, kind: "flamingo",
+        birds: [
+          { dx: 0, dy: 0, ph: 0.0 },
+          { dx: -11, dy: -4, ph: 0.8 },
+          { dx: -12, dy: 5, ph: 1.5 },
+          { dx: -23, dy: -8, ph: 2.3 },
+          { dx: -24, dy: 9, ph: 3.0 }
+        ]
+      },
+      {
+        x: BW * 0.72, y: HZ * 0.56, vx: 8.5, kind: "pelican",
+        birds: [
+          { dx: 0, dy: 0, ph: 0.4 },
+          { dx: -10, dy: 3, ph: 1.4 },
+          { dx: -20, dy: -2, ph: 2.6 },
+          { dx: -30, dy: 5, ph: 3.5 }
+        ]
+      }
+    ];
+
+    // Seagulls soaring closer to the bridge
+    S.gulls = [
+      { x: BW * 0.34, y: HZ + 7, vx: -14, ph: 0.2 },
+      { x: BW * 0.62, y: HZ + 14, vx: -18, ph: 2.1 },
+      { x: BW * 0.84, y: HZ + 4, vx: -12, ph: 4.0 }
+    ];
+
+    // Distant Vice City helicopter
+    S.heli = { x: BW * 0.76, y: Math.round(HZ * 0.28), vx: -11.5 };
+
+    // Distant cruise ship gliding along the horizon
+    S.cruiseShip = { x: BW * 0.38, vx: 2.2 };
+
+    // Bay watercraft: speedboats, sailboat, jet-ski
+    var baySpan = Math.max(20, L.roadTop - HZ - 14);
+    S.boats = [
+      { kind: "sail", x: BW * 0.22, y: HZ + Math.round(baySpan * 0.34), vx: 3.6, ph: 0.4 },
+      { kind: "speed", x: BW * 0.74, y: HZ + Math.round(baySpan * 0.58), vx: -26, col: "#ff698f", ph: 1.2 },
+      { kind: "speed", x: BW * 0.14, y: HZ + Math.round(baySpan * 0.46), vx: 21, col: "#32dfd6", ph: 2.7 },
+      { kind: "jetski", x: BW * 0.52, y: HZ + Math.round(baySpan * 0.76), vx: -36, ph: 0.9 }
+    ];
+
+    // Pre-seed live multi-lane traffic so scene is instantly alive
+    S.oncoming = [
+      { x: BW * 0.78, style: TRAFFIC_STYLES[4], speed: 245 } // VCPD cruiser
+    ];
+    S.overtake = [
+      { x: BW * 0.88, style: TRAFFIC_STYLES[0], speed: 125 } // pastel pink Vice convertible
+    ];
+
+    // Pre-seed two pixel pink hearts drifting back from the open Audi window
+    var baseX = Math.round(clamp(BW * 0.28 - CAR_W * 0.45, 22, BW * 0.36 - CAR_W * 0.4));
+    S.carX = baseX;
+    S.hearts = [
+      { x: baseX + 44, y: L.ground - 36, vx: -18, vy: -12, life: 0.45, max: 2.7, ph: 0.8 },
+      { x: baseX + 24, y: L.ground - 46, vx: -22, vy: -10, life: 1.25, max: 2.7, ph: 2.5 }
+    ];
+  }
 
   function update(dt) {
+    var L = S.L, BW = L.BW, HZ = L.HZ;
     var boosting = S.keyBoost || S.ptrBoost;
+    if (boosting && !S.wasBoosting) {
+      S.backfireT = 0.26; // crisp blue-gold exhaust backfire pop on turbo engage!
+    }
+    S.wasBoosting = boosting;
     if (boosting) S.everBoosted = true;
-    S.boostAmt += ((boosting ? 1 : 0) - S.boostAmt) * Math.min(1, dt * (boosting ? 2.2 : 1.4));
-    var target = boosting ? VMAX : CRUISE + Math.sin(S.t * 0.6) * 3;
-    S.kmh += (target - S.kmh) * Math.min(1, dt * (boosting ? 0.75 : 0.5));
-    var v = S.kmh * 2.3; // low-res px per second
+
+    S.boostAmt += ((boosting ? 1 : 0) - S.boostAmt) * Math.min(1, dt * (boosting ? 2.4 : 1.5));
+    var target = boosting ? VMAX : CRUISE + Math.sin(S.t * 0.55) * 2.5;
+    S.kmh += (target - S.kmh) * Math.min(1, dt * (boosting ? 0.85 : 0.55));
+
+    // Smooth fine-pixel scrolling velocity
+    var v = S.kmh * 2.05;
     S.v = v;
+    var prevWorld = S.world;
     S.world += v * dt;
-    S.wheelRot += (v / 6) * dt;
+    S.wheelRot += (v / WHEEL_R) * dt;
 
-    var L = S.L;
-    // speed lines
-    var rate = 5 + S.boostAmt * 55;
-    S.lineAcc += rate * dt;
-    while (S.lineAcc >= 1) {
-      S.lineAcc -= 1;
-      var ry = Math.random();
-      S.lines.push({
-        x: L.BW + Math.random() * 40,
-        y: Math.floor(ry < 0.7 ? Math.random() * L.roadTop : L.roadTop + Math.random() * (L.BH - L.roadTop)),
-        len: 12 + Math.random() * (30 + S.boostAmt * 60),
-        sp: 1.6 + Math.random() * 1.4,
-        c: Math.random() < 0.5 ? 0 : Math.random() < 0.5 ? 1 : 2
+    // Subtle bridge expansion-joint suspension bounce + soft thump every LAMP_SPAN
+    var prevJoint = Math.floor((prevWorld + S.carX + WHEEL_X[1]) / LAMP_SPAN);
+    var curJoint = Math.floor((S.world + S.carX + WHEEL_X[1]) / LAMP_SPAN);
+    if (curJoint !== prevJoint) {
+      S.jointBump = 1.0;
+      playJointThump();
+    }
+    if (S.jointBump > 0) S.jointBump = Math.max(0, S.jointBump - dt * 6.5);
+
+    // Exhaust backfire pop timer
+    if (S.backfireT > 0) S.backfireT = Math.max(0, S.backfireT - dt);
+    else if (S.boostAmt > 0.72 && Math.random() < dt * 0.9) S.backfireT = 0.16;
+
+    // Audi position (subtle smooth forward push on turbo boost)
+    var baseX = Math.round(clamp(BW * 0.28 - CAR_W * 0.45, 22, BW * 0.36 - CAR_W * 0.4));
+    S.carX = Math.round(baseX + S.boostAmt * 18);
+
+    // Flocks of pink Leonida flamingos & pelicans
+    var i;
+    for (i = 0; i < S.flocks.length; i++) {
+      var fl = S.flocks[i];
+      fl.x += fl.vx * dt;
+      if (fl.x > BW + 60) {
+        fl.x = -50;
+        fl.y = HZ * (0.24 + Math.random() * 0.42);
+      }
+    }
+
+    // Seagulls soaring near the bridge
+    for (i = 0; i < S.gulls.length; i++) {
+      var gl = S.gulls[i];
+      gl.x += (gl.vx - S.boostAmt * 10) * dt;
+      if (gl.x < -24) {
+        gl.x = BW + 18 + Math.random() * 40;
+        gl.y = HZ + 2 + Math.random() * Math.max(8, (L.roadTop - HZ) * 0.45);
+      }
+    }
+
+    // Distant Vice City helicopter
+    if (S.heli) {
+      S.heli.x += S.heli.vx * dt;
+      if (S.heli.x < -45) {
+        S.heli.x = BW + 55;
+        S.heli.y = Math.round(HZ * (0.20 + Math.random() * 0.22));
+      }
+    }
+
+    // Distant cruise ship
+    if (S.cruiseShip) {
+      S.cruiseShip.x += S.cruiseShip.vx * dt;
+      if (S.cruiseShip.x > BW + 75) S.cruiseShip.x = -80;
+    }
+
+    // Bay watercraft (speedboats, sailboat, jet-ski)
+    for (i = 0; i < S.boats.length; i++) {
+      var b = S.boats[i];
+      b.x += (b.vx - v * 0.035) * dt;
+      if (b.x < -75) b.x = BW + 45 + Math.random() * 55;
+      else if (b.x > BW + 75) b.x = -55 - Math.random() * 40;
+    }
+
+    // Oncoming multi-lane traffic (far side of median, moving left fast)
+    S.oncomingTimer -= dt;
+    if (S.oncomingTimer <= 0 && S.oncoming.length < 2) {
+      S.oncoming.push({
+        x: BW + 35,
+        style: pickTrafficStyle(false),
+        speed: 220 + Math.random() * 110
       });
+      S.oncomingTimer = 2.6 + Math.random() * 3.4;
     }
-    for (var i = S.lines.length - 1; i >= 0; i--) {
-      var ln = S.lines[i];
-      ln.x -= v * ln.sp * dt;
-      if (ln.x + ln.len < -10) S.lines.splice(i, 1);
+    for (i = S.oncoming.length - 1; i >= 0; i--) {
+      var oc = S.oncoming[i];
+      oc.x -= (v + oc.speed) * dt;
+      if (oc.x < -110) S.oncoming.splice(i, 1);
     }
-    if (S.lines.length > 220) S.lines.splice(0, S.lines.length - 220);
 
-    // hearts from the car
+    // Slower same-direction traffic we overtake (middle lane behind Audi)
+    S.overtakeTimer -= dt;
+    if (S.overtakeTimer <= 0 && S.overtake.length < 2) {
+      var canSpawn = true;
+      for (var j = 0; j < S.overtake.length; j++) {
+        if (S.overtake[j].x > BW - 140) canSpawn = false;
+      }
+      if (canSpawn) {
+        S.overtake.push({
+          x: BW + 40,
+          style: pickTrafficStyle(false),
+          speed: 105 + Math.random() * 48
+        });
+        S.overtakeTimer = 3.8 + Math.random() * 4.2;
+      }
+    }
+    for (i = S.overtake.length - 1; i >= 0; i--) {
+      var ot = S.overtake[i];
+      var relV = Math.max(45, v - ot.speed * 1.45);
+      ot.x -= relV * dt;
+      if (ot.x < -120) S.overtake.splice(i, 1);
+    }
+
+    // Floating pixel pink hearts from Dasha's open passenger window
     S.heartTimer -= dt;
     if (S.heartTimer <= 0) {
-      S.heartTimer = 1.1 + Math.random() * 1.5;
-      S.hearts.push({ x: S.carX + 46 + Math.random() * 6, y: L.ground - 27, vx: -10 - Math.random() * 16, vy: -14 - Math.random() * 10, life: 0, max: 2.6 + Math.random(), ph: Math.random() * 6 });
+      S.heartTimer = 0.95 + Math.random() * 1.25;
+      S.hearts.push({
+        x: S.carX + 49 + Math.random() * 5,
+        y: L.ground - 31,
+        vx: -14 - Math.random() * 16,
+        vy: -13 - Math.random() * 8,
+        life: 0,
+        max: 2.5 + Math.random() * 0.9,
+        ph: Math.random() * Math.PI * 2
+      });
     }
     for (i = S.hearts.length - 1; i >= 0; i--) {
       var h = S.hearts[i];
       h.life += dt;
-      h.x += (h.vx - S.boostAmt * 30) * dt;
+      h.x += (h.vx - S.boostAmt * 32) * dt;
       h.y += h.vy * dt;
       if (h.life > h.max) S.hearts.splice(i, 1);
     }
 
-    // oncoming traffic
-    S.oncomingTimer -= dt;
-    if (S.oncomingTimer <= 0 && !S.oncoming) {
-      S.oncoming = { x: L.BW + 30, col: Math.random() < 0.5 ? "#26152f" : "#1d1730" };
-      S.oncomingTimer = 4 + Math.random() * 6;
+    // Subtle speed streaks ONLY during turbo boost
+    if (S.boostAmt > 0.14) {
+      S.lineAcc += (S.boostAmt * 36) * dt;
+      while (S.lineAcc >= 1) {
+        S.lineAcc -= 1;
+        S.lines.push({
+          x: BW + Math.random() * 35,
+          y: Math.floor(L.roadTop - 25 + Math.random() * (L.BH - L.roadTop + 20)),
+          len: 14 + Math.random() * (24 + S.boostAmt * 38),
+          sp: 1.55 + Math.random() * 1.1,
+          c: Math.random() < 0.45 ? 0 : Math.random() < 0.72 ? 1 : 2
+        });
+      }
     }
-    if (S.oncoming) {
-      S.oncoming.x -= (v + 420) * dt;
-      if (S.oncoming.x < -120) S.oncoming = null;
+    for (i = S.lines.length - 1; i >= 0; i--) {
+      var ln = S.lines[i];
+      ln.x -= v * ln.sp * dt;
+      if (ln.x + ln.len < -10) S.lines.splice(i, 1);
     }
-
-    // car position (pushes forward on boost)
-    var baseX = Math.round(L.BW * 0.3 - CAR_L / 2);
-    S.carX = Math.round(baseX + S.boostAmt * 16);
-
-    // VHS glitch
-    S.glitchT -= dt;
-    if (S.glitchT <= 0) {
-      S.glitch = 0.25 + Math.random() * 0.25;
-      S.glitchT = 5 + Math.random() * 7;
-    }
-    if (S.glitch > 0) S.glitch -= dt;
+    if (S.lines.length > 90) S.lines.splice(0, S.lines.length - 90);
   }
 
   /* ------------------------------------------------------------------ *
-   * Rendering (low-res buffer)
+   * Pixel Art Scene Renderers
    * ------------------------------------------------------------------ */
-  function drawWheel(g, cx, cy, rot, blur) {
-    disk(g, cx, cy, 6, "#0a090c");
-    disk(g, cx, cy, 5, "#16131a");
-    disk(g, cx, cy, 4, "#1d1a23");
-    // red brake caliper behind black rims
-    g.fillStyle = "#c0182c";
-    g.fillRect(cx - 3, cy - 3, 2, 2);
-    var n = 5, i, a, r;
-    if (blur > 0.5) {
-      g.fillStyle = "#2a2632";
-      for (i = 0; i < 10; i++) {
-        a = rot + i * Math.PI / 5 + 0.3;
-        for (r = 2; r <= 3; r++) g.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1);
+
+  /* 4-frame animated Leonida flamingo / pelican / seagull */
+  function drawSkyLife(g, t) {
+    var i, j;
+    // Flamingo & pelican flocks
+    for (i = 0; i < S.flocks.length; i++) {
+      var fl = S.flocks[i];
+      var isFlam = fl.kind === "flamingo";
+      var bodyCol = isFlam ? "#ff6e9c" : "#f5e3d8";
+      var hiCol = isFlam ? "#ffacc7" : "#fff7ee";
+      var tipCol = isFlam ? "#b83268" : "#6b5470";
+
+      for (j = 0; j < fl.birds.length; j++) {
+        var b = fl.birds[j];
+        var bx = Math.round(fl.x + b.dx);
+        var by = Math.round(fl.y + b.dy + Math.sin(t * 2.4 + b.ph) * 1.5);
+        var frame = Math.floor(t * 7.5 + b.ph * 2) & 3; // 4-frame flapping cycle
+
+        // Outstretched flamingo neck & trailing legs (flying right)
+        g.fillStyle = bodyCol;
+        g.fillRect(bx - 1, by, 4, 1);
+        g.fillStyle = hiCol;
+        g.fillRect(bx + 3, by, isFlam ? 2 : 1, 1); // head/beak
+        if (isFlam) {
+          g.fillStyle = tipCol;
+          g.fillRect(bx - 3, by, 2, 1); // trailing pink legs
+        }
+
+        // 4-frame wing animation
+        g.fillStyle = bodyCol;
+        if (frame === 0) {
+          // Wings high up
+          g.fillRect(bx, by - 2, 2, 2);
+          g.fillStyle = tipCol;
+          g.fillRect(bx - 1, by - 3, 2, 1);
+        } else if (frame === 1) {
+          // Mid-up
+          g.fillRect(bx, by - 1, 2, 1);
+          g.fillStyle = tipCol;
+          g.fillRect(bx - 1, by - 2, 2, 1);
+        } else if (frame === 2) {
+          // Level glide
+          g.fillStyle = hiCol;
+          g.fillRect(bx - 1, by - 1, 3, 1);
+        } else {
+          // Downstroke
+          g.fillRect(bx, by + 1, 2, 1);
+          g.fillStyle = tipCol;
+          g.fillRect(bx - 1, by + 2, 2, 1);
+        }
       }
     }
-    g.fillStyle = "#4b4459";
-    for (i = 0; i < n; i++) {
-      a = rot + i * Math.PI * 2 / n;
-      for (r = 1; r <= 4; r++) g.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1);
+
+    // Seagulls soaring closer to the bridge (flying left)
+    for (i = 0; i < S.gulls.length; i++) {
+      var gl = S.gulls[i];
+      var gx = Math.round(gl.x);
+      var gy = Math.round(gl.y + Math.sin(t * 2.8 + gl.ph) * 2.2);
+      var gf = Math.floor(t * 6.5 + gl.ph * 2) & 3;
+      g.fillStyle = "#fff6ef";
+      g.fillRect(gx, gy, 3, 1);
+      g.fillStyle = "#d9c8d8";
+      if (gf === 0) {
+        g.fillRect(gx - 2, gy - 2, 2, 1);
+        g.fillRect(gx + 3, gy - 2, 2, 1);
+        g.fillStyle = "#fff6ef";
+        g.fillRect(gx - 1, gy - 1, 1, 1);
+        g.fillRect(gx + 3, gy - 1, 1, 1);
+      } else if (gf === 1) {
+        g.fillRect(gx - 2, gy - 1, 2, 1);
+        g.fillRect(gx + 3, gy - 1, 2, 1);
+      } else if (gf === 2) {
+        g.fillRect(gx - 2, gy, 2, 1);
+        g.fillRect(gx + 3, gy, 2, 1);
+      } else {
+        g.fillRect(gx - 2, gy + 1, 2, 1);
+        g.fillRect(gx + 3, gy + 1, 2, 1);
+      }
     }
-    g.fillStyle = "#857e90";
-    g.fillRect(cx, cy, 1, 1);
-    // tire rim light
-    g.fillStyle = "#3a2a40";
-    g.fillRect(cx - 2, cy - 6, 5, 1);
+
+    // Distant Vice City helicopter (spinning rotor + blinking red nav strobe)
+    if (S.heli) {
+      var hx = Math.round(S.heli.x);
+      var hy = Math.round(S.heli.y + Math.sin(t * 2.0) * 0.8);
+      // Tail boom & fin
+      g.fillStyle = "#3a324f";
+      g.fillRect(hx + 7, hy + 1, 8, 1);
+      g.fillRect(hx + 14, hy - 1, 1, 3);
+      // Fuselage (dark Vice teal-slate + warm sunlit top)
+      g.fillStyle = "#2b384e";
+      g.fillRect(hx, hy, 8, 3);
+      g.fillStyle = "#ffbd84";
+      g.fillRect(hx + 1, hy, 5, 1);
+      // Cockpit glass glint
+      g.fillStyle = "#8cebf0";
+      g.fillRect(hx, hy + 1, 2, 1);
+      // Landing skids
+      g.fillStyle = "#2b2538";
+      g.fillRect(hx + 1, hy + 4, 6, 1);
+      g.fillRect(hx + 2, hy + 3, 1, 1);
+      g.fillRect(hx + 5, hy + 3, 1, 1);
+      // Spinning main rotor (oscillating blade width)
+      var rSpan = (Math.floor(t * 24) & 1) ? 10 : 5;
+      g.fillStyle = "#1e1a29";
+      g.fillRect(hx + 4, hy - 2, 1, 2);
+      g.fillStyle = "rgba(255,235,210,0.68)";
+      g.fillRect(hx + 4 - rSpan, hy - 2, rSpan * 2 + 1, 1);
+      // Tail rotor blur
+      if ((Math.floor(t * 20) & 1) === 0) {
+        g.fillStyle = "rgba(255,230,210,0.6)";
+        g.fillRect(hx + 15, hy - 1, 1, 3);
+      }
+      // Blinking red nav light
+      if (Math.floor(t * 3.2) % 3 === 0) {
+        g.fillStyle = "#ff2945";
+        g.fillRect(hx + 14, hy - 2, 1, 1);
+        g.fillRect(hx + 3, hy + 3, 1, 1);
+        g.globalCompositeOperation = "lighter";
+        g.globalAlpha = 0.7;
+        g.drawImage(S.glowRed, hx + 8, hy - 8, 12, 12);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = "source-over";
+      }
+    }
   }
 
-  function drawCar(g, x, gy, t) {
-    var car = S.car, L = S.L;
-    var bob = (Math.sin(t * 17) > 0.75 ? 1 : 0) + (S.boostAmt > 0.3 && Math.sin(t * 31) > 0.6 ? 1 : 0);
-    bob = -bob; // bumps lift the body
-    // underglow + shadow
-    g.fillStyle = "rgba(0,0,0,0.5)";
-    g.fillRect(x + 1, gy, CAR_L - 1, 1);
-    g.fillStyle = "rgba(0,0,0,0.25)";
-    g.fillRect(x + 4, gy + 1, CAR_L - 8, 1);
-    g.globalCompositeOperation = "lighter";
-    g.globalAlpha = 0.55 + Math.sin(t * 5) * 0.1;
-    g.drawImage(S.glowMag, x + 6, gy - 10, CAR_L - 12, 18);
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = "source-over";
+  /* Distant white cruise ship gliding on the sunset horizon */
+  function drawCruiseShip(g, t) {
+    if (!S.cruiseShip) return;
+    var L = S.L;
+    var sx = Math.round(S.cruiseShip.x);
+    var sy = L.HZ + 3;
+    // Subtle wake behind stern (moving right)
+    g.fillStyle = "rgba(235,250,255,0.45)";
+    g.fillRect(sx - 18, sy + 2, 18, 1);
+    g.fillStyle = "rgba(180,242,240,0.28)";
+    g.fillRect(sx - 28, sy + 3, 24, 1);
+    // White hull + navy/teal waterline stripe
+    g.fillStyle = "#1e5273";
+    g.fillRect(sx + 1, sy + 2, 34, 1);
+    g.fillStyle = "#f2eef0";
+    g.fillRect(sx, sy + 1, 36, 1);
+    g.fillRect(sx + 1, sy, 36, 1);
+    // Multi-tier sunlit passenger decks
+    g.fillStyle = "#fff7ee";
+    g.fillRect(sx + 4, sy - 2, 26, 2);
+    g.fillStyle = "#e6dce6";
+    g.fillRect(sx + 7, sy - 4, 19, 2);
+    g.fillStyle = "#ffcf96";
+    g.fillRect(sx + 7, sy - 4, 19, 1);
+    // Funnel with coral Vice stripe
+    g.fillStyle = "#ff688c";
+    g.fillRect(sx + 11, sy - 7, 4, 3);
+    g.fillStyle = "#2b4263";
+    g.fillRect(sx + 11, sy - 7, 4, 1);
+    // Warm lit cabin windows along decks
+    g.fillStyle = "#ffe38c";
+    for (var wx = sx + 5; wx <= sx + 28; wx += 3) {
+      g.fillRect(wx, sy - 1, 2, 1);
+      if (wx >= sx + 8 && wx <= sx + 23) g.fillRect(wx, sy - 3, 1, 1);
+    }
+    // Faint shimmering water reflection under ship
+    g.fillStyle = "rgba(255,226,166,0.22)";
+    var wob = Math.round(Math.sin(t * 2.5) * 1);
+    g.fillRect(sx + 3 + wob, sy + 4, 28, 1);
+    g.fillRect(sx + 7 - wob, sy + 6, 18, 1);
+  }
 
-    // red light trail
-    var trailLen = Math.round(26 + S.boostAmt * 60 + Math.sin(t * 9) * 2);
-    var ty = gy - 14 + bob;
-    var gr = g.createLinearGradient(x - trailLen, 0, x, 0);
-    gr.addColorStop(0, "rgba(255,30,70,0)");
-    gr.addColorStop(1, "rgba(255,40,80,0.75)");
-    g.fillStyle = gr;
-    g.fillRect(x - trailLen, ty - 1, trailLen, 1);
-    g.fillRect(x - Math.round(trailLen * 0.8), ty, Math.round(trailLen * 0.8), 2);
+  /* Mid-distance Florida Keys palm islets with animated swaying palms */
+  function drawKeyIslands(g, t, world) {
+    var L = S.L, BW = L.BW, isl = S.islands;
+    var W = isl.W;
+    var off = ((Math.floor(world * 0.065) % W) + W) % W;
+    var baseY = L.islandY;
 
-    // body
+    for (var rep = -1; rep <= Math.ceil(BW / W) + 1; rep++) {
+      var ox = rep * W - off;
+      for (var i = 0; i < isl.list.length; i++) {
+        var item = isl.list[i];
+        var ix = ox + item.x;
+        if (ix + item.w < -20 || ix > BW + 20) continue;
+
+        // Turquoise shallow water shoal glow around islet
+        g.fillStyle = "rgba(78,224,212,0.34)";
+        g.fillRect(ix - 5, baseY + 1, item.w + 10, 2);
+        // Golden sand beach
+        g.fillStyle = "#f2c679";
+        g.fillRect(ix, baseY, item.w, 2);
+        g.fillStyle = "#ffe3a3";
+        g.fillRect(ix + 2, baseY, Math.max(2, item.w - 4), 1);
+        // Lush tropical scrub mound
+        for (var dx = 2; dx < item.w - 2; dx++) {
+          var u = (dx - 2) / Math.max(1, item.w - 5);
+          var mh = Math.max(1, Math.round(Math.sin(u * Math.PI) * item.h));
+          g.fillStyle = "#215a4d";
+          g.fillRect(ix + dx, baseY - mh, 1, mh);
+          g.fillStyle = "#4f8c5c";
+          g.fillRect(ix + dx, baseY - mh, 1, 1);
+        }
+        // Optional tiny pastel beach cabana
+        if (item.hasCabana) {
+          var cx = ox + item.cabanaX;
+          g.fillStyle = item.cabanaCol;
+          g.fillRect(cx, baseY - 4, 5, 3);
+          g.fillStyle = "#ffe49e";
+          g.fillRect(cx - 1, baseY - 5, 7, 1);
+          g.fillStyle = "#fff1b8";
+          g.fillRect(cx + 2, baseY - 3, 1, 1);
+        }
+        // Animated swaying coconut palms on the islet
+        for (var p = 0; p < item.palms.length; p++) {
+          var pm = item.palms[p];
+          var sway = Math.sin(t * 1.85 + pm.ph) * 1.65;
+          drawSwayingPalm(
+            g, ox + pm.x, baseY - 1, pm.h, pm.lean, sway, pm.len,
+            "#2a3a3e", "#1b4a42", "#7da656"
+          );
+        }
+      }
+    }
+  }
+
+  /* Animated bay watercraft (speedboats with V-wakes, sailboat, jet-ski) */
+  function drawWatercraft(g, t) {
+    for (var i = 0; i < S.boats.length; i++) {
+      var b = S.boats[i];
+      var bx = Math.round(b.x);
+      var bob = Math.round(Math.sin(t * 2.8 + b.ph) * 0.8);
+      var by = Math.round(b.y) + bob;
+
+      if (b.kind === "sail") {
+        // Gentle bobbing sailboat + crisp sunset sail + reflection
+        g.fillStyle = "#f7f3eb";
+        g.fillRect(bx, by, 10, 2);
+        g.fillStyle = "#226b7a";
+        g.fillRect(bx + 1, by + 2, 8, 1);
+        // Mast
+        g.fillStyle = "#52425c";
+        g.fillRect(bx + 5, by - 11, 1, 11);
+        // Main sail (cream-gold) & jib (coral)
+        for (var r = 0; r < 9; r++) {
+          var sw = Math.max(1, Math.round(r * 0.52));
+          g.fillStyle = r < 3 ? "#fff4cf" : "#ffe6c4";
+          g.fillRect(bx + 5 - sw, by - 10 + r, sw, 1);
+          if (r >= 2) {
+            var jw = Math.max(1, Math.round((r - 1) * 0.38));
+            g.fillStyle = "#ff948a";
+            g.fillRect(bx + 6, by - 9 + r, jw, 1);
+          }
+        }
+        // Water reflection
+        g.fillStyle = "rgba(255,230,190,0.28)";
+        g.fillRect(bx + 2 + Math.round(Math.sin(t * 3 + b.ph)), by + 4, 6, 1);
+        g.fillRect(bx + 3, by + 6, 4, 1);
+      } else if (b.kind === "speed") {
+        var dir = b.vx >= 0 ? 1 : -1;
+        // Animated white V-shaped foam wake trailing behind speedboat
+        for (var w = 1; w <= 26; w++) {
+          var wx = bx + (dir > 0 ? -w : 12 + w);
+          var spread = Math.floor(w * 0.24) + (Math.sin(t * 14 + w * 0.6) > 0.3 ? 1 : 0);
+          var alpha = (1 - w / 28) * 0.72;
+          g.fillStyle = "rgba(235,252,255," + alpha.toFixed(2) + ")";
+          g.fillRect(wx, by + 1 - Math.floor(spread * 0.45), 1, 1);
+          g.fillRect(wx, by + 2 + Math.floor(spread * 0.55), 1, 1);
+          if (w < 12) {
+            g.fillStyle = "rgba(150,238,232," + (alpha * 0.65).toFixed(2) + ")";
+            g.fillRect(wx, by + 2, 1, 1);
+          }
+        }
+        // Sleek white speedboat hull + accent stripe + windshield
+        g.fillStyle = "#f7f5f2";
+        g.fillRect(bx, by, 13, 2);
+        g.fillStyle = b.col;
+        g.fillRect(bx + 1, by + 1, 11, 1);
+        g.fillStyle = "#22344a";
+        g.fillRect(dir > 0 ? bx + 7 : bx + 3, by - 1, 3, 1);
+        // White bow spray
+        if ((Math.floor(t * 12 + b.ph * 5) & 1) === 0) {
+          g.fillStyle = "#ffffff";
+          g.fillRect(dir > 0 ? bx + 13 : bx - 1, by, 1, 1);
+        }
+      } else {
+        // Zippy jet-ski with animated white spray rooster-tail
+        g.fillStyle = "#ff5c93";
+        g.fillRect(bx, by, 7, 2);
+        g.fillStyle = "#fff4e8";
+        g.fillRect(bx + 1, by, 4, 1);
+        // Rider silhouette
+        g.fillStyle = "#241830";
+        g.fillRect(bx + 3, by - 2, 2, 2);
+        // Animated white spray plume behind (moving left)
+        for (var sp = 1; sp <= 14; sp++) {
+          var sa = (1 - sp / 15) * 0.8;
+          g.fillStyle = "rgba(242,252,255," + sa.toFixed(2) + ")";
+          var sy = by + 1 - (sp < 4 ? 1 : 0) + (Math.sin(t * 18 + sp) > 0.35 ? 1 : 0);
+          g.fillRect(bx + 6 + sp, sy, 1, 1);
+        }
+      }
+    }
+  }
+
+  /* Shimmering turquoise ocean sun-path & scrolling wave highlights */
+  function drawOceanWaves(g, t, world, yStart, yEnd, nearScale) {
+    var L = S.L, BW = L.BW, HZ = L.HZ, BH = L.BH;
+    var SX = L.SUN_X, R = L.SUN_R;
+    var y;
+
+    // 1. Wide animated golden-coral sun reflection path dancing across waves
+    for (y = yStart; y < yEnd; y += 2) {
+      var d = clamp((y - HZ) / Math.max(1, BH - HZ), 0, 1);
+      var pathW = R * (0.72 + d * 1.15);
+      var segs = 4;
+      for (var sg = 0; sg < segs; sg++) {
+        var phase = t * (2.2 + d * 1.5) + y * 0.85 + sg * 1.9;
+        var sw = Math.round(pathW * (0.14 + 0.14 * Math.sin(phase)));
+        if (sw <= 0) continue;
+        var sx = Math.round(
+          SX - pathW + (sg + 0.5) * (2 * pathW / segs) - sw / 2 +
+          Math.sin(t * 1.6 + y * 0.55 + sg) * (3 + d * 4)
+        );
+        if (d < 0.20) g.fillStyle = "rgba(255,243,172,0.72)";
+        else if (d < 0.50) g.fillStyle = "rgba(255,204,112,0.52)";
+        else g.fillStyle = "rgba(255,148,128,0.38)";
+        g.fillRect(sx, y, sw, 1);
+      }
+    }
+
+    // 2. Crisp scrolling horizontal wave crests
+    var stepY = nearScale ? 3 : 4;
+    for (y = yStart + 1; y < yEnd; y += stepY) {
+      var depth = clamp((y - HZ) / Math.max(1, BH - HZ), 0, 1);
+      var speed = (0.04 + depth * depth * (nearScale ? 0.58 : 0.22));
+      var span = Math.round(28 + depth * 36);
+      var off = Math.floor((world * speed + y * 19 + t * (8 + depth * 14)) % span);
+      var wLen = Math.round(4 + depth * 9);
+      for (var wx = -off; wx < BW; wx += span) {
+        var nearSun = Math.abs(wx - SX) < R * (1.2 + depth);
+        g.fillStyle = nearSun
+          ? "rgba(255,224,158,0.44)"
+          : (nearScale ? "rgba(118,236,230,0.34)" : "rgba(92,226,222,0.28)");
+        g.fillRect(wx, y, wLen, 1);
+      }
+    }
+  }
+
+  /* Overseas Highway concrete piers, semicircular arches & water reflections under deck */
+  function drawBridgeUnderstructure(g, t, world) {
+    var L = S.L, BW = L.BW, BH = L.BH;
+    var deckBot = L.deckBot;
+    var PIER_SPAN = 112;
+    var PIER_W = 12;
+
+    // Cool turquoise bridge shadow on the ocean right below deck
+    g.fillStyle = "rgba(10,48,68,0.42)";
+    g.fillRect(0, deckBot, BW, 5);
+
+    var p0 = Math.floor((world - PIER_SPAN) / PIER_SPAN);
+    var p1 = Math.floor((world + BW + PIER_SPAN) / PIER_SPAN);
+
+    // Concrete piers & graceful concrete arches dipping into the turquoise bay
+    for (var p = p0; p <= p1; p++) {
+      var px = Math.round(p * PIER_SPAN - world);
+      var nextPx = px + PIER_SPAN;
+
+      // Arched concrete haunch curving smoothly between piers
+      var spanStart = px + PIER_W;
+      var spanEnd = nextPx;
+      var midX = (spanStart + spanEnd) * 0.5;
+      var halfSpan = (spanEnd - spanStart) * 0.5;
+      var archDrop = Math.min(13, Math.max(6, Math.round((BH - deckBot) * 0.42)));
+      var xs = Math.max(0, Math.floor(spanStart));
+      var xe = Math.min(BW - 1, Math.ceil(spanEnd));
+      for (var x = xs; x <= xe; x++) {
+        var u = (x - midX) / Math.max(1, halfSpan);
+        // Flat elliptical bridge arch profile
+        var archH = Math.round(archDrop * Math.pow(Math.abs(u), 2.35));
+        if (archH > 0) {
+          g.fillStyle = "#8a7d8a";
+          g.fillRect(x, deckBot, 1, archH);
+          g.fillStyle = "#5e566d";
+          g.fillRect(x, deckBot + archH - 1, 1, 1);
+        }
+      }
+
+      // Solid concrete pier column dipping into the ocean
+      if (px + PIER_W >= -4 && px <= BW + 4) {
+        var waterLine = BH - 5;
+        var pierH = Math.max(6, waterLine - deckBot);
+        // Main concrete body
+        g.fillStyle = "#b5a19c";
+        g.fillRect(px, deckBot, PIER_W, pierH);
+        // Shaded left face
+        g.fillStyle = "#6c657d";
+        g.fillRect(px, deckBot, 3, pierH);
+        // Sunlit warm right face (facing setting sun)
+        g.fillStyle = "#f2cfa8";
+        g.fillRect(px + PIER_W - 2, deckBot, 2, pierH);
+        // Concrete cap collar right under deck
+        g.fillStyle = "#d9bca4";
+        g.fillRect(px - 2, deckBot, PIER_W + 4, 3);
+        g.fillStyle = "#595269";
+        g.fillRect(px - 2, deckBot + 3, PIER_W + 4, 1);
+
+        // White sea-foam surf collar at waterline
+        var foamShift = Math.round(Math.sin(t * 3.5 + p) * 1);
+        g.fillStyle = "rgba(232,252,255,0.75)";
+        g.fillRect(px - 2 + foamShift, waterLine, PIER_W + 4, 1);
+        g.fillStyle = "rgba(130,234,230,0.45)";
+        g.fillRect(px - 4 - foamShift, waterLine + 1, PIER_W + 8, 1);
+
+        // Shimmering vertical pier reflection in turquoise ocean
+        for (var ry = waterLine + 2; ry < BH; ry++) {
+          var rw = Math.round(Math.sin(t * 4.5 + ry * 1.4 + p) * 1.5);
+          g.fillStyle = "rgba(105,94,118,0.45)";
+          g.fillRect(px + 1 + rw, ry, PIER_W - 2, 1);
+        }
+      }
+    }
+  }
+
+  /* Overhead green interstate highway sign gantries + roadside causeway palms */
+  function drawGantriesAndCausewayPalms(g, t, world) {
+    var L = S.L, BW = L.BW, rt = L.roadTop;
+
+    // 1. Occasional tall swaying Florida palms on causeway side planters (just behind far parapet)
+    var PALM_SPAN = 420;
+    var p0 = Math.floor((world - 60) / PALM_SPAN);
+    var p1 = Math.floor((world + BW + 60) / PALM_SPAN);
+    for (var pi = p0; pi <= p1; pi++) {
+      var px = Math.round(pi * PALM_SPAN + 210 - world);
+      if (px < -35 || px > BW + 35) continue;
+      // Avoid overlapping directly with a gantry
+      if (Math.abs(((pi * PALM_SPAN + 210) % GANTRY_SPAN + GANTRY_SPAN) % GANTRY_SPAN - 360) < 90) continue;
+      var sw1 = Math.sin(t * 2.1 + pi * 1.7) * 2.2;
+      var sw2 = Math.sin(t * 1.85 + pi * 2.3 + 1.1) * 1.8;
+      // Little causeway planter island
+      g.fillStyle = "#b89f92";
+      g.fillRect(px - 10, rt - 6, 22, 2);
+      g.fillStyle = "#2b6b52";
+      g.fillRect(px - 8, rt - 8, 18, 2);
+      drawSwayingPalm(g, px - 3, rt - 7, 28, -0.22, sw1, 10, "#4a3b42", "#1e4d40", "#d49a68");
+      drawSwayingPalm(g, px + 6, rt - 7, 22, 0.28, sw2, 8, "#4a3b42", "#265c4a", "#e8aa70");
+    }
+
+    // 2. Green Interstate Overhead Highway Sign Gantries ("VICE CITY", "LEONIDA KEYS", "OCEAN BEACH")
+    var g0 = Math.floor((world - 120) / GANTRY_SPAN);
+    var g1 = Math.floor((world + BW + 120) / GANTRY_SPAN);
+    for (var gi = g0; gi <= g1; gi++) {
+      var gx = Math.round(gi * GANTRY_SPAN + 360 - world);
+      if (gx < -100 || gx > BW + 100) continue;
+
+      var label = GANTRY_LABELS[((gi % GANTRY_LABELS.length) + GANTRY_LABELS.length) % GANTRY_LABELS.length];
+      var signW = label.length * 4 + 10;
+      var signH = 15;
+      var mastX = gx;
+      var armTop = rt - 54;
+      var signX = mastX - Math.round(signW * 0.35);
+      var signY = armTop - 2;
+
+      // Steel lattice cantilever mast rising from far causeway parapet
+      g.fillStyle = "#6c7285";
+      g.fillRect(mastX, armTop, 3, rt - armTop - 4);
+      g.fillStyle = "#f2cfa8";
+      g.fillRect(mastX + 2, armTop, 1, rt - armTop - 4);
+      // Horizontal truss beam
+      g.fillStyle = "#7a8094";
+      g.fillRect(signX - 4, armTop + 2, signW + 10, 1);
+      g.fillRect(signX - 4, armTop + 5, signW + 10, 1);
+      g.fillStyle = "#4d5266";
+      for (var tx = signX - 2; tx < signX + signW + 4; tx += 5) {
+        g.fillRect(tx, armTop + 3, 1, 2);
+      }
+
+      // Iconic Florida green interstate sign panel with crisp white border
+      g.fillStyle = "#0a3d2c";
+      g.fillRect(signX - 1, signY - 1, signW + 2, signH + 2);
+      g.fillStyle = "#116b4c";
+      g.fillRect(signX, signY, signW, signH);
+      g.fillStyle = "#1d8560";
+      g.fillRect(signX + 1, signY + 1, signW - 2, 2);
+      // Crisp white interstate border
+      g.fillStyle = "#f2f7f2";
+      g.fillRect(signX + 1, signY + 1, signW - 2, 1);
+      g.fillRect(signX + 1, signY + signH - 2, signW - 2, 1);
+      g.fillRect(signX + 1, signY + 1, 1, signH - 2);
+      g.fillRect(signX + signW - 2, signY + 1, 1, signH - 2);
+
+      // Pixel lettering on green sign
+      drawMiniText(g, label, signX + 5, signY + 4, "#f7faf7");
+
+      // Tiny downward exit arrow below text
+      var arX = signX + Math.round(signW * 0.5);
+      var arY = signY + 11;
+      g.fillStyle = "#ffe68c";
+      g.fillRect(arX - 2, arY, 5, 1);
+      g.fillRect(arX - 1, arY + 1, 3, 1);
+    }
+  }
+
+  /* Tall curved highway streetlights casting warm golden cones */
+  function drawStreetlights(g, world) {
+    var L = S.L, BW = L.BW, rt = L.roadTop;
+    var l0 = Math.floor((world - 40) / LAMP_SPAN) - 1;
+    var l1 = Math.floor((world + BW + 40) / LAMP_SPAN) + 1;
+    var poleTop = rt - 48;
+
+    for (var li = l0; li <= l1; li++) {
+      var lx = Math.round(li * LAMP_SPAN + 90 - world);
+      if (lx < -45 || lx > BW + 45) continue;
+
+      // Translucent warm golden downward light cone onto the highway
+      var headX = lx + 8;
+      var headY = poleTop + 1;
+      var coneH = L.roadBot - headY;
+      var grad = g.createLinearGradient(0, headY, 0, L.roadBot);
+      grad.addColorStop(0, "rgba(255,222,135,0.22)");
+      grad.addColorStop(0.55, "rgba(255,196,105,0.08)");
+      grad.addColorStop(1, "rgba(255,175,90,0)");
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(headX - 2, headY + 1);
+      g.lineTo(headX + 4, headY + 1);
+      g.lineTo(headX + 26, headY + coneH);
+      g.lineTo(headX - 24, headY + coneH);
+      g.closePath();
+      g.fill();
+
+      // Curved silver-grey lamp pole + sunlit warm rim
+      g.fillStyle = "#5f6278";
+      g.fillRect(lx, poleTop + 3, 2, rt - poleTop - 5);
+      g.fillStyle = "#f2c896";
+      g.fillRect(lx + 1, poleTop + 3, 1, rt - poleTop - 5);
+      // Curved cobra-head arm arching over roadway
+      g.fillStyle = "#6c7088";
+      g.fillRect(lx + 1, poleTop + 2, 2, 1);
+      g.fillRect(lx + 2, poleTop + 1, 3, 1);
+      g.fillRect(lx + 4, poleTop, 6, 1);
+      g.fillStyle = "#ffdfa6";
+      g.fillRect(lx + 5, poleTop, 4, 1);
+      // Glowing warm amber lamp bulb
+      g.fillStyle = "#fff8d6";
+      g.fillRect(lx + 7, poleTop + 1, 3, 1);
+
+      g.globalCompositeOperation = "lighter";
+      g.globalAlpha = 0.72;
+      g.drawImage(S.glowGold, headX - 11, headY - 11, 24, 24);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+    }
+  }
+
+  /* Detailed multi-lane traffic car renderer (facing left for oncoming, right for overtaken) */
+  function drawTrafficCar(g, car, gy, dir, t) {
+    var x = Math.round(car.x);
+    var st = car.style;
+    var w = st.kind === "truck" ? 72 : 66;
+
+    // Ground shadow
+    g.fillStyle = "rgba(18,12,28,0.42)";
+    g.fillRect(x + 2, gy, w - 4, 2);
+
+    // Body silhouette by vehicle type
+    for (var c = 0; c < w; c++) {
+      var u = dir < 0 ? c : (w - 1 - c); // u = 0 is front nose, u = w-1 is rear tail
+      var top;
+      if (st.kind === "conv") {
+        // Low sleek Vice convertible (open roof + raked windshield)
+        top = u < 14 ? -11 : u < 21 ? -11 - Math.round((u - 14) * 1.1) : u < 24 ? -18 : u < 48 ? -12 : -13;
+      } else if (st.kind === "truck") {
+        // Keys pickup truck (hood -> tall cab -> open flat bed)
+        top = u < 16 ? -13 : u < 22 ? -13 - Math.round((u - 16) * 1.4) : u < 41 ? -21 : -13;
+      } else {
+        // Sports coupe / VCPD cruiser sedan
+        top = u < 14 ? -11 : u < 24 ? -11 - Math.round((u - 14) * 0.9) : u < 47 ? -20 : u < 56 ? -20 + Math.round((u - 47) * 0.85) : -12;
+      }
+      var col = st.col;
+      if (st.kind === "police" && u >= 20 && u <= 46 && -14 < -4) {
+        col = "#eef3fa"; // classic white police doors
+      }
+      g.fillStyle = col;
+      g.fillRect(x + c, gy + top, 1, -3 - top);
+      // Sunset rim highlight on top edge
+      g.fillStyle = st.hi;
+      g.fillRect(x + c, gy + top, 1, 1);
+      // Lower body shade
+      g.fillStyle = st.sh;
+      g.fillRect(x + c, gy - 6, 1, 3);
+    }
+
+    // Vehicle-specific details
+    if (st.kind === "conv") {
+      // Cream seats + driver silhouette in open convertible
+      var drvX = dir < 0 ? x + 28 : x + w - 34;
+      g.fillStyle = "#f2dfd0";
+      g.fillRect(drvX - 4, gy - 14, 16, 3);
+      g.fillStyle = "#2b1c36";
+      g.fillRect(drvX, gy - 17, 4, 4);
+    } else if (st.kind === "truck") {
+      // Dark tinted cab window + colorful surfboard sticking out the pickup bed!
+      var cabX = dir < 0 ? x + 21 : x + w - 39;
+      g.fillStyle = "#242c40";
+      g.fillRect(cabX, gy - 19, 17, 6);
+      // Surfboard angled in truck bed
+      var bedX = dir < 0 ? x + 44 : x + 6;
+      g.fillStyle = "#ffd066";
+      g.fillRect(bedX, gy - 15, 18, 2);
+      g.fillStyle = "#ff5c93";
+      g.fillRect(bedX + 4, gy - 15, 10, 1);
+    } else {
+      // Coupe / Police windows
+      var winX = dir < 0 ? x + 22 : x + w - 46;
+      g.fillStyle = "#23253a";
+      g.fillRect(winX, gy - 18, 24, 5);
+      g.fillStyle = "#525878";
+      g.fillRect(winX + 2, gy - 18, 6, 1);
+      if (st.kind === "police") {
+        // Green/gold Vice stripe along door
+        g.fillStyle = "#28c28c";
+        g.fillRect(x + 6, gy - 9, w - 12, 1);
+        // Alternating flashing RED & BLUE roof strobes!
+        var strobeX = x + Math.round(w * 0.5) - 3;
+        var phase = Math.floor(t * 10) & 1;
+        g.fillStyle = "#222633";
+        g.fillRect(strobeX - 1, gy - 22, 8, 2);
+        g.fillStyle = phase === 0 ? "#ff243c" : "#661422";
+        g.fillRect(strobeX, gy - 23, 3, 2);
+        g.fillStyle = phase === 1 ? "#2b9cff" : "#12325c";
+        g.fillRect(strobeX + 3, gy - 23, 3, 2);
+
+        g.globalCompositeOperation = "lighter";
+        g.globalAlpha = 0.85;
+        if (phase === 0) g.drawImage(S.glowRed, strobeX - 10, gy - 33, 22, 22);
+        else g.drawImage(S.glowBlue, strobeX - 7, gy - 33, 22, 22);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = "source-over";
+      }
+    }
+
+    // Wheels
+    var wx1 = x + 13, wx2 = x + w - 14;
+    disk(g, wx1, gy - 5, 5, "#101117");
+    disk(g, wx1, gy - 5, 2, "#8e95a8");
+    disk(g, wx2, gy - 5, 5, "#101117");
+    disk(g, wx2, gy - 5, 2, "#8e95a8");
+
+    // Headlights & taillights
+    if (dir < 0) {
+      g.fillStyle = "#fff8df";
+      g.fillRect(x, gy - 10, 3, 2);
+      g.fillStyle = "#ff2b4a";
+      g.fillRect(x + w - 2, gy - 11, 2, 2);
+      g.globalCompositeOperation = "lighter";
+      g.globalAlpha = 0.65;
+      g.drawImage(S.glowWhite, x - 12, gy - 18, 22, 18);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+    } else {
+      g.fillStyle = "#fff8df";
+      g.fillRect(x + w - 3, gy - 10, 3, 2);
+      g.fillStyle = "#ff2b4a";
+      g.fillRect(x, gy - 11, 3, 2);
+      g.globalCompositeOperation = "lighter";
+      g.globalAlpha = 0.6;
+      g.drawImage(S.glowRed, x - 8, gy - 19, 18, 18);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+    }
+  }
+
+  /* Spinning 5-twin-spoke RS alloy rims + bright red brake calipers */
+  function drawAudiWheel(g, cx, cy, rot, isFront) {
+    // Deep tire & sidewall
+    disk(g, cx, cy, WHEEL_R, "#0c0d11");
+    disk(g, cx, cy, WHEEL_R - 1, "#181a24");
+    // Alloy rim barrel + ventilated brake rotor
+    disk(g, cx, cy, WHEEL_R - 2, "#242836");
+    disk(g, cx, cy, WHEEL_R - 3, "#494f60");
+    disk(g, cx, cy, WHEEL_R - 4, "#363b4a");
+
+    // Prominent bright red RS brake caliper
+    var calX = isFront ? cx - 5 : cx + 3;
+    g.fillStyle = "#e61932";
+    g.fillRect(calX, cy - 3, 3, 5);
+    g.fillStyle = "#ff7888";
+    g.fillRect(calX, cy - 2, 1, 3);
+
+    // Subtle high-speed rim spin blur ring
+    if (S.kmh > 140) {
+      g.fillStyle = "rgba(180,190,210,0.22)";
+      for (var m = 0; m < 10; m++) {
+        var ma = rot + m * Math.PI / 5 + 0.16;
+        g.fillRect(Math.round(cx + Math.cos(ma) * 5), Math.round(cy + Math.sin(ma) * 5), 1, 1);
+      }
+    }
+
+    // Crisp spinning 5-twin-spoke alloy rim
+    for (var i = 0; i < 5; i++) {
+      var baseA = rot + i * (Math.PI * 2 / 5);
+      for (var tw = -1; tw <= 1; tw += 2) {
+        var a = baseA + tw * 0.13;
+        g.fillStyle = tw < 0 ? "#c9d0e0" : "#8e96ab";
+        for (var r = 2; r <= 6; r++) {
+          g.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1);
+        }
+      }
+    }
+
+    // Central hub cap
+    g.fillStyle = "#222530";
+    g.fillRect(cx - 1, cy - 1, 3, 3);
+    g.fillStyle = "#e8edf7";
+    g.fillRect(cx, cy, 1, 1);
+
+    // Subtle warm sunset highlight on top of tire
+    g.fillStyle = "#4c3e4f";
+    g.fillRect(cx - 3, cy - WHEEL_R, 7, 1);
+  }
+
+  /* Matte-black tuned Audi + couple animations + dynamic streetlight highlight sweep */
+  function drawAudi(g, x, gy, t, world) {
+    var car = S.car;
+    // Subtle suspension bounce + compression dip on bridge expansion joints
+    var microBob = Math.sin(t * 14) > 0.72 ? -1 : 0;
+    var jointDip = S.jointBump > 0 ? Math.round(Math.sin(S.jointBump * Math.PI * 1.4) * 1.6) : 0;
+    var bob = microBob + jointDip;
+
+    // Ground contact shadow (no neon synthwave underglow — authentic realistic GTA VI asphalt shadow!)
+    g.fillStyle = "rgba(14,10,22,0.58)";
+    g.fillRect(x + 2, gy, CAR_W - 2, 2);
+    g.fillStyle = "rgba(14,10,22,0.28)";
+    g.fillRect(x + 7, gy + 2, CAR_W - 14, 1);
+
+    // Subtle red tail-light reflection on road behind car
+    var tailGlowLen = Math.round(18 + S.boostAmt * 32);
+    var tgr = g.createLinearGradient(x - tailGlowLen, 0, x, 0);
+    tgr.addColorStop(0, "rgba(255,36,68,0)");
+    tgr.addColorStop(1, "rgba(255,36,68,0.42)");
+    g.fillStyle = tgr;
+    g.fillRect(x - tailGlowLen, gy - 1, tailGlowLen, 2);
+
+    // Forward white-blue LED headlight beam on road ahead
+    var headLen = Math.round(48 + S.boostAmt * 28);
+    var hgr = g.createLinearGradient(x + CAR_W, 0, x + CAR_W + headLen, 0);
+    hgr.addColorStop(0, "rgba(225,246,255,0.44)");
+    hgr.addColorStop(0.55, "rgba(200,235,255,0.14)");
+    hgr.addColorStop(1, "rgba(200,235,255,0)");
+    g.fillStyle = hgr;
+    g.beginPath();
+    g.moveTo(x + CAR_W - 2, gy - 16 + bob);
+    g.lineTo(x + CAR_W + headLen, gy - 20 + bob);
+    g.lineTo(x + CAR_W + headLen, gy + 1);
+    g.lineTo(x + CAR_W - 2, gy - 6 + bob);
+    g.closePath();
+    g.fill();
+
+    // Car body sprite
     g.drawImage(car.canvas, x - car.ox, gy - car.oy + bob);
 
-    // Даша's hair streaming out of the open window
-    var hairLen = Math.round(7 + S.boostAmt * 6);
-    for (var k = 0; k < 3; k++) {
-      for (var i = 0; i < hairLen + k; i++) {
-        var hx = x + 39 - i;
-        var amp = Math.min(1.6, i * 0.22);
-        var hy = gy + bob - 22 + k + Math.round(Math.sin(t * 16 - i * 0.75 + k * 1.3) * amp) + Math.floor(i / 9);
-        g.fillStyle = (k === 1 && i % 3 === 0) ? "#2d2738" : "#0c0a10";
+    // Subtle breeze motion on Misha's fluffy brown wolf-cut hair tufts
+    var mWave = Math.sin(t * 9.5) > 0.2 ? 1 : 0;
+    g.fillStyle = "#a66c40";
+    g.fillRect(x + 64 - mWave, gy + bob - 36, 2, 1);
+    g.fillStyle = "#754426";
+    g.fillRect(x + 63, gy + bob - 35 + mWave, 1, 1);
+
+    // Dynamic warm golden highlight sweep as each highway streetlight passes overhead!
+    var lCenter = Math.round((world + x + CAR_W * 0.5 - 90) / LAMP_SPAN);
+    for (var li = lCenter - 1; li <= lCenter + 1; li++) {
+      var lx = li * LAMP_SPAN + 90 - world + 8; // lamp head screen X
+      var rel = lx - x;
+      if (rel < -22 || rel > CAR_W + 22) continue;
+      var strength = clamp(1 - Math.abs(rel - CAR_W * 0.5) / (CAR_W * 0.68), 0, 1);
+      if (strength <= 0.05) continue;
+
+      var sx0 = Math.max(2, Math.floor(rel - 16));
+      var sx1 = Math.min(CAR_W - 3, Math.ceil(rel + 16));
+      for (var sx = sx0; sx <= sx1; sx++) {
+        var fall = 1 - Math.abs(sx - rel) / 16;
+        var a = fall * strength;
+        if (a < 0.08) continue;
+        var topY = car.tops[sx];
+        // Bright warm specular rim along roof, pillars & hood
+        g.fillStyle = "rgba(255,244,196," + (a * 0.92).toFixed(2) + ")";
+        g.fillRect(x + sx, gy + bob + topY, 1, 1);
+        if (topY + 1 < car.bots[sx]) {
+          g.fillStyle = "rgba(255,212,130," + (a * 0.62).toFixed(2) + ")";
+          g.fillRect(x + sx, gy + bob + topY + 1, 1, 1);
+        }
+        // Moving satin specular glint along the Audi tornado shoulder crease
+        if (sx >= 6 && sx <= 115 && BELT + 1 < car.bots[sx]) {
+          g.fillStyle = "rgba(255,222,155," + (a * 0.45).toFixed(2) + ")";
+          g.fillRect(x + sx, gy + bob + BELT + 1, 1, 1);
+        }
+        // Subtle angled glass sheen sweeping across windshield/rear glass (skip faces)
+        if ((sx >= 33 && sx <= 44) || (sx >= 79 && sx <= 88)) {
+          var wy = topY + 3 + Math.floor((1 - fall) * 4);
+          if (wy < BELT - 1) {
+            g.fillStyle = "rgba(255,238,195," + (a * 0.48).toFixed(2) + ")";
+            g.fillRect(x + sx, gy + bob + wy, 1, 2);
+          }
+        }
+      }
+    }
+
+    // ДАША: long black hair streaming out of the open passenger window in animated strands
+    var hairLen = Math.round(11 + S.boostAmt * 9);
+    for (var sIdx = 0; sIdx < 5; sIdx++) {
+      var len = hairLen + (sIdx % 3) * 2;
+      for (var i = 0; i < len; i++) {
+        var hx = x + 48 - i;
+        var amp = Math.min(2.2, i * 0.18);
+        var hy = gy + bob - 32 + sIdx + Math.round(Math.sin(t * (14 + S.boostAmt * 7) - i * 0.55 + sIdx * 1.15) * amp) + Math.floor(i / 10);
+        g.fillStyle = (sIdx === 1 && i % 4 === 0) ? "#3b344d" : "#0d0b12";
         g.fillRect(hx, hy, 1, 1);
       }
     }
 
-    // wheels
-    var blur = S.kmh > 150 ? 1 : 0;
-    drawWheel(g, x + WHEEL_X[0], gy + WHEEL_Y, S.wheelRot, blur);
-    drawWheel(g, x + WHEEL_X[1], gy + WHEEL_Y, S.wheelRot + 0.6, blur);
+    // ДАША: slender arm & cute beige round hand reaching out the open window waving in the breeze!
+    var wave = Math.sin(t * 3.4) * 2.6;
+    var waveTip = Math.sin(t * 3.4 - 0.7) * 3.2;
+    var armBaseX = x + 51;
+    var armBaseY = gy + bob + BELT - 1;
+    // Draw slender arm arching cleanly out over the open passenger window sill
+    for (var a = 0; a <= 8; a++) {
+      var af = a / 8;
+      var ax = Math.round(armBaseX - a * 1.1);
+      var ay = Math.round(armBaseY + Math.sin(af * Math.PI) * 1.6 + wave * af * 0.85);
+      // Warm beige skin arm with subtle underside shadow
+      g.fillStyle = "#f5caa4";
+      g.fillRect(ax, ay, 2, 1);
+      g.fillStyle = "#d99f7a";
+      g.fillRect(ax, ay + 1, 2, 1);
+    }
+    // Cute beige round hand gently surfing/waving in the warm tropical breeze
+    var handX = Math.round(armBaseX - 10);
+    var handY = Math.round(armBaseY + 1 + waveTip);
+    g.fillStyle = "#d99f7a";
+    g.fillRect(handX - 1, handY, 4, 3);
+    g.fillStyle = "#f6cca8";
+    g.fillRect(handX - 1, handY - 1, 4, 3);
+    g.fillRect(handX - 2, handY, 1, 2);
+    g.fillStyle = "#ffe2c4";
+    g.fillRect(handX, handY - 1, 2, 1); // warm sunset highlight on hand
 
-    // exhaust flicker
-    var fl = Math.random();
-    if (S.boostAmt > 0.2 || fl < 0.15) {
-      var flen = Math.round(1 + Math.random() * (2 + S.boostAmt * 5));
+    // Spinning 5-twin-spoke alloy rims + bright red brake calipers
+    drawAudiWheel(g, x + WHEEL_X[0], gy + WHEEL_Y, S.wheelRot, false);
+    drawAudiWheel(g, x + WHEEL_X[1], gy + WHEEL_Y, S.wheelRot + 0.55, true);
+
+    // Exhaust backfire blue-gold flame pops on turbo engage / boost shifts
+    if (S.backfireT > 0) {
+      var bfFrac = clamp(S.backfireT / 0.26, 0, 1);
+      var flen = Math.round(3 + bfFrac * 7 + Math.random() * 3);
       for (var e = 0; e < flen; e++) {
-        g.fillStyle = e === 0 ? "#9fe6ff" : e < flen * 0.5 ? "#ffb347" : "#ff5e3a";
-        g.fillRect(x - 1 - e, gy - 5 + bob + (e > 2 && Math.random() < 0.5 ? (Math.random() < 0.5 ? -1 : 1) : 0), 1, 1);
+        g.fillStyle = e < 2 ? "#94f2ff" : e < flen * 0.55 ? "#ffe278" : "#ff7a3d";
+        var ey = gy + bob - 7 + (e > 1 && Math.random() < 0.45 ? (Math.random() < 0.5 ? -1 : 1) : 0);
+        g.fillRect(x - 1 - e, ey, 1, e < flen * 0.6 ? 2 : 1);
       }
-    } else if (fl < 0.4) {
-      g.fillStyle = "rgba(200,180,220,0.35)";
-      g.fillRect(x - 3 - Math.floor(Math.random() * 3), gy - 6 + bob, 2, 1);
-    }
-
-    // light glows
-    g.globalCompositeOperation = "lighter";
-    var pulse = 0.85 + Math.sin(t * 7) * 0.08 + S.boostAmt * 0.15;
-    g.globalAlpha = pulse;
-    g.drawImage(S.glowRed, x - 10, gy - 24 + bob, 22, 22);
-    g.globalAlpha = 0.5;
-    g.drawImage(S.glowRed, x - 2, gy - 20 + bob, 18, 12);
-    g.globalAlpha = 0.8;
-    g.drawImage(S.glowWhite, x + CAR_L - 8, gy - 20 + bob, 18, 16);
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = "source-over";
-    void L;
-  }
-
-  function drawOncoming(g, oc, gy) {
-    var x = Math.round(oc.x), w = 62;
-    g.fillStyle = oc.col;
-    for (var c = 0; c < w; c++) {
-      var top = c < 6 ? -9 : c < 18 ? -9 - Math.round((c - 6) * 0.6) : c < 40 ? -17 : c < 52 ? -17 + Math.round((c - 40) * 0.6) : -10;
-      g.fillRect(x + c, gy + top, 1, -2 - top);
-    }
-    g.fillStyle = "#3a2246";
-    g.fillRect(x + 8, gy - 17 + 0, 44, 1);
-    g.fillStyle = "#0a0710";
-    disk(g, x + 13, gy - 4, 4, "#0a0710");
-    disk(g, x + 50, gy - 4, 4, "#0a0710");
-    g.fillStyle = "#fff6e0";
-    g.fillRect(x, gy - 8, 3, 2);
-    g.fillStyle = "#ff3355";
-    g.fillRect(x + w - 2, gy - 9, 2, 2);
-    g.globalCompositeOperation = "lighter";
-    g.drawImage(S.glowWhite, x - 14, gy - 16, 26, 18);
-    g.globalAlpha = 0.35;
-    var gr = g.createLinearGradient(x - 60, 0, x, 0);
-    gr.addColorStop(0, "rgba(255,240,220,0)");
-    gr.addColorStop(1, "rgba(255,240,220,0.6)");
-    g.fillStyle = gr;
-    g.fillRect(x - 60, gy - 9, 60, 3);
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = "source-over";
-  }
-
-  function render(t) {
-    var g = S.g, L = S.L, BW = L.BW, BH = L.BH, HZ = L.HZ;
-    var world = S.world, i, x, y;
-    g.globalCompositeOperation = "source-over";
-    g.globalAlpha = 1;
-    g.drawImage(S.sky, 0, 0);
-
-    // far skyline + coast palms (slow parallax)
-    var sk = S.skyline, so = Math.floor(world * 0.025) % sk.width;
-    for (x = -so; x < BW; x += sk.width) g.drawImage(sk, x, HZ - sk.height);
-    var pm = S.palms, po = Math.floor(world * 0.07) % pm.width;
-    for (x = -po; x < BW; x += pm.width) g.drawImage(pm, x, HZ - pm.height + 1);
-
-    // sun reflection on the sea
-    var R = L.SUN_R, SX = L.SUN_X;
-    for (y = HZ + 2; y < BH; y += 2) {
-      if (y > L.roadTop - 6 && y < L.roadBot + 14) continue;
-      var d = (y - HZ) / (BH - HZ);
-      var w = R * (0.95 - d * 0.5);
-      var segs = 3;
-      for (var sg = 0; sg < segs; sg++) {
-        var sw = Math.round(w * (0.25 + 0.2 * Math.sin(t * 2.3 + y * 1.7 + sg * 2)));
-        var sx = Math.round(SX - w + (sg + 0.5) * (2 * w / segs) - sw / 2 + Math.sin(t * 1.4 + y * 0.9 + sg) * 3);
-        g.fillStyle = d < 0.25 ? "rgba(255,190,120,0.55)" : "rgba(255,80,150,0.35)";
-        g.fillRect(sx, y, Math.max(1, sw), 1);
-      }
-    }
-    // sea sparkles
-    for (i = 0; i < 14; i++) {
-      var spx = Math.floor((Math.sin(i * 91.7 + Math.floor(t * 3 + i) * 13.1) * 0.5 + 0.5) * BW);
-      var spy = HZ + 2 + Math.floor((Math.sin(i * 37.3 + Math.floor(t * 3 + i) * 7.7) * 0.5 + 0.5) * (L.roadTop - HZ - 8));
-      g.fillStyle = "rgba(255,200,230,0.7)";
-      g.fillRect(spx, spy, 2, 1);
-    }
-
-    // ---- bridge far side: towers, cables, lamps ----
-    var SPAN = 620, TOW_W = 14;
-    var k0 = Math.floor((world - 40) / SPAN) - 1, k1 = Math.floor((world + BW + 40) / SPAN) + 1;
-    var tTop = L.towerTop, cAttach = tTop + 6, cLow = L.roadTop - 10;
-    // main cable + suspenders
-    for (var k = k0; k <= k1; k++) {
-      var ax = k * SPAN - world, bx = (k + 1) * SPAN - world;
-      if (bx < -10 || ax > BW + 10) continue;
-      var mid = (ax + bx) / 2, half = SPAN / 2;
-      var xs = Math.max(0, Math.floor(ax)), xe = Math.min(BW - 1, Math.ceil(bx));
-      for (x = xs; x <= xe; x++) {
-        var u = (x - mid) / half;
-        var cy = Math.round(cLow + (cAttach - cLow) * u * u);
-        g.fillStyle = "#2a0838";
-        g.fillRect(x, cy, 1, 2);
-        g.fillStyle = "rgba(255,120,200,0.55)";
-        g.fillRect(x, cy - 1, 1, 1);
-      }
-      // suspenders every 8 world px
-      var w0 = Math.ceil((world + xs) / 8) * 8;
-      g.fillStyle = "rgba(60,14,80,0.9)";
-      for (var wx = w0; wx - world <= xe; wx += 8) {
-        var sxx = Math.round(wx - world);
-        var uu = (sxx - mid) / half;
-        var cyy = Math.round(cLow + (cAttach - cLow) * uu * uu);
-        if (L.roadTop - 3 - cyy > 0) g.fillRect(sxx, cyy + 2, 1, L.roadTop - 3 - cyy);
-      }
-    }
-    // towers
-    for (k = k0; k <= k1; k++) {
-      var tx = Math.round(k * SPAN - world);
-      if (tx < -TOW_W - 10 || tx > BW + TOW_W + 10) continue;
-      var x0 = tx - (TOW_W >> 1);
-      g.fillStyle = "#22072e";
-      g.fillRect(x0, tTop, TOW_W, BH - tTop);
-      g.fillStyle = "#33103f";
-      g.fillRect(x0 + 2, tTop, 3, BH - tTop);
-      // rim light facing the sun
-      g.fillStyle = "rgba(255,110,170,0.7)";
-      if (tx < SX) g.fillRect(x0 + TOW_W - 1, tTop, 1, BH - tTop);
-      else g.fillRect(x0, tTop, 1, BH - tTop);
-      // portal cut-outs (sky colour behind)
-      for (var pyy = tTop + 12; pyy < L.roadTop - 16; pyy += 26) {
-        g.fillStyle = "#14041c";
-        g.fillRect(x0 + 5, pyy, TOW_W - 8, 9);
-        g.fillStyle = "#4a1652";
-        g.fillRect(x0 + 5, pyy + 9, TOW_W - 8, 1);
-      }
-      // cap + blinking aviation light
-      g.fillStyle = "#2c0a3a";
-      g.fillRect(x0 - 2, tTop - 2, TOW_W + 4, 3);
-      if (Math.floor(t * 1.5) % 2 === 0) {
-        g.fillStyle = "#ff2040";
-        g.fillRect(tx - 1, tTop - 4, 2, 2);
-        g.globalCompositeOperation = "lighter";
-        g.drawImage(S.glowRed, tx - 9, tTop - 12, 18, 18);
-        g.globalCompositeOperation = "source-over";
-      }
-    }
-    // lamp posts (far side)
-    var LAMP = 150;
-    var l0 = Math.floor(world / LAMP) - 1, l1 = Math.floor((world + BW) / LAMP) + 1;
-    var lampTop = L.roadTop - 34;
-    for (var li = l0; li <= l1; li++) {
-      var lx = Math.round(li * LAMP + 75 - world);
-      if (lx < -20 || lx > BW + 20) continue;
-      g.fillStyle = "#1c0626";
-      g.fillRect(lx, lampTop, 1, L.roadTop - lampTop);
-      g.fillRect(lx, lampTop, 6, 1);
-      g.fillStyle = "#ffd6f2";
-      g.fillRect(lx + 4, lampTop + 1, 3, 1);
       g.globalCompositeOperation = "lighter";
-      g.globalAlpha = 0.9;
-      g.drawImage(li % 2 ? S.glowPink : S.glowCyan, lx - 6, lampTop - 9, 22, 22);
+      g.globalAlpha = 0.65 * bfFrac;
+      g.drawImage(S.glowGold, x - 14, gy + bob - 16, 20, 18);
       g.globalAlpha = 1;
       g.globalCompositeOperation = "source-over";
     }
-    // far railing
-    var rt = L.roadTop;
-    g.fillStyle = "#3a1048";
-    g.fillRect(0, rt - 5, BW, 1);
-    g.fillStyle = "rgba(255,120,200,0.6)";
-    g.fillRect(0, rt - 6, BW, 1);
-    g.fillStyle = "#2a0a36";
-    var po6 = Math.floor(world) % 6;
-    for (x = -po6; x < BW; x += 6) g.fillRect(x, rt - 5, 1, 5);
 
-    // ---- road ----
+    // Subtle crisp headlight & LED tailbar additive glows
+    g.globalCompositeOperation = "lighter";
+    g.globalAlpha = 0.72 + S.boostAmt * 0.16;
+    g.drawImage(S.glowRed, x - 10, gy - 29 + bob, 22, 22);
+    g.globalAlpha = 0.48;
+    g.drawImage(S.glowRed, x - 1, gy - 24 + bob, 22, 11);
+    g.globalAlpha = 0.78;
+    g.drawImage(S.glowWhite, x + CAR_W - 10, gy - 25 + bob, 22, 18);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "source-over";
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Main Scene Composition (Crisp Fine-Pixel Buffer)
+   * ------------------------------------------------------------------ */
+  function render(t) {
+    var g = S.g, L = S.L, BW = L.BW, BH = L.BH, HZ = L.HZ;
+    var world = S.world, i, x;
+
+    g.globalCompositeOperation = "source-over";
+    g.globalAlpha = 1;
+
+    // 1. Golden-coral-pink sunset sky + turquoise tropical ocean base
+    g.drawImage(S.sky, 0, 0);
+
+    // 2. Two parallax layers of sunlit cumulus clouds
+    var cf = S.cloudsFar;
+    var cfo = ((Math.floor(t * 2.2 + world * 0.004) % cf.width) + cf.width) % cf.width;
+    for (x = -cfo; x < BW; x += cf.width) g.drawImage(cf, x, 0);
+
+    var cn = S.cloudsNear;
+    var cno = ((Math.floor(t * 4.4 + world * 0.010) % cn.width) + cn.width) % cn.width;
+    for (x = -cno; x < BW; x += cn.width) g.drawImage(cn, x, 0);
+
+    // 3. Tropical sky life (pink flamingos/pelicans, seagulls, Vice helicopter)
+    drawSkyLife(g, t);
+
+    // 4. Distant Vice City Art Deco skyline (right-center horizon, very slow parallax)
+    var sk = S.skyline;
+    var sko = ((Math.floor(world * 0.012) % sk.width) + sk.width) % sk.width;
+    for (x = -sko; x < BW; x += sk.width) g.drawImage(sk, x, HZ - sk.height + 1);
+
+    // 5. Distant cruise ship + ocean shimmer (horizon down to bridge)
+    drawOceanWaves(g, t, world, HZ + 2, L.roadTop - 4, false);
+    drawCruiseShip(g, t);
+
+    // 6. Mid-distance Florida Keys palm islands (animated swaying palms)
+    drawKeyIslands(g, t, world);
+
+    // 7. Animated bay watercraft (speedboats with foam wakes, sailboat, jet-ski)
+    drawWatercraft(g, t);
+
+    // 8. Ocean shimmer & concrete arched bridge piers dipping into the bay below deck
+    drawOceanWaves(g, t, world, L.deckBot + 1, BH, true);
+    drawBridgeUnderstructure(g, t, world);
+
+    // 9. Causeway palms + green interstate overhead highway sign gantries
+    drawGantriesAndCausewayPalms(g, t, world);
+
+    // 10. Far concrete bridge parapet (with rail slits showing shimmering bay)
+    var rt = L.roadTop;
+    g.fillStyle = "#e8c8a7"; // warm sunlit concrete top rail
+    g.fillRect(0, rt - 6, BW, 1);
+    g.fillStyle = "#bfa8a0";
+    g.fillRect(0, rt - 5, BW, 2);
+    g.fillStyle = "#7a7085";
+    g.fillRect(0, rt - 3, BW, 3);
+    var postOff = Math.floor(world) % 10;
+    g.fillStyle = "#564f66";
+    for (x = -postOff; x < BW; x += 10) {
+      g.fillRect(x, rt - 5, 2, 5);
+    }
+
+    // 11. Tall curved highway streetlights (far parapet)
+    drawStreetlights(g, world);
+
+    // 12. Overseas Highway warm sunlit concrete/asphalt deck
     var rg = g.createLinearGradient(0, rt, 0, L.roadBot);
-    rg.addColorStop(0, "#44195c");
-    rg.addColorStop(0.15, "#2e1446");
-    rg.addColorStop(1, "#22103a");
+    rg.addColorStop(0, "#4b4254");
+    rg.addColorStop(0.35, "#3e3748");
+    rg.addColorStop(1, "#332e3d");
     g.fillStyle = rg;
     g.fillRect(0, rt, BW, L.roadBot - rt);
-    // neon edge lines
-    g.fillStyle = "#ff4fd8";
-    g.fillRect(0, rt, BW, 1);
-    g.fillStyle = "#7a2a8a";
+
+    // Subtle scrolling asphalt grain texture
+    var grainSpan = 36;
+    var goff = Math.floor(world) % grainSpan;
+    for (var gy = rt + 3; gy < L.roadBot - 2; gy += 3) {
+      var shift = (gy * 13) % grainSpan;
+      g.fillStyle = (gy & 1) ? "rgba(255,215,175,0.06)" : "rgba(18,14,26,0.16)";
+      for (x = -((goff + shift) % grainSpan); x < BW; x += grainSpan) {
+        g.fillRect(x, gy, 4, 1);
+      }
+    }
+
+    // Bridge concrete expansion joints every LAMP_SPAN
+    var j0 = Math.floor(world / LAMP_SPAN) - 1;
+    var j1 = Math.floor((world + BW) / LAMP_SPAN) + 1;
+    for (var ji = j0; ji <= j1; ji++) {
+      var jx = Math.round(ji * LAMP_SPAN - world);
+      if (jx < -2 || jx > BW + 2) continue;
+      g.fillStyle = "#231e2c";
+      g.fillRect(jx, rt, 1, L.roadBot - rt);
+      g.fillStyle = "#625a6e";
+      g.fillRect(jx + 1, rt, 1, L.roadBot - rt);
+    }
+
+    // Far side shoulder & oncoming dashed lane line
+    g.fillStyle = "#f0e5da";
     g.fillRect(0, rt + 1, BW, 1);
-    g.fillStyle = "#ff8a3d";
+    var dashOff = Math.floor(world) % 34;
+    var farLaneY = Math.round((rt + L.medianY) * 0.5) - 1;
+    g.fillStyle = "#f2c657";
+    for (x = -dashOff; x < BW; x += 34) g.fillRect(x, farLaneY, 15, 1);
+
+    // Oncoming traffic on the far side of the concrete median
+    for (i = 0; i < S.oncoming.length; i++) {
+      drawTrafficCar(g, S.oncoming[i], L.medianY - 2, -1, t);
+    }
+
+    // 13. Concrete Jersey median barrier with amber reflectors
+    var my = L.medianY;
+    g.fillStyle = "#f0d4b8"; // sunlit concrete top
+    g.fillRect(0, my - 3, BW, 1);
+    g.fillStyle = "#baa59e"; // beveled upper wall
+    g.fillRect(0, my - 2, BW, 2);
+    g.fillStyle = "#7b7082"; // lower wall
+    g.fillRect(0, my, BW, 2);
+    g.fillStyle = "#3f384a"; // base shadow
+    g.fillRect(0, my + 2, BW, 1);
+    var refOff = Math.floor(world) % 32;
+    g.fillStyle = "#ffc857";
+    for (x = -refOff; x < BW; x += 32) g.fillRect(x, my - 2, 2, 1);
+
+    // Near side yellow inner line, dashed white passing-lane line, white shoulder line
+    g.fillStyle = "#f5c44e";
+    g.fillRect(0, my + 3, BW, 1);
+    var nearDashY = Math.round(my + 3 + (L.roadBot - (my + 3)) * 0.45);
+    g.fillStyle = "#f7efe6";
+    for (x = -dashOff; x < BW; x += 34) g.fillRect(x, nearDashY, 16, 1);
+    g.fillStyle = "#efe6dc";
     g.fillRect(0, L.roadBot - 2, BW, 1);
-    // road sheen streaks (sun reflection)
-    for (i = 0; i < 4; i++) {
-      var shx = Math.round(((i * 197 - world * 1.0) % (BW + 80) + BW + 80) % (BW + 80) - 40);
-      g.fillStyle = "rgba(255,120,190,0.12)";
-      g.fillRect(shx, rt + 3 + i * 2, 40, 1);
-    }
-    // dashed lane
-    var DASH = 30, dOn = 16;
-    var dofs = Math.floor(world) % DASH;
-    for (x = -dofs; x < BW; x += DASH) {
-      g.fillStyle = "#ffd3f3";
-      g.fillRect(x, L.lane, dOn, 1);
-      g.fillStyle = "rgba(255,120,220,0.5)";
-      g.fillRect(x, L.lane + 1, dOn, 1);
+
+    // 14. Slower same-direction cars we overtake (behind Audi's hero lane)
+    for (i = 0; i < S.overtake.length; i++) {
+      drawTrafficCar(g, S.overtake[i], L.overtakeLane + 3, 1, t);
     }
 
-    // oncoming car on the far lane
-    if (S.oncoming) drawOncoming(g, S.oncoming, L.lane - 1);
+    // 15. Hero Matte-Black Tuned Audi Coupe + Misha & Dasha
+    drawAudi(g, S.carX, L.ground, t, world);
 
-    // ---- the Audi ----
-    drawCar(g, S.carX, L.ground, t);
-
-    // hearts
+    // 16. Floating pixel pink hearts drifting back in the slipstream
     for (i = 0; i < S.hearts.length; i++) {
       var h = S.hearts[i];
-      var a = h.life < 0.3 ? h.life / 0.3 : Math.max(0, 1 - (h.life - h.max * 0.6) / (h.max * 0.4));
+      var a = h.life < 0.28 ? h.life / 0.28 : Math.max(0, 1 - (h.life - h.max * 0.6) / (h.max * 0.4));
       g.globalAlpha = clamp(a, 0, 1);
-      pixelHeart(g, Math.round(h.x + Math.sin(h.life * 4 + h.ph) * 2), Math.round(h.y), 1, "#ff3d6e", "#ffd0dc", null);
+      pixelHeart(
+        g,
+        Math.round(h.x + Math.sin(h.life * 4.2 + h.ph) * 2.2),
+        Math.round(h.y),
+        1,
+        "#ff4f86",
+        "#ffd4e3",
+        "#c9265c"
+      );
     }
     g.globalAlpha = 1;
 
-    // ---- near railing + girder ----
+    // 17. Foreground sunlit concrete bridge girder fascia + fast-scrolling rail posts
     var rb = L.roadBot;
-    g.fillStyle = "#14051e";
-    g.fillRect(0, rb, BW, 14);
-    var p10 = Math.floor(world * 1.15) % 10;
-    for (x = -p10; x < BW; x += 10) {
-      g.fillStyle = "#0d0314";
-      g.fillRect(x, rb - 4, 2, 6);
-      g.fillStyle = "#ff6fb8";
-      g.fillRect(x, rb - 4, 2, 1);
+    g.fillStyle = "#e8c8a7"; // sunlit concrete top curb
+    g.fillRect(0, rb, BW, 1);
+    g.fillStyle = "#bfa8a0";
+    g.fillRect(0, rb + 1, BW, 3);
+    g.fillStyle = "#8a7c87";
+    g.fillRect(0, rb + 4, BW, 4);
+    g.fillStyle = "#5c5368"; // underside lip
+    g.fillRect(0, rb + 8, BW, 3);
+
+    // Fast-scrolling concrete foreground guard-rail posts
+    var fgSpan = 18;
+    var fgOff = Math.floor(world * 1.12) % fgSpan;
+    for (x = -fgOff; x < BW; x += fgSpan) {
+      g.fillStyle = "#6c6278";
+      g.fillRect(x, rb - 3, 3, 4);
+      g.fillStyle = "#f5d7b8";
+      g.fillRect(x + 2, rb - 3, 1, 3);
     }
-    g.fillStyle = "#3d1552";
-    g.fillRect(0, rb - 4, BW, 1);
-    g.fillStyle = "#ff2e88";
-    g.fillRect(0, rb + 3, BW, 1);
-    g.fillStyle = "#5a1a66";
-    g.fillRect(0, rb + 4, BW, 1);
-    // truss pattern under deck
-    var p16 = Math.floor(world) % 16;
-    g.fillStyle = "#2a0a3a";
-    for (x = -p16; x < BW; x += 16) {
-      for (var j = 0; j < 7; j++) {
-        g.fillRect(x + j, rb + 6 + j, 1, 1);
-        g.fillRect(x + 14 - j, rb + 6 + j, 1, 1);
+    g.fillStyle = "#d9bca2";
+    g.fillRect(0, rb - 3, BW, 1);
+
+    // 18. Subtle aerodynamic speed streaks ONLY during turbo boost
+    if (S.lines.length > 0) {
+      for (i = 0; i < S.lines.length; i++) {
+        var ln = S.lines[i];
+        g.fillStyle = ln.c === 0
+          ? "rgba(255,246,232,0.42)"
+          : ln.c === 1
+          ? "rgba(255,204,112,0.40)"
+          : "rgba(96,238,232,0.34)";
+        g.fillRect(Math.round(ln.x), ln.y, Math.round(ln.len), 1);
       }
-    }
-    g.fillStyle = "#ff2e88";
-    g.fillRect(0, rb + 13, BW, 1);
-
-    // speed lines
-    for (i = 0; i < S.lines.length; i++) {
-      var ln = S.lines[i];
-      g.fillStyle = ln.c === 0 ? "rgba(255,255,255,0.55)" : ln.c === 1 ? "rgba(255,120,220,0.6)" : "rgba(120,240,255,0.5)";
-      g.fillRect(Math.round(ln.x), ln.y, Math.round(ln.len), 1);
-    }
-
-    // boost tint
-    if (S.boostAmt > 0.02) {
-      g.fillStyle = "rgba(255,40,140," + (S.boostAmt * 0.08).toFixed(3) + ")";
-      g.fillRect(0, 0, BW, BH);
     }
   }
 
   /* ------------------------------------------------------------------ *
-   * HUD text (full-res, crisp)
+   * GTA VI Sunset HUD (Monocraft 9px grid, crisp outlines, zero chroma blur)
    * ------------------------------------------------------------------ */
   function textWidth(ctx, str, size) {
-    var u = size / 12;
+    var u = Math.max(1, Math.round(size / 9));
     var parts = str.split("\u2764");
     var w = 0;
     for (var i = 0; i < parts.length; i++) {
@@ -1003,54 +2393,55 @@
         cx += Math.round(ctx.measureText(parts[i]).width);
       }
       if (i < parts.length - 1) {
-        if (heartCols) pixelHeart(ctx, cx + u, y + 3 * u, u, heartCols[0], heartCols[1], null);
-        else pixelHeart(ctx, cx + u, y + 3 * u, u, col, null, null);
+        var hy = y + Math.round(u * 2);
+        if (heartCols) pixelHeart(ctx, cx + u, hy, u, heartCols[0], heartCols[1], heartCols[2]);
+        else pixelHeart(ctx, cx + u, hy, u, col, null, null);
         cx += 9 * u;
       }
     }
   }
 
   function fitText(ctx, str, size, maxW) {
+    size = snap9(size);
     ctx.font = size + "px " + S.font;
     var w = textWidth(ctx, str, size);
-    while (w > maxW && size > 12) {
-      size -= 12;
+    while (w > maxW && size > 9) {
+      size -= 9;
       ctx.font = size + "px " + S.font;
       w = textWidth(ctx, str, size);
     }
     return { w: w, size: size };
   }
 
-  // opts: col, out, shadow, chroma, align, alpha, maxW
-  function neonText(ctx, str, x, y, size, o) {
+  function viceText(ctx, str, x, y, size, o) {
     str = String(str).replace(/\u2764\uFE0F?/g, "\u2764");
     var maxW = o.maxW || S.W * 0.92;
-    ctx.font = size + "px " + S.font;
-    var w = textWidth(ctx, str, size);
-    while (w > maxW && size > 12) {
-      size -= 12;
-      ctx.font = size + "px " + S.font;
-      w = textWidth(ctx, str, size);
-    }
-    var u = Math.max(1, Math.round(size / 12));
+    var fit = fitText(ctx, str, size, maxW);
+    size = fit.size;
+    var w = fit.w;
+    var u = Math.max(1, Math.round(size / 9));
+    var ou = Math.max(1, Math.round(u * 0.72));
     var x0 = o.align === "left" ? x : o.align === "right" ? x - w : x - w / 2;
-    x0 = Math.round(x0); y = Math.round(y);
+    x0 = Math.round(x0);
+    y = Math.round(y);
     var parts = str.split("\u2764");
+
     ctx.save();
     ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
     ctx.textBaseline = "top";
     ctx.textAlign = "left";
-    var out = o.out || "#1a0424";
+    ctx.font = size + "px " + S.font;
+
+    var out = o.out || "#1c1026";
     if (o.shadow) {
-      drawRun(ctx, parts, x0 + 2 * u, y + 2 * u, u, o.shadow, null);
-      drawRun(ctx, parts, x0 + 3 * u, y + 3 * u, u, out, null);
+      drawRun(ctx, parts, x0 + ou * 2, y + ou * 2, u, out, null);
+      drawRun(ctx, parts, x0 + ou, y + ou * 2, u, o.shadow, null);
     }
     var dirs = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
-    for (var i = 0; i < 8; i++) drawRun(ctx, parts, x0 + dirs[i][0] * u, y + dirs[i][1] * u, u, out, null);
-    if (o.chroma) {
-      drawRun(ctx, parts, x0 - u, y, u, o.chroma, null);
+    for (var i = 0; i < 8; i++) {
+      drawRun(ctx, parts, x0 + dirs[i][0] * ou, y + dirs[i][1] * ou, u, out, null);
     }
-    drawRun(ctx, parts, x0, y, u, o.col || "#fff", ["#ff3d6e", "#ffd0dc", "#c4184a"]);
+    drawRun(ctx, parts, x0, y, u, o.col || "#fff6eb", ["#ff5c93", "#ffd6e6", "#b8245c"]);
     ctx.restore();
     return { w: w, size: size, u: u };
   }
@@ -1062,91 +2453,116 @@
     if (t > b - fo) v = Math.min(v, (b - t) / fo);
     return clamp(v, 0, 1);
   }
-  function neonFlicker(t, start) {
-    var d = t - start;
-    if (d < 0) return 0;
-    if (d < 0.5) return (Math.sin(d * 90) > 0.1 || d > 0.38) ? 1 : 0.15;
-    return Math.random() < 0.006 ? 0.4 : 1;
-  }
 
   function drawHud(t) {
     var ctx = S.ctx, W = S.W, H = S.H, fs = S.fs, dpr = S.dpr;
     var sa = S.safe;
-    var padL = Math.round(Math.max(sa.l * dpr, 0) + 16 * dpr), padR = Math.round(Math.max(sa.r * dpr, 0) + 16 * dpr);
+    var padL = Math.round(Math.max(sa.l * dpr, 0) + 16 * dpr);
+    var padR = Math.round(Math.max(sa.r * dpr, 0) + 16 * dpr);
     var padB = Math.round(Math.max(sa.b * dpr, 0) + 12 * dpr);
     var cx = Math.round(W / 2);
-    var wob = Math.round(Math.sin(t * 2.2) * 1) * Math.max(1, fs.L / 12);
     var A;
 
-    // 1) ЭПИЛОГ + 2035 • КАЛИФОРНИЯ
-    A = fadeWin(t, 0.4, 7.2, 0.3, 0.8);
+    // 1) 0.4s..7.2s: «ЭПИЛОГ» + «2035 • ВЕЙС-СИТИ, США»
+    A = fadeWin(t, 0.4, 7.2, 0.45, 0.85);
     if (A > 0) {
-      neonText(ctx, "ЭПИЛОГ", cx, Math.round(H * 0.09) + wob, fs.L, { col: "#ffe9fb", shadow: "#ff2e88", chroma: "#38f3ff", alpha: A * neonFlicker(t, 0.4) });
-      var A2 = fadeWin(t, 1.6, 7.2, 0.6, 0.8);
-      if (A2 > 0) neonText(ctx, "2035 • КАЛИФОРНИЯ", cx, Math.round(H * 0.09) + fs.L + Math.round(fs.M * 0.5), fs.M, { col: "#7ff6ff", shadow: "#7a1a9a", alpha: A2 });
+      viceText(ctx, "ЭПИЛОГ", cx, Math.round(H * 0.085), fs.L, {
+        col: "#fff6eb", shadow: "#ff5c93", out: "#1c1026", alpha: A
+      });
+      var A2 = fadeWin(t, 1.3, 7.2, 0.55, 0.85);
+      if (A2 > 0) {
+        viceText(ctx, "2035 • ВЕЙС-СИТИ, США", cx, Math.round(H * 0.085) + fs.L + Math.round(fs.M * 0.45), fs.M, {
+          col: "#ffc452", shadow: "#ff5c93", out: "#1c1026", alpha: A2
+        });
+      }
     }
-    // 2) ДАША ❤ МИША
-    A = fadeWin(t, 8.0, 14.0, 0.25, 0.8);
+
+    // 2) 8.0s..14.0s: «ДАША ❤ МИША»
+    A = fadeWin(t, 8.0, 14.0, 0.45, 0.85);
     if (A > 0) {
-      neonText(ctx, "ДАША \u2764 МИША", cx, Math.round(H * 0.12) + wob, fs.L, { col: "#ffe9fb", shadow: "#ff2e88", chroma: "#38f3ff", alpha: A * neonFlicker(t, 8.0) });
+      viceText(ctx, "ДАША \u2764 МИША", cx, Math.round(H * 0.11), fs.L, {
+        col: "#fff6eb", shadow: "#ff5c93", out: "#1c1026", alpha: A
+      });
     }
-    // 3) final state
+
+    // 3) 14.6s+: «ДАША ❤ МИША» + typewriter «11 лет вместе… и весь мир впереди»
     if (t > 14.6) {
       var Af = clamp((t - 14.6) / 0.8, 0, 1);
-      neonText(ctx, "ДАША \u2764 МИША", cx, Math.round(H * 0.07), fs.M, { col: "#ffe9fb", shadow: "#ff2e88", chroma: "#38f3ff", alpha: Af });
-      var line = "11 лет вместе… и это только начало";
+      viceText(ctx, "ДАША \u2764 МИША", cx, Math.round(H * 0.075), fs.M, {
+        col: "#fff6eb", shadow: "#ff5c93", out: "#1c1026", alpha: Af
+      });
+      var line = "11 лет вместе… и весь мир впереди";
       var n = Math.min(line.length, Math.floor((t - 15.2) * 16));
       if (n > 0) {
         var shown = line.slice(0, n);
-        var cursor = n < line.length || Math.floor(t * 2) % 2 === 0 ? "_" : " ";
-        var full = fitText(ctx, line, fs.M, W * 0.92);
+        var cursor = (n < line.length || Math.floor(t * 2) % 2 === 0) ? "_" : " ";
+        var full = fitText(ctx, line, fs.M, W * 0.90);
         var lx = Math.round(cx - full.w / 2);
-        neonText(ctx, shown + cursor, lx, Math.round(H * 0.07) + fs.M + Math.round(fs.M * 0.6), full.size, { col: "#ffd27a", shadow: "#a0186a", align: "left", maxW: W * 2 });
+        viceText(ctx, shown + cursor, lx, Math.round(H * 0.075) + fs.M + Math.round(fs.M * 0.55), full.size, {
+          col: "#ffc452", shadow: "#7a2458", out: "#1c1026", align: "left", maxW: W * 2
+        });
       }
     }
 
-    // speedometer
+    // Bottom-right crisp speedometer (КМ/Ч + segmented teal -> gold -> coral RPM bar)
     var kmh = Math.round(S.kmh);
     var spSize = fs.L;
-    var lab = fs.S;
-    ctx.font = lab + "px " + S.font;
+    var labSize = fs.S;
+    ctx.font = labSize + "px " + S.font;
     var labW = Math.round(ctx.measureText("КМ/Ч").width);
     var rightX = W - padR;
     var baseY = H - padB - spSize;
-    var spCol = S.boostAmt > 0.5 ? "#ff6fb8" : "#ffe9fb";
-    neonText(ctx, "КМ/Ч", rightX, baseY + spSize - lab, lab, { col: "#7ff6ff", align: "right" });
-    var numInfo = neonText(ctx, String(kmh), rightX - labW - Math.round(lab * 0.5), baseY, spSize, { col: spCol, shadow: "#ff2e88", chroma: "#38f3ff", align: "right" });
-    // segmented gauge above
-    var segs = 14, u = Math.max(2, Math.round(spSize / 12));
+    var spCol = S.boostAmt > 0.55 ? "#ffc452" : "#fff6eb";
+
+    viceText(ctx, "КМ/Ч", rightX, baseY + spSize - labSize, labSize, {
+      col: "#2be4dc", out: "#1c1026", align: "right"
+    });
+    viceText(ctx, String(kmh), rightX - labW - Math.round(labSize * 0.45), baseY, spSize, {
+      col: spCol, shadow: "#ff5c93", out: "#1c1026", align: "right"
+    });
+
+    // Segmented teal -> gold -> coral RPM bar above speedometer
+    var segs = 14;
+    var u = Math.max(2, Math.round(spSize / 15));
     var segW = u * 2, segH = u * 3, gap = u;
     var gw = segs * (segW + gap) - gap;
     var gx = rightX - gw, gy = baseY - segH - u * 3;
-    var frac = clamp((S.kmh - 60) / (VMAX + 10 - 60), 0, 1);
+    var frac = clamp((S.kmh - 80) / (VMAX + 8 - 80), 0, 1);
     var lit = Math.round(frac * segs);
     for (var i = 0; i < segs; i++) {
       var sx = gx + i * (segW + gap);
-      var hgt = Math.round(segH * (0.5 + 0.5 * i / (segs - 1)));
-      ctx.fillStyle = "#1a0424";
+      var hgt = Math.round(segH * (0.48 + 0.52 * i / (segs - 1)));
+      ctx.fillStyle = "#1c1026";
       ctx.fillRect(sx - u, gy + segH - hgt - u, segW + 2 * u, hgt + 2 * u);
-      ctx.fillStyle = i < lit ? (i < segs * 0.45 ? "#38f3ff" : i < segs * 0.75 ? "#ffd27a" : i < segs - 2 ? "#ff6fb8" : "#ff2a48") : "#3a1648";
+      if (i < lit) {
+        ctx.fillStyle = i < segs * 0.43 ? "#2be4dc"
+          : i < segs * 0.72 ? "#ffc452"
+          : i < segs - 2 ? "#ff8a5c"
+          : "#ff5c93";
+      } else {
+        ctx.fillStyle = "rgba(44,28,58,0.72)";
+      }
       ctx.fillRect(sx, gy + segH - hgt, segW, hgt);
     }
-    void numInfo;
 
-    // hint
-    if (!S.everBoosted || t - S.lastBoostT < 2.5) {
-      if (t > 2 && Math.floor(t * 1.6) % 2 === 0 && !S.everBoosted) {
-        var touch = S.isTouch;
-        neonText(ctx, touch ? "ЗАЖМИ ЭКРАН — ГАЗ!" : "ЗАЖМИ ПРОБЕЛ ИЛИ ЭКРАН — ГАЗ!", padL, H - padB - fs.S, fs.S, { col: "#ffe9fb", shadow: "#7a1a9a", align: "left", maxW: W * 0.55 });
-      }
-    }
-    if (S.boostAmt > 0.6) {
-      neonText(ctx, "ТУРБО", padL, H - padB - fs.S, fs.S, { col: "#ff6fb8", shadow: "#38f3ff", align: "left", alpha: Math.floor(t * 8) % 2 ? 1 : 0.6 });
+    // Bottom-left boost hint / active turbo badge
+    if (S.boostAmt > 0.55) {
+      viceText(ctx, "ТУРБО", padL, H - padB - fs.S, fs.S, {
+        col: "#ff5c93", shadow: "#ffc452", out: "#1c1026", align: "left",
+        alpha: Math.floor(t * 7) % 2 ? 1 : 0.72
+      });
+    } else if (!S.everBoosted && t > 1.8) {
+      var msg = S.isTouch ? "ЗАЖМИ ЭКРАН — ГАЗ!" : "ЗАЖМИ ПРОБЕЛ ИЛИ ЭКРАН — ГАЗ!";
+      var blinkCol = Math.sin(t * 3.2) > 0 ? "#fff6eb" : "#ffd670";
+      viceText(ctx, msg, padL, H - padB - fs.S, fs.S, {
+        col: blinkCol, shadow: "#69285a", out: "#1c1026", align: "left",
+        maxW: W * 0.62, alpha: 1
+      });
     }
   }
 
   /* ------------------------------------------------------------------ *
-   * Frame
+   * Main Frame Loop (Crisp Nearest-Neighbor Blit, Zero VHS/Chroma/Scanlines)
    * ------------------------------------------------------------------ */
   function frame(now) {
     if (!S) return;
@@ -1157,66 +2573,41 @@
     dt = Math.min(dt, 0.05);
     S.t += dt;
     var t = S.t;
-    if (S.keyBoost || S.ptrBoost) S.lastBoostT = t;
 
     update(dt);
     render(t);
-    updateAudio();
+    updateAudio(t);
 
-    var ctx = S.ctx, L = S.L, s = L.s, W = S.W, H = S.H;
-    // camera wobble + shake (in device px, multiples keep pixels crisp)
-    var wobX = Math.round(Math.sin(t * 0.9) * s * 0.6);
-    var wobY = Math.round(Math.sin(t * 1.7) * s * 0.4);
-    var sh = S.boostAmt * s * 1.4;
-    var shX = Math.round((Math.random() - 0.5) * 2 * sh), shY = Math.round((Math.random() - 0.5) * 2 * sh);
-    var ox = -L.M * s + wobX + shX, oy = -L.M * s + wobY + shY;
-    var dw = L.BW * s, dh = L.BH * s;
+    var ctx = S.ctx, L = S.L, s = L.s;
+    // Cinematic gentle camera breathing (snapped to integer pixel multiples of s)
+    var wobX = Math.round(Math.sin(t * 0.72) * 1.35) * s;
+    var wobY = Math.round(Math.sin(t * 1.25) * 0.95) * s;
+    var boostHum = S.boostAmt > 0.45 && Math.sin(t * 43) > 0.72 ? s : 0;
+    var ox = -L.M * s + wobX;
+    var oy = -L.M * s + wobY + boostHum;
+    var dw = L.BW * s;
+    var dh = L.BH * s;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
-    var ca = Math.round((1 + S.boostAmt * 2) * S.dpr);
-    if (ca > 0 && !S.noFx) {
-      var gr = S.fxR.getContext("2d"), gb = S.fxB.getContext("2d");
-      gr.globalCompositeOperation = "copy"; gr.drawImage(S.buf, 0, 0);
-      gr.globalCompositeOperation = "multiply"; gr.fillStyle = "#ff0000"; gr.fillRect(0, 0, L.BW, L.BH);
-      gb.globalCompositeOperation = "copy"; gb.drawImage(S.buf, 0, 0);
-      gb.globalCompositeOperation = "multiply"; gb.fillStyle = "#00ffff"; gb.fillRect(0, 0, L.BW, L.BH);
-      ctx.drawImage(S.fxB, ox - ca, oy, dw, dh);
-      ctx.globalCompositeOperation = "lighter";
-      ctx.drawImage(S.fxR, ox + ca, oy, dw, dh);
-      ctx.globalCompositeOperation = "source-over";
-    } else {
-      ctx.drawImage(S.buf, ox, oy, dw, dh);
-    }
-
-    // VHS tracking glitch band
-    if (S.glitch > 0) {
-      var bandH = Math.max(s * 2, Math.round(H * 0.04));
-      var by = Math.round(((S.glitchT * 997) % 1) * (H - bandH));
-      var shift = Math.round((Math.random() - 0.5) * s * 6);
-      ctx.drawImage(S.canvas, 0, by, W, bandH, shift, by, W, bandH);
-      ctx.fillStyle = "rgba(255,255,255,0.08)";
-      ctx.fillRect(0, by, W, Math.max(1, s));
-    }
-    // rolling scanline bar
-    var rollY = Math.round(((t * 0.12) % 1) * (H + 200) - 100);
-    ctx.fillStyle = "rgba(255,200,255,0.035)";
-    ctx.fillRect(0, rollY, W, Math.round(H * 0.06));
-
-    ctx.drawImage(S.overlay, 0, 0);
+    ctx.drawImage(S.buf, ox, oy, dw, dh);
 
     drawHud(t);
   }
 
   /* ------------------------------------------------------------------ *
-   * Input
+   * Input & Lifecycle
    * ------------------------------------------------------------------ */
   function isBoostKey(e) {
     var k = e.key, c = e.code;
-    return k === " " || k === "Spacebar" || c === "Space" || k === "ArrowUp" || c === "ArrowUp" || c === "KeyW" || k === "w" || k === "W" || k === "ц" || k === "Ц" || k === "ArrowRight";
+    return k === " " || k === "Spacebar" || c === "Space" ||
+      k === "ArrowUp" || c === "ArrowUp" ||
+      c === "KeyW" || k === "w" || k === "W" || k === "ц" || k === "Ц" ||
+      k === "ArrowRight" || c === "ArrowRight";
   }
+
   function onKeyDown(e) {
     if (!S) return;
     if (e.key === "Escape" || e.key === "Esc") {
@@ -1235,14 +2626,15 @@
       toggleMute();
       return;
     }
-    // swallow everything else so the game underneath doesn't react
     if (e.key !== "Tab") e.stopPropagation();
   }
+
   function onKeyUp(e) {
     if (!S) return;
     if (isBoostKey(e)) { e.preventDefault(); S.keyBoost = false; }
     e.stopPropagation();
   }
+
   function onPointerDown(e) {
     if (!S) return;
     if (e.target && e.target.closest && e.target.closest("button")) return;
@@ -1252,10 +2644,15 @@
     resumeAudio();
     if (e.cancelable) e.preventDefault();
   }
+
   function onPointerUp(e) {
     if (!S) return;
-    if (S.ptrId == null || e.pointerId === S.ptrId) { S.ptrBoost = false; S.ptrId = null; }
+    if (S.ptrId == null || e.pointerId === S.ptrId) {
+      S.ptrBoost = false;
+      S.ptrId = null;
+    }
   }
+
   function onTouchStart(e) {
     if (!S) return;
     S.isTouch = true;
@@ -1263,10 +2660,12 @@
     if (e.cancelable) e.preventDefault();
     if (!window.PointerEvent) { S.ptrBoost = true; resumeAudio(); }
   }
+
   function onTouchEnd(e) {
     if (!S) return;
     if (!window.PointerEvent && (!e.touches || e.touches.length === 0)) S.ptrBoost = false;
   }
+
   function onBlur() { if (S) { S.keyBoost = false; S.ptrBoost = false; } }
   function onVis() {
     if (!S) return;
@@ -1296,23 +2695,27 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * DOM
+   * DOM Buttons (GTA VI sunset pixel frame, Monocraft 18px, >=44px touch)
    * ------------------------------------------------------------------ */
-  function makeButton(label, side) {
+  function makeButton(label, side, isIcon) {
     var b = document.createElement("button");
     b.type = "button";
     b.textContent = label;
-    var font = S.font;
+    var font = isIcon
+      ? S.font + ', "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'
+      : S.font;
     var pos = side === "left"
       ? "left:12px;left:max(12px, calc(env(safe-area-inset-left) + 8px));"
       : "right:12px;right:max(12px, calc(env(safe-area-inset-right) + 8px));";
+    var pad = isIcon ? "padding:0 10px;" : "padding:0 14px;";
     b.style.cssText =
       "position:absolute;top:12px;top:max(12px, calc(env(safe-area-inset-top) + 8px));" + pos +
-      "z-index:2;min-height:44px;min-width:44px;padding:0 16px;margin:0;" +
-      "font-family:" + font + ";font-size:24px;line-height:24px;letter-spacing:0;" +
-      "color:#ffe9fb;background:rgba(26,4,36,0.72);border:3px solid #ff4fd8;border-radius:0;" +
-      "box-shadow:3px 3px 0 #38f3ff, 0 0 0 3px #1a0424;" +
-      "text-shadow:2px 2px 0 #7a0a5a;cursor:pointer;-webkit-tap-highlight-color:transparent;" +
+      "z-index:2;display:inline-flex;align-items:center;justify-content:center;" +
+      "min-height:44px;min-width:44px;" + pad + "margin:0;" +
+      "font-family:" + font + ";font-size:18px;line-height:18px;letter-spacing:0;" +
+      "color:#fff6eb;background:rgba(28,16,38,0.78);border:3px solid #ff5c93;border-radius:0;" +
+      "box-shadow:3px 3px 0 #ffc452, 0 0 0 3px #1c1026;" +
+      "text-shadow:2px 2px 0 #1c1026;cursor:pointer;-webkit-tap-highlight-color:transparent;" +
       "touch-action:manipulation;user-select:none;-webkit-user-select:none;outline:none;";
     b.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
     b.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
@@ -1325,19 +2728,48 @@
       if (typeof onExit === "function") S.onExit = onExit;
       return;
     }
+    var t0 = +opts.t0 || 0;
     S = {
       onExit: typeof onExit === "function" ? onExit : null,
       font: fontFamily(),
-      t: +opts.t0 || 0, last: 0, raf: 0,
-      world: 0, v: 0, kmh: opts.t0 ? CRUISE : 120, boostAmt: 0, wheelRot: 0,
-      keyBoost: false, ptrBoost: false, ptrId: null, everBoosted: false, lastBoostT: -99,
-      lines: [], lineAcc: 0, hearts: [], heartTimer: 0.8,
-      oncoming: null, oncomingTimer: 3.5,
-      glitch: 0, glitchT: 4,
-      carX: 0, muted: readMuted(), audio: null,
+      t: t0,
+      last: 0,
+      raf: 0,
+      world: t0 * CRUISE * 2.05,
+      v: 0,
+      kmh: opts.boost ? VMAX - 2 : (t0 ? CRUISE : 138),
+      boostAmt: opts.boost ? 1 : 0,
+      wasBoosting: !!opts.boost,
+      wheelRot: t0 * 35,
+      jointBump: 0,
+      backfireT: opts.boost ? 0.28 : 0,
+      keyBoost: !!opts.boost,
+      ptrBoost: false,
+      ptrId: null,
+      everBoosted: !!opts.boost,
+      seeded: false,
+      flocks: [],
+      gulls: [],
+      heli: null,
+      cruiseShip: null,
+      boats: [],
+      oncoming: [],
+      oncomingTimer: 2.2,
+      overtake: [],
+      overtakeTimer: 3.4,
+      hearts: [],
+      heartTimer: 0.75,
+      lines: [],
+      lineAcc: 0,
+      carX: 0,
+      muted: readMuted(),
+      audio: null,
       isTouch: !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches),
-      W: 0, H: 0, dpr: 1
+      W: 0,
+      H: 0,
+      dpr: 1
     };
+
     try {
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     } catch (e) { /* ignore */ }
@@ -1347,37 +2779,46 @@
     root.setAttribute("role", "dialog");
     root.setAttribute("aria-label", "Эпилог 2035");
     root.style.cssText =
-      "position:fixed;inset:0;left:0;top:0;right:0;bottom:0;z-index:80;background:#000;overflow:hidden;" +
+      "position:fixed;inset:0;left:0;top:0;right:0;bottom:0;z-index:80;background:#1c1026;overflow:hidden;" +
       "touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;";
+
     var canvas = document.createElement("canvas");
-    canvas.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges;";
+    canvas.style.cssText =
+      "position:absolute;left:0;top:0;width:100%;height:100%;display:block;" +
+      "image-rendering:pixelated;image-rendering:crisp-edges;";
     root.appendChild(canvas);
+
     var probe = document.createElement("div");
-    probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:0;height:0;" +
+    probe.style.cssText =
+      "position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:0;height:0;" +
       "padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);";
     root.appendChild(probe);
-    S.root = root; S.canvas = canvas; S.probe = probe;
+
+    S.root = root;
+    S.canvas = canvas;
+    S.probe = probe;
     S.ctx = canvas.getContext("2d");
 
-    var back = makeButton("✕ НАЗАД", "left");
+    var back = makeButton("✕ НАЗАД", "left", false);
     back.setAttribute("aria-label", "Назад");
     back.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); exit(); });
     root.appendChild(back);
-    var snd = makeButton("", "right");
-    snd.style.fontSize = "24px";
+
+    var snd = makeButton("", "right", true);
     snd.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); toggleMute(); });
     root.appendChild(snd);
-    S.backBtn = back; S.soundBtn = snd;
+
+    S.backBtn = back;
+    S.soundBtn = snd;
     applyMute();
 
     (document.body || document.documentElement).appendChild(root);
 
     S.car = buildCarSprite();
-    S.glowRed = glowSprite(32, "255,40,70", 0.9);
-    S.glowWhite = glowSprite(32, "220,240,255", 0.8);
-    S.glowPink = glowSprite(32, "255,110,210", 0.75);
-    S.glowCyan = glowSprite(32, "90,240,255", 0.7);
-    S.glowMag = glowSprite(32, "255,40,200", 0.6);
+    S.glowRed = glowSprite(32, "255,44,72", 0.85);
+    S.glowBlue = glowSprite(32, "46,162,255", 0.85);
+    S.glowWhite = glowSprite(32, "228,246,255", 0.78);
+    S.glowGold = glowSprite(32, "255,212,118", 0.72);
 
     resize();
 
@@ -1403,12 +2844,10 @@
       l[0].addEventListener(l[1], l[2], l[3]);
     }
 
-    // start() is normally called from a click → safe to create audio here
     initAudio();
     resumeAudio();
-    try { if (document.fonts && document.fonts.load) document.fonts.load("12px " + S.font); } catch (e) { /* ignore */ }
+    try { if (document.fonts && document.fonts.load) document.fonts.load("18px " + S.font); } catch (e) { /* ignore */ }
 
-    if (opts.boost) { S.keyBoost = true; S.boostAmt = 1; S.kmh = VMAX - 4; }
     S.raf = requestAnimationFrame(frame);
   }
 

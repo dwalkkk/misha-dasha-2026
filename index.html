@@ -2,6 +2,9 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -9,7 +12,7 @@
   <meta name="theme-color" content="#111626" />
   <title>ДАША ❤️ МИША — Игра о нашем 2026</title>
 
-  <link rel="stylesheet" href="styles.css?v=32" />
+  <link rel="stylesheet" href="styles.css?v=35" />
 </head>
 <body>
   <!-- ======================== ОВЕРЛЕЙ: ПЕРЕВЕРНИ ТЕЛЕФОН ======================== -->
@@ -52,7 +55,7 @@
             <button id="btn-start" class="pixel-btn pixel-btn-gold title-start-btn" type="button">
               <span class="btn-arrow">▶</span> НАЧАТЬ
             </button>
-            <button id="btn-title-music" class="pixel-btn pixel-btn-light pixel-btn-sm title-music-btn" type="button" title="Новогодняя музыка">🎵 ЗВУК</button>
+            <button id="btn-title-music" class="pixel-btn pixel-btn-light pixel-btn-sm title-music-btn is-music-on" type="button" title="Звуки природы">🔊 ЗВУК</button>
           </div>
         </div>
         <p class="title-progress" id="title-progress">пройдено 0 из 59 воспоминаний • 12 глав</p>
@@ -74,7 +77,7 @@
       </aside>
 
       <div id="trail-top-right" class="trail-top-right">
-        <button id="btn-trail-music" class="trail-sq-btn" type="button" title="Музыка" aria-label="Музыка">🎵</button>
+        <button id="btn-trail-music" class="trail-sq-btn is-music-on" type="button" title="Звук" aria-label="Звук">🔊</button>
         <button id="btn-trail-finale" class="trail-sq-btn" type="button" title="Финал" aria-label="Финал">♥</button>
         <button id="btn-trail-home" class="trail-sq-btn" type="button" title="На стартовый экран" aria-label="На старт">◀</button>
       </div>
@@ -109,7 +112,7 @@
           </div>
         </div>
         <div class="hud-right">
-          <button id="btn-music-toggle" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button" title="Новогодняя музыка">🎵 ЗВУК</button>
+          <button id="btn-music-toggle" class="pixel-btn pixel-btn-xs pixel-btn-dark is-music-on" type="button" title="Звуки природы">🔊 ЗВУК</button>
           <button id="btn-map-places" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button">МЕСТА</button>
           <button id="btn-map-finale" class="pixel-btn pixel-btn-xs pixel-btn-gold" type="button">ФИНАЛ ❤</button>
         </div>
@@ -321,7 +324,7 @@
           <button id="btn-letter-back" class="pixel-btn pixel-btn-light pixel-btn-sm" type="button">К СЕРДЦУ</button>
           <button id="btn-letter-epilogue" class="pixel-btn pixel-btn-dark pixel-btn-sm" type="button">ЭПИЛОГ 2035 ▶</button>
         </div>
-        <p class="letter-credits">Шрифт Monocraft (OFL) • звуки Kenney и OpenGameArt (CC0) • «Leaves in the wind» — Gravity Sound (CC BY 4.0)</p>
+        <p class="letter-credits">Шрифт MinecraftPixel / Pixeloid (SIL OFL 1.1) • звуки природы и шагов: Gravity Sound, Lukas Beck, Bob Smaude (CC BY 4.0), TinyWorlds, FractalStudios, Kenney (CC0) — см. media/sfx/CREDITS.md</p>
       </div>
     </div>
 
@@ -476,13 +479,14 @@
     <div id="scene-transition" class="scene-transition" aria-hidden="true"></div>
   </div>
 
-  <script src="pixelkit.js?v=32"></script>
-  <script src="sprites.js?v=32"></script>
-  <script src="interiors.js?v=32"></script>
-  <script src="minigames.js?v=32"></script>
-  <script src="trail.js?v=32"></script>
-  <script src="data.js?v=32"></script>
-  <script src="epilogue.js?v=32"></script>
-  <script src="app.js?v=32"></script>
+  <script src="pixelkit.js?v=35"></script>
+  <script src="sprites.js?v=35"></script>
+  <script src="interiors.js?v=35"></script>
+  <script src="minigames.js?v=35"></script>
+  <script src="trail.js?v=35"></script>
+  <script src="data.js?v=35"></script>
+  <script src="media/sfx/sfx-data.js?v=35"></script>
+  <script src="epilogue.js?v=35"></script>
+  <script src="app.js?v=35"></script>
 </body>
 </html>

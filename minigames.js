@@ -14,52 +14,21 @@
   let active = null;
   let audioCtx = null;
 
-  /* ==================== РЕТРО 16-БИТ ЗВУКИ (Web Audio) ==================== */
-  function playTone(freq, dur, type, vol, slideTo) {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = type || "triangle";
-      osc.frequency.setValueAtTime(freq, now);
-      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-      gain.gain.setValueAtTime(vol || 0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + dur);
-    } catch {}
+  /* ==================== ОРГАНИЧНЫЕ ЗВУКИ (без синтетических пищалок) ==================== */
+  function playTone() {
+    // Синтетические 8-битные пищалки отключены
   }
 
   const SFX = {
-    tap: () => playTone(260, 0.06, "square", 0.045, 420),
-    stepL: () => playTone(180, 0.05, "triangle", 0.07, 110),
-    stepR: () => playTone(230, 0.05, "triangle", 0.07, 140),
-    splash: () => {
-      playTone(440, 0.09, "sine", 0.06, 760);
-      setTimeout(() => playTone(620, 0.08, "triangle", 0.05, 880), 45);
-    },
-    shake: () => playTone(320 + Math.random() * 160, 0.05, "square", 0.04, 180),
-    rep: () => {
-      playTone(523, 0.09, "square", 0.055, 659);
-      setTimeout(() => playTone(784, 0.12, "square", 0.05), 60);
-    },
-    perfect: () => {
-      playTone(659, 0.08, "square", 0.06);
-      setTimeout(() => playTone(880, 0.1, "square", 0.06), 55);
-      setTimeout(() => playTone(1174, 0.14, "triangle", 0.06), 110);
-    },
-    miss: () => playTone(150, 0.14, "sawtooth", 0.055, 95),
-    win: () => {
-      [523, 659, 784, 1046].forEach((f, i) => {
-        setTimeout(() => playTone(f, 0.16, "square", 0.055), i * 85);
-      });
-    },
+    tap: () => { if (window.__playFoley) window.__playFoley("clink", 0.14); },
+    stepL: () => { if (window.__playFoley) window.__playFoley("step_wood", 0.14); },
+    stepR: () => { if (window.__playFoley) window.__playFoley("step_wood", 0.14); },
+    splash: () => { if (window.__playFoley) window.__playFoley("clink", 0.16); },
+    shake: () => { if (window.__playFoley) window.__playFoley("whoosh", 0.14); },
+    rep: () => { if (window.__playFoley) window.__playFoley("clink", 0.18); },
+    perfect: () => { if (window.__playFoley) window.__playFoley("clink", 0.2); },
+    miss: () => { if (window.__playFoley) window.__playFoley("whoosh", 0.12); },
+    win: () => { if (window.__playFoley) window.__playFoley("paper", 0.2); },
   };
 
   /* ==================== ПИКСЕЛЬНЫЕ ЭФФЕКТЫ И ХЕЛПЕРЫ ==================== */
@@ -2439,7 +2408,7 @@
         if (f.life <= 0) { active.floats.splice(i, 1); continue; }
         ctx.save();
         ctx.globalAlpha = Math.min(1, f.life * 1.4);
-        ctx.font = '24px "Monocraft", "ArkPixel", monospace';
+        ctx.font = '24px "MinecraftPixel", monospace';
         ctx.textAlign = "center";
         const fx = Math.round(f.x * 2);
         const fy = Math.round(f.y * 2);

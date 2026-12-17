@@ -102,7 +102,8 @@
     emote: null,
     car: null,
     swing: null,
-    trailCar: { s: null, off: 72, driving: false, col: "#c23b4a", facingLeft: false },
+    gymLive: null,
+    trailCar: { s: null, off: 72, driving: false, col: "#c23b4a", facingLeft: false, dir8: 0 },
 
     // Состояние тропинки 2026 (стиль референс-видео)
     trail: {
@@ -370,7 +371,7 @@
       hideChapterBanner();
       if (window.CrispText) window.CrispText.clear();
       state.emote = null;
-      Sfx.updateWind(false, 0);
+      if (name !== "title") Sfx.updateNature("none");
       Sfx.stopEngine();
     }
     clearInputs();
@@ -588,6 +589,7 @@
         drawOutlinedNameTag(ctx, DATA.meta.boyName || "Миша", mishaX + 8 * sc - snapCamX - 2, charY - snapCamY - 6);
         drawOutlinedNameTag(ctx, DATA.meta.girlName || "Даша", dashaX + 8 * sc - snapCamX + 2, charY - snapCamY - 6);
       }
+      Sfx.updateNature("winter", 0.30);
 
       state.titleAnimId = requestAnimationFrame(draw);
     }
@@ -653,8 +655,8 @@
     }
 
     function snapFontPx(size) {
-      // Monocraft: 1em = 9 пикселей шрифта → чётко только на кратных 9 px
-      return 9 * Math.max(1, Math.round(((size || 12) * k * 0.75) / 9));
+      // MinecraftPixel: 1em = 9 пикселей шрифта → идеальная резкость на кратных 9 px (9, 18, 27, 36)
+      return 9 * Math.max(1, Math.round(((size || 12) * k * 0.78) / 9));
     }
 
     function drawPixelBorder(x, y, w, h, b, col) {
@@ -674,7 +676,7 @@
       const op = Math.max(1, Math.round(fontPx / 9));
       tctx.save();
       if (typeof o.alpha === "number") tctx.globalAlpha = Math.max(0, Math.min(1, o.alpha));
-      tctx.font = `${fontPx}px "Monocraft", "ArkPixel", monospace`;
+      tctx.font = `${fontPx}px "MinecraftPixel", monospace`;
       tctx.textAlign = o.align || "center";
       tctx.textBaseline = "alphabetic";
       if (o.outline !== false) {
@@ -701,7 +703,7 @@
       const sx = Math.round((wx - camX) * kx);
       const sy = Math.round((wy - camY) * ky);
       tctx.save();
-      tctx.font = `${fontPx}px "Monocraft", "ArkPixel", monospace`;
+      tctx.font = `${fontPx}px "MinecraftPixel", monospace`;
       tctx.textAlign = "center";
       tctx.textBaseline = "alphabetic";
       const tw = Math.ceil(tctx.measureText(text).width);
@@ -727,7 +729,7 @@
       const sx = Math.round((wx - camX) * kx);
       const topSy = Math.round((topWy - camY) * ky);
       tctx.save();
-      tctx.font = `${fontPx}px "Monocraft", "ArkPixel", monospace`;
+      tctx.font = `${fontPx}px "MinecraftPixel", monospace`;
       tctx.textAlign = "center";
       tctx.textBaseline = "alphabetic";
       const w1 = line1 ? Math.ceil(tctx.measureText(line1).width) : 0;
@@ -759,20 +761,24 @@
 
   function drawOutlinedNameTag(ctx, text, cx, y) {
     ctx.save();
-    ctx.font = '700 13px "Monocraft", "ArkPixel", monospace';
+    ctx.font = '700 9px "MinecraftPixel", monospace';
     ctx.textAlign = "center";
-    ctx.lineJoin = "round";
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#17141a";
-    ctx.strokeText(text, Math.round(cx), Math.round(y));
+    const sx = Math.round(cx);
+    const sy = Math.round(y);
+    ctx.fillStyle = "#17141a";
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 1; oy++) {
+        if (ox || oy) ctx.fillText(text, sx + ox, sy + oy);
+      }
+    }
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(text, Math.round(cx), Math.round(y));
+    ctx.fillText(text, sx, sy);
     ctx.restore();
   }
 
   function drawNameplate(ctx, text, cx, y) {
     ctx.save();
-    ctx.font = '14px "Monocraft", "ArkPixel", monospace';
+    ctx.font = '14px "MinecraftPixel", monospace';
     ctx.textAlign = "center";
     const padX = 7;
     const tw = ctx.measureText(text).width;
@@ -792,7 +798,7 @@
 
   function drawTinyTag(ctx, text, cx, cy, borderCol, textCol) {
     ctx.save();
-    ctx.font = '12px "Monocraft", "ArkPixel", monospace';
+    ctx.font = '12px "MinecraftPixel", monospace';
     ctx.textAlign = "center";
     const w = ctx.measureText(text).width + 12;
     const h = 17;
@@ -808,115 +814,27 @@
     ctx.restore();
   }
 
-  /* ==================== ДИНАМИЧЕСКАЯ 16-БИТНАЯ МУЗЫКА И SFX (Web Audio) ==================== */
+  /* ==================== ЖИВАЯ ПРИРОДА И РЕАЛЬНЫЙ ФОЛИ-ЗВУК (БЕЗ МУЗЫКИ И ПИЩАЛОК) ====================
+     Многошинная архитектура (audio-design skill): Master -> Ambience (ветер, листва, птицы, вода) / Footsteps / SFX.
+     Поддерживает и http://, и прямое открытие file:// за счёт base64-реестра window.SFX_DATA! */
+  const STORAGE_MUTE = "md2026_mute_v33";
+  function readSoundOn() {
+    try { return localStorage.getItem(STORAGE_MUTE) !== "1"; } catch { return true; }
+  }
+  function saveSoundOn(on) {
+    try { localStorage.setItem(STORAGE_MUTE, on ? "0" : "1"); } catch {}
+  }
+
   const ambientMusic = {
-    on: false,
+    on: readSoundOn(),
     ctx: null,
-    timerId: null,
-    step: 0,
-    // Трек 1: Уютная зимняя музыкальная шкатулка (Title / Medvedevo / Calendar / Finale)
-    winter: [
-      523.25, 659.25, 783.99, 987.77, 783.99, 659.25, 587.33, 493.88,
-      440.00, 523.25, 659.25, 783.99, 659.25, 523.25, 587.33, 0,
-      523.25, 659.25, 880.00, 1046.5, 880.00, 783.99, 659.25, 587.33,
-      523.25, 493.88, 440.00, 523.25, 587.33, 659.25, 523.25, 0,
-    ],
-    // Трек 2: Бодрый ритм фитнес-клуба «Астрон»
-    gym: [
-      329.63, 0, 392.00, 440.00, 523.25, 0, 440.00, 392.00,
-      329.63, 392.00, 493.88, 523.25, 587.33, 523.25, 493.88, 392.00,
-      293.66, 0, 349.23, 440.00, 523.25, 0, 440.00, 349.23,
-      329.63, 392.00, 440.00, 523.25, 659.25, 587.33, 523.25, 0,
-    ],
-    // Трек 3: Напряжённый 16-битный босс-файт с Королёвой!
-    boss: [
-      220.00, 261.63, 329.63, 220.00, 246.94, 293.66, 349.23, 246.94,
-      220.00, 261.63, 392.00, 329.63, 293.66, 261.63, 246.94, 196.00,
-      220.00, 329.63, 440.00, 392.00, 349.23, 329.63, 293.66, 261.63,
-      246.94, 293.66, 349.23, 440.00, 523.25, 493.88, 440.00, 392.00,
-    ],
-    // Трек 4: Дворовая битва с гопниками (уличный бит 16-бит!)
-    brawl: [
-      196.00, 0, 233.08, 261.63, 293.66, 0, 261.63, 233.08,
-      196.00, 233.08, 293.66, 349.23, 392.00, 349.23, 293.66, 233.08,
-      174.61, 0, 220.00, 261.63, 293.66, 0, 261.63, 220.00,
-      196.00, 233.08, 261.63, 293.66, 392.00, 349.23, 293.66, 0,
-    ],
   };
 
-  function getActiveMusicTrack() {
-    if (state.yardQuest && (state.yardQuest.stage === "intro" || state.yardQuest.stage === "fight")) {
-      return "brawl";
-    }
-    if (state.schoolQuest && (state.schoolQuest.stage === "boss_intro" || state.schoolQuest.stage === "boss_fight")) {
-      return "boss";
-    }
-    if (state.interior && state.interior.landmark === "gym") return "gym";
-    return "winter";
-  }
-
-  function playMusicNote(freq, track) {
-    if (!freq || !ambientMusic.ctx || state.voicePlaying || (!memVideo.paused && !memVideo.muted)) return;
-    try {
-      const ac = ambientMusic.ctx;
-      const now = ac.currentTime;
-      const osc = ac.createOscillator();
-      const gain = ac.createGain();
-      if (track === "boss" || track === "brawl") {
-        osc.type = "square";
-        osc.frequency.setValueAtTime(freq, now);
-        gain.gain.setValueAtTime(0.032, now);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
-        osc.connect(gain);
-        gain.connect(ac.destination);
-        osc.start(now);
-        osc.stop(now + 0.24);
-      } else if (track === "gym") {
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(freq, now);
-        gain.gain.setValueAtTime(0.045, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
-        osc.connect(gain);
-        gain.connect(ac.destination);
-        osc.start(now);
-        osc.stop(now + 0.36);
-      } else {
-        const osc2 = ac.createOscillator();
-        osc.type = "sine";
-        osc2.type = "triangle";
-        osc.frequency.setValueAtTime(freq, now);
-        osc2.frequency.setValueAtTime(freq * 2, now);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.04, now + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.82);
-        osc.connect(gain);
-        osc2.connect(gain);
-        gain.connect(ac.destination);
-        osc.start(now);
-        osc2.start(now);
-        osc.stop(now + 0.85);
-        osc2.stop(now + 0.85);
-      }
-    } catch {}
-  }
-
-  function playSfx(kind) {
-    if (!ambientMusic.on) return;
-    if (kind === "click") sqTone(520, 0.045, "triangle", 0.035, 680);
-    else if (kind === "horn") {
-      if (Sfx.has("horn")) { Sfx.play("horn", 0.5); return; }
-      sqTone(293.66, 0.14, "sawtooth", 0.045);
-      setTimeout(() => sqTone(369.99, 0.18, "sawtooth", 0.04), 90);
-    } else if (kind === "ach") {
-      [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => sqTone(f, 0.15, "square", 0.04), i * 75));
-    } else if (kind === "blip") {
-      sqTone(420 + Math.random() * 80, 0.025, "square", 0.018);
-    }
-  }
-
-  /* ==================== РЕАЛЬНЫЕ ЗВУКИ (шаги по поверхностям, ветер в деревьях, мотор) ====================
-     Файлы — из свободных библиотек CC0 (см. media/sfx/CREDITS.md). Воспроизведение через Web Audio (iPhone-friendly). */
-  const SFX_FILES = {
+  const DEFAULT_SFX_FILES = {
+    nature_summer: "media/sfx/wind_trees_loop.m4a",
+    nature_autumn: "media/sfx/wind_trees_loop.m4a",
+    nature_winter: "media/sfx/wind_trees_loop.m4a",
+    nature_pond: "media/sfx/wind_trees_loop.m4a",
     step_snow: [1, 2, 3, 4].map((n) => `media/sfx/step_snow_${n}.m4a`),
     step_grass: [1, 2, 3, 4].map((n) => `media/sfx/step_grass_${n}.m4a`),
     step_dirt: [1, 2, 3, 4].map((n) => `media/sfx/step_dirt_${n}.m4a`),
@@ -930,11 +848,29 @@
     firework: ["media/sfx/firework_1.m4a", "media/sfx/firework_2.m4a", "media/sfx/firework_3.m4a", "media/sfx/firework_crackle.m4a"],
   };
 
+  function getSfxCatalog() {
+    return Object.assign({}, DEFAULT_SFX_FILES, window.SFX_CATALOG || {});
+  }
+
+  function dataUriToArrayBuffer(uri) {
+    const comma = uri.indexOf(",");
+    const b64 = comma >= 0 ? uri.slice(comma + 1) : uri;
+    const bin = atob(b64);
+    const len = bin.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+
   const Sfx = (function createSfx() {
     const buffers = new Map();
     const loading = new Map();
-    let windNode = null;
-    let windGain = null;
+    const lastPickIdx = new Map();
+    const natureLoops = new Map(); // key -> { node, gain, url }
+    let masterBus = null;
+    let ambienceBus = null;
+    let footstepBus = null;
+    let sfxBus = null;
     let engineNode = null;
     let engineGain = null;
     let lastStep = 0;
@@ -942,14 +878,57 @@
     function ac() { return ambientMusic.ctx; }
     function enabled() { return Boolean(ambientMusic.on && ac()); }
 
+    function ensureBuses() {
+      const c = ac();
+      if (!c) return false;
+      if (!masterBus) {
+        masterBus = c.createGain();
+        masterBus.gain.value = ambientMusic.on ? 1.0 : 0.0;
+        masterBus.connect(c.destination);
+
+        ambienceBus = c.createGain();
+        ambienceBus.gain.value = 1.0;
+        ambienceBus.connect(masterBus);
+
+        // Мягкий low-pass фильтр на шагах, чтобы убрать любые резкие щелчки
+        const stepLp = c.createBiquadFilter();
+        stepLp.type = "lowpass";
+        stepLp.frequency.value = 2550;
+        stepLp.Q.value = 0.6;
+        footstepBus = c.createGain();
+        footstepBus.gain.value = 1.0;
+        footstepBus.connect(stepLp);
+        stepLp.connect(masterBus);
+
+        sfxBus = c.createGain();
+        sfxBus.gain.value = 1.0;
+        sfxBus.connect(masterBus);
+      }
+      return true;
+    }
+
     function load(url) {
       if (!url) return Promise.resolve(null);
       if (buffers.has(url)) return Promise.resolve(buffers.get(url));
       if (loading.has(url)) return loading.get(url);
       const c = ac();
       if (!c) return Promise.resolve(null);
-      const p = fetch(url)
-        .then((r) => { if (!r.ok) throw new Error("sfx"); return r.arrayBuffer(); })
+
+      let abPromise;
+      if (window.SFX_DATA && window.SFX_DATA[url]) {
+        try {
+          abPromise = Promise.resolve(dataUriToArrayBuffer(window.SFX_DATA[url]));
+        } catch {
+          abPromise = Promise.reject(new Error("b64"));
+        }
+      } else {
+        abPromise = fetch(url).then((r) => {
+          if (!r.ok) throw new Error("sfx");
+          return r.arrayBuffer();
+        });
+      }
+
+      const p = abPromise
         .then((ab) => new Promise((res, rej) => c.decodeAudioData(ab, res, rej)))
         .then((b) => { buffers.set(url, b); return b; })
         .catch(() => null);
@@ -958,98 +937,142 @@
     }
 
     function list(name) {
-      const v = SFX_FILES[name];
+      const cat = getSfxCatalog();
+      const v = cat[name];
       if (!v) return [];
       return Array.isArray(v) ? v : [v];
     }
 
     function preloadAll() {
-      Object.keys(SFX_FILES).forEach((k) => list(k).forEach((u) => load(u)));
+      const cat = getSfxCatalog();
+      Object.keys(cat).forEach((k) => list(k).forEach((u) => load(u)));
     }
 
-    function playUrl(url, vol, rate) {
+    function pickNoRepeat(name) {
+      const l = list(name);
+      if (!l.length) return null;
+      if (l.length === 1) return l[0];
+      const prev = lastPickIdx.get(name);
+      let idx = Math.floor(Math.random() * l.length);
+      if (idx === prev) idx = (idx + 1) % l.length;
+      lastPickIdx.set(name, idx);
+      return l[idx];
+    }
+
+    function playUrl(url, vol, rate, bus) {
       const c = ac();
+      if (!c || !ensureBuses()) return null;
       const b = buffers.get(url);
-      if (!c || !b) { load(url); return null; }
+      if (!b) { load(url); return null; }
       const src = c.createBufferSource();
       src.buffer = b;
       src.playbackRate.value = rate || 1;
       const g = c.createGain();
       g.gain.value = vol;
       src.connect(g);
-      g.connect(c.destination);
+      g.connect(bus || sfxBus);
       src.start();
       return src;
     }
 
-    function pick(name) {
-      const l = list(name);
-      return l.length ? l[Math.floor(Math.random() * l.length)] : null;
-    }
-
-    function makeLoop(url) {
+    function makeLoop(url, bus) {
       const c = ac();
+      if (!c || !ensureBuses()) return null;
       const b = buffers.get(url);
-      if (!c || !b) { load(url); return null; }
+      if (!b) { load(url); return null; }
       const node = c.createBufferSource();
       node.buffer = b;
       node.loop = true;
       const gain = c.createGain();
       gain.gain.value = 0;
       node.connect(gain);
-      gain.connect(c.destination);
+      gain.connect(bus || ambienceBus);
       node.start();
-      return { node, gain };
+      return { node, gain, url };
+    }
+
+    function setMasterMute(muted) {
+      const c = ac();
+      if (c && masterBus) {
+        masterBus.gain.setTargetAtTime(muted ? 0 : 1.0, c.currentTime, 0.06);
+      }
     }
 
     return {
       preloadAll,
+      setMasterMute,
       has(name) { return list(name).some((u) => buffers.has(u)); },
       step(surface) {
         if (!enabled()) return;
         const now = performance.now();
-        if (now - lastStep < 110) return;
+        if (now - lastStep < 245) return;
         lastStep = now;
         const name = list(`step_${surface}`).length ? `step_${surface}` : "step_grass";
-        const u = pick(name);
-        if (u) playUrl(u, 0.32, 0.9 + Math.random() * 0.2);
+        const u = pickNoRepeat(name);
+        // Мягкая вариация высоты (±6%) и громкости (±1.5 dB) без эффекта «пулемёта»
+        const rate = 0.94 + Math.random() * 0.12;
+        const vol = 0.14 + Math.random() * 0.045;
+        if (u) playUrl(u, vol, rate, footstepBus);
       },
       play(name, vol) {
         if (!enabled()) return;
-        const u = pick(name);
-        if (u) playUrl(u, vol == null ? 0.5 : vol, 0.95 + Math.random() * 0.1);
+        const u = pickNoRepeat(name);
+        if (u) playUrl(u, vol == null ? 0.16 : vol, 0.95 + Math.random() * 0.1, sfxBus);
+      },
+      foley(name, vol) {
+        if (!enabled()) return;
+        const key = list(name).length ? name : (list(`step_${name}`).length ? `step_${name}` : "step_leaves");
+        const u = pickNoRepeat(key);
+        if (u) playUrl(u, vol == null ? 0.14 : vol, 0.93 + Math.random() * 0.14, sfxBus);
+      },
+      updateNature(mode, baseLevel, pondWeight) {
+        const c = ac();
+        if (!c || !ensureBuses()) return;
+        const voiceDuck = (state.voicePlaying || (!memVideo.paused && !memVideo.muted)) ? 0.25 : 1.0;
+        ambienceBus.gain.setTargetAtTime(ambientMusic.on ? voiceDuck : 0, c.currentTime, 0.35);
+
+        const lv = baseLevel == null ? 0.34 : baseLevel;
+        const targets = {
+          nature_winter: (ambientMusic.on && mode === "winter") ? lv : 0,
+          nature_summer: (ambientMusic.on && mode === "summer") ? lv : 0,
+          nature_autumn: (ambientMusic.on && mode === "autumn") ? lv : 0,
+          nature_pond: (ambientMusic.on && (pondWeight || 0) > 0.01) ? Math.min(0.28, (pondWeight || 0) * 0.26) : 0,
+        };
+
+        Object.keys(targets).forEach((key) => {
+          const wantGain = targets[key];
+          const urls = list(key);
+          const url = urls[0];
+          if (!url) return;
+          let entry = natureLoops.get(key);
+          if (wantGain > 0.001 && !entry) {
+            entry = makeLoop(url, ambienceBus);
+            if (entry) natureLoops.set(key, entry);
+          }
+          if (entry) {
+            entry.gain.gain.setTargetAtTime(wantGain, c.currentTime, 0.75);
+            if (wantGain <= 0.001 && entry.gain.gain.value < 0.0015) {
+              try { entry.node.stop(); } catch {}
+              natureLoops.delete(key);
+            }
+          }
+        });
       },
       updateWind(on, level) {
-        const c = ac();
-        const url = SFX_FILES.wind;
-        if (!c || !url) return;
-        const want = Boolean(on && ambientMusic.on);
-        if (want && !windNode) {
-          const lp = makeLoop(url);
-          if (!lp) return;
-          windNode = lp.node;
-          windGain = lp.gain;
-        }
-        if (windGain) {
-          windGain.gain.setTargetAtTime(want ? level : 0, c.currentTime, 0.7);
-          if (!want && windGain.gain.value < 0.005) {
-            try { windNode.stop(); } catch {}
-            windNode = null;
-            windGain = null;
-          }
-        }
+        this.updateNature(on ? "winter" : "none", level || 0.30, 0);
       },
       startEngine() {
         const c = ac();
-        if (!enabled() || engineNode || !SFX_FILES.engine) return;
-        const lp = makeLoop(SFX_FILES.engine);
+        const url = list("engine")[0];
+        if (!enabled() || engineNode || !url) return;
+        const lp = makeLoop(url, sfxBus);
         if (!lp) return;
         engineNode = lp.node;
         engineGain = lp.gain;
-        engineGain.gain.setTargetAtTime(0.22, c.currentTime, 0.2);
+        engineGain.gain.setTargetAtTime(0.09, c.currentTime, 0.25);
       },
       setEngineSpeed(k) {
-        if (engineNode) engineNode.playbackRate.value = 0.75 + Math.max(0, Math.min(1, k)) * 0.85;
+        if (engineNode) engineNode.playbackRate.value = 0.78 + Math.max(0, Math.min(1, k)) * 0.75;
         else if (state.trailCar.driving || state.car) this.startEngine();
       },
       stopEngine() {
@@ -1062,6 +1085,16 @@
       },
     };
   })();
+  window.__playFoley = (name, vol) => Sfx.foley(name, vol);
+
+  function playSfx(kind) {
+    if (!ambientMusic.on) return;
+    if (kind === "horn") {
+      Sfx.play("horn", 0.14);
+    } else if (kind === "ach") {
+      Sfx.foley("paper", 0.16);
+    }
+  }
 
   function trailSurfaceAt(x, y, off) {
     const TW = window.TrailWorld;
@@ -1081,17 +1114,36 @@
     return "stone";
   }
 
-  function windLevelAt(x) {
+  function updateMapNatureAmbience() {
+    if (state.screen !== "map") {
+      Sfx.updateNature("none", 0, 0);
+      return;
+    }
+    if (state.interior) {
+      if (state.interior.landmark === "dasha_house") {
+        Sfx.updateNature("winter", 0.25, 0);
+      } else {
+        Sfx.updateNature("none", 0, 0);
+      }
+      return;
+    }
     const TW = window.TrailWorld;
-    if (!TW) return 0.2;
-    const season = TW.seasonAt(x);
-    if (season === "winter") return 0.34;
-    if (season === "autumn") return 0.3;
-    return 0.2;
+    if (!TW) {
+      Sfx.updateNature("winter", 0.30, 0);
+      return;
+    }
+    const season = TW.seasonAt(state.player.x);
+    const mode = season === "winter" ? "winter" : season === "autumn" ? "autumn" : "summer";
+    let pondW = 0;
+    if (TW.storyPoints && TW.storyPoints.juneBench) {
+      const d = Math.hypot(state.player.x - TW.storyPoints.juneBench.x, state.player.y - TW.storyPoints.juneBench.y);
+      if (d < 380) pondW = Math.max(0, 1 - d / 380);
+    }
+    Sfx.updateNature(mode, 0.34, pondW);
   }
 
   function syncMusicButtons() {
-    const label = ambientMusic.on ? "🔊 ИГРАЕТ" : "🎵 ЗВУК";
+    const label = ambientMusic.on ? "🔊 ЗВУК" : "🔇 ТИХО";
     ["btn-music-toggle", "btn-title-music"].forEach((id) => {
       const b = $(id);
       if (!b) return;
@@ -1100,43 +1152,47 @@
     });
     const tb = $("btn-trail-music");
     if (tb) {
-      tb.textContent = ambientMusic.on ? "🔊" : "🎵";
+      tb.textContent = ambientMusic.on ? "🔊" : "🔇";
       tb.classList.toggle("is-music-on", ambientMusic.on);
     }
   }
 
-  function toggleAmbientMusic() {
-    if (ambientMusic.on) {
-      ambientMusic.on = false;
-      if (ambientMusic.timerId) clearTimeout(ambientMusic.timerId);
-      ambientMusic.timerId = null;
-      syncMusicButtons();
-      return;
-    }
+  function ensureAudioUnlocked() {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       if (!ambientMusic.ctx) ambientMusic.ctx = new AC();
       if (ambientMusic.ctx.state === "suspended") ambientMusic.ctx.resume();
-      ambientMusic.on = true;
       Sfx.preloadAll();
-      syncMusicButtons();
-      const tick = () => {
-        if (!ambientMusic.on) return;
-        const tr = getActiveMusicTrack();
-        const notes = ambientMusic[tr] || ambientMusic.winter;
-        playMusicNote(notes[ambientMusic.step % notes.length], tr);
-        ambientMusic.step += 1;
-        const tempo = (tr === "boss" || tr === "brawl") ? 210 : tr === "gym" ? 300 : 460;
-        ambientMusic.timerId = setTimeout(tick, tempo);
-      };
-      tick();
+      Sfx.setMasterMute(!ambientMusic.on);
     } catch {}
+  }
+
+  ["pointerdown", "keydown", "touchstart", "click"].forEach((ev) => {
+    window.addEventListener(ev, ensureAudioUnlocked, { capture: true, passive: true });
+  });
+
+  function toggleAmbientMusic() {
+    if (ambientMusic.on) {
+      ambientMusic.on = false;
+      saveSoundOn(false);
+      Sfx.setMasterMute(true);
+      Sfx.updateNature("none", 0, 0);
+      Sfx.stopEngine();
+      syncMusicButtons();
+      return;
+    }
+    ambientMusic.on = true;
+    saveSoundOn(true);
+    ensureAudioUnlocked();
+    Sfx.setMasterMute(false);
+    syncMusicButtons();
   }
 
   if ($("btn-music-toggle")) $("btn-music-toggle").addEventListener("click", toggleAmbientMusic);
   if ($("btn-title-music")) $("btn-title-music").addEventListener("click", toggleAmbientMusic);
   if ($("btn-trail-music")) $("btn-trail-music").addEventListener("click", toggleAmbientMusic);
+  syncMusicButtons();
 
   /* ==================== ЭКРАН 2: ВЫСОКОПИКСЕЛЬНАЯ КАРТА МЕДВЕДЕВО → №30 → АСТРОН ==================== */
   function hashMap(x, y) {
@@ -1884,7 +1940,6 @@
         d.shownLen = nextLen;
         const txt = $("rpg-text");
         if (txt) txt.textContent = d.fullText.slice(0, d.shownLen);
-        if (d.shownLen % 4 === 0) playSfx("blip");
       }
     } else {
       d.timer -= dt;
@@ -2144,13 +2199,17 @@
       state.footprints = [];
       state.idleTime = 0;
       if (spot.landmark === "school") {
-        setSpeech("Садимся на Камчатку (последняя парта справа) — и урок начнётся 📚", 5, "misha", "happy");
+        setSpeech("Зайди в класс — Королёва уже ждёт у доски 😤", 4, "misha", "happy");
       } else if (spot.landmark === "dasha_house") {
-        setSpeech("Вот твой дом, ул. Мира, 18! Провожу тебя до подъезда №2 ❤️", 4.5, "misha", "love");
+        if (!state.gymDone.has("yard_gopniks")) {
+          startYardScenario();
+        } else {
+          setSpeech("Вот твой дом, ул. Мира, 18! Провожу тебя до подъезда №2 ❤️", 4.5, "misha", "love");
+        }
       } else if (spot.landmark === "kb_shop") {
         setSpeech("Так, газява и хрумки 🥤 — и на кассу!", 4.5, "dasha", "happy");
       } else {
-        setSpeech("Зашли в наш «Астрон»! Потыкай тренажёры 💪 или подойди к зеркалу 📸", 4.5, "dasha", "happy");
+        setSpeech("Зашли в наш «Астрон»! Тренируемся прямо в зале 💪 или к зеркалу 📸", 4.5, "dasha", "happy");
       }
       updateInteriorHud();
       updateQuestPill();
@@ -2180,6 +2239,7 @@
     runSceneTransition(() => {
       stopSchoolScenario();
       stopYardScenario();
+      stopGymLive();
       if (state.car) exitYardCar(true);
       if (state.swing) stopSwing();
       state.emote = null;
@@ -2205,11 +2265,18 @@
 
   /* ==================== ДВИЖОК ТРОПИНКИ 2026 (СТИЛЬ ВИДЕО) ==================== */
   const TRAIL_SPEED = 260;
+  const TRAIL_FREE_OFF = 75;
   const TRAIL_MAX_OFF = 100;
   const TRAIL_SPRING = 2.2;
   const TRAIL_OFF_Y_MIN = 125;
   const TRAIL_CAR_SPEED = 640;
   let lastTrailSaveTs = 0;
+
+  function vecToDir8(dx, dy, fallback) {
+    if (Math.hypot(dx, dy) < 0.001) return fallback == null ? 0 : fallback;
+    const a = Math.atan2(dy, dx);
+    return ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
+  }
 
   function syncPlayerToTrail() {
     if (!window.TrailWorld) return;
@@ -2369,11 +2436,14 @@
     tireTrackT = 0;
     state.trailPrints = state.trailPrints || [];
     const now = performance.now() / 1000;
-    [-16, 16].forEach((ox) => {
+    const dlen = Math.hypot(dxw, dyw) || 1;
+    const pxN = -dyw / dlen;
+    const pyN = dxw / dlen;
+    [-12, 12].forEach((side) => {
       state.trailPrints.push({
-        x: Math.round((p.x + ox) / 2) * 2,
-        y: Math.round((p.y + 2) / 2) * 2,
-        horiz: true,
+        x: Math.round((p.x + pxN * side) / 2) * 2,
+        y: Math.round((p.y + 2 + pyN * side) / 2) * 2,
+        horiz: Math.abs(dxw) >= Math.abs(dyw),
         flip: false,
         kind: kind === "snow" ? "tire_snow" : "tire_dirt",
         born: now,
@@ -2761,8 +2831,9 @@
       tr.targetOff = null;
       const ds = vDotT * moveSpeed * dt;
       let doff = vDotN * (driving ? TRAIL_SPEED * 1.3 : TRAIL_SPEED) * dt;
-      if (doff !== 0 && Math.sign(doff) === Math.sign(tr.off)) {
-        doff *= Math.max(0, 1 - Math.abs(tr.off) / TRAIL_MAX_OFF);
+      if (doff !== 0 && Math.sign(doff) === Math.sign(tr.off) && Math.abs(tr.off) > TRAIL_FREE_OFF) {
+        const over = (Math.abs(tr.off) - TRAIL_FREE_OFF) / (TRAIL_MAX_OFF - TRAIL_FREE_OFF);
+        doff *= Math.max(0, 1 - over);
       }
       tr.s = Math.max(80, Math.min(TW.length - 40, tr.s + ds));
       tr.off = Math.max(-TRAIL_MAX_OFF, Math.min(TRAIL_MAX_OFF, tr.off + doff));
@@ -2805,11 +2876,18 @@
       }
     }
 
-    // Мягкая пружина обратно к тропинке, когда игрок не тянет вбок (на машине — едва заметная)
-    if ((vLen <= 0.05 || Math.abs(vDotN) < 0.2) && tr.targetOff == null && !state.storyCutscene) {
-      const k = driving ? (vLen > 0.05 ? 0.9 : 0) : TRAIL_SPRING;
-      tr.off -= tr.off * Math.min(1, k * dt);
-      if (Math.abs(tr.off) < 0.3) tr.off = 0;
+    // Свободная зона ±75px без притяжения; при пересечении 75px (в коридоре 75..100px) мягко возвращает к отметке 75px
+    if (
+      Math.abs(tr.off) > TRAIL_FREE_OFF
+      && (vLen <= 0.05 || vDotN * Math.sign(tr.off) < 0.2)
+      && tr.targetOff == null
+      && !state.storyCutscene
+    ) {
+      const limit = Math.sign(tr.off) * TRAIL_FREE_OFF;
+      const excess = tr.off - limit;
+      const k = driving ? 1.4 : TRAIL_SPRING * 1.6;
+      tr.off -= excess * Math.min(1, k * dt);
+      if (Math.abs(tr.off - limit) < 0.35) tr.off = limit;
     }
 
     const pt = TW.pointAt(tr.s);
@@ -2881,12 +2959,35 @@
           }
         }
       }
+      if (!state.story.pond && spPts.juneBench && Math.hypot(p.x - spPts.juneBench.x, p.y - spPts.juneBench.y) < 42) {
+        state.story.pond = true;
+        saveStory();
+        playSfx("ach");
+        setSpeech("2 года вместе у нашего пруда… ❤️", 4, "dasha", "love");
+        for (let k = 0; k < 14; k++) {
+          const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
+          state.mapSparks.push({ x: spPts.juneBench.x, y: spPts.juneBench.y - 34, vx: Math.cos(ang) * 55, vy: Math.sin(ang) * 55 - 20, col: k % 2 ? "#ff4d6d" : "#ffe066", life: 1.0, heart: true, gravity: 45 });
+        }
+        updateQuestPill();
+      }
+      if (state.story.july === 2 && spPts.julyBench && Math.hypot(p.x - spPts.julyBench.x, p.y - spPts.julyBench.y) < 42) {
+        state.story.july = 3;
+        state.story.bag = [];
+        saveStory();
+        playSfx("ach");
+        setSpeech("Газява, хрумки и закат на нашей лавочке 🌅❤️", 4, "dasha", "love");
+        for (let k = 0; k < 14; k++) {
+          state.mapSparks.push({ x: spPts.julyBench.x + (Math.random() - 0.5) * 28, y: spPts.julyBench.y - 26, vx: (Math.random() - 0.5) * 45, vy: -35 - Math.random() * 25, col: k % 2 ? "#f5c242" : "#ff6b8b", life: 1.0, heart: k % 2 === 0, gravity: 40 });
+        }
+        updateQuestPill();
+      }
     }
 
     const dxw = p.x - oldX;
     const dyw = p.y - oldY;
     if (driving) {
       if (Math.abs(dxw) > 0.3) state.trailCar.facingLeft = dxw < 0;
+      if (Math.hypot(dxw, dyw) > 0.35) state.trailCar.dir8 = vecToDir8(dxw, dyw, state.trailCar.dir8);
       Sfx.setEngineSpeed(Math.min(1, Math.hypot(dxw, dyw) / Math.max(0.001, TRAIL_CAR_SPEED * dt)));
     }
     if (Math.hypot(dxw, dyw) > 0.4 * dt * 60) {
@@ -2990,7 +3091,11 @@
       const cp = trailCarPos();
       actors.push({
         y: cp.y + 2,
-        draw: (c) => S.drawCar(c, Math.round(cp.x / 2) * 2, Math.round(cp.y / 2) * 2, 2.4, tcar.col, tcar.facingLeft),
+        draw: (c) => {
+          const isWin = TW.seasonAt(cp.x) === "winter";
+          if (S.drawCar8) S.drawCar8(c, Math.round(cp.x / 2) * 2, Math.round(cp.y / 2) * 2, 2.4, tcar.col, tcar.dir8 || 0, { snow: isWin, people: false });
+          else S.drawCar(c, Math.round(cp.x / 2) * 2, Math.round(cp.y / 2) * 2, 2.4, tcar.col, tcar.facingLeft);
+        },
       });
     }
     if (cs && (cs.kind === "june_pond" || cs.kind === "july_bench")) {
@@ -3018,16 +3123,15 @@
         y: state.player.y + 4,
         draw: (c) => {
           const bob = state.player.frame !== 0 ? (Math.floor(t * 18) % 2) * 2 : 0;
-          S.drawCar(c, Math.round(state.player.x / 2) * 2, Math.round(state.player.y / 2) * 2 - bob, 2.4, tcar.col, tcar.facingLeft);
-          // Головы Миши и Даши в окнах машины
-          const hx = Math.round(state.player.x / 2) * 2;
-          const hy = Math.round(state.player.y / 2) * 2 - bob - 34;
-          const d = tcar.facingLeft ? -1 : 1;
-          c.fillStyle = "#5a3a24";
-          c.fillRect(hx + d * 4 - 4, hy, 8, 6);
-          c.fillStyle = "#14121a";
-          c.fillRect(hx - d * 10 - 4, hy, 8, 8);
-          S.drawPixelHeart(c, hx - 6, hy - 18 + Math.round(Math.sin(t * 6) * 2), 2, "#ff4d6d", "#ffd0d9");
+          const cx = Math.round(state.player.x / 2) * 2;
+          const cy = Math.round(state.player.y / 2) * 2 - bob;
+          const isWin = TW.seasonAt(state.player.x) === "winter";
+          if (S.drawCar8) {
+            S.drawCar8(c, cx, cy, 2.4, tcar.col, tcar.dir8 || 0, { snow: isWin, people: true });
+          } else {
+            S.drawCar(c, cx, cy, 2.4, tcar.col, tcar.facingLeft);
+          }
+          S.drawPixelHeart(c, cx - 6, cy - 52 + Math.round(Math.sin(t * 6) * 2), 2, "#ff4d6d", "#ffd0d9");
         },
       });
     } else {
@@ -3255,6 +3359,7 @@
     let lastCH = 0;
     let lastPS = 0;
     let lastWorldH = 0;
+    let lastIsInt = false;
 
     function getCurrentWorldH() {
       if (state.interior && state.interior.room) return state.interior.room.h;
@@ -3264,18 +3369,20 @@
     function resize() {
       const cw = canvas.clientWidth || window.innerWidth;
       const ch = canvas.clientHeight || window.innerHeight;
+      const isInt = Boolean(state.interior && state.interior.room);
       const wh = getCurrentWorldH();
-      const ps = pickPixelScale(ch, wh);
+      const ps = isInt ? Math.max(2, Math.min(3, pickPixelScale(ch, 900))) : pickPixelScale(ch, wh);
       lastCW = cw;
       lastCH = ch;
       lastPS = ps;
       lastWorldH = wh;
+      lastIsInt = isInt;
       const vw = Math.max(320, Math.round((cw * 2) / ps / 2) * 2);
       const vh = Math.max(180, Math.round((ch * 2) / ps / 2) * 2);
       canvas.width = vw;
       canvas.height = vh;
-      mapPixCanvas.width = vw / 2;
-      mapPixCanvas.height = vh / 2;
+      mapPixCanvas.width = isInt ? vw : vw / 2;
+      mapPixCanvas.height = isInt ? vh : vh / 2;
       CrispText.resizeText(cw, ch);
     }
     resize();
@@ -3290,9 +3397,10 @@
       }
       const cw = canvas.clientWidth || window.innerWidth;
       const ch = canvas.clientHeight || window.innerHeight;
+      const isInt = Boolean(state.interior && state.interior.room);
       const wh = getCurrentWorldH();
-      const ps = pickPixelScale(ch, wh);
-      if (cw !== lastCW || ch !== lastCH || ps !== lastPS || wh !== lastWorldH) {
+      const ps = isInt ? Math.max(2, Math.min(3, pickPixelScale(ch, 900))) : pickPixelScale(ch, wh);
+      if (cw !== lastCW || ch !== lastCH || ps !== lastPS || wh !== lastWorldH || isInt !== lastIsInt) {
         resize();
       }
       const dt = Math.min((ts - lastTs) / 1000, 0.05);
@@ -3313,6 +3421,8 @@
           updateYardCar(dt);
         } else if (state.swing) {
           updateSwing(dt);
+        } else if (state.gymLive) {
+          updateGymLive(dt);
         } else {
           updatePlayer(dt);
           updateEmote(dt);
@@ -3325,7 +3435,7 @@
       } else {
         updateTrailWalker(dt);
       }
-      Sfx.updateWind(state.screen === "map" && !state.interior, windLevelAt(state.player.x));
+      updateMapNatureAmbience();
       updateCamera(vw, vh, dt);
       updateProximitySpot();
       if (state.interior) {
@@ -3589,7 +3699,7 @@
         if (state.car) {
           best = carSpot;
         } else if (state.swing) {
-          best = { id: "yard_swing", kind: "swing", x: 181, y: 408, badge: "🎠 КАЧЕЛИ", title: "Жми, чтобы раскачать выше! (стрелки — слезть)", actionText: "РАСКАЧАТЬ" };
+          best = { id: "yard_swing", kind: "swing", x: 182, y: 346, badge: "🎠 КАЧЕЛИ", title: "Жми, чтобы раскачать выше! (стрелки — слезть)", actionText: "РАСКАЧАТЬ" };
         } else {
           const dCar = Math.hypot(state.player.x - carSpot.x, state.player.y - carSpot.y);
           if (dCar < 62 && dCar < bestDist) {
@@ -3597,6 +3707,18 @@
             bestDist = dCar;
           }
         }
+      }
+      if (state.gymLive) {
+        const g = state.gymLive;
+        best = {
+          id: "gym_live",
+          kind: "gym_live",
+          x: g.x,
+          y: g.y,
+          badge: `💪 ${g.title} • ${g.reps}/${g.goal}`,
+          title: "Жми Пробел / ❤ в зелёную зону! (стрелки — отойти)",
+          actionText: `ЖАТЬ ${g.reps}/${g.goal}`,
+        };
       }
       state.nearSpot = best;
       if (best) {
@@ -3730,6 +3852,10 @@
         pumpSwing();
         return;
       }
+      if (state.gymLive) {
+        hitGymLive();
+        return;
+      }
       if (state.nearSpot.kind === "yard_car") {
         startYardCar();
         return;
@@ -3790,35 +3916,8 @@
         state.cursorDay = 1;
         saveLastMonth(state.currentMonthIdx);
         showScreen("calendar");
-      } else if (state.nearSpot.kind === "minigame" && window.GymMiniGames) {
-        clearInputs();
-        window.GymMiniGames.open(state.nearSpot.gameId, (doneId, bubbleText) => {
-          state.gymDone.add(doneId);
-          state.story.aug = true;
-          saveStory();
-          state.celebrateTimer = 1.6;
-          for (let i = 0; i < 18; i++) {
-            const ang = (Math.PI * 2 * i) / 18;
-            state.mapSparks.push({
-              x: state.player.x,
-              y: state.player.y - 24,
-              vx: Math.cos(ang) * (50 + Math.random() * 60),
-              vy: Math.sin(ang) * (40 + Math.random() * 40) - 55,
-              col: ["#ffe07d", "#ff4d6d", "#7be088", "#72efdd"][i % 4],
-              life: 0.7 + Math.random() * 0.4,
-            });
-          }
-          updateInteriorHud();
-          updateQuestPill();
-          const roomGames = (state.interior.room.interactables || []).filter((i) => i.kind === "minigame");
-          const doneHere = roomGames.filter((g) => state.gymDone.has(g.gameId)).length;
-          if (state.interior.room.id === "gym" && doneHere >= roomGames.length && roomGames.length > 0) {
-            unlockAchievement("gym_master", "Легенды «Астрона» 💪");
-            setSpeech("Вся тренировка в «Астроне» пройдена! Пора к зеркалу 📸❤️", 5, "dasha", "love");
-          } else {
-            setSpeech(bubbleText || "Отличный подход! 💪❤️", 4.5, "misha", "happy");
-          }
-        });
+      } else if (state.nearSpot.kind === "minigame") {
+        startGymLive(state.nearSpot);
       } else if (state.nearSpot.kind === "flavor") {
         setSpeech(state.nearSpot.bubble || "Классное место ❤️", 3.6, "dasha", "happy");
       }
@@ -4136,7 +4235,7 @@
     ctx.translate(-camX, -camY);
 
     // Надписи улиц на асфальте
-    ctx.font = '15px "Monocraft", "ArkPixel", monospace';
+    ctx.font = '14px "MinecraftPixel", monospace';
     ctx.fillStyle = "rgba(225, 238, 255, 0.45)";
     ctx.textAlign = "left";
     ctx.fillText("п.г.т. МЕДВЕДЕВО * ул. Кирова", 90, 622);
@@ -4148,7 +4247,7 @@
       if (sp.kind === "building") {
         drawLandmarkSign(ctx, sp);
       } else {
-        ctx.font = '13px "Monocraft", "ArkPixel", monospace';
+        ctx.font = '12px "MinecraftPixel", monospace';
         ctx.textAlign = "center";
         ctx.fillStyle = "#fff8e8";
         ctx.fillText("30", sp.doorX, sp.doorY + 4);
@@ -4156,7 +4255,7 @@
     });
 
     busStops.forEach((bs) => {
-      ctx.font = '13px "Monocraft", "ArkPixel", monospace';
+      ctx.font = '12px "MinecraftPixel", monospace';
       ctx.textAlign = "center";
       const tw = ctx.measureText(bs.label).width + 12;
       const bx = Math.round(bs.x - tw / 2);
@@ -4175,7 +4274,7 @@
     const moving = b.active && (b.phase === "to_dasha" || b.phase === "to_astron" || b.phase === "to_medvedevo");
     const bounce = moving ? Math.round(Math.sin(t * 26)) * 2 : 0;
     const badgeY = Math.round(b.y - 68 + bounce);
-    ctx.font = '13px "Monocraft", "ArkPixel", monospace';
+    ctx.font = '12px "MinecraftPixel", monospace';
     ctx.textAlign = "center";
     ctx.fillStyle = "#141720";
     ctx.fillRect(Math.round(b.x - 16), badgeY - 12, 32, 16);
@@ -4206,9 +4305,9 @@
     const line1 = sp.label;
     const line2 = sp.place;
 
-    ctx.font = '14px "Monocraft", "ArkPixel", monospace';
+    ctx.font = '14px "MinecraftPixel", monospace';
     const w1 = ctx.measureText(line1).width;
-    ctx.font = '15px "Monocraft", "ArkPixel", monospace';
+    ctx.font = '14px "MinecraftPixel", monospace';
     const w2 = ctx.measureText(line2).width;
     const bw = Math.max(w1, w2) + 22;
     const bh = 38;
@@ -4222,11 +4321,11 @@
     ctx.strokeRect(bx, by, bw, bh);
 
     ctx.textAlign = "center";
-    ctx.font = '13px "Monocraft", "ArkPixel", monospace';
+    ctx.font = '12px "MinecraftPixel", monospace';
     ctx.fillStyle = isNear ? "#1b1d26" : "#ffe07d";
     ctx.fillText(line1, Math.round(sp.x), by + 15);
 
-    ctx.font = '15px "Monocraft", "ArkPixel", monospace';
+    ctx.font = '14px "MinecraftPixel", monospace';
     ctx.fillStyle = isNear ? "#3d2228" : "#f5f2ea";
     ctx.fillText(line2, Math.round(sp.x), by + 31);
     ctx.restore();
@@ -4493,69 +4592,24 @@
      Акт 1: Урок (передай записки за партой!) -> Кат-сцена -> Акт 2: Босс КОРОЛЁВА!
      ========================================================================== */
   function sqTone(freq, dur, type, vol, slideTo) {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!ambientMusic.ctx) ambientMusic.ctx = new AC();
-      if (ambientMusic.ctx.state === "suspended") ambientMusic.ctx.resume();
-      const now = ambientMusic.ctx.currentTime;
-      const osc = ambientMusic.ctx.createOscillator();
-      const gain = ambientMusic.ctx.createGain();
-      osc.type = type || "square";
-      osc.frequency.setValueAtTime(freq, now);
-      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-      gain.gain.setValueAtTime(vol || 0.05, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      osc.connect(gain);
-      gain.connect(ambientMusic.ctx.destination);
-      osc.start(now);
-      osc.stop(now + dur);
-    } catch {}
+    // 0 синтетических 8-битных осцилляторов — только живые органичные фоли-звуки!
+    if (!ambientMusic.on) return;
+    if (freq >= 400) Sfx.foley("clink", 0.13);
+    else if (slideTo && slideTo > freq) Sfx.foley("whoosh", 0.13);
+    else Sfx.foley("punch", 0.14);
   }
 
   function sqGunshotSfx(isUlt) {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!ambientMusic.ctx) ambientMusic.ctx = new AC();
-      if (ambientMusic.ctx.state === "suspended") ambientMusic.ctx.resume();
-      const ctx = ambientMusic.ctx;
-      const now = ctx.currentTime;
-      // 1. Хлёсткий шум пороха (белый шум через полосовой фильтр)
-      const len = Math.floor(ctx.sampleRate * (isUlt ? 0.14 : 0.08));
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.8);
-      const noise = ctx.createBufferSource();
-      noise.buffer = buf;
-      const filt = ctx.createBiquadFilter();
-      filt.type = "bandpass";
-      filt.frequency.setValueAtTime(isUlt ? 1100 : 1600, now);
-      const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(isUlt ? 0.14 : 0.09, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + (isUlt ? 0.14 : 0.08));
-      noise.connect(filt); filt.connect(nGain); nGain.connect(ctx.destination);
-      noise.start(now);
-      // 2. Низкий пробивной удар выстрела
-      const osc = ctx.createOscillator();
-      const oGain = ctx.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(isUlt ? 240 : 190, now);
-      osc.frequency.exponentialRampToValueAtTime(48, now + 0.07);
-      oGain.gain.setValueAtTime(isUlt ? 0.11 : 0.07, now);
-      oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-      osc.connect(oGain); oGain.connect(ctx.destination);
-      osc.start(now); osc.stop(now + 0.075);
-    } catch {}
+    if (!ambientMusic.on) return;
+    Sfx.foley("punch", isUlt ? 0.20 : 0.14);
   }
 
   function startSchoolScenario(startAt) {
-    clearInputs();
     state.schoolQuestPlayed = true;
-    const isBoss = startAt === "boss";
+    const isBoss = startAt !== "lesson";
     const sq = {
-      stage: isBoss ? "boss_intro" : "lesson_notes", // lesson_notes | boss_intro | boss_fight | boss_lost
-      timer: isBoss ? 2.1 : 0,
+      stage: isBoss ? "boss_fight" : "lesson_notes",
+      timer: 0,
 
       // Акт 1: Записки на уроке прямо за вашей партой (712, 468)
       noteProg: 0,
@@ -4570,7 +4624,7 @@
       bossY: 206,
       bossTargetX: 640,
       bossState: "idle",
-      bossTimer: 1.15,
+      bossTimer: 0.9,
       phase2: false,
       hurtFlash: 0,
       lastAttack: "",
@@ -4579,7 +4633,7 @@
 
       hp: 6,
       maxHp: 6,
-      invuln: 0,
+      invuln: 0.85,
       dashTimer: 0,
       dashCd: 0,
       dashVx: 0,
@@ -4840,10 +4894,10 @@
   }
 
   function updateSchoolScenario(dt) {
-    // Автозапуск бесшовного сценария при первом входе в класс!
+    // Без скриптов и телепортов: зашли в класс — Королёва сразу вступает в бой!
     if (!state.schoolQuest) {
-      if (!state.schoolQuestPlayed && Math.hypot(state.player.x - 712, state.player.y - 468) < 84) {
-        startSchoolScenario("lesson");
+      if (!state.gymDone.has("koroleva_boss") && state.player.x > 376) {
+        startSchoolScenario("boss");
       }
       return;
     }
@@ -5046,11 +5100,13 @@
       sqTone(140, 0.18, "sawtooth", 0.06, 85);
       sq.floats.push({ x: state.player.x, y: state.player.y - 36, text: "-1 ♥ ДВОЙКА!", color: "#ff4d6d", life: 0.95 });
       if (sq.hp <= 0) {
-        sq.stage = "boss_lost";
+        sq.hp = 4;
+        sq.invuln = 1.2;
         sq.enemyBullets = [];
         sq.lasers = [];
         sq.shockwaves = [];
-        sq.quote = "ПЕРЕСДАЧА ПРЯМО СЕЙЧАС!";
+        sq.floats.push({ x: state.player.x, y: state.player.y - 44, text: "+4 ♥ НЕ СДАЁМСЯ!", color: "#7be088", life: 1.1 });
+        setSpeech("Даша, держись — мы её сделаем! ❤️", 2.4, "misha", "battle");
       }
       syncSchoolScenarioHud();
     }
@@ -5391,17 +5447,172 @@
   }
 
   /* ==========================================================================
+     ТРЕНИРОВКА ПРЯМО В ЗАЛЕ «АСТРОН» (БЕЗ ОТДЕЛЬНЫХ ОКОН, В МАСШТАБЕ МИРА!)
+     ========================================================================== */
+  const GYM_DONE_BUBBLES = {
+    true_machine: "Огонь подход на жиме ногами! Ноги горят 🔥❤️",
+    bench: "Мощный жим лёжа! Даша подстраховала идеально 💪❤️",
+    treadmill: "Отличная пробежка на кардио! 🏃‍♀️✨",
+    kettlebell: "Та самая зелёная гиря покорена! 🟢💪",
+    bar: "Вкуснейшие протеиновые коктейли на двоих! 🥤❤️",
+  };
+
+  function startGymLive(spot) {
+    if (!spot || !spot.gameId) return;
+    state.emote = null;
+    state.player.target = null;
+    state.player.path = [];
+    state.player.pendingSpot = null;
+    state.gymLive = {
+      gameId: spot.gameId,
+      x: spot.x,
+      y: spot.y,
+      title: spot.shortLabel || "ПОДХОД",
+      reps: 0,
+      goal: 5,
+      cursor: 0.15,
+      dir: 1,
+      speed: 1.35,
+      lift: 0,
+      flash: 0,
+      t: 0,
+    };
+    window.__gymActive = spot.gameId;
+    window.__gymLift = 0;
+  }
+
+  function stopGymLive() {
+    state.gymLive = null;
+    window.__gymActive = null;
+    window.__gymLift = 0;
+  }
+
+  function hitGymLive() {
+    const g = state.gymLive;
+    if (!g) return;
+    const hit = g.cursor >= 0.28 && g.cursor <= 0.72;
+    if (hit) {
+      g.reps += 1;
+      g.lift = 1;
+      g.flash = 1;
+      g.speed = 1.35 + g.reps * 0.14;
+      sqTone(420 + g.reps * 50, 0.055, "triangle", 0.012);
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 * i) / 8;
+        state.mapSparks.push({
+          x: g.x,
+          y: g.y - 36,
+          vx: Math.cos(a) * (42 + Math.random() * 44),
+          vy: Math.sin(a) * 32 - 44,
+          col: i % 2 ? "#7be088" : "#ffe07d",
+          life: 0.55 + Math.random() * 0.25,
+          heart: i % 4 === 0,
+        });
+      }
+      if (g.reps >= g.goal) {
+        const doneId = g.gameId;
+        const doneX = g.x;
+        const doneY = g.y;
+        stopGymLive();
+        state.gymDone.add(doneId);
+        state.story.aug = true;
+        saveStory();
+        state.celebrateTimer = 1.4;
+        playSfx("ach");
+        for (let i = 0; i < 18; i++) {
+          const ang = (Math.PI * 2 * i) / 18;
+          state.mapSparks.push({
+            x: doneX,
+            y: doneY - 26,
+            vx: Math.cos(ang) * (50 + Math.random() * 60),
+            vy: Math.sin(ang) * (40 + Math.random() * 40) - 55,
+            col: ["#ffe07d", "#ff4d6d", "#7be088", "#72efdd"][i % 4],
+            life: 0.7 + Math.random() * 0.4,
+            heart: i % 3 === 0,
+          });
+        }
+        updateInteriorHud();
+        updateQuestPill();
+        const roomGames = (state.interior && state.interior.room && state.interior.room.interactables || []).filter((i) => i.kind === "minigame");
+        const doneHere = roomGames.filter((it) => state.gymDone.has(it.gameId)).length;
+        if (state.interior && state.interior.room && state.interior.room.id === "gym" && doneHere >= roomGames.length && roomGames.length > 0) {
+          unlockAchievement("gym_master", "Легенды «Астрона» 💪");
+          setSpeech("Вся тренировка в «Астроне» пройдена! Пора к зеркалу 📸❤️", 5, "dasha", "love");
+        } else {
+          setSpeech(GYM_DONE_BUBBLES[doneId] || "Отличный подход! 💪❤️", 4, "misha", "happy");
+        }
+      }
+    } else {
+      g.lift = 0.35;
+      g.flash = -1;
+      sqTone(180, 0.06, "triangle", 0.01, 130);
+    }
+  }
+
+  function updateGymLive(dt) {
+    const g = state.gymLive;
+    if (!g) return;
+    g.t += dt;
+    g.cursor += g.dir * g.speed * dt;
+    if (g.cursor >= 1) { g.cursor = 1; g.dir = -1; }
+    if (g.cursor <= 0) { g.cursor = 0; g.dir = 1; }
+    g.lift = Math.max(0, g.lift - dt * 2.4);
+    g.flash = g.flash > 0 ? Math.max(0, g.flash - dt * 3) : Math.min(0, g.flash + dt * 3);
+    window.__gymLift = g.lift;
+
+    const moving = Boolean(state.joyVec) || state.input.up || state.input.down || state.input.left || state.input.right;
+    if (moving && g.t > 0.32) {
+      stopGymLive();
+      updatePlayer(dt);
+      return;
+    }
+    for (let i = state.mapSparks.length - 1; i >= 0; i--) {
+      const sp = state.mapSparks[i];
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vy += 110 * dt;
+      sp.life -= dt;
+      if (sp.life <= 0) state.mapSparks.splice(i, 1);
+    }
+  }
+
+  function drawGymLiveBar(ctx, g) {
+    const bw = 76;
+    const bh = 10;
+    const bx = Math.round(g.x - bw / 2);
+    const by = Math.round(g.y - 70);
+    ctx.fillStyle = "#12151e";
+    ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+    ctx.fillStyle = g.flash > 0 ? "#244d32" : (g.flash < 0 ? "#5c202a" : "#242938");
+    ctx.fillRect(bx, by, bw, bh);
+    // Зелёная зона идеального нажатия (28%..72%)
+    const zx = bx + Math.round(bw * 0.28);
+    const zw = Math.round(bw * 0.44);
+    ctx.fillStyle = "#2db854";
+    ctx.fillRect(zx, by + 1, zw, bh - 2);
+    ctx.fillStyle = "#7cf09a";
+    ctx.fillRect(zx + 2, by + 2, zw - 4, 2);
+    // Бегающий пиксельный курсор
+    const cx = bx + Math.round(g.cursor * (bw - 4));
+    ctx.fillStyle = "#12151e";
+    ctx.fillRect(cx - 1, by - 2, 6, bh + 4);
+    ctx.fillStyle = "#fff4b8";
+    ctx.fillRect(cx, by - 1, 4, bh + 2);
+  }
+
+  /* ==========================================================================
      ДВОР ДАШИ: УГНАТЬ МАШИНУ И ПОКАТАТЬСЯ + 3D-КАЧЕЛИ
      ========================================================================== */
   function yardCar() {
     if (!window.__yardCar) {
-      window.__yardCar = { x: 770, y: 268, col: "#3d4d66", facingLeft: true, vx: 0, vy: 0 };
+      window.__yardCar = { x: 770, y: 268, col: "#3d4d66", facingLeft: true, dir8: 4, vx: 0, vy: 0 };
     }
     return window.__yardCar;
   }
 
-  function carFits(nx, ny) {
-    return canWalkTo(nx - 28, ny) && canWalkTo(nx + 28, ny) && canWalkTo(nx, ny);
+  function carFits(nx, ny, dir8) {
+    const hw = (dir8 === 2 || dir8 === 6) ? 18 : 26;
+    return canWalkTo(nx - hw, ny) && canWalkTo(nx + hw, ny) && canWalkTo(nx, ny);
   }
 
   function startYardCar() {
@@ -5464,20 +5675,22 @@
     c.vy += (tvy - c.vy) * k;
 
     const nx = c.x + c.vx * dt;
-    if (carFits(nx, c.y)) {
+    if (carFits(nx, c.y, c.dir8)) {
       c.x = nx;
     } else {
-      if (Math.abs(c.vx) > 120) { state.camShake = Math.max(state.camShake, 5); sqTone(90, 0.08, "square", 0.05, 60); }
+      if (Math.abs(c.vx) > 120) { state.camShake = Math.max(state.camShake, 5); sqTone(90, 0.08, "triangle", 0.03, 60); }
       c.vx *= -0.35;
     }
     const ny = c.y + c.vy * dt;
-    if (carFits(c.x, ny)) {
+    if (carFits(c.x, ny, c.dir8)) {
       c.y = ny;
     } else {
-      if (Math.abs(c.vy) > 120) { state.camShake = Math.max(state.camShake, 5); sqTone(90, 0.08, "square", 0.05, 60); }
+      if (Math.abs(c.vy) > 120) { state.camShake = Math.max(state.camShake, 5); sqTone(90, 0.08, "triangle", 0.03, 60); }
       c.vy *= -0.35;
     }
     if (Math.abs(c.vx) > 18) c.facingLeft = c.vx < 0;
+    if (Math.hypot(c.vx, c.vy) > 14) c.dir8 = vecToDir8(c.vx, c.vy, c.dir8);
+    else if (il > 0) c.dir8 = vecToDir8(ix, iy, c.dir8);
 
     // Дрифт: следы шин на снегу при резком повороте на скорости
     const speed = Math.hypot(c.vx, c.vy);
@@ -5538,9 +5751,9 @@
     const sign = Math.cos(s.phase) >= 0 ? 1 : -1;
     if (sign !== s.lastSign) {
       s.lastSign = sign;
-      Sfx.play("swing", 0.12 + s.amp * 0.18);
+      Sfx.play("swing", 0.025 + s.amp * 0.028);
       if (Math.random() < 0.35) {
-        state.mapSparks.push({ x: 180, y: 300, vx: (Math.random() - 0.5) * 40, vy: -40, col: "#ff4d6d", life: 1, heart: true });
+        state.mapSparks.push({ x: 182, y: 298, vx: (Math.random() - 0.5) * 40, vy: -40, col: "#ff4d6d", life: 1, heart: true });
       }
     }
     const moving = state.input.up || state.input.down || state.input.left || state.input.right;
@@ -5555,46 +5768,103 @@
     }
   }
 
-  // Псевдо-3D качели: сиденье летит НА камеру (крупнее и ниже) и ОТ камеры (мельче и выше)
+  // Псевдо-3D качели: Миша стоит СПРАВА от стойки и раскачивает, Даша сидит НА синей доске
   function drawSwingScene(ctx, t) {
     const S = window.PixelSprites;
     const s = state.swing;
     const snap = (v) => Math.round(v / 2) * 2;
-    const theta = s.amp * Math.sin(s.phase);
+    const theta = Math.max(-0.95, Math.min(0.95, s.amp * Math.sin(s.phase)));
     const z = Math.sin(theta);
-    const pivY = 292;
-    const L = 32;
-    const seatCX = 181;
-    const seatY = pivY + L * Math.cos(theta) * 0.8 + z * L * 0.6;
-    const k = 1 + z * 0.32;
+    const pivY = 286;
+    const seatCX = 182;
+    const seatY = Math.round(318 - (1 - Math.cos(theta)) * 9 + z * 9);
+    const k = 1 + z * 0.20;
+    const sw = snap(34 * k);
+    const sh = Math.max(4, snap(6 * k));
+    const seatLX = seatCX - Math.round(sw / 2) + 3;
+    const seatRX = seatCX + Math.round(sw / 2) - 3;
 
-    // Миша стоит позади и раскачивает
+    // 1. Тень сиденья на снегу
+    ctx.fillStyle = "rgba(30, 20, 40, 0.22)";
+    ctx.fillRect(snap(seatCX - 14 * k), snap(340 + z * 8), snap(28 * k), 6);
+
+    // 2. Миша стоит сбоку СПРАВА от стойки качелей (никогда не залезает на перекладину!)
     const pushOff = s.push > 0 ? 4 : 0;
-    S.drawCharacter(ctx, "misha", snap(seatCX - 8 * 2.2), snap(300 - 23 * 2.2 + pushOff), 2.2, 0, true, false, "down");
+    S.drawCharacter(ctx, "misha", snap(228 - 8 * 2.3), snap(338 - 23 * 2.3), 2.3, 0, true, false, "left");
+    if (s.push > 0) {
+      drawRoundHand(ctx, snap(210 - pushOff), snap(308), true);
+    }
 
-    // Цепи
-    ctx.fillStyle = "#d8e0eb";
-    [170, 192].forEach((pvx) => {
-      const ex = seatCX + (pvx - 181) * k;
-      const steps = 12;
+    // 3. Цепи строго от верхней перекладины (166, 198) к краям сиденья
+    ctx.fillStyle = "#cfd8e6";
+    [[166, seatLX], [198, seatRX]].forEach(([pvx, ex]) => {
+      const steps = 14;
       for (let i = 0; i <= steps; i++) {
         const u = i / steps;
-        ctx.fillRect(snap(pvx + (ex - pvx) * u) - 1, snap(pivY + (seatY - pivY) * u), 2, 2);
+        ctx.fillRect(Math.round(pvx + (ex - pvx) * u) - 1, Math.round(pivY + (seatY - pivY) * u), 2, 2);
       }
     });
 
-    // Даша на сиденье
-    const sc2 = 2.1 * k;
-    S.drawCharacter(ctx, "dasha", snap(seatCX - 8 * sc2), snap(seatY - 19 * sc2), sc2, 0, true, false, "down");
-    const sw = snap(34 * k);
-    const sh = Math.max(4, snap(8 * k));
-    ctx.fillStyle = "#19438a";
-    ctx.fillRect(snap(seatCX - sw / 2), snap(seatY - 2), sw, sh);
+    // 4. Синяя доска сиденья
+    ctx.fillStyle = "#143570";
+    ctx.fillRect(snap(seatCX - sw / 2), snap(seatY), sw, sh);
     ctx.fillStyle = "#3b8ce0";
-    ctx.fillRect(snap(seatCX - sw / 2) + 2, snap(seatY), sw - 4, Math.max(2, sh - 4));
-    // Тень на снегу (двигается с сиденьем)
-    ctx.fillStyle = "rgba(30, 20, 40, 0.22)";
-    ctx.fillRect(snap(seatCX - 14 * k), snap(338 + z * 10), snap(28 * k), 6);
+    ctx.fillRect(snap(seatCX - sw / 2) + 2, snap(seatY) + 1, sw - 4, Math.max(2, sh - 3));
+
+    // 5. Даша сидит НА сиденье (верх туловища от реального спрайта, ноги согнуты вперёд!)
+    const sc2 = 2.2 * k;
+    const dTopY = snap(seatY - 17 * sc2);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(seatCX - 40, dTopY - 8, 80, Math.max(8, (seatY + 2) - (dTopY - 8)));
+    ctx.clip();
+    S.drawCharacter(ctx, "dasha", snap(seatCX - 8 * sc2), dTopY, sc2, 0, true, false, "down");
+    ctx.restore();
+
+    // Согнутые ноги и зимние ботинки Даши свисают с переднего края доски
+    const legDrop = Math.max(6, Math.round((8 + z * 3) * k));
+    const legW = Math.max(4, Math.round(4 * k));
+    const lx1 = Math.round(seatCX - 6 * k);
+    const lx2 = Math.round(seatCX + 2 * k);
+    ctx.fillStyle = "#120d15";
+    ctx.fillRect(lx1 - 1, seatY + 2, legW + 2, legDrop + 3);
+    ctx.fillRect(lx2 - 1, seatY + 2, legW + 2, legDrop + 3);
+    ctx.fillStyle = "#2b2e3a";
+    ctx.fillRect(lx1, seatY + 2, legW, Math.max(2, legDrop - 2));
+    ctx.fillRect(lx2, seatY + 2, legW, Math.max(2, legDrop - 2));
+    ctx.fillStyle = "#1c1e26";
+    ctx.fillRect(lx1, seatY + legDrop - 1, legW, 4);
+    ctx.fillRect(lx2, seatY + legDrop - 1, legW, 4);
+
+    // Рукава шубки и ручки в чёрных перчатках держатся за цепи (без разрыва!)
+    const gripY = Math.round(seatY - 10 * k);
+    const shY = Math.round(seatY - 12 * k);
+    const drawArmToChain = (shX, grX) => {
+      const steps = 6;
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const ax = Math.round(shX + (grX - shX) * u);
+        const ay = Math.round(shY + (gripY - shY) * u);
+        ctx.fillStyle = "#120d15";
+        ctx.fillRect(ax - 2, ay - 2, 5, 5);
+        ctx.fillStyle = "#1a1c26";
+        ctx.fillRect(ax - 1, ay - 1, 3, 3);
+      }
+      ctx.fillStyle = "#120d15";
+      ctx.fillRect(Math.round(grX - 3), gripY - 2, 6, 6);
+      ctx.fillStyle = "#232633";
+      ctx.fillRect(Math.round(grX - 2), gripY - 1, 4, 4);
+      ctx.fillStyle = "#484d63";
+      ctx.fillRect(Math.round(grX - 1), gripY - 1, 2, 1);
+    };
+    drawArmToChain(seatCX - Math.round(8 * k), seatLX);
+    drawArmToChain(seatCX + Math.round(8 * k), seatRX);
+
+    // 6. Перерисовываем верхнюю оранжевую перекладину ПОВЕРХ крепления цепей
+    ctx.fillStyle = "#5c250b";
+    ctx.fillRect(148, 280, 68, 8);
+    ctx.fillStyle = "#e66229";
+    ctx.fillRect(150, 282, 64, 4);
   }
 
   function drawYardVehicles(ctx, t) {
@@ -5607,24 +5877,20 @@
       });
     }
     const bob = state.car && Math.hypot(c.vx, c.vy) > 30 ? (Math.floor(t * 20) % 2) * 2 : 0;
-    S.drawCar(ctx, Math.round(c.x / 2) * 2, Math.round(c.y / 2) * 2 - bob, 2, c.col, c.facingLeft);
-    if (state.car) {
-      const d = c.facingLeft ? -1 : 1;
-      const hy = Math.round(c.y / 2) * 2 - bob - 28;
-      const hx = Math.round(c.x / 2) * 2;
-      ctx.fillStyle = "#5a3a24";
-      ctx.fillRect(hx + d * 4 - 4, hy, 8, 6);
-      ctx.fillStyle = "#14121a";
-      ctx.fillRect(hx - d * 8 - 4, hy, 8, 8);
+    const cx = Math.round(c.x / 2) * 2;
+    const cy = Math.round(c.y / 2) * 2 - bob;
+    if (S.drawCar8) {
+      S.drawCar8(ctx, cx, cy, 2.2, c.col, c.dir8 != null ? c.dir8 : (c.facingLeft ? 4 : 0), { snow: true, people: Boolean(state.car) });
+    } else {
+      S.drawCar(ctx, cx, cy, 2, c.col, c.facingLeft);
     }
   }
 
   function startYardScenario() {
-    clearInputs();
     state.yardQuestPlayed = true;
     const yq = {
-      stage: "intro", // intro | fight | lost
-      timer: 2.2,
+      stage: "fight", // сразу живой бой без пауз и скриптов!
+      timer: 0,
       wave: 1,
       enemies: makeYardWave(1),
       seeds: [],
@@ -5634,7 +5900,7 @@
       floats: [],
       hp: 6,
       maxHp: 6,
-      invuln: 0,
+      invuln: 0.85,
       dashTimer: 0,
       dashCd: 0,
       dashVx: 0,
@@ -5646,14 +5912,12 @@
       healCooldown: 0,
       dashaX: 463,
       dashaY: 236,
-      quote: "«Слышь, братан, телефон позвонить есть? А красавица пусть постоит!»",
+      quote: "Бей гопников (Пробел / 👊) и уклоняйся (Shift / 💨)!",
     };
     state.yardQuest = yq;
     window.__yardQuest = yq;
-    // Без телепорта и спавна: гопники уже стояли во дворе и просто поднимаются
     state.player.dir = "up";
-    setSpeech("Слышь, братан, телефон позвонить есть? А красавица пусть постоит!", 2.4, "gopnik", "happy");
-    sqTone(170, 0.18, "sawtooth", 0.055, 110);
+    setSpeech("Эй, слышь! Сюда подошёл! — Даша, отойди, я сам разберусь!", 3.2, "misha", "battle");
     updateQuestPill();
     syncYardScenarioHud();
   }
@@ -5953,9 +6217,17 @@
       sqTone(140, 0.16, "sawtooth", 0.06, 80);
       yq.floats.push({ x: state.player.x, y: state.player.y - 36, text: "-1 ♥ ОЙ!", color: "#ff4d6d", life: 0.9 });
       if (yq.hp <= 0) {
-        yq.stage = "lost";
+        yq.hp = 4;
+        yq.invuln = 1.2;
         yq.seeds = [];
-        setSpeech("Миша, вставай! Давай ещё разок — я верю в тебя! ❤️", 4, "dasha", "battle");
+        yq.enemies.forEach((en) => {
+          if (en.hp <= 0) return;
+          const a = Math.atan2(en.y - state.player.y, en.x - state.player.x);
+          en.x = Math.max(240, Math.min(840, en.x + Math.cos(a) * 52));
+          en.y = Math.max(240, Math.min(500, en.y + Math.sin(a) * 40));
+        });
+        yq.floats.push({ x: state.player.x, y: state.player.y - 44, text: "+4 ♥ ВТОРОЕ ДЫХАНИЕ!", color: "#7be088", life: 1.1 });
+        setSpeech("Миша, держись!! ❤️ Я рядом!", 2.5, "dasha", "love");
       }
       syncYardScenarioHud();
     }
@@ -6103,12 +6375,12 @@
     const ph = mapPixCanvas.height;
     const pctx = mapPixCtx;
 
-    // ПРОХОД 1: Весь интерьер в едином 16-битном пиксельном буфере (0.5x -> 2x)!
+    // ПРОХОД 1: Чёткий 1:1 пиксельный буфер для интерьеров (без 0.5x даунсемплинга и крупных блоков!)
     pctx.save();
-    pctx.setTransform(0.5, 0, 0, 0.5, 0, 0);
+    pctx.setTransform(1, 0, 0, 1, 0, 0);
     pctx.imageSmoothingEnabled = false;
     pctx.fillStyle = room.bgColor || "#12151e";
-    pctx.fillRect(0, 0, pw * 2, ph * 2);
+    pctx.fillRect(0, 0, pw, ph);
     pctx.translate(-camX, -camY);
 
     room.drawBackground(pctx, t, state.player, drawCoupleReflection);
@@ -6196,7 +6468,10 @@
       drawYardVehicles(pctx, t);
       if (state.swing) drawSwingScene(pctx, t);
     }
-    if (!blinkSkip && !state.car && !state.swing) {
+    if (state.gymLive && typeof room.drawExercise === "function") {
+      room.drawExercise(pctx, state.gymLive.gameId, state.gymLive.lift, t);
+      drawGymLiveBar(pctx, state.gymLive);
+    } else if (!blinkSkip && !state.car && !state.swing) {
       drawCoupleOnMap(pctx, t, true);
     }
 
@@ -6223,12 +6498,16 @@
     }
     pctx.restore();
 
-    // ПРОХОД 2: Чёткий блит 2x + чёткие кириллические таблички на #map-text-canvas (CrispText)!
+    // ПРОХОД 2: Чёткий 1:1 блит + чёткие кириллические таблички на #map-text-canvas (CrispText)!
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(mapPixCanvas, 0, 0, pw * 2, ph * 2);
+    ctx.drawImage(mapPixCanvas, 0, 0, vw, vh);
 
     CrispText.begin(camX, camY, vw, vh);
+    if (state.gymLive) {
+      const g = state.gymLive;
+      CrispText.tag(g.x, g.y - 86, `${g.title} • ${g.reps}/${g.goal} (ЖМИ ❤)`, "#ffe07d", "#ffffff");
+    }
 
     if (Array.isArray(room.labels)) {
       room.labels.forEach((l) => {
@@ -6469,6 +6748,10 @@
         if (state.yardQuest.stage === "fight" || state.yardQuest.stage === "lost") {
           yardScenarioAction();
         }
+        return;
+      }
+      if (state.gymLive) {
+        hitGymLive();
         return;
       }
       const canvas = e.currentTarget;
@@ -7281,12 +7564,33 @@
 
   /* ==================== ЭКРАН 4: ФИНАЛ ==================== */
   let finaleBeatTimer = null;
+  let finaleHeart = null;
+  let finaleCycleStart = 0;
+
+  function sampleHeartPoint(hc, u) {
+    const nu = ((u % 1) + 1) % 1;
+    const target = hc.L * nu;
+    let lo = 0;
+    let hi = hc.samples;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (hc.cum[mid] <= target) lo = mid;
+      else hi = mid;
+    }
+    const seg = hc.cum[hi] - hc.cum[lo];
+    const frac = seg > 1e-9 ? (target - hc.cum[lo]) / seg : 0;
+    const hx = hc.xs[lo] + (hc.xs[hi] - hc.xs[lo]) * frac;
+    const hy = hc.ys[lo] + (hc.ys[hi] - hc.ys[lo]) * frac;
+    return { x: hc.cx + hx * hc.scale, y: hc.cy + hy * hc.scale };
+  }
 
   function renderFinale() {
     applyMetaUI();
     const stage = $("heart-stage");
     stage.innerHTML = "";
-    stage.classList.remove("is-beating");
+    stage.classList.remove("is-beating", "is-cycling");
+    finaleHeart = null;
+    finaleCycleStart = 0;
     if (finaleBeatTimer) {
       clearTimeout(finaleBeatTimer);
       finaleBeatTimer = null;
@@ -7307,6 +7611,7 @@
     photos.forEach((mem, i) => {
       const card = document.createElement("div");
       card.className = "heart-polaroid is-entering";
+      card.dataset.idx = String(i);
       card.style.setProperty("--rot", `${((i * 19) % 18) - 9}deg`);
       card.style.left = `${-100 - (i % 4) * 28}px`;
       card.style.top = `${24 + ((i * 23) % 52)}%`;
@@ -7326,9 +7631,10 @@
         finaleBeatTimer = setTimeout(() => {
           if (state.screen === "finale") {
             stage.querySelectorAll(".heart-polaroid").forEach((c) => { c.style.transitionDelay = "0ms"; });
-            stage.classList.add("is-beating");
+            finaleCycleStart = performance.now();
+            stage.classList.add("is-cycling");
           }
-        }, total * stepDelayMs + 950);
+        }, total * stepDelayMs + 900);
       }, 60);
     });
   }
@@ -7341,7 +7647,7 @@
     const w = stage.clientWidth || window.innerWidth;
     const h = stage.clientHeight || window.innerHeight * 0.7;
 
-    // Равномерная параметризация кривой сердца по длине дуги с раскрытыми стыками (степень 1.8 — без кучи в выемке и кончике!)
+    // Равномерная параметризация кривой сердца по длине дуги с раскрытыми стыками (степень 1.8)
     const SAMPLES = 2000;
     const xs = new Float64Array(SAMPLES + 1);
     const ys = new Float64Array(SAMPLES + 1);
@@ -7369,30 +7675,31 @@
     let pad = 40;
     let scale = Math.min((w - 2 * pad) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
     let polW = Math.max(20, Math.min(54, Math.round((L * scale / n) * 0.92)));
-    pad = polW * 0.75 + 10;
+    pad = polW * 0.75 + 12;
     scale = Math.min((w - 2 * pad) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
     polW = Math.max(20, Math.min(54, Math.round((L * scale / n) * 0.92)));
 
     const cx = w / 2 - ((minX + maxX) / 2) * scale;
     const cy = h / 2 - ((minY + maxY) / 2) * scale;
+    finaleHeart = { xs, ys, cum, L, samples: SAMPLES, cx, cy, scale, polW, w, h, n };
 
     cards.forEach((card, i) => {
       if (instant) card.style.transitionDelay = "0ms";
-      const target = (L * i) / n;
-      let lo = 0;
-      let hi = SAMPLES;
-      while (lo + 1 < hi) {
-        const mid = (lo + hi) >> 1;
-        if (cum[mid] <= target) lo = mid;
-        else hi = mid;
-      }
-      const seg = cum[hi] - cum[lo];
-      const frac = seg > 1e-9 ? (target - cum[lo]) / seg : 0;
-      const hx = xs[lo] + (xs[hi] - xs[lo]) * frac;
-      const hy = ys[lo] + (ys[hi] - ys[lo]) * frac;
       card.style.setProperty("--pol-w", `${polW}px`);
-      card.style.left = `${Math.round(cx + hx * scale)}px`;
-      card.style.top = `${Math.round(cy + hy * scale)}px`;
+      // Оттащенные пользователем карточки остаются там, куда их положили!
+      if (card.dataset.pinned === "1") {
+        const rx = parseFloat(card.dataset.rx);
+        const ry = parseFloat(card.dataset.ry);
+        if (Number.isFinite(rx) && Number.isFinite(ry)) {
+          card.style.left = `${Math.round(rx * w)}px`;
+          card.style.top = `${Math.round(ry * h)}px`;
+        }
+        card.classList.remove("is-entering");
+        return;
+      }
+      const pt = sampleHeartPoint(finaleHeart, i / n);
+      card.style.left = `${Math.round(pt.x)}px`;
+      card.style.top = `${Math.round(pt.y)}px`;
       card.classList.remove("is-entering");
     });
   }
@@ -7439,7 +7746,7 @@
         twinkle: Math.random() < 0.4,
       });
     }
-    Sfx.play("firework", big ? 0.5 : 0.32);
+    Sfx.play("firework", big ? 0.055 : 0.038);
   }
 
   function fwSparkle(x, y, count) {
@@ -7554,12 +7861,19 @@
 
     const end = (e) => {
       if (drag && e.pointerId === drag.id) {
-        drag.card.classList.remove("is-dragging");
+        const c = drag.card;
+        c.classList.remove("is-dragging");
         if (drag.moved) {
-          drag.card.dataset.dragged = "1";
-          setTimeout(() => { if (drag && drag.card) drag.card.dataset.dragged = ""; }, 0);
-          const c = drag.card;
-          setTimeout(() => { c.dataset.dragged = ""; }, 80);
+          // Закрепляем карточку на новом месте — назад в сердце она больше не прыгнет!
+          const stage = $("heart-stage");
+          const sw = (stage && stage.clientWidth) || window.innerWidth;
+          const sh = (stage && stage.clientHeight) || window.innerHeight * 0.7;
+          c.dataset.pinned = "1";
+          c.classList.add("is-pinned");
+          c.dataset.rx = String((parseFloat(c.style.left) || 0) / Math.max(1, sw));
+          c.dataset.ry = String((parseFloat(c.style.top) || 0) / Math.max(1, sh));
+          c.dataset.dragged = "1";
+          setTimeout(() => { c.dataset.dragged = ""; }, 120);
         }
         drag = null;
         return;
@@ -7622,6 +7936,28 @@
       });
 
       updateDrawFireworks(ctx, dt, w, h, elapsed);
+
+      // Плавное цикличное «перепрыгивание» фоток вдоль контура сердца по стрелке (верхняя выемка → левая дуга → вниз → кончик → правая дуга)
+      const stage = $("heart-stage");
+      if (stage && finaleHeart && stage.classList.contains("is-cycling")) {
+        const cycleT = Math.max(0, (ts - finaleCycleStart) / 1000);
+        const hopBeat = cycleT * 0.78;
+        const stepIdx = Math.floor(hopBeat);
+        const f = hopBeat - stepIdx;
+        const fc = Math.min(1, f / 0.80);
+        const sf = fc * fc * (3 - 2 * fc);
+        const hopY = Math.sin(fc * Math.PI) * 8;
+        const cards = stage.children;
+        const n = finaleHeart.n;
+        for (let i = 0; i < cards.length; i++) {
+          const card = cards[i];
+          if (card.dataset.pinned === "1" || card.classList.contains("is-dragging")) continue;
+          const u = ((((i - (stepIdx + sf)) / n) % 1) + 1) % 1;
+          const pt = sampleHeartPoint(finaleHeart, u);
+          card.style.left = `${Math.round(pt.x)}px`;
+          card.style.top = `${Math.round(pt.y - hopY)}px`;
+        }
+      }
 
       for (let i = state.confetti.length - 1; i >= 0; i--) {
         const c = state.confetti[i];
@@ -7725,15 +8061,16 @@
   $("btn-letter-close").addEventListener("click", () => $("letter-modal").classList.add("hidden"));
   $("btn-letter-back").addEventListener("click", () => $("letter-modal").classList.add("hidden"));
 
-  // ЭПИЛОГ • 2035: чёрная матовая Ауди, мост и закат в стиле Hotline Miami
+  // ЭПИЛОГ • 2035: чёрная матовая Ауди на мосту в стиле GTA 6 (Вейс-Сити / Леонида)
   function openEpilogue() {
     if (!window.Epilogue) return;
     $("letter-modal").classList.add("hidden");
     stopFinaleCanvas();
-    const wasMusic = ambientMusic.on;
-    if (wasMusic) toggleAmbientMusic();
+    Sfx.updateNature("none", 0, 0);
+    Sfx.stopEngine();
     window.Epilogue.start(() => {
-      if (wasMusic && !ambientMusic.on) toggleAmbientMusic();
+      ambientMusic.on = readSoundOn();
+      syncMusicButtons();
       if (state.screen === "finale") startFinaleCanvas();
     });
   }
@@ -7759,6 +8096,7 @@
       else if (!$("letter-modal").classList.contains("hidden")) $("letter-modal").classList.add("hidden");
       else if (!$("editor-modal").classList.contains("hidden")) $("editor-modal").classList.add("hidden");
       else if (!$("places-modal").classList.contains("hidden")) $("places-modal").classList.add("hidden");
+      else if (state.screen === "map" && state.gymLive) stopGymLive();
       else if (state.screen === "map" && state.interior) exitInterior();
       return;
     }
@@ -7781,6 +8119,7 @@
         if (state.dialogueSeq) { e.preventDefault(); advanceDialogueSeq(); }
         else if (state.schoolQuest) { e.preventDefault(); schoolScenarioAction(); }
         else if (state.yardQuest) { e.preventDefault(); yardScenarioAction(); }
+        else if (state.gymLive) { e.preventDefault(); hitGymLive(); }
         else if (state.nearSpot) { e.preventDefault(); triggerMapAction(); }
       }
       return;
@@ -8053,6 +8392,12 @@
   });
 
   /* --------------------------- Инициализация --------------------------- */
+  try {
+    if (document.fonts && document.fonts.load) {
+      document.fonts.load('400 18px "MinecraftPixel"');
+      document.fonts.load('700 18px "MinecraftPixel"');
+    }
+  } catch {}
   $("rotate-couple").src = window.PixelSprites.getCoupleDataURL(0, true);
   if (window.TrailWorld) {
     window.TrailWorld.init(DATA);

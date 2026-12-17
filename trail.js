@@ -287,7 +287,7 @@
       }
     }
 
-    // 2. Буфер плитки Бульвара 75-летия Победы (если чанк пересекает июльский бульвар — 0 швов т.к. aw=480 кратно 12!)
+    // 2. Буфер брусчатки Бульвара 75-летия Победы (объёмные булыжники Stardew, 0 швов т.к. aw=480 кратно 16!)
     const hasBlvd = x0 + cw > BLVD_X0 && x0 < BLVD_X1;
     let blvdBuf = null;
     if (hasBlvd && PK) {
@@ -296,16 +296,18 @@
       blvdBuf.height = ah;
       const bCtx = blvdBuf.getContext("2d");
       bCtx.imageSmoothingEnabled = false;
-      PK.tileFloor(bCtx, 0, 0, aw, ah, {
-        tileSize: 12,
-        c1: "#c5c3bd",
-        c2: "#bcbbb4",
-        grout: "#96938c",
-        hi: "#dad8d2",
-      }, 1);
+      const gxBase = x0 >> 1;
+      bCtx.save();
+      bCtx.translate(-gxBase, 0);
+      for (let ty = 0; ty * T < ah; ty++) {
+        for (let tx = 0; tx * T < aw; tx++) {
+          PK.stonePathTile(bCtx, gxBase + tx * T, ty * T, "summer", 23, 1);
+        }
+      }
+      bCtx.restore();
     }
 
-    // 3. Извилистая тропинка поверх тайлов (зимой булыжник, летом грунт, в июле — широкий плиточный бульвар!)
+    // 3. Извилистая тропинка поверх тайлов (зимой булыжник, в тёплые сезоны — утоптанный грунт с колеями и галькой!)
     const pathBuf = document.createElement("canvas");
     pathBuf.width = aw;
     pathBuf.height = ah;
@@ -347,73 +349,238 @@
       }
     }
 
-    // Переносим полосу тропы / широкого бульвара на чанк!
+    // Вспомогательный расчёт границ тропы/бульвара с мягким органичным дыханием кромки (в глобальных арт-px gx)
     const halfArt = HALF_TRAIL / 2; // 13 арт-px
-    for (let ax = 0; ax < aw; ax++) {
-      const wx = x0 + ax * 2;
+    const gxStart = x0 >> 1;
+    const edgeBoundsAtGx = (gx) => {
+      const wx = gx * 2;
       const yc = yAtX(wx) / 2;
       const sl = dyDxAtX(wx);
       const norm = Math.sqrt(1 + sl * sl);
-      const inBlvd = blvdBuf && wx >= BLVD_X0 && wx <= BLVD_X1;
-
+      const inBlvd = hasBlvd && wx >= BLVD_X0 && wx <= BLVD_X1;
       if (inBlvd) {
-        // Плавное расширение аллеи на концах бульвара до 2.25× ширины тропы (~29 арт-px половины!)
         const edgeDist = Math.min(wx - BLVD_X0, BLVD_X1 - wx);
         const widen = edgeDist < 36 ? 1 + (edgeDist / 36) * 1.25 : 2.25;
         const spanY = Math.ceil(halfArt * widen * norm);
-        const yTop = Math.max(0, Math.floor(yc - spanY));
-        const yBot = Math.min(ah - 1, Math.ceil(yc + spanY));
-        const hStrip = yBot - yTop + 1;
-        if (hStrip <= 0) continue;
-
-        ctx.drawImage(blvdBuf, ax, yTop, 1, hStrip, ax, yTop, 1, hStrip);
-
-        // Терракотовые полосы-дорожки по краям променада (park_1..4.png!) + каменный бордюр
-        const bandH = 5;
-        const gx = (x0 >> 1) + ax;
-        const isSeam = gx % 8 === 0;
-        ctx.fillStyle = isSeam ? "#8c6350" : "#b8937e";
-        ctx.fillRect(ax, yTop + 1, 1, bandH);
-        ctx.fillRect(ax, yBot - bandH, 1, bandH);
-        ctx.fillStyle = "#d4ab94";
-        ctx.fillRect(ax, yTop + 2, 1, 1);
-        ctx.fillRect(ax, yBot - bandH + 1, 1, 1);
-        // Чёткий бордюрный камень
-        ctx.fillStyle = "#5c5954";
-        ctx.fillRect(ax, yTop, 1, 1);
-        ctx.fillRect(ax, yBot, 1, 1);
-        ctx.fillStyle = "#dbd8d0";
-        if (yTop > 0) ctx.fillRect(ax, yTop - 1, 1, 1);
-        if (yBot + 1 < ah) ctx.fillRect(ax, yBot + 1, 1, 1);
-        continue;
+        return {
+          inBlvd: true,
+          wx,
+          yc,
+          yTop: Math.max(0, Math.floor(yc - spanY)),
+          yBot: Math.min(ah - 1, Math.ceil(yc + spanY)),
+        };
       }
+      // Живая волнистая кромка Stardew (±1.5 арт-px, чтобы тропа не выглядела вырезанной по линейке!)
+      const wobTop = (smoothNoise(gx / 7.5, 13.7) - 0.5) * 2.8;
+      const wobBot = (smoothNoise(gx / 7.5, 41.3) - 0.5) * 2.8;
+      const spanY = halfArt * norm;
+      return {
+        inBlvd: false,
+        wx,
+        yc,
+        yTop: Math.max(0, Math.floor(yc - spanY + wobTop)),
+        yBot: Math.min(ah - 1, Math.ceil(yc + spanY + wobBot)),
+      };
+    };
 
-      const spanY = Math.ceil(halfArt * norm);
-      const yTop = Math.max(0, Math.floor(yc - spanY));
-      const yBot = Math.min(ah - 1, Math.ceil(yc + spanY));
+    // Проход 3a: Полоса тропы / брусчатки бульвара + пиксельный дизеринг и терракотовые бордюры
+    const curbTones = ["#bd7055", "#c97b5f", "#b0654b", "#c27559"];
+    for (let ax = 0; ax < aw; ax++) {
+      const gx = gxStart + ax;
+      const eb = edgeBoundsAtGx(gx);
+      const { yTop, yBot, wx, yc } = eb;
       const hStrip = yBot - yTop + 1;
       if (hStrip <= 0) continue;
 
+      if (eb.inBlvd && blvdBuf) {
+        ctx.drawImage(blvdBuf, ax, yTop, 1, hStrip, ax, yTop, 1, hStrip);
+
+        // Объёмные тёплые терракотовые бордюрные камни со швами раствора и фаской (Stardew + park_1..4!)
+        const bandH = 6;
+        const blockTopIdx = Math.floor(gx / 8);
+        const blockBotIdx = Math.floor((gx + 4) / 8);
+        const seamTop = (gx % 8) === 0;
+        const seamBot = ((gx + 4) % 8) === 0;
+        const colTop = curbTones[Math.floor(hash2(blockTopIdx, 503) * curbTones.length) % curbTones.length];
+        const colBot = curbTones[Math.floor(hash2(blockBotIdx, 509) * curbTones.length) % curbTones.length];
+
+        // Верхний терракотовый бордюр
+        ctx.fillStyle = "#543126";
+        ctx.fillRect(ax, yTop, 1, 1);
+        ctx.fillStyle = seamTop ? "#6e3d2e" : colTop;
+        ctx.fillRect(ax, yTop + 1, 1, bandH - 1);
+        if (!seamTop) {
+          ctx.fillStyle = (gx % 8 <= 2) ? "#f2baa2" : "#e3a186";
+          ctx.fillRect(ax, yTop + 1, 1, 1);
+          ctx.fillStyle = "#8f4e3a";
+          ctx.fillRect(ax, yTop + bandH - 1, 1, 1);
+        }
+        // Внутренний каменный кант между бордюром и брусчаткой
+        ctx.fillStyle = "#6b655c";
+        ctx.fillRect(ax, yTop + bandH, 1, 1);
+        ctx.fillStyle = "#e6e0d4";
+        if (yTop + bandH + 1 < yBot) ctx.fillRect(ax, yTop + bandH + 1, 1, 1);
+
+        // Нижний терракотовый бордюр + мягкая тень на траву
+        ctx.fillStyle = "#6b655c";
+        ctx.fillRect(ax, yBot - bandH, 1, 1);
+        ctx.fillStyle = seamBot ? "#6e3d2e" : colBot;
+        ctx.fillRect(ax, yBot - bandH + 1, 1, bandH - 1);
+        if (!seamBot) {
+          ctx.fillStyle = ((gx + 4) % 8 <= 2) ? "#f2baa2" : "#e3a186";
+          ctx.fillRect(ax, yBot - bandH + 1, 1, 1);
+          ctx.fillStyle = "#874734";
+          ctx.fillRect(ax, yBot - 1, 1, 1);
+        }
+        ctx.fillStyle = "#4d2b20";
+        ctx.fillRect(ax, yBot, 1, 1);
+        if (yBot + 1 < ah) {
+          ctx.fillStyle = "rgba(32, 24, 18, 0.24)";
+          ctx.fillRect(ax, yBot + 1, 1, 1);
+        }
+        // Мягкий дизеринг травы у внешней кромки бордюра
+        const bayer = BAYER4[gx & 3][(yTop) & 3] / 16;
+        if (bayer < 0.45 && yTop > 0) {
+          ctx.fillStyle = bayer < 0.2 ? "#315e18" : "#599532";
+          ctx.fillRect(ax, yTop, 1, 1);
+        }
+        continue;
+      }
+
+      // Обычная сезонная тропа: ядро из pathBuf + 3px дизеринг перехода «грунт ↔ трава/снег»
       ctx.drawImage(pathBuf, ax, yTop, 1, hStrip, ax, yTop, 1, hStrip);
 
       const sName = seasonAtPoint(wx, yc * 2);
       const sp = PK ? PK.PAL.seasons[sName] : null;
       if (sp) {
-        // Тёмный край тропы + тень снизу
+        const isWin = sName === "winter";
+        // Утопленная тень верхнего бережка тропы (3/4 глубина Stardew!)
         ctx.fillStyle = sp.pathEdge;
         ctx.fillRect(ax, yTop, 1, 1);
-        ctx.fillRect(ax, yBot, 1, 1);
-        // Нависающие пучки травы / снега по верхнему и нижнему краю (эффект Stardew!)
-        const gx = (x0 >> 1) + ax;
-        const nTop = hash2(gx, 777);
-        const nBot = hash2(gx, 888);
-        if (nTop < 0.34) {
-          ctx.fillStyle = nTop < 0.16 ? sp.shade : sp.base;
-          ctx.fillRect(ax, yTop, 1, nTop < 0.12 ? 3 : 2);
+        if (yTop + 1 < yBot && ((gx + yTop) & 1) === 0) {
+          ctx.fillStyle = sp.pathDark;
+          ctx.fillRect(ax, yTop + 1, 1, 1);
         }
-        if (nBot < 0.34) {
-          ctx.fillStyle = nBot < 0.16 ? sp.deep : sp.shade;
-          ctx.fillRect(ax, yBot - (nBot < 0.12 ? 2 : 1), 1, nBot < 0.12 ? 3 : 2);
+
+        // Дизеринг верхнего перехода (трава/снег мягко врастает в край тропы на 1–3px)
+        for (let dy = -1; dy <= 2; dy++) {
+          const py = yTop + dy;
+          if (py < 0 || py >= ah) continue;
+          const thr = (BAYER4[gx & 3][py & 3] + 0.5) / 16;
+          const grad = (2 - dy) / 3.6; // выше = больше травы, ниже = больше тропы
+          if (dy < 0) {
+            if (thr < 0.35) {
+              ctx.fillStyle = isWin ? sp.shade : sp.pathMid;
+              ctx.fillRect(ax, py, 1, 1);
+            }
+          } else if (thr < grad * 0.78) {
+            ctx.fillStyle = dy === 0 ? (isWin ? sp.hi : sp.deep) : (thr < 0.28 ? sp.shade : sp.base);
+            ctx.fillRect(ax, py, 1, 1);
+          }
+        }
+
+        // Дизеринг нижнего перехода (грунт мягко растворяется в луговой траве / сугробе)
+        for (let dy = -2; dy <= 2; dy++) {
+          const py = yBot + dy;
+          if (py < 0 || py >= ah) continue;
+          const thr = (BAYER4[gx & 3][py & 3] + 0.5) / 16;
+          if (dy <= 0) {
+            const grassProb = (dy + 2.4) / 3.8;
+            if (thr < grassProb * 0.72) {
+              ctx.fillStyle = dy === 0 ? sp.shade : (isWin ? sp.mid : sp.base);
+              ctx.fillRect(ax, py, 1, 1);
+            } else if (dy === 0) {
+              ctx.fillStyle = sp.pathDark;
+              ctx.fillRect(ax, py, 1, 1);
+            }
+          } else {
+            const dirtProb = (2.3 - dy) / 3.5;
+            if (thr < dirtProb * 0.55) {
+              ctx.fillStyle = dy === 1 ? sp.pathMid : sp.pathDark;
+              ctx.fillRect(ax, py, 1, 1);
+            }
+          }
+        }
+      }
+    }
+
+    // Проход 3b: Объёмные 2D-пучки травы, галька, клевер и цветочки вдоль обочин (с запасом ±4px без швов чанков!)
+    if (PK) {
+      for (let gx = gxStart - 4; gx < gxStart + aw + 4; gx++) {
+        const ax = gx - gxStart;
+        const eb = edgeBoundsAtGx(gx);
+        const { yTop, yBot, wx, yc } = eb;
+        const sName = eb.inBlvd ? "summer" : seasonAtPoint(wx, yc * 2);
+        const sp = PK.PAL.seasons[sName] || PK.PAL.seasons.summer;
+        const isWin = sName === "winter";
+        const hT = hash2(gx, 777);
+        const hB = hash2(gx, 888);
+        const hP = hash2(gx, 991);
+
+        // Пучки травы / пушистые комочки снега по верхнему краю (нависают сверху на бордюр или тропу)
+        if ((gx % 3 === 0) && hT < (eb.inBlvd ? 0.52 : 0.68)) {
+          if (isWin) {
+            ctx.fillStyle = sp.shade;
+            ctx.fillRect(ax - 1, yTop, 3, 2);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(ax - 1, yTop - 1, 3, 2);
+          } else {
+            ctx.fillStyle = sp.deep;
+            ctx.fillRect(ax - 1, yTop, 3, 1);
+            ctx.fillStyle = sp.shade;
+            ctx.fillRect(ax - 1, yTop - 1, 1, 2);
+            ctx.fillRect(ax + 1, yTop - 1, 1, 2);
+            ctx.fillStyle = sp.hi;
+            ctx.fillRect(ax, yTop - 2, 1, 2);
+            if (hT < 0.16 && sName !== "autumn") {
+              ctx.fillStyle = hT < 0.08 ? sp.accent1 : sp.accent2;
+              ctx.fillRect(ax, yTop - 2, 1, 1);
+            }
+          }
+        }
+
+        // Пышные V-травинки Stardew по нижнему краю (растут снизу вверх, перекрывая кромку дороги!)
+        if ((gx % 3 === 1) && hB < (eb.inBlvd ? 0.50 : 0.70)) {
+          const baseBy = eb.inBlvd ? yBot + 1 : yBot;
+          if (isWin) {
+            ctx.fillStyle = sp.deep;
+            ctx.fillRect(ax - 1, baseBy + 1, 3, 1);
+            ctx.fillStyle = sp.hi;
+            ctx.fillRect(ax - 1, baseBy - 1, 3, 2);
+          } else {
+            ctx.fillStyle = sp.deep;
+            ctx.fillRect(ax - 1, baseBy + 1, 3, 1);
+            ctx.fillStyle = sp.shade;
+            ctx.fillRect(ax - 1, baseBy - 1, 1, 2);
+            ctx.fillRect(ax + 1, baseBy - 2, 1, 3);
+            ctx.fillStyle = sp.hi;
+            ctx.fillRect(ax - 1, baseBy - 1, 1, 1);
+            ctx.fillRect(ax, baseBy - 1, 1, 2);
+            ctx.fillRect(ax + 1, baseBy - 2, 1, 1);
+          }
+        }
+
+        // Округлые придорожные камушки 2×2 / 3×2 и осенние листья у обочины
+        if ((gx % 5 === 2) && hP < 0.42) {
+          const onTop = hT > 0.5;
+          const py = onTop
+            ? (eb.inBlvd ? yTop - 2 : yTop + 1)
+            : (eb.inBlvd ? yBot + 1 : yBot - 1);
+          if (sName === "autumn" && hP > 0.24 && !eb.inBlvd) {
+            ctx.fillStyle = sp.deep;
+            ctx.fillRect(ax, py + 1, 3, 1);
+            ctx.fillStyle = hB > 0.5 ? sp.accent1 : sp.accent2;
+            ctx.fillRect(ax, py, 2, 1);
+            ctx.fillStyle = sp.accent2;
+            ctx.fillRect(ax + 1, py - 1, 2, 1);
+          } else {
+            ctx.fillStyle = isWin ? sp.deep : "#5c5449";
+            ctx.fillRect(ax, py + 1, 2, 1);
+            ctx.fillStyle = isWin ? "#b6c5db" : "#a89f92";
+            ctx.fillRect(ax, py, 2, 1);
+            ctx.fillStyle = isWin ? "#f2f7ff" : "#e3dacb";
+            ctx.fillRect(ax, py, 1, 1);
+          }
         }
       }
     }
@@ -1005,15 +1172,187 @@
     initialized = true;
   }
 
-  /* -------------------- Погодные частицы -------------------- */
-  const WEATHER = Array.from({ length: 68 }, (_, i) => ({
-    x: ((i * 173.3) % 1000) / 1000,
-    y: ((i * 97.7) % 1000) / 1000,
-    speed: 0.045 + (i % 7) * 0.012,
-    drift: (i % 2 === 0 ? 1 : -1) * (0.012 + (i % 5) * 0.005),
-    phase: i * 1.1,
-    size: i % 4 === 0 ? 3 : 2,
-  }));
+  /* -------------------- Сезонные частицы (3 слоя параллакса Stardew Valley) -------------------- */
+  const WEATHER = Array.from({ length: 78 }, (_, i) => {
+    const layer = i % 3; // 0 = дальний план, 1 = средний план, 2 = ближний крупный план
+    return {
+      x: ((i * 173.3 + layer * 41.7) % 1000) / 1000,
+      y: ((i * 97.7 + layer * 63.1) % 1000) / 1000,
+      layer,
+      variant: i % 4,
+      speed: (0.028 + (i % 5) * 0.008) * (0.72 + layer * 0.34),
+      drift: (i % 2 === 0 ? 1 : -1) * (0.010 + (i % 5) * 0.004) * (0.75 + layer * 0.3),
+      spin: 2.2 + (i % 4) * 0.85,
+      phase: i * 1.17,
+      size: layer === 2 ? 3 : 2,
+    };
+  });
+
+  /* -------------------- Живописный июньский луговой пруд Stardew Valley -------------------- */
+  function drawLushPond(ctx, x, y, s, season, t) {
+    const PK = window.PixelKit;
+    const step = s || 2.4;
+    const bx = Math.round(x);
+    const by = Math.round(y);
+    const px = PK
+      ? PK.makePx(ctx, bx, by, step)
+      : (dx, dy, w, h, col) => {
+          ctx.fillStyle = col;
+          ctx.fillRect(
+            Math.round(bx + dx * step),
+            Math.round(by + dy * step),
+            Math.max(1, Math.round(w * step)),
+            Math.max(1, Math.round(h * step))
+          );
+        };
+    const oval = (cx, cy, rx, ry, col) => {
+      for (let dy = -ry; dy <= ry; dy++) {
+        const span = Math.floor(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry + 0.3))));
+        if (span >= 0) px(cx - span, cy + dy, span * 2 + 1, 1, col);
+      }
+    };
+
+    const isWinter = season === "winter";
+    const time = t || 0;
+
+    // 1. Влажная луговая кромка с мягким травяным ореолом и песчано-земляным бережком
+    oval(0, 1, 35, 18, isWinter ? "#9cb2cf" : "#3c6922");
+    oval(0, 0, 34, 17, isWinter ? "#7b93b5" : "#59432d");
+    oval(0, 1, 33, 16, isWinter ? "#93abc9" : "#785d41");
+
+    // Пиксельный дизеринг берега в луговую траву
+    for (let a = 0; a < 20; a++) {
+      const ang = (a / 20) * Math.PI * 2;
+      const dx = Math.round(Math.cos(ang) * 34);
+      const dy = Math.round(Math.sin(ang) * 17);
+      px(dx - 1, dy, 2, 1, isWinter ? "#dce8f7" : (a % 2 === 0 ? "#467d25" : "#68a63e"));
+    }
+
+    // 2. Многослойная чаша воды (глубокая тень под северным берегом + лазурная глубина Stardew!)
+    oval(0, 0, 31, 15, isWinter ? "#9eb9db" : "#2b5e75");
+    oval(0, 1, 30, 14, isWinter ? "#b8d0ec" : "#3a7d99");
+    oval(0, 1, 27, 12, isWinter ? "#cfe3f7" : "#4a9aba");
+    oval(-1, 1, 22, 9, isWinter ? "#e3f2fc" : "#5db4d4");
+    oval(-3, 0, 14, 6, isWinter ? "#f2f8ff" : "#73cae6");
+
+    if (isWinter) {
+      // Зимний прозрачный лёд, трещинки и пушистые снежные наносы по берегам
+      px(-14, -3, 10, 1, "#ffffff");
+      px(-5, -2, 7, 1, "#ffffff");
+      px(3, 3, 11, 1, "#9ab6db");
+      oval(-23, -7, 6, 3, "#f2f8ff");
+      oval(21, 6, 7, 3, "#e6f0fc");
+      return;
+    }
+
+    // 3. Прибрежные замшелые валуны и речная галька вдоль берега
+    const bankStones = [
+      { sx: -29, sy: 4, w: 5, h: 3, moss: true },
+      { sx: -21, sy: 11, w: 6, h: 3, moss: true },
+      { sx: 18, sy: 11, w: 5, h: 3, moss: false },
+      { sx: 28, sy: 3, w: 5, h: 3, moss: true },
+      { sx: 22, sy: -11, w: 6, h: 3, moss: true },
+      { sx: -19, sy: -12, w: 5, h: 3, moss: false },
+      { sx: -4, sy: -14, w: 4, h: 2, moss: true },
+    ];
+    bankStones.forEach((st) => {
+      px(st.sx, st.sy + 1, st.w, st.h, "#353b45");
+      px(st.sx + 1, st.sy, st.w - 1, st.h, "#7a8291");
+      px(st.sx + 1, st.sy, Math.max(2, st.w - 2), 1, "#c7cfd9");
+      if (st.moss) {
+        px(st.sx + 1, st.sy - 1, Math.max(2, st.w - 3), 1, "#4e8f34");
+        px(st.sx + 2, st.sy - 1, 1, 1, "#86cc56");
+      }
+      // Мелкая галька рядом
+      px(st.sx + st.w + 1, st.sy + 1, 2, 1, "#524a42");
+      px(st.sx + st.w + 1, st.sy, 2, 1, "#b8b0a4");
+      px(st.sx + st.w + 1, st.sy, 1, 1, "#e8e2d8");
+    });
+
+    // 4. Мерцающая пиксельная рябь и солнечные зайчики на воде
+    const wave1 = Math.round(Math.sin(time * 2.1) * 2);
+    const wave2 = Math.round(Math.cos(time * 1.8 + 1.2) * 2);
+    px(-14 + wave1, -5, 7, 1, "#9ee8ff");
+    px(-12 + wave1, -5, 3, 1, "#e8fbff");
+    px(5 - wave1, 2, 8, 1, "#9ee8ff");
+    px(7 - wave1, 2, 3, 1, "#ffffff");
+    px(-6 + wave2, 6, 6, 1, "#8ce0fa");
+    px(12 + wave2, -5, 5, 1, "#b8f2ff");
+    // Искорки солнца на воде
+    if (Math.sin(time * 4.2) > -0.1) px(-3, -2, 2, 1, "#ffffff");
+    if (Math.cos(time * 3.7 + 0.8) > 0.1) px(10, 5, 2, 1, "#ffffff");
+
+    // 5. Кувшинки с вырезом листа, кругами на воде и нежными розовыми цветками лотоса!
+    const pads = [
+      { lx: -14, ly: 3, rx: 5, ry: 2, lotus: true, phase: 0 },
+      { lx: -6, ly: 8, rx: 4, ry: 2, lotus: false, phase: 1.4 },
+      { lx: 12, ly: -2, rx: 5, ry: 2, lotus: true, phase: 2.3 },
+      { lx: 17, ly: 4, rx: 4, ry: 2, lotus: false, phase: 3.1 },
+      { lx: -18, ly: -3, rx: 4, ry: 2, lotus: true, phase: 4.2 },
+    ];
+    pads.forEach((pd) => {
+      const bob = Math.sin(time * 2.0 + pd.phase) > 0.55 ? -1 : 0;
+      // Тонкий водяной ободок-рябь вокруг кувшинки
+      if (Math.sin(time * 2.6 + pd.phase) > 0) {
+        px(pd.lx - pd.rx - 1, pd.ly + bob, 1, 1, "#99ebff");
+        px(pd.lx + pd.rx + 1, pd.ly + bob, 1, 1, "#99ebff");
+      }
+      // Тень листа на воде + резной зелёный лист кувшинки
+      oval(pd.lx, pd.ly + 1 + bob, pd.rx, pd.ry, "#1e5229");
+      oval(pd.lx, pd.ly + bob, pd.rx, pd.ry, "#327d38");
+      px(pd.lx - pd.rx + 1, pd.ly - 1 + bob, Math.max(2, pd.rx), 1, "#62bf54");
+      // Фирменный треугольный вырез листа кувшинки
+      px(pd.lx + pd.rx - 1, pd.ly + bob, 2, 1, "#4a9aba");
+
+      if (pd.lotus) {
+        // Нежный многолепестковый розовый лотос с золотой серединкой
+        const fx = pd.lx - 1;
+        const fy = pd.ly - 2 + bob;
+        px(fx - 1, fy + 1, 4, 2, "#bd3564");
+        px(fx - 2, fy, 6, 2, "#ff78a8");
+        px(fx - 1, fy - 1, 4, 2, "#ffb3cf");
+        px(fx, fy - 1, 2, 1, "#fff0f6");
+        px(fx, fy, 2, 1, "#ffe866");
+      }
+    });
+
+    // 6. Многоярусные камыши и рогоз по берегам (колышутся на летнем ветерке!)
+    const reedClusters = [
+      { rx: -28, ry: -5, h: 10, cat: true },
+      { rx: -25, ry: -8, h: 12, cat: true },
+      { rx: -22, ry: -10, h: 9, cat: false },
+      { rx: -11, ry: -13, h: 9, cat: true },
+      { rx: 14, ry: -12, h: 10, cat: false },
+      { rx: 25, ry: -7, h: 12, cat: true },
+      { rx: 28, ry: -5, h: 10, cat: true },
+      { rx: 31, ry: -2, h: 8, cat: false },
+      { rx: -31, ry: -1, h: 8, cat: false },
+    ];
+    reedClusters.forEach((rc, idx) => {
+      const sway = Math.round(Math.sin(time * 2.2 + idx * 0.8) * 0.75);
+      // Задний теневой стебель и изогнутый лист осоки
+      px(rc.rx - 1, rc.ry - rc.h + 3, 1, rc.h - 2, "#1f4d21");
+      px(rc.rx - 2 + sway, rc.ry - Math.floor(rc.h * 0.6), 1, 4, "#2d692b");
+      px(rc.rx + 2 + sway, rc.ry - Math.floor(rc.h * 0.5), 1, 4, "#4b963d");
+      // Главный светлый стебель камыша
+      px(rc.rx, rc.ry - rc.h + 1, 1, rc.h, "#3a7d32");
+      px(rc.rx + sway, rc.ry - rc.h, 1, 4, "#68bd4f");
+      if (rc.cat) {
+        // Бархатистый коричневый початок рогоза со светлым пушком сверху
+        px(rc.rx - 1 + sway, rc.ry - rc.h + 1, 2, 4, "#4f2c17");
+        px(rc.rx - 1 + sway, rc.ry - rc.h + 1, 1, 3, "#87512e");
+        px(rc.rx + sway, rc.ry - rc.h - 1, 1, 2, "#d4aa78");
+      }
+    });
+
+    // 7. Крошечная лазурная стрекоза, порхающая над кувшинками летом
+    const dfX = Math.round(Math.sin(time * 1.4) * 11) - 2;
+    const dfY = Math.round(Math.cos(time * 2.1) * 4) - 4;
+    const wing = Math.sin(time * 24) > 0 ? 1 : 0;
+    px(dfX, dfY, 3, 1, "#2457c5");
+    px(dfX + 1, dfY - 1 - wing, 2, 1, "#b8f7ff");
+    px(dfX + 1, dfY + 1 + wing, 2, 1, "#8ce8ff");
+  }
 
   /* -------------------- Отрисовка 16-битного мира -------------------- */
   function drawDecorItem(pctx, it, t, story) {
@@ -1031,7 +1370,7 @@
       case "stump": S.drawStump(pctx, it.x, it.y, it.s, it.winter); break;
       case "log": S.drawLog(pctx, it.x, it.y, it.s, it.winter); break;
       case "fence": S.drawFence(pctx, it.x, it.y, it.s, it.len, it.opts); break;
-      case "pond": S.drawPond(pctx, it.x, it.y, it.s, it.season, t); break;
+      case "pond": drawLushPond(pctx, it.x, it.y, it.s, it.season, t); break;
       case "park_fountain": S.drawParkFountain(pctx, it.x, it.y, it.s, t); break;
       case "pergola": S.drawPergola(pctx, it.x, it.y, it.s, t); break;
       case "yasnaya_tower": S.drawYasnayaTower(pctx, it.x, it.y, it.s, it.variant || 0); break;
@@ -1222,7 +1561,7 @@
   }
 
   function drawOutlinedText(ctx, text, cx, y, fillCol, font) {
-    ctx.font = font || '700 13px "Monocraft", "ArkPixel", monospace';
+    ctx.font = font || '700 13px "MinecraftPixel", monospace';
     ctx.textAlign = "center";
     ctx.lineJoin = "round";
     ctx.lineWidth = 4;
@@ -1251,7 +1590,7 @@
       if (CT) {
         CT.label(wx, wy, text, { color: color || "#ffffff", size: size || 12, outline: "#261a14" });
       } else {
-        drawOutlinedText(ctx, text, wx, wy, color || "#ffffff", `12px "Monocraft", "ArkPixel", monospace`);
+        drawOutlinedText(ctx, text, wx, wy, color || "#ffffff", '12px "MinecraftPixel", monospace');
       }
     };
 
@@ -1284,7 +1623,7 @@
             CT.label(sp.x - 6, sp.y - 74, "&Белое", { color: "#f2f0ec", size: 12, outline: "#2b2b2b", align: "left" });
           }
         } else {
-          ctx.font = '12px "Monocraft", "ArkPixel", monospace';
+          ctx.font = '12px "MinecraftPixel", monospace';
           const w1 = ctx.measureText(sp.label).width;
           const w2 = ctx.measureText(sp.place).width;
           const bw = Math.max(w1, w2) + 20;
@@ -1320,29 +1659,121 @@
       ctx.restore();
     }
 
-    // Сезонные частицы (снег / лепестки / светлячки / листья)
+    // Атмосферные 16-битные сезонные частицы Stardew Valley (параллакс-снег, лепестки, светлячки, кленовые листья)
     const curSeason = seasonAt(snapCamX + vw / 2);
+    const camPar = 0.00018 + 0.00008;
     WEATHER.forEach((p) => {
-      const fx = (((p.x + t * p.drift + Math.sin(t * 1.1 + p.phase) * 0.015) % 1) + 1) % 1;
+      const parScale = 0.45 + p.layer * 0.35;
+      const swayAmp = curSeason === "autumn" ? 0.026 : (curSeason === "spring" ? 0.022 : 0.015);
+      const camShift = -(snapCamX * camPar * parScale);
+      const fx = ((((p.x + camShift + t * p.drift + Math.sin(t * (1.15 + p.layer * 0.25) + p.phase) * swayAmp) % 1) + 1) % 1);
       const fy = curSeason === "summer"
-        ? (((p.y - t * p.speed * 0.4 + Math.cos(t * 1.4 + p.phase) * 0.02) % 1) + 1) % 1
-        : (((p.y + t * p.speed) % 1) + 1) % 1;
+        ? ((((p.y - t * p.speed * 0.36 + Math.cos(t * 1.35 + p.phase) * 0.024) % 1) + 1) % 1)
+        : ((((p.y + t * p.speed) % 1) + 1) % 1);
       const sx = Math.round((fx * vw) / 2) * 2;
       const sy = Math.round((fy * vh) / 2) * 2;
+      const spinFrame = Math.floor(t * p.spin + p.phase) & 3;
 
       if (curSeason === "winter") {
-        ctx.fillStyle = p.size > 2 ? "rgba(255,255,255,0.92)" : "rgba(245,250,255,0.75)";
-        ctx.fillRect(sx, sy, p.size, p.size);
+        // 3 слоя параллакс-снежинок (дальний мягкий снег, средние кристаллы, крупные пиксельные снежинки «+»)
+        if (p.layer === 0) {
+          ctx.fillStyle = "rgba(216, 232, 252, 0.54)";
+          ctx.fillRect(sx, sy, 2, 2);
+        } else if (p.layer === 1) {
+          ctx.fillStyle = "rgba(235, 245, 255, 0.80)";
+          ctx.fillRect(sx, sy, 3, 2);
+          ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+          ctx.fillRect(sx, sy, 2, 2);
+        } else {
+          ctx.fillStyle = "rgba(206, 228, 255, 0.78)";
+          ctx.fillRect(sx - 2, sy, 6, 2);
+          ctx.fillRect(sx, sy - 2, 2, 6);
+          ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+          ctx.fillRect(sx, sy, 2, 2);
+        }
       } else if (curSeason === "spring") {
-        ctx.fillStyle = p.size > 2 ? "rgba(255, 204, 222, 0.85)" : "rgba(255, 245, 250, 0.72)";
-        ctx.fillRect(sx, sy, p.size, Math.max(2, p.size - 1));
+        // Нежные кружащиеся 2-тоновые лепестки яблони и вишни
+        const cMain = p.variant % 2 === 0 ? "rgba(255, 168, 198, 0.88)" : "rgba(255, 196, 216, 0.86)";
+        const cHi = "rgba(255, 246, 250, 0.92)";
+        if (spinFrame === 0) {
+          ctx.fillStyle = cMain;
+          ctx.fillRect(sx, sy, 3, 2);
+          ctx.fillStyle = cHi;
+          ctx.fillRect(sx + 2, sy - 1, 2, 2);
+        } else if (spinFrame === 1) {
+          ctx.fillStyle = cMain;
+          ctx.fillRect(sx, sy, 4, 2);
+          ctx.fillStyle = cHi;
+          ctx.fillRect(sx + 1, sy - 1, 2, 1);
+        } else if (spinFrame === 2) {
+          ctx.fillStyle = cMain;
+          ctx.fillRect(sx, sy, 3, 2);
+          ctx.fillStyle = cHi;
+          ctx.fillRect(sx - 1, sy - 1, 2, 2);
+        } else {
+          ctx.fillStyle = "rgba(242, 133, 170, 0.86)";
+          ctx.fillRect(sx, sy, 2, 3);
+          ctx.fillStyle = cHi;
+          ctx.fillRect(sx, sy, 1, 2);
+        }
       } else if (curSeason === "summer") {
-        const glow = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 3.2 + p.phase));
-        ctx.fillStyle = `rgba(255, 242, 148, ${(glow * 0.85).toFixed(2)})`;
-        ctx.fillRect(sx, sy, p.size, p.size);
+        // Тёплые мерцающие светлячки с пиксельным ореолом + солнечные пылинки в воздухе
+        if (p.variant < 2) {
+          const pulse = 0.5 + 0.5 * Math.sin(t * 2.9 + p.phase);
+          const glow = pulse * pulse;
+          if (glow > 0.12) {
+            ctx.fillStyle = `rgba(255, 232, 110, ${(glow * 0.34).toFixed(2)})`;
+            ctx.fillRect(sx - 2, sy, 6, 2);
+            ctx.fillRect(sx, sy - 2, 2, 6);
+            ctx.fillStyle = `rgba(255, 244, 156, ${(0.35 + glow * 0.6).toFixed(2)})`;
+            ctx.fillRect(sx, sy, 2, 2);
+            if (glow > 0.6) {
+              ctx.fillStyle = "rgba(255, 254, 230, 0.95)";
+              ctx.fillRect(sx, sy, 1, 1);
+            }
+          }
+        } else {
+          const moteA = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.9 + p.phase));
+          ctx.fillStyle = `rgba(255, 246, 196, ${moteA.toFixed(2)})`;
+          ctx.fillRect(sx, sy, 2, 2);
+        }
       } else {
-        ctx.fillStyle = p.size > 2 ? "rgba(218, 96, 38, 0.85)" : "rgba(242, 184, 56, 0.82)";
-        ctx.fillRect(sx, sy, p.size + 1, p.size);
+        // Вращающиеся 2-тоновые кленовые и берёзовые листья осени
+        let cDark = "rgba(204, 68, 30, 0.90)";
+        let cLight = "rgba(245, 132, 48, 0.92)";
+        if (p.variant === 1) {
+          cDark = "rgba(212, 114, 26, 0.90)";
+          cLight = "rgba(247, 194, 56, 0.92)";
+        } else if (p.variant >= 2) {
+          cDark = "rgba(186, 128, 24, 0.88)";
+          cLight = "rgba(255, 224, 88, 0.92)";
+        }
+        if (spinFrame === 0) {
+          ctx.fillStyle = cDark;
+          ctx.fillRect(sx, sy, 4, 2);
+          ctx.fillRect(sx + 1, sy - 1, 2, 4);
+          ctx.fillStyle = cLight;
+          ctx.fillRect(sx + 1, sy - 1, 2, 2);
+          ctx.fillStyle = "rgba(92, 38, 18, 0.85)";
+          ctx.fillRect(sx - 1, sy + 1, 1, 1);
+        } else if (spinFrame === 1) {
+          ctx.fillStyle = cDark;
+          ctx.fillRect(sx, sy, 4, 2);
+          ctx.fillStyle = cLight;
+          ctx.fillRect(sx + 1, sy - 1, 3, 2);
+        } else if (spinFrame === 2) {
+          ctx.fillStyle = cDark;
+          ctx.fillRect(sx, sy, 3, 3);
+          ctx.fillStyle = cLight;
+          ctx.fillRect(sx - 1, sy, 2, 2);
+          ctx.fillStyle = "rgba(92, 38, 18, 0.85)";
+          ctx.fillRect(sx + 3, sy + 2, 1, 1);
+        } else {
+          ctx.fillStyle = cDark;
+          ctx.fillRect(sx, sy, 2, 4);
+          ctx.fillStyle = cLight;
+          ctx.fillRect(sx + 1, sy + 1, 2, 2);
+        }
       }
     });
 

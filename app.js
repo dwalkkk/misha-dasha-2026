@@ -1194,6 +1194,62 @@
   if ($("btn-trail-music")) $("btn-trail-music").addEventListener("click", toggleAmbientMusic);
   syncMusicButtons();
 
+  function getActiveCharStyle() {
+    return (window.PixelSprites && window.PixelSprites.getCharStyle)
+      ? window.PixelSprites.getCharStyle()
+      : "classic";
+  }
+
+  function syncCharStyleUI() {
+    const style = getActiveCharStyle();
+    const isAlt = style === "alt";
+    const fullLabel = isAlt ? "✨ АНИМЕ" : "🎭 КЛАССИКА";
+    ["btn-title-chars", "btn-map-chars"].forEach((id) => {
+      const b = $(id);
+      if (!b) return;
+      b.textContent = fullLabel;
+      b.classList.toggle("is-chars-alt", isAlt);
+    });
+    const tb = $("btn-trail-chars");
+    if (tb) {
+      tb.textContent = isAlt ? "✨" : "🎭";
+      tb.classList.toggle("is-chars-alt", isAlt);
+      tb.title = isAlt
+        ? "Модели: Аниме 16-bit (нажми или C — вернуть Классику)"
+        : "Модели: Классика (нажми или C — включить Аниме 16-bit)";
+    }
+    if ($("rotate-couple") && window.PixelSprites && window.PixelSprites.getCoupleDataURL) {
+      $("rotate-couple").src = window.PixelSprites.getCoupleDataURL(0, true);
+    }
+    if (state.dialogue && state.dialogue.active && $("rpg-portrait") && window.PixelSprites && window.PixelSprites.getPortraitDataURL) {
+      const portraitWho = state.dialogue.who === "cashier" ? "misha" : state.dialogue.who;
+      $("rpg-portrait").src = window.PixelSprites.getPortraitDataURL(portraitWho, state.dialogue.expr, !state.interior);
+    }
+    if (state.screen === "calendar" && typeof drawCalWalkerSprite === "function") {
+      drawCalWalkerSprite(performance.now());
+    }
+  }
+
+  function toggleCharModels() {
+    if (!window.PixelSprites || !window.PixelSprites.toggleCharStyle) return;
+    playSfx("click");
+    const next = window.PixelSprites.toggleCharStyle();
+    syncCharStyleUI();
+    if (state.screen === "map" && !state.dialogueSeq) {
+      setSpeech(
+        next === "alt" ? "Альтернативные 16-bit модели ✨" : "Классические модели ♥",
+        2.1,
+        "dasha",
+        "love"
+      );
+    }
+  }
+
+  ["btn-title-chars", "btn-trail-chars", "btn-map-chars"].forEach((id) => {
+    const b = $(id);
+    if (b) b.addEventListener("click", toggleCharModels);
+  });
+
   /* ==================== ЭКРАН 2: ВЫСОКОПИКСЕЛЬНАЯ КАРТА МЕДВЕДЕВО → №30 → АСТРОН ==================== */
   function hashMap(x, y) {
     let n = (x * 374761393 + y * 668265263) ^ 1274126177;
@@ -4427,8 +4483,10 @@
     const snap = (v) => Math.round(v / 2) * 2;
     const swing = frame === 1 ? -2 : frame === 2 ? 2 : 0;
     const side = dir === "left" || dir === "right";
-    // На уровне пояса, ровно в просвете между Дашей и Мишей
-    const hy = snap(dy + (side ? 12.5 : 12) * sc);
+    const isAlt = getActiveCharStyle() === "alt";
+    // На уровне ладошек, ровно в просвете между Дашей и Мишей
+    const handRow = isAlt ? (side ? 14.5 : 14.5) : (side ? 12.5 : 12);
+    const hy = snap(dy + handRow * sc);
     const cx = snap(px + (side ? swing : 0));
     drawRoundHand(ctx, cx - 7, hy + (side ? 0 : swing), winter);
     drawRoundHand(ctx, cx - 1, hy - 2 + (side ? 0 : swing), winter);
@@ -8101,6 +8159,17 @@
       return;
     }
 
+    const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
+    const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(e.target && e.target.isContentEditable);
+    if (!isTyping && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !isAnyModalOpen()) {
+      const ck = e.key.toLowerCase();
+      if (ck === "c" || ck === "с") {
+        e.preventDefault();
+        toggleCharModels();
+        return;
+      }
+    }
+
     if (state.screen === "map" && !isAnyModalOpen()) {
       const k = e.key.toLowerCase();
       if (e.key === "ArrowUp" || k === "w" || k === "ц") { state.input.up = true; e.preventDefault(); }
@@ -8414,6 +8483,11 @@
     if (q.get("touch") === "1") {
       document.documentElement.classList.add("force-touch");
     }
+    const charsParam = q.get("chars");
+    if ((charsParam === "alt" || charsParam === "classic") && window.PixelSprites && window.PixelSprites.setCharStyle) {
+      window.PixelSprites.setCharStyle(charsParam);
+    }
+    syncCharStyleUI();
     const storyParam = q.get("story");
     if (storyParam === "reset") {
       try {

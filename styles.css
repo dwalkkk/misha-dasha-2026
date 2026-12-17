@@ -306,6 +306,11 @@ img, canvas {
   color: #efffef;
 }
 
+.pixel-btn.is-chars-alt {
+  background: linear-gradient(180deg, #d86aa3 0%, #9c3d72 100%);
+  color: #fff5fb;
+}
+
 .pixel-btn-icon {
   padding: 6px 10px;
   font-size: 9px;
@@ -433,7 +438,16 @@ img, canvas {
   border-radius: 3px;
 }
 
-.title-music-btn {
+.title-sub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.title-music-btn,
+.title-chars-btn {
   min-width: 112px;
   padding: 7px 16px;
   font-size: 9px;
@@ -681,6 +695,7 @@ img, canvas {
 .trail-sq-btn:hover { filter: brightness(1.04); }
 .trail-sq-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #17141a; }
 .trail-sq-btn.is-music-on { background: #7ad689; }
+.trail-sq-btn.is-chars-alt { background: linear-gradient(180deg, #ffb8dc 0%, #e07ab0 100%); color: #1f121b; }
 
 .trail-bottom-nav {
   position: absolute;
@@ -2657,7 +2672,8 @@ html.force-touch .emote-btn {
   .pixel-logo { font-size: 36px; }
   .title-subtitle { margin-top: 4px; font-size: 18px; }
   .title-start-btn { min-width: 158px; padding: 9px 20px; font-size: 9px; }
-  .title-music-btn { padding: 5px 12px; font-size: 9px; }
+  .title-music-btn,
+  .title-chars-btn { padding: 5px 12px; font-size: 9px; }
   .title-actions { gap: 6px; }
   .title-progress { font-size: 9px; padding: 2px 10px; }
 

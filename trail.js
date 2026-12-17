@@ -543,9 +543,9 @@
     });
 
     // Автобусная остановка и Маршрутка №30 рядом с залом «Астрон» (на обочине, не на проезжей части!)
-    decorItems.push({ kind: "bus_stop", x: 3575, y: 1730, s: 2.1 });
-    decorItems.push({ kind: "bus30", x: 3560, y: 1756, s: 2.2 });
-    reservedZones.push({ x: 3570, y: 1740, r: 95 });
+    decorItems.push({ kind: "bus_stop", x: 3605, y: 1734, s: 2.3 });
+    decorItems.push({ kind: "bus30", x: 3590, y: 1760, s: 2.3 });
+    reservedZones.push({ x: 3595, y: 1744, r: 95 });
 
     // 3. Сюжетные точки и живые события (проходятся в ЛЮБОМ порядке!)
     // 3a. Март (весна NE): 3 цветочка вдоль весеннего проспекта
@@ -603,15 +603,15 @@
     });
     reservedZones.push({ x: junePondX, y: junePondY, r: 155 });
 
-    // 3d. Июль (лето SE): Бульвар 75-летия Победы и ЖК «Ясная поляна» (без наезда на дороги и К&Б!)
-    // 3 башни «Ясной поляны» далеко позади бульвара (y ≈ 1480..1510)
+    // 3d. Июль (лето SE): Бульвар 75-летия Победы и ЖК «Ясная поляна» (реалистичный масштаб s=3, без наезда на дороги и К&Б!)
+    // 3 башни «Ясной поляны» позади бульвара (y ≈ 1485..1505, стоят ровно на газоне!)
     [
-      { x: 2220, y: 1500, variant: 1 },
-      { x: 2820, y: 1495, variant: 0 },
-      { x: 3140, y: 1505, variant: 2 },
+      { x: 2230, y: 1500, variant: 1 },
+      { x: 2715, y: 1495, variant: 0 },
+      { x: 3175, y: 1505, variant: 2 },
     ].forEach((tw) => {
-      decorItems.push({ kind: "yasnaya_tower", x: tw.x, y: tw.y, s: 2.3, variant: tw.variant });
-      reservedZones.push({ x: tw.x, y: tw.y - 30, r: 145 });
+      decorItems.push({ kind: "yasnaya_tower", x: tw.x, y: tw.y, s: 3, variant: tw.variant });
+      reservedZones.push({ x: tw.x, y: tw.y - 45, r: 165 });
     });
 
     // Сухой пешеходный фонтан южнее бульвара
@@ -719,45 +719,45 @@
     decorItems.push({ kind: "bench", variant: "stone", x: HALF_X - 96, y: HALF_Y + 98, s: 2, withHeart: true });
     decorItems.push({ kind: "bench", variant: "stone", x: HALF_X + 96, y: HALF_Y + 98, s: 2, withHeart: true });
 
-    // 5. РАЗНООБРАЗНАЯ ГОРОДСКАЯ ЗАСТРОЙКА (1F коттеджи, 2F таунхаусы, 5F хрущёвки/панельки, киоски, беседки!)
+    // 5. РАЗНООБРАЗНАЯ ГОРОДСКАЯ ЗАСТРОЙКА (реалистичный масштаб s=3: 1-й этаж выше персонажей, крупные пекарня, дома и 5-этажки!)
     const townBuildings = [
       // Зимнее Медведево (NW)
-      { kind: "midrise5", x: 350, y: 465, s: 2.4, style: "panel", winter: true },
-      { kind: "townhouse2", x: 1520, y: 485, s: 2.5, style: "sage", winter: true },
-      { kind: "house", x: 1410, y: 880, s: 2.8, roof: "blue", winter: true },
-      { kind: "midrise5", x: 1710, y: 865, s: 2.4, style: "slate", winter: true },
-      { kind: "gazebo", x: 740, y: 885, s: 2.2, winter: true },
-      { kind: "kiosk", x: 1140, y: 1155, s: 2.2, kioskKind: "coffee" },
-      { kind: "notice_board", x: 1240, y: 558, s: 2.1, winter: true },
-      { kind: "year_sign", x: 1090, y: 562, s: 2.1, text: String((data && data.meta && data.meta.year) || 2026) },
+      { kind: "midrise5", x: 350, y: 465, s: 3, style: "panel", winter: true },
+      { kind: "townhouse2", x: 1520, y: 485, s: 3, style: "sage", winter: true },
+      { kind: "house", x: 1410, y: 885, s: 3, roof: "blue", winter: true },
+      { kind: "midrise5", x: 1710, y: 870, s: 3, style: "slate", winter: true },
+      { kind: "gazebo", x: 740, y: 885, s: 2.6, winter: true },
+      { kind: "kiosk", x: 1140, y: 1155, s: 3, kioskKind: "coffee" },
+      { kind: "notice_board", x: 1240, y: 558, s: 2.2, winter: true },
+      { kind: "year_sign", x: 1090, y: 562, s: 2.2, text: String((data && data.meta && data.meta.year) || 2026) },
 
       // Весенний луг и улочки (NE)
-      { kind: "kiosk", x: 2140, y: 525, s: 2.2, kioskKind: "flowers" },
-      { kind: "townhouse2", x: 2600, y: 470, s: 2.5, style: "ochre", winter: false },
-      { kind: "midrise5", x: 3480, y: 475, s: 2.4, style: "brick", winter: false },
-      { kind: "house", x: 2320, y: 970, s: 2.8, roof: "orange", winter: false },
-      { kind: "gazebo", x: 3160, y: 990, s: 2.2, winter: false },
-      { kind: "townhouse2", x: 3540, y: 1110, s: 2.5, style: "sage", winter: false },
-      { kind: "notice_board", x: 2050, y: 725, s: 2.1, winter: false },
+      { kind: "kiosk", x: 2140, y: 525, s: 3, kioskKind: "flowers" },
+      { kind: "townhouse2", x: 2600, y: 470, s: 3, style: "ochre", winter: false },
+      { kind: "midrise5", x: 3480, y: 480, s: 3, style: "brick", winter: false },
+      { kind: "house", x: 2320, y: 975, s: 3, roof: "orange", winter: false },
+      { kind: "gazebo", x: 3160, y: 990, s: 2.6, winter: false },
+      { kind: "townhouse2", x: 3540, y: 1115, s: 3, style: "sage", winter: false },
+      { kind: "notice_board", x: 2050, y: 725, s: 2.2, winter: false },
 
       // Летний Бульвар (SE)
-      { kind: "kiosk", x: 2130, y: 1695, s: 2.2, kioskKind: "bakery" },
-      { kind: "house", x: 2080, y: 2120, s: 2.7, roof: "green", winter: false },
-      { kind: "townhouse2", x: 3060, y: 2295, s: 2.5, style: "ochre", winter: false },
+      { kind: "kiosk", x: 2135, y: 1695, s: 3, kioskKind: "bakery" },
+      { kind: "house", x: 2090, y: 2165, s: 3, roof: "green", winter: false },
+      { kind: "townhouse2", x: 3060, y: 2305, s: 3, style: "ochre", winter: false },
 
       // Осенний квартал (SW)
-      { kind: "midrise5", x: 1340, y: 1560, s: 2.4, style: "brick", winter: false },
-      { kind: "kiosk", x: 1095, y: 1595, s: 2.2, kioskKind: "coffee" },
-      { kind: "townhouse2", x: 470, y: 2235, s: 2.5, style: "terracotta", winter: false },
-      { kind: "townhouse2", x: 1560, y: 2245, s: 2.5, style: "ochre", winter: false },
-      { kind: "gazebo", x: 825, y: 2235, s: 2.2, winter: false },
-      { kind: "house", x: 1755, y: 2240, s: 2.8, roof: "red", winter: false },
-      { kind: "midrise5", x: 360, y: 1555, s: 2.4, style: "slate", winter: false },
+      { kind: "midrise5", x: 1340, y: 1565, s: 3, style: "brick", winter: false },
+      { kind: "kiosk", x: 1095, y: 1595, s: 3, kioskKind: "coffee" },
+      { kind: "townhouse2", x: 470, y: 2245, s: 3, style: "terracotta", winter: false },
+      { kind: "townhouse2", x: 1560, y: 2255, s: 3, style: "ochre", winter: false },
+      { kind: "gazebo", x: 825, y: 2235, s: 2.6, winter: false },
+      { kind: "house", x: 1755, y: 2245, s: 3, roof: "red", winter: false },
+      { kind: "midrise5", x: 360, y: 1565, s: 3, style: "slate", winter: false },
     ];
 
     townBuildings.forEach((tb) => {
       decorItems.push(tb);
-      const r = tb.kind === "midrise5" ? 130 : (tb.kind === "townhouse2" ? 105 : 80);
+      const r = tb.kind === "midrise5" ? 155 : (tb.kind === "townhouse2" ? 125 : 100);
       reservedZones.push({ x: tb.x, y: tb.y - 24, r });
     });
 
@@ -915,12 +915,12 @@
 
     spots.forEach((sp) => {
       if (sp.kind === "building") {
-        let hw = 114;
-        let hUp = 82;
-        if (sp.landmark === "school") { hw = 132; hUp = 86; }
-        else if (sp.landmark === "dasha_house") { hw = 136; hUp = 88; }
-        else if (sp.landmark === "gym") { hw = 122; hUp = 84; }
-        else if (sp.landmark === "kb_shop") { hw = 118; hUp = 90; }
+        let hw = 128;
+        let hUp = 96;
+        if (sp.landmark === "school") { hw = 152; hUp = 104; }
+        else if (sp.landmark === "dasha_house") { hw = 166; hUp = 112; }
+        else if (sp.landmark === "gym") { hw = 154; hUp = 104; }
+        else if (sp.landmark === "kb_shop") { hw = 122; hUp = 92; }
         addObs(sp.x - hw, sp.y - hUp, sp.x + hw, sp.y - 4, "building");
       } else if (sp.kind === "chest") {
         addObs(sp.x - 18, sp.y - 22, sp.x + 18, sp.y - 4, "chest");
@@ -933,19 +933,19 @@
     );
 
     decorItems.forEach((it) => {
-      const sc = it.s || 2;
+      const sc = Math.max(1, Math.round(it.s || 2));
       if (it.kind === "house") {
-        addObs(it.x - 15 * sc, it.y - 17 * sc, it.x + 15 * sc, it.y - 2, "house");
+        addObs(it.x - 21 * sc, it.y - 24 * sc, it.x + 21 * sc, it.y - 2, "house");
       } else if (it.kind === "townhouse2") {
-        addObs(it.x - 21 * sc, it.y - 22 * sc, it.x + 21 * sc, it.y - 2, "townhouse2");
+        addObs(it.x - 24 * sc, it.y - 28 * sc, it.x + 24 * sc, it.y - 2, "townhouse2");
       } else if (it.kind === "midrise5") {
-        addObs(it.x - 29 * sc, it.y - 30 * sc, it.x + 29 * sc, it.y - 2, "midrise5");
+        addObs(it.x - 33 * sc, it.y - 36 * sc, it.x + 33 * sc, it.y - 2, "midrise5");
       } else if (it.kind === "kiosk") {
-        addObs(it.x - 13 * sc, it.y - 14 * sc, it.x + 13 * sc, it.y - 2, "kiosk");
+        addObs(it.x - 21 * sc, it.y - 22 * sc, it.x + 21 * sc, it.y - 2, "kiosk");
       } else if (it.kind === "gazebo") {
-        addObs(it.x - 17 * sc, it.y - 14 * sc, it.x + 17 * sc, it.y - 2, "gazebo");
+        addObs(it.x - 18 * sc, it.y - 16 * sc, it.x + 18 * sc, it.y - 2, "gazebo");
       } else if (it.kind === "yasnaya_tower") {
-        addObs(it.x - 24 * sc, it.y - 32 * sc, it.x + 24 * sc, it.y - 2, "tower");
+        addObs(it.x - 31 * sc, it.y - 36 * sc, it.x + 31 * sc, it.y - 2, "tower");
       } else if (it.kind === "pond") {
         addObs(it.x - 28 * sc, it.y - 14 * sc, it.x + 28 * sc, it.y + 10 * sc, "pond");
       } else if (it.kind === "playground") {
@@ -1287,12 +1287,12 @@
       if (it.kind === "year_sign") {
         putLabel(it.x, it.y - 31, it.text || "2026", "#ffe89e", 12);
       } else if (it.kind === "yasnaya_tower" && (it.variant || 0) === 0) {
-        putLabel(it.x, it.y - 140, "Ясная поляна", "#ffe4a8", 12);
+        putLabel(it.x, it.y - 242, "Ясная поляна", "#ffe4a8", 12);
       } else if (it.kind === "park_fountain") {
         putLabel(it.x, it.y + 42, "Бульвар 75-летия Победы", "#eef8ff", 12);
       } else if (it.kind === "kiosk") {
         const kLbl = it.kioskKind === "flowers" ? "Цветы" : (it.kioskKind === "bakery" ? "Пекарня" : "Кофе с собой");
-        putLabel(it.x, it.y - 54, kLbl, "#fff1c7", 12);
+        putLabel(it.x, it.y - 126, kLbl, "#fff1c7", 12);
       }
     }
 
@@ -1303,19 +1303,20 @@
       if (sp.kind === "chest") {
         putLabel(sp.x, sp.y + 22, sp.label, isNear ? "#ffe066" : "#f5f4f0", 12);
       } else if (sp.kind === "building") {
-        const topOff = sp.landmark === "kb_shop" ? 395 : (sp.landmark === "dasha_house" ? 200 : 186);
-        const hudTopPad = Math.round(Math.max(25, Math.min(30, vh * 0.085)));
+        const topOff = sp.landmark === "kb_shop"
+          ? 395
+          : (sp.landmark === "dasha_house" ? 282 : (sp.landmark === "gym" ? 246 : 238));
+        const hudTopPad = Math.round(Math.max(28, Math.min(31, vh * 0.088)));
         const by = Math.max(snapCamY + hudTopPad, Math.round(sp.y - topOff));
-        const boxX = sp.landmark === "gym" ? (sp.x - 28) : sp.x;
+        const boxX = sp.landmark === "gym" ? (sp.x - 54) : sp.x;
         if (CT) {
           if (sp.landmark === "kb_shop" && by + 32 < sp.y - 76) {
             CT.label(sp.x - 16, sp.y - 72, "Красное", { color: "#e02a2a", size: 12, outline: "#3a0d0d", align: "right" });
             CT.label(sp.x - 14, sp.y - 72, "&Белое", { color: "#f2f0ec", size: 12, outline: "#2b2b2b", align: "left" });
           } else if (sp.landmark === "gym") {
-            // Фирменная вывеска и логотип «АСТРОН» (как на Яндекс Картах: башня + красный фриз!)
-            CT.label(sp.x + 92, sp.y - 122, "АСТРОН", { color: "#ffffff", size: 12, outline: "#6e1319" });
-            if (by + 30 < sp.y - 102) {
-              CT.label(sp.x - 28, sp.y - 98, "фитнес-клуб", { color: "#fff5d6", size: 12, outline: "#5c1218" });
+            // На самой правой башне уже сияет настоящий графический логотип «Астрон» со звездой!
+            if (by + 30 < sp.y - 144) {
+              CT.label(sp.x - 54, sp.y - 139, "фитнес-клуб", { color: "#fff5d6", size: 12, outline: "#5c1218" });
             }
           }
           CT.box(boxX, by, sp.label, sp.place, isNear);
@@ -1327,7 +1328,7 @@
           || (sp.storyId === "july_bench" && story && story.july === 2)
           || (sp.storyId === "sep_home" && !(story && story.sep));
         if (showLbl) {
-          const ly = sp.storyId === "sep_home" ? sp.y - 118 : sp.y - 44;
+          const ly = sp.storyId === "sep_home" ? sp.y - 164 : sp.y - 44;
           putLabel(sp.x, ly, sp.label, isNear ? "#ffe066" : "#fff5db", 12);
         }
       } else if (sp.kind === "finale") {

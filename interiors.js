@@ -3699,11 +3699,588 @@
     },
   };
 
+  /* ==========================================================================
+     5–7. УЮТНЫЕ УЛИЧНЫЕ ПАВИЛЬОНЫ: «КОФЕ С СОБОЙ», «ПЕКАРНЯ», «ЦВЕТЫ»
+     0 вызовов fillText в запечённых буферах — все подписи идут через CrispText!
+     ========================================================================== */
+  let coffeeShopCanvas = null;
+  let bakeryShopCanvas = null;
+  let flowerShopCanvas = null;
+
+  function drawPavilionShell(ctx, room, opts) {
+    const PK = window.PixelKit;
+    const o = opts || {};
+    if (PK) {
+      if (o.floor === "tile") {
+        PK.tileFloor(ctx, 32, 122, room.w - 64, room.h - 154, o.floorPal || { a: "#efe5d4", b: "#dfc9ad", grout: "#bfa487" }, 2, 24);
+      } else {
+        PK.plankFloor(ctx, 32, 122, room.w - 64, room.h - 154, o.floorPal || PK.PAL.wood.warmOak, 2);
+      }
+      PK.brickWall(ctx, 32, 18, room.w - 64, 104, o.wallPal || PK.PAL.wall.terraBrick, 2);
+    } else {
+      px(ctx, 32, 122, room.w - 64, room.h - 154, o.floorFallback || "#b88454");
+      px(ctx, 32, 18, room.w - 64, 104, o.wallFallback || "#8f4b34");
+    }
+    // Деревянный плинтус и потолочная балка
+    px(ctx, 32, 116, room.w - 64, 8, "#3b2314");
+    px(ctx, 32, 118, room.w - 64, 3, "#7a4c2e");
+    px(ctx, 32, 18, room.w - 64, 8, "#2e1b11");
+    px(ctx, 36, 124, room.w - 72, 6, "rgba(26, 16, 24, 0.22)");
+
+    // Два больших солнечных окна на северной стене
+    [94, 476].forEach((wx) => {
+      px(ctx, wx, 34, 96, 62, "#2e1d14");
+      px(ctx, wx + 4, 38, 88, 54, "#8fd0f5");
+      px(ctx, wx + 4, 38, 88, 16, "#c7ecff");
+      px(ctx, wx + 10, 44, 20, 12, "#ffffff");
+      // Силуэты зелени за окном
+      px(ctx, wx + 6, 72, 84, 18, o.windowGreen || "#569e44");
+      px(ctx, wx + 14, 66, 26, 12, "#74bf58");
+      px(ctx, wx + 46, 38, 4, 54, "#f2eadc");
+      px(ctx, wx + 4, 64, 88, 4, "#f2eadc");
+      px(ctx, wx - 4, 94, 104, 6, "#6e4427");
+      px(ctx, wx - 2, 95, 100, 2, "#a86f46");
+    });
+
+    // Внешние стены в срезе Stardew + стеклянная дверь выхода снизу
+    px(ctx, 0, 0, 32, room.h, "#221a1d");
+    px(ctx, room.w - 32, 0, 32, room.h, "#221a1d");
+    px(ctx, 0, room.h - 32, 286, 32, "#221a1d");
+    px(ctx, 394, room.h - 32, room.w - 394, 32, "#221a1d");
+    px(ctx, 28, 0, 4, room.h - 32, "#4f4045");
+    px(ctx, room.w - 32, 0, 4, room.h - 32, "#4f4045");
+    px(ctx, 286, room.h - 32, 108, 32, "#221a1d");
+    px(ctx, 292, room.h - 28, 46, 22, "#e8edf5");
+    px(ctx, 342, room.h - 28, 46, 22, "#e8edf5");
+    px(ctx, 296, room.h - 25, 38, 15, "#88c6f0");
+    px(ctx, 346, room.h - 25, 38, 15, "#88c6f0");
+    if (PK) {
+      PK.carpet(ctx, 296, room.h - 66, 88, 30, o.matPal || { base: "#8c3b2b", border: "#f2e7d5", out: "#3b1812" }, 2);
+    }
+  }
+
+  function drawCuteShopkeeper(ctx, cx, cy, t, near, pal) {
+    const bob = Math.sin(t * 3.1) > 0.35 ? 1 : 0;
+    const y0 = cy - bob;
+    if (pal.hat) {
+      // Белый поварской колпак пекаря
+      px(ctx, cx - 10, y0 - 11, 20, 11, "#332620");
+      px(ctx, cx - 9, y0 - 10, 18, 9, "#ffffff");
+      px(ctx, cx - 8, y0 - 4, 16, 3, "#dfe6f0");
+    }
+    px(ctx, cx - 10, y0 - 1, 20, 16, "#261816");
+    px(ctx, cx - 9, y0, 18, 10, pal.hair || "#4a2e20");
+    px(ctx, cx - 8, y0 + 5, 16, 12, "#f5cba8");
+    px(ctx, cx - 5, y0 + 9, 2, 3, "#21181c");
+    px(ctx, cx + 3, y0 + 9, 2, 3, "#21181c");
+    px(ctx, cx - 5, y0 + 9, 1, 1, "#ffffff");
+    px(ctx, cx + 3, y0 + 9, 1, 1, "#ffffff");
+    px(ctx, cx - 2, y0 + 13, 4, 2, "#c9736d");
+    px(ctx, cx - 12, y0 + 18, 24, 20, "#241718");
+    px(ctx, cx - 10, y0 + 19, 20, 18, pal.shirt || "#f5f1eb");
+    px(ctx, cx - 8, y0 + 21, 16, 16, pal.apron || "#2d6a4f");
+    if (near) {
+      const wy = Math.round(Math.sin(t * 9) * 2);
+      px(ctx, cx + 11, y0 + 10 + wy, 6, 10, "#241718");
+      px(ctx, cx + 12, y0 + 11 + wy, 4, 8, "#f5cba8");
+    }
+  }
+
+  function buildCoffeeShopStatic(room) {
+    const c = document.createElement("canvas");
+    c.width = room.w;
+    c.height = room.h;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    drawPavilionShell(ctx, room, { floor: "plank" });
+
+    // Меловая доска меню на северной стене (230..440, 28..88)
+    px(ctx, 228, 28, 214, 62, "#3d2415");
+    px(ctx, 232, 32, 206, 54, "#22302a");
+    px(ctx, 236, 36, 198, 2, "#364d43");
+    // Меловые полоски-строчки меню (сам текст рисуется через CrispText!)
+    [58, 68, 78].forEach((my, idx) => {
+      px(ctx, 248, my, 84 - idx * 10, 2, "rgba(235, 245, 238, 0.45)");
+      px(ctx, 356, my, 54, 2, "rgba(255, 224, 130, 0.55)");
+    });
+
+    // Стеклянная витрина с чизкейками и макарунами слева (98..236, 146..212)
+    px(ctx, 98, 206, 140, 10, "rgba(24, 16, 22, 0.24)");
+    px(ctx, 98, 146, 138, 64, "#2e1c12");
+    px(ctx, 102, 150, 130, 32, "#bfe6f7");
+    px(ctx, 104, 152, 126, 10, "#e3f6ff");
+    px(ctx, 104, 166, 126, 3, "#8c5835");
+    // Пирожные, макаруны и чизкейки на полках
+    [112, 136, 160, 184, 206].forEach((dx, i) => {
+      px(ctx, dx, 158, 14, 8, i % 2 === 0 ? "#ff7aa2" : "#f5c242");
+      px(ctx, dx + 2, 156, 10, 3, "#fff5f8");
+      px(ctx, dx, 172, 14, 8, i % 2 === 1 ? "#d97236" : "#a864c9");
+    });
+    px(ctx, 102, 184, 130, 22, "#6e4427");
+    px(ctx, 104, 186, 126, 4, "#a66c43");
+
+    // Главная дубовая барная стойка с медной эспрессо-машиной (236..462, 146..212)
+    px(ctx, 236, 206, 228, 10, "rgba(24, 16, 22, 0.25)");
+    px(ctx, 236, 146, 226, 64, "#2e1b10");
+    px(ctx, 240, 150, 218, 14, "#d9a773");
+    px(ctx, 240, 150, 218, 3, "#f2cca0");
+    px(ctx, 240, 164, 218, 42, "#734628");
+    for (let sx = 252; sx < 448; sx += 18) px(ctx, sx, 166, 3, 38, "#57331b");
+    // Двухгруппная ретро эспрессо-машина + кофемолка + стопка стаканчиков
+    px(ctx, 262, 118, 56, 34, "#2b2120");
+    px(ctx, 265, 121, 50, 28, "#c76d3a");
+    px(ctx, 267, 123, 46, 5, "#f0a169");
+    px(ctx, 273, 133, 34, 12, "#383e4a");
+    px(ctx, 278, 137, 6, 8, "#dfe6f2");
+    px(ctx, 294, 137, 6, 8, "#dfe6f2");
+    // Кофемолка
+    px(ctx, 326, 116, 18, 36, "#262b36");
+    px(ctx, 329, 118, 12, 14, "#8fb8d6");
+    px(ctx, 330, 124, 10, 7, "#59351f");
+    // Стаканчики «Кофе с собой»
+    [408, 422, 436].forEach((cx, i) => {
+      px(ctx, cx, 132 - i * 2, 10, 18 + i * 2, "#f5efe6");
+      px(ctx, cx, 138 - i, 10, 6, "#c97a4b");
+    });
+
+    // Уютный угловой столик на двоих у правого окна с диванчиками и свечой (486..618, 224..312)
+    px(ctx, 488, 224, 124, 26, "#3b1f1a");
+    px(ctx, 492, 228, 116, 18, "#9e3642");
+    px(ctx, 492, 228, 116, 4, "#c95360");
+    px(ctx, 488, 292, 124, 24, "#3b1f1a");
+    px(ctx, 492, 296, 116, 16, "#9e3642");
+    // Круглый дубовый столик со свечой и двумя чашечками
+    pixelDisc(ctx, 550, 270, 34, 20, "#3b2213", 2);
+    pixelDisc(ctx, 550, 268, 30, 17, "#b57948", 2);
+    pixelDisc(ctx, 550, 266, 24, 13, "#d49862", 2);
+    px(ctx, 547, 256, 6, 10, "#fff5e4");
+    px(ctx, 549, 252, 2, 4, "#ffbe42");
+
+    // Монстера в глиняном горшке слева внизу
+    px(ctx, 56, 336, 26, 26, "#3b2214");
+    px(ctx, 59, 339, 20, 20, "#b85d3b");
+    pixelDisc(ctx, 69, 322, 22, 16, "#235932", 2);
+    pixelDisc(ctx, 67, 320, 16, 12, "#469952", 2);
+    return c;
+  }
+
+  function buildBakeryShopStatic(room) {
+    const c = document.createElement("canvas");
+    c.width = room.w;
+    c.height = room.h;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    drawPavilionShell(ctx, room, {
+      floor: "tile",
+      floorPal: { a: "#f5ead6", b: "#e3c8a4", grout: "#c2a27c" },
+    });
+
+    // Настоящая кирпичная хлебная печь с арочным сводом и тёплыми углями (82..224, 62..196)
+    px(ctx, 82, 190, 144, 10, "rgba(28, 16, 14, 0.25)");
+    px(ctx, 82, 62, 142, 132, "#381c12");
+    px(ctx, 86, 66, 134, 124, "#b55435");
+    for (let by = 74; by < 186; by += 12) {
+      px(ctx, 86, by, 134, 2, "#873820");
+    }
+    // Чугунное устье печи с пылающим золотым жаром и свежими караваями
+    px(ctx, 112, 114, 82, 54, "#241a1a");
+    px(ctx, 118, 120, 70, 42, "#6e2214");
+    px(ctx, 124, 130, 58, 28, "#e86a1c");
+    px(ctx, 132, 138, 42, 16, "#ffcf4d");
+    // Свежие батоны на деревянной лопате перед печью
+    px(ctx, 126, 150, 20, 9, "#c97422");
+    px(ctx, 154, 150, 20, 9, "#c97422");
+
+    // Высокие дубовые стеллажи со свежим хлебом и багетами на северной стене (246..458, 34..122)
+    px(ctx, 246, 34, 212, 88, "#382112");
+    px(ctx, 250, 38, 204, 80, "#6b4226");
+    [58, 82, 106].forEach((sy) => {
+      px(ctx, 250, sy, 204, 4, "#3d2313");
+      for (let lx = 258; lx < 438; lx += 26) {
+        px(ctx, lx, sy - 11, 20, 11, "#4a2810");
+        px(ctx, lx + 2, sy - 10, 16, 9, "#d98829");
+        px(ctx, lx + 4, sy - 9, 10, 3, "#ffcf70");
+      }
+    });
+
+    // Стеклянная витрина с круассанами, синнабонами и ягодными пирогами (246..470, 148..214)
+    px(ctx, 246, 208, 226, 10, "rgba(28, 18, 20, 0.24)");
+    px(ctx, 246, 148, 224, 64, "#362012");
+    px(ctx, 250, 152, 154, 34, "#fff2cf");
+    px(ctx, 250, 168, 154, 3, "#9c6438");
+    for (let cx0 = 258; cx0 < 392; cx0 += 22) {
+      // Золотистые круассаны и синнабоны с глазурью
+      px(ctx, cx0, 158, 16, 8, "#d47a1e");
+      px(ctx, cx0 + 3, 157, 10, 3, "#ffd97d");
+      px(ctx, cx0, 173, 16, 9, "#b85d1e");
+      px(ctx, cx0 + 2, 173, 12, 3, "#fff7eb");
+    }
+    px(ctx, 408, 152, 58, 34, "#d9a977"); // кассовая часть стойки
+    px(ctx, 250, 186, 216, 22, "#8c5630");
+    px(ctx, 252, 188, 212, 4, "#c28251");
+
+    // Уютный чайный столик со скатертью в клеточку справа (494..616, 228..316)
+    px(ctx, 492, 228, 122, 24, "#3b2214");
+    px(ctx, 496, 232, 114, 16, "#b86b3a");
+    px(ctx, 492, 296, 122, 22, "#3b2214");
+    px(ctx, 496, 300, 114, 14, "#b86b3a");
+    px(ctx, 510, 252, 86, 42, "#3b2014");
+    px(ctx, 514, 256, 78, 34, "#fff5e8");
+    for (let gx = 518; gx < 588; gx += 12) px(ctx, gx, 256, 6, 34, "#f29b9b");
+    // Заварочный чайник и тарелочка с круассаном на столе
+    pixelDisc(ctx, 540, 270, 8, 7, "#d94e4e", 2);
+    pixelDisc(ctx, 566, 272, 10, 6, "#ffffff", 2);
+    px(ctx, 562, 270, 9, 5, "#de8426");
+    return c;
+  }
+
+  function buildFlowerShopStatic(room) {
+    const c = document.createElement("canvas");
+    c.width = room.w;
+    c.height = room.h;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    drawPavilionShell(ctx, room, {
+      floor: "tile",
+      floorPal: { a: "#dce8d5", b: "#c4d6bc", grout: "#9ab392" },
+      wallPal: { base: "#6e8f72", shade: "#537057", hi: "#8eb092", mortar: "#415945" },
+    });
+
+    // Свисающие зелёные гирлянды плюща и тёплые лампочки под потолком
+    for (let ix = 48; ix < room.w - 56; ix += 28) {
+      px(ctx, ix, 22, 16, 10 + (ix % 3) * 4, "#2b6638");
+      px(ctx, ix + 3, 24, 10, 6, "#58ad62");
+      px(ctx, ix + 18, 24, 4, 4, "#ffe885");
+    }
+
+    // Ярусный деревянный стеллаж с вёдрами роз, пионов, тюльпанов и ромашек слева (72..226, 152..276)
+    px(ctx, 74, 270, 152, 10, "rgba(22, 30, 24, 0.22)");
+    px(ctx, 72, 152, 152, 122, "#382417");
+    px(ctx, 76, 156, 144, 114, "#7a4f32");
+    const bucketCols = ["#ff4d79", "#ff9ebb", "#ffe066", "#b87aff", "#ffffff", "#ff6e4a"];
+    [164, 200, 236].forEach((ry, row) => {
+      px(ctx, 76, ry + 22, 144, 5, "#4a2e1c");
+      for (let bi = 0; bi < 5; bi++) {
+        const bx0 = 84 + bi * 27;
+        const fCol = bucketCols[(bi + row * 2) % bucketCols.length];
+        // Оцинкованное ведёрко + пышная шапка цветов
+        px(ctx, bx0 + 2, ry + 10, 16, 14, "#7d8999");
+        px(ctx, bx0 + 4, ry + 11, 5, 12, "#aeb9c9");
+        pixelDisc(ctx, bx0 + 10, ry + 7, 11, 8, "#266334", 2);
+        pixelDisc(ctx, bx0 + 9, ry + 5, 8, 6, fCol, 2);
+        px(ctx, bx0 + 6, ry + 3, 4, 3, "#ffffff");
+      }
+    });
+
+    // Центральный стол флориста с крафтовой бумагой, лентами и готовыми букетами (256..464, 146..212)
+    px(ctx, 256, 206, 210, 10, "rgba(22, 30, 24, 0.24)");
+    px(ctx, 256, 146, 208, 64, "#382214");
+    px(ctx, 260, 150, 200, 16, "#cfa06e");
+    px(ctx, 260, 150, 200, 3, "#ebd4b5");
+    px(ctx, 260, 166, 200, 40, "#6e462a");
+    // Рулон крафтовой бумаги, атласные ленты и пышный букет пионов на столе
+    px(ctx, 274, 153, 38, 10, "#e6c39c");
+    px(ctx, 316, 154, 10, 8, "#ff4d79");
+    px(ctx, 330, 154, 10, 8, "#72efdd");
+    pixelDisc(ctx, 416, 146, 18, 13, "#296e39", 2);
+    pixelDisc(ctx, 416, 144, 14, 10, "#ff6b98", 2);
+    pixelDisc(ctx, 413, 142, 7, 5, "#ffc2d6", 2);
+
+    // Романтичная садовая скамейка под цветущей аркой роз справа (494..616, 206..304)
+    // Дуга цветочной арки
+    px(ctx, 494, 196, 12, 104, "#295932");
+    px(ctx, 602, 196, 12, 104, "#295932");
+    px(ctx, 490, 184, 128, 18, "#295932");
+    for (let rx = 496; rx <= 604; rx += 16) {
+      pixelDisc(ctx, rx + 4, 190, 8, 6, rx % 32 === 0 ? "#ff5c8a" : "#ffb3cc", 2);
+    }
+    // Белая кованая садовая скамья под аркой
+    px(ctx, 508, 248, 92, 34, "#384240");
+    px(ctx, 512, 252, 84, 12, "#f0f5f2");
+    px(ctx, 512, 268, 84, 10, "#dce6e0");
+    return c;
+  }
+
+  const COFFEE_SHOP_ROOM = {
+    id: "coffee_shop",
+    title: "КОФЕ С СОБОЙ • Уютная кофейня",
+    w: 680,
+    h: 430,
+    spawnX: 340,
+    spawnY: 344,
+    floorColor: "#b88454",
+    bgColor: "#1b1416",
+    labels: [
+      { x: 335, y: 46, text: "КОФЕ С СОБОЙ", color: "#ffe699", size: 12, outline: "#1c241e" },
+      { x: 167, y: 140, text: "ДЕСЕРТЫ", color: "#ffd6e6", size: 12, outline: "#3b1822" },
+      { x: 350, y: 140, text: "БАРИСТА", color: "#fff5d6", size: 12, outline: "#3b2212" },
+      { x: 550, y: 218, text: "СТОЛИК ДЛЯ ДВОИХ", color: "#ffe4b5", size: 12, outline: "#3b181e" },
+      { x: 340, y: 384, text: "▼ ВЫХОД", color: "#fff5e0", size: 12, outline: "#381814" },
+    ],
+    colliders: [
+      { x: 0, y: 0, w: 680, h: 126 },
+      { x: 0, y: 0, w: 32, h: 430 },
+      { x: 648, y: 0, w: 32, h: 430 },
+      { x: 0, y: 398, w: 286, h: 32 },
+      { x: 394, y: 398, w: 286, h: 32 },
+      { x: 98, y: 146, w: 364, h: 66 },
+      { x: 488, y: 224, w: 124, h: 26 },
+      { x: 488, y: 294, w: 124, h: 22 },
+    ],
+    interactables: [
+      {
+        id: "coffee_bar",
+        kind: "cafe_order",
+        shop: "coffee",
+        shortLabel: "ВЗЯТЬ КОФЕ",
+        x: 352,
+        y: 232,
+        radius: 68,
+        badge: "БАРИСТА",
+        title: "Взять ванильный раф и какао с маршмеллоу",
+        actionText: "ВЗЯТЬ КОФЕ",
+      },
+      {
+        id: "coffee_desserts",
+        kind: "cafe_treat",
+        treat: "macaron",
+        shortLabel: "МАКАРУНЫ",
+        x: 168,
+        y: 232,
+        radius: 64,
+        badge: "ВИТРИНА",
+        title: "Угостить Дашу малиновым чизкейком",
+        actionText: "УГОСТИТЬ",
+      },
+      {
+        id: "coffee_table",
+        kind: "cafe_sit",
+        seatKind: "coffee_table",
+        shortLabel: "СЕСТЬ ВДВОЁМ",
+        x: 548,
+        y: 272,
+        seatY: 252,
+        radius: 104,
+        badge: "УЮТНЫЙ СТОЛИК",
+        title: "Посидеть вдвоём у окна с горячим кофе",
+        actionText: "ПРИСЕСТЬ",
+      },
+      {
+        id: "coffee_exit",
+        kind: "exit",
+        x: 340,
+        y: 378,
+        radius: 54,
+        badge: "ВЫХОД",
+        title: "Выйти обратно на улицу",
+        actionText: "ВЫЙТИ",
+      },
+    ],
+    drawBackground(ctx, t, player) {
+      if (!coffeeShopCanvas) coffeeShopCanvas = buildCoffeeShopStatic(this);
+      px(ctx, -260, -260, this.w + 520, this.h + 520, this.bgColor);
+      ctx.drawImage(coffeeShopCanvas, 0, 0);
+      // Пар над кофемашиной и мерцающий огонёк свечи на столике
+      const st = Math.round(Math.sin(t * 4.5) * 2);
+      px(ctx, 286 + st, 108 - Math.floor((t * 12) % 8), 3, 5, "rgba(255,255,255,0.48)");
+      px(ctx, 548, 250 + (Math.sin(t * 9) > 0 ? -1 : 0), 4, 4, "#ffe875");
+      const near = player && Math.hypot(player.x - 352, player.y - 232) < 110;
+      drawCuteShopkeeper(ctx, 374, 114, t, near, { hair: "#3d2518", apron: "#245c42", shirt: "#f5efe6" });
+    },
+    drawOverlay(ctx, t) {
+      const p = 0.9 + 0.1 * Math.sin(t * 2.4);
+      pixelLightPool(ctx, 340, 210, 96, 48, "255, 224, 168", 0.11 * p);
+      pixelLightPool(ctx, 550, 266, 68, 42, "255, 214, 140", 0.14 * p);
+    },
+  };
+
+  const BAKERY_SHOP_ROOM = {
+    id: "bakery_shop",
+    title: "ПЕКАРНЯ • Тёплая выпечка",
+    w: 680,
+    h: 430,
+    spawnX: 340,
+    spawnY: 344,
+    floorColor: "#ebd8be",
+    bgColor: "#1f1512",
+    labels: [
+      { x: 153, y: 56, text: "ПЕЧЬ НА ДРОВАХ", color: "#ffd980", size: 12, outline: "#3b170c" },
+      { x: 356, y: 142, text: "КРУАССАНЫ И БУЛОЧКИ", color: "#fff2c2", size: 12, outline: "#3d2010" },
+      { x: 554, y: 220, text: "ЧАЙНЫЙ СТОЛИК", color: "#ffe4b5", size: 12, outline: "#3b1d12" },
+      { x: 340, y: 384, text: "▼ ВЫХОД", color: "#fff5e0", size: 12, outline: "#381814" },
+    ],
+    colliders: [
+      { x: 0, y: 0, w: 680, h: 126 },
+      { x: 0, y: 0, w: 32, h: 430 },
+      { x: 648, y: 0, w: 32, h: 430 },
+      { x: 0, y: 398, w: 286, h: 32 },
+      { x: 394, y: 398, w: 286, h: 32 },
+      { x: 82, y: 120, w: 142, h: 76 },
+      { x: 246, y: 148, w: 224, h: 64 },
+      { x: 492, y: 228, w: 122, h: 24 },
+      { x: 492, y: 296, w: 122, h: 22 },
+    ],
+    interactables: [
+      {
+        id: "bakery_counter",
+        kind: "cafe_order",
+        shop: "bakery",
+        shortLabel: "КРУАССАНЫ",
+        x: 360,
+        y: 234,
+        radius: 68,
+        badge: "ПЕКАРЬ",
+        title: "Взять горячие круассаны и синнабоны с корицей",
+        actionText: "КУПИТЬ БУЛОЧКИ",
+      },
+      {
+        id: "bakery_oven",
+        kind: "cafe_treat",
+        treat: "oven",
+        shortLabel: "У ПЕЧИ",
+        x: 154,
+        y: 218,
+        radius: 66,
+        badge: "ХЛЕБНАЯ ПЕЧЬ",
+        title: "Погреться у жаркой печи и вдохнуть аромат хлеба",
+        actionText: "ПОГРЕТЬСЯ",
+      },
+      {
+        id: "bakery_table",
+        kind: "cafe_sit",
+        seatKind: "bakery_table",
+        shortLabel: "ЧАЕПИТИЕ",
+        x: 552,
+        y: 274,
+        seatY: 254,
+        radius: 104,
+        badge: "ЧАЙНЫЙ СТОЛИК",
+        title: "Покушать тёплые булочки с чаем вдвоём",
+        actionText: "ПРИСЕСТЬ",
+      },
+      {
+        id: "bakery_exit",
+        kind: "exit",
+        x: 340,
+        y: 378,
+        radius: 54,
+        badge: "ВЫХОД",
+        title: "Выйти обратно на бульвар",
+        actionText: "ВЫЙТИ",
+      },
+    ],
+    drawBackground(ctx, t, player) {
+      if (!bakeryShopCanvas) bakeryShopCanvas = buildBakeryShopStatic(this);
+      px(ctx, -260, -260, this.w + 520, this.h + 520, this.bgColor);
+      ctx.drawImage(bakeryShopCanvas, 0, 0);
+      // Живое пламя в хлебной печи
+      const fl = Math.sin(t * 11) > 0 ? 2 : 0;
+      px(ctx, 136, 134 - fl, 34, 14 + fl, "#ffe066");
+      const near = player && Math.hypot(player.x - 360, player.y - 234) < 115;
+      drawCuteShopkeeper(ctx, 426, 116, t, near, { hat: true, hair: "#6e472b", apron: "#f7f3eb", shirt: "#e89b48" });
+    },
+    drawOverlay(ctx, t) {
+      const p = 0.88 + 0.12 * Math.sin(t * 4.2);
+      pixelLightPool(ctx, 154, 184, 82, 48, "255, 176, 84", 0.16 * p);
+      pixelLightPool(ctx, 410, 214, 92, 46, "255, 236, 186", 0.10);
+    },
+  };
+
+  const FLOWER_SHOP_ROOM = {
+    id: "flower_shop",
+    title: "ЦВЕТЫ • Уютная оранжерея",
+    w: 680,
+    h: 430,
+    spawnX: 340,
+    spawnY: 344,
+    floorColor: "#cfe0c8",
+    bgColor: "#141f18",
+    labels: [
+      { x: 148, y: 146, text: "ПИОНЫ И РОЗЫ", color: "#ffd6e8", size: 12, outline: "#263829" },
+      { x: 360, y: 138, text: "БУКЕТ ДЛЯ ДАШИ", color: "#fff5c2", size: 12, outline: "#2b2016" },
+      { x: 554, y: 178, text: "ЦВЕТОЧНАЯ АРКА", color: "#ffcce0", size: 12, outline: "#213826" },
+      { x: 340, y: 384, text: "▼ ВЫХОД", color: "#fff5e0", size: 12, outline: "#1e2e22" },
+    ],
+    colliders: [
+      { x: 0, y: 0, w: 680, h: 126 },
+      { x: 0, y: 0, w: 32, h: 430 },
+      { x: 648, y: 0, w: 32, h: 430 },
+      { x: 0, y: 398, w: 286, h: 32 },
+      { x: 394, y: 398, w: 286, h: 32 },
+      { x: 72, y: 152, w: 152, h: 122 },
+      { x: 256, y: 146, w: 208, h: 64 },
+    ],
+    interactables: [
+      {
+        id: "flower_counter",
+        kind: "cafe_order",
+        shop: "flowers",
+        shortLabel: "БУКЕТ ДАШЕ",
+        x: 360,
+        y: 232,
+        radius: 68,
+        badge: "ФЛОРИСТ",
+        title: "Собрать и подарить Даше пышный букет пионов",
+        actionText: "ПОДАРИТЬ БУКЕТ",
+      },
+      {
+        id: "flower_stand",
+        kind: "cafe_treat",
+        treat: "peonies",
+        shortLabel: "ПИОНЫ",
+        x: 162,
+        y: 294,
+        radius: 66,
+        badge: "ОРАНЖЕРЕЯ",
+        title: "Понюхать свежие пионы и вплести цветок в волосы",
+        actionText: "ПОНЮХАТЬ",
+      },
+      {
+        id: "flower_arch_bench",
+        kind: "cafe_sit",
+        seatKind: "flower_bench",
+        shortLabel: "ПОД АРКОЙ",
+        x: 554,
+        y: 274,
+        seatY: 274,
+        radius: 104,
+        badge: "ЦВЕТОЧНАЯ АРКА",
+        title: "Посидеть вдвоём на скамейке под аркой из роз",
+        actionText: "ПРИСЕСТЬ",
+      },
+      {
+        id: "flower_exit",
+        kind: "exit",
+        x: 340,
+        y: 378,
+        radius: 54,
+        badge: "ВЫХОД",
+        title: "Выйти обратно на улицу",
+        actionText: "ВЫЙТИ",
+      },
+    ],
+    drawBackground(ctx, t, player) {
+      if (!flowerShopCanvas) flowerShopCanvas = buildFlowerShopStatic(this);
+      px(ctx, -260, -260, this.w + 520, this.h + 520, this.bgColor);
+      ctx.drawImage(flowerShopCanvas, 0, 0);
+      const near = player && Math.hypot(player.x - 360, player.y - 232) < 115;
+      drawCuteShopkeeper(ctx, 362, 114, t, near, { hair: "#8c4a27", apron: "#528c5c", shirt: "#fff8f0" });
+    },
+    drawOverlay(ctx, t) {
+      const p = 0.92 + 0.08 * Math.sin(t * 2.5);
+      pixelLightPool(ctx, 360, 204, 110, 52, "255, 244, 210", 0.11 * p);
+      pixelLightPool(ctx, 554, 256, 72, 46, "255, 210, 228", 0.12 * p);
+    },
+  };
+
   const INTERIORS = {
     gym: GYM_ROOM,
     school: SCHOOL_ROOM,
     dasha_house: DASHA_YARD_ROOM,
     kb_shop: KB_SHOP_ROOM,
+    coffee_shop: COFFEE_SHOP_ROOM,
+    bakery_shop: BAKERY_SHOP_ROOM,
+    flower_shop: FLOWER_SHOP_ROOM,
   };
 
   window.PixelInteriors = {

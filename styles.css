@@ -975,6 +975,25 @@ html.force-touch .emote-btn {
   bottom: calc(env(safe-area-inset-bottom) + 122px);
 }
 
+.lawn-btn {
+  bottom: calc(env(safe-area-inset-bottom) + 128px);
+  background: #ecf9e6;
+}
+
+.app.on-map:not(.on-trail) .lawn-btn {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .lawn-btn {
+    bottom: calc(env(safe-area-inset-bottom) + 164px);
+  }
+}
+
+html.force-touch .lawn-btn {
+  bottom: calc(env(safe-area-inset-bottom) + 164px);
+}
+
 /* Эпилог */
 .epilogue-btn {
   margin-left: 10px;

@@ -13,7 +13,7 @@
   <title>Даша и Миша - Игра о нашем 2026</title>
 
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=59" />
+  <link rel="stylesheet" href="styles.css?v=64" />
 </head>
 <body>
   <!-- Оверлей поворота экрана -->
@@ -96,6 +96,10 @@
           <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" /> <span id="trail-next-label">Цель: гимназия</span>
         </button>
       </div>
+
+      <button id="btn-lawn" class="emote-btn lawn-btn" type="button" title="Посидеть или поваляться на лужайке (R)" aria-label="На лужайку">
+        <span class="emote-label" id="lawn-label">На травку</span>
+      </button>
 
       <button id="btn-emote" class="emote-btn" type="button" title="Обняться или поцеловаться (Q)" aria-label="Обнимашки">
         <img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" />
@@ -186,7 +190,7 @@
         </div>
 
         <div class="gamepad-hint" id="gamepad-hint">
-          WASD или стрелки - идти, Q - обнять, E - действие
+          WASD или стрелки - идти, Q - обнять, R - на лужайку, E - действие
         </div>
 
         <div class="action-cluster">
@@ -487,14 +491,14 @@
     <div id="scene-transition" class="scene-transition" aria-hidden="true"></div>
   </div>
 
-  <script src="pixelkit.js?v=59"></script>
-  <script src="sprites.js?v=59"></script>
-  <script src="interiors.js?v=59"></script>
-  <script src="minigames.js?v=59"></script>
-  <script src="trail.js?v=59"></script>
-  <script src="data.js?v=59"></script>
-  <script src="media/sfx/sfx-data.js?v=59"></script>
-  <script src="epilogue.js?v=59"></script>
-  <script src="app.js?v=59"></script>
+  <script src="pixelkit.js?v=64"></script>
+  <script src="sprites.js?v=64"></script>
+  <script src="interiors.js?v=64"></script>
+  <script src="minigames.js?v=64"></script>
+  <script src="trail.js?v=64"></script>
+  <script src="data.js?v=64"></script>
+  <script src="media/sfx/sfx-data.js?v=64"></script>
+  <script src="epilogue.js?v=64"></script>
+  <script src="app.js?v=64"></script>
 </body>
 </html>

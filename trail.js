@@ -25,7 +25,7 @@
   const BLVD_X1 = 3560;
 
   const START_POS = { x: 1160, y: 640 };
-  const CAR_START = { x: 2180, y: 640 };
+  const CAR_START = { x: 1295, y: 622 };
 
   const MONTH_SEASONS = [
     "winter", "winter",
@@ -959,6 +959,231 @@
       }
     });
 
+    // 10. ДЕЛАЕМ ВЕСЬ МИР ЖИВЫМ И ИНТЕРАКТИВНЫМ: вход в «Кофе с собой», «Пекарню», «Цветы» + взаимодействие со всеми объектами!
+    let wiSeq = 0;
+    decorItems.forEach((it) => {
+      wiSeq++;
+      if (it.kind === "kiosk") {
+        const kType = it.kioskKind || "coffee";
+        const lm = kType === "bakery" ? "bakery_shop" : (kType === "flowers" ? "flower_shop" : "coffee_shop");
+        const lbl = kType === "bakery" ? "Пекарня" : (kType === "flowers" ? "Цветы" : "Кофе с собой");
+        const plc = kType === "bakery"
+          ? "Тёплые круассаны, синнабоны и чай"
+          : (kType === "flowers" ? "Оранжерея пионов и роз для Даши" : "Горячий раф, какао и столик у окна");
+        spots.push({
+          id: `b-pavilion-${wiSeq}`,
+          kind: "building",
+          isPavilion: true,
+          landmark: lm,
+          monthIdx: monthAt(it.x, it.y),
+          label: lbl,
+          place: plc,
+          x: it.x,
+          y: it.y,
+          doorX: it.x - 42,
+          doorY: it.y + 24,
+          s: 0,
+          actionText: "Зайти",
+          radius: 74,
+        });
+      } else if (it.kind === "bench" || it.kind === "boulevard_bench") {
+        spots.push({
+          id: `wi-bench-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "bench",
+          label: "Уютная лавочка",
+          place: "Посидеть вдвоём в обнимку",
+          x: it.x,
+          y: it.y,
+          doorX: it.x,
+          doorY: it.y + 18,
+          seatX: it.x,
+          seatY: it.y + 2,
+          actionText: "Присесть",
+          radius: 58,
+        });
+      } else if (it.kind === "yasnaya_tower" && (it.variant || 0) === 0) {
+        spots.push({
+          id: `wi-pinkbench-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "bench",
+          label: "Розовая лавочка",
+          place: "Фирменная лавочка с сердечками у Ясной поляны",
+          x: it.x - 51,
+          y: it.y + 4,
+          doorX: it.x - 51,
+          doorY: it.y + 24,
+          seatX: it.x - 51,
+          seatY: it.y + 8,
+          actionText: "Присесть",
+          radius: 60,
+        });
+      } else if (it.kind === "gazebo") {
+        spots.push({
+          id: `wi-gazebo-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "gazebo",
+          label: "Уютная беседка",
+          place: "Обняться и потанцевать под фонариком",
+          x: it.x,
+          y: it.y,
+          doorX: it.x,
+          doorY: it.y + 24,
+          seatX: it.x,
+          seatY: it.y - 2,
+          actionText: "В беседку",
+          radius: 68,
+        });
+      } else if (it.kind === "pergola") {
+        spots.push({
+          id: `wi-pergola-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "pergola",
+          label: "Пергола-качели",
+          place: "Покачаться вдвоём в тени бульвара",
+          x: it.x,
+          y: it.y,
+          doorX: it.x,
+          doorY: it.y + 22,
+          seatX: it.x,
+          seatY: it.y + 1,
+          actionText: "Покачаться",
+          radius: 68,
+        });
+      } else if (it.kind === "playground") {
+        spots.push({
+          id: `wi-playground-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "playground",
+          label: "Парковые качели",
+          place: "Покачаться на детской площадке",
+          x: it.x + 26,
+          y: it.y,
+          doorX: it.x + 26,
+          doorY: it.y + 24,
+          seatX: it.x + 26,
+          seatY: it.y + 2,
+          actionText: "Кататься",
+          radius: 72,
+        });
+      } else if (it.kind === "park_fountain") {
+        spots.push({
+          id: `wi-fountain-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "fountain",
+          label: "Фонтан на бульваре",
+          place: "Бросить монетку и загадать желание",
+          x: it.x,
+          y: it.y,
+          doorX: it.x,
+          doorY: it.y + 44,
+          seatX: it.x,
+          seatY: it.y + 38,
+          actionText: "Желание",
+          radius: 82,
+        });
+      } else if (it.kind === "snowman") {
+        spots.push({
+          id: `wi-snowman-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "snowman",
+          label: "Снеговик",
+          place: "Поправить шарфик и поиграть в снежки",
+          x: it.x,
+          y: it.y,
+          doorX: it.x,
+          doorY: it.y + 18,
+          seatX: it.x,
+          seatY: it.y + 12,
+          actionText: "Снежки",
+          radius: 56,
+        });
+      } else if (it.kind === "flower_bed") {
+        spots.push({
+          id: `wi-flowers-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "flower_bed",
+          label: "Клумба цветов",
+          place: "Сорвать цветочек Даше в волосы",
+          x: it.x,
+          y: it.y,
+          doorX: it.x,
+          doorY: it.y + 18,
+          seatX: it.x,
+          seatY: it.y + 12,
+          actionText: "Цветочек",
+          radius: 54,
+        });
+      } else if (it.kind === "log") {
+        spots.push({
+          id: `wi-log-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "log",
+          label: "Лесное брёвнышко",
+          place: "Присесть послушать ветер в кронах",
+          x: it.x,
+          y: it.y,
+          doorX: it.x,
+          doorY: it.y + 16,
+          seatX: it.x,
+          seatY: it.y + 3,
+          actionText: "Присесть",
+          radius: 54,
+        });
+      } else if (it.kind === "notice_board") {
+        spots.push({
+          id: `wi-board-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "notice_board",
+          label: "Доска объявлений",
+          place: "Почитать записки и объявления",
+          x: it.x,
+          y: it.y,
+          doorX: it.x,
+          doorY: it.y + 18,
+          seatX: it.x,
+          seatY: it.y + 14,
+          actionText: "Читать",
+          radius: 56,
+        });
+      } else if (it.kind === "bus30") {
+        spots.push({
+          id: `wi-bus30-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "bus30",
+          label: "Маршрутка №30",
+          place: "Доехать до Медведево или дома Даши",
+          x: it.x,
+          y: it.y,
+          doorX: it.x - 10,
+          doorY: it.y + 24,
+          seatX: it.x - 10,
+          seatY: it.y + 16,
+          actionText: "Сесть в 30-ю",
+          radius: 70,
+        });
+      } else if (it.kind === "house" || it.kind === "townhouse2" || it.kind === "midrise5") {
+        const isSep = storyPoints.sepHome && Math.hypot(it.x - storyPoints.sepHome.x, it.y - storyPoints.sepHome.y) < 16;
+        if (!isSep) {
+          spots.push({
+            id: `wi-house-${wiSeq}`,
+            kind: "world_interact",
+            interactKind: "doorbell",
+            label: it.kind === "midrise5" ? "Пятиэтажка" : (it.kind === "townhouse2" ? "Двухэтажный дом" : "Уютный домик"),
+            place: "Позвонить в домофон / заглянуть в гости",
+            x: it.x,
+            y: it.y,
+            doorX: it.x,
+            doorY: it.y + 24,
+            seatX: it.x,
+            seatY: it.y + 16,
+            actionText: "Домофон",
+            radius: 58,
+          });
+        }
+      }
+    });
+
     initialized = true;
   }
 
@@ -1187,11 +1412,27 @@
         });
       } else if (sp.kind === "building") {
         const bSeason = seasonAt(sp.x, sp.y);
-        renderList.push({
-          x: sp.x,
-          y: sp.y,
-          draw: (c) => S.drawLandmark(c, sp.landmark, sp.x, sp.y, 3, t, bSeason),
-        });
+        const doorAnim = (o.openDoor && o.openDoor.id === sp.id) ? o.openDoor.progress : 0;
+        if (sp.isPavilion) {
+          if (doorAnim > 0.02 && S.drawBuildingOpenDoor) {
+            renderList.push({
+              x: sp.x,
+              y: sp.y + 0.1,
+              draw: (c) => S.drawBuildingOpenDoor(c, sp.landmark, sp.x, sp.y, 3, doorAnim),
+            });
+          }
+        } else {
+          renderList.push({
+            x: sp.x,
+            y: sp.y,
+            draw: (c) => {
+              S.drawLandmark(c, sp.landmark, sp.x, sp.y, 3, t, bSeason);
+              if (doorAnim > 0.02 && S.drawBuildingOpenDoor) {
+                S.drawBuildingOpenDoor(c, sp.landmark, sp.x, sp.y, 3, doorAnim);
+              }
+            },
+          });
+        }
       } else if (sp.kind === "memory") {
         const img = getThumbImage(sp.thumbSrc);
         renderList.push({
@@ -1302,7 +1543,7 @@
       const isNear = o.nearSpotId === sp.id;
       if (sp.kind === "chest") {
         putLabel(sp.x, sp.y + 22, sp.label, isNear ? "#ffe066" : "#f5f4f0", 12);
-      } else if (sp.kind === "building") {
+      } else if (sp.kind === "building" && !sp.isPavilion) {
         const topOff = sp.landmark === "kb_shop"
           ? 395
           : (sp.landmark === "dasha_house" ? 282 : (sp.landmark === "gym" ? 246 : 238));
@@ -1527,6 +1768,8 @@
         if (Math.hypot(wx - sp.x, wy - sp.y) < 62) return sp;
       } else if (sp.kind === "finale") {
         if (Math.hypot(wx - sp.x, wy - (sp.y - 24)) < 90) return sp;
+      } else if (sp.kind === "world_interact") {
+        if (Math.hypot(wx - sp.x, wy - (sp.y - 10)) < 50 || Math.hypot(wx - sp.doorX, wy - sp.doorY) < 44) return sp;
       }
     }
     return null;
@@ -1538,7 +1781,6 @@
   }
 
   function monthAt(wx, wy) {
-    if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
     const x = typeof wx === "number" ? wx : START_POS.x;
     const y = typeof wy === "number" ? wy : START_POS.y;
     let best = 0;
@@ -1578,6 +1820,10 @@
     getObstacles() {
       if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
       return obstacles;
+    },
+    getDecorItems() {
+      if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
+      return decorItems;
     },
     init(data) {
       for (let i = 0; i < chunkCache.length; i++) chunkCache[i] = null;

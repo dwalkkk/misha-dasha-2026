@@ -1,5 +1,5 @@
 /* ==========================================================================
-   minigames.js — Высокопиксельные 16-бит мини-игры на тренажёрах «Астрона»
+   minigames.js - Высокопиксельные 16-бит мини-игры на тренажёрах «Астрона»
    Рендер на чёткой пиксельной сетке 230×115 (×2) + ретро Web Audio SFX!
    ========================================================================== */
 (function () {
@@ -72,7 +72,7 @@
     const GLOVE_HI = "#eceae5";
     const TOP = "#171922";
 
-    // 2-звенная схема: плечо S фиксировано, кисть H на грифе, локоть E — между
+    // 2-звенная схема: плечо S фиксировано, кисть H на грифе, локоть E - между
     // «глубоким» нижним положением (локти разведены и опущены) и почти прямой рукой наверху.
     const k = Math.max(0, Math.min(1, lift));
     const S = { x: 104, y: 80 };
@@ -80,7 +80,7 @@
     const E0 = { x: 81, y: 89 };
     const E1 = { x: 92, y: 61 };
     const E = lerpPt(E0, E1, k);
-    E.x -= Math.sin(Math.PI * k) * 3; // в середине амплитуды локоть уходит наружу — рука всегда согнута
+    E.x -= Math.sin(Math.PI * k) * 3; // в середине амплитуды локоть уходит наружу - рука всегда согнута
     const upper = [S, E];
     const fore = [E, H];
     const sleeveEnd = lerpPt(S, E, 0.3);
@@ -99,7 +99,7 @@
     // 4) Блик сверху
     stampPoly(R, [lerpPt(S, E, 0.3), lerpPt(S, E, 0.85)], 2, 1, -2, -2, SKIN_HI);
     stampPoly(R, [lerpPt(E, H, 0.15), lerpPt(E, H, 0.6)], 1, 1, -2, -2, SKIN_HI);
-    // 5) Локтевой сустав — тёмная складка снаружи + бицепс-изгиб
+    // 5) Локтевой сустав - тёмная складка снаружи + бицепс-изгиб
     R(E.x - 2, E.y, 1, 2, SKIN_DK);
     R(E.x - 1, E.y + 1, 2, 1, SKIN_SH);
     // 6) Чёрный топ в горошек: короткий рукав-кэп на дельте
@@ -190,16 +190,16 @@
     spawnRing(PW / 2, PH / 2, "#ffe07d", 68);
     spawnParticles(PW / 2, PH / 2, ["#ffe07d", "#ff4d6d", "#7be088", "#72efdd"], 28, { spd: 65, lift: 35 });
     spawnParticles(PW / 2, PH / 2 - 8, "#ff4d6d", 6, { heart: true, spd: 32, lift: 38, g: 30 });
-    spawnFloatText(PW / 2, 34, "ПОДХОД ЗАСЧИТАН! ★", "#7be088");
+    spawnFloatText(PW / 2, 34, "ПОДХОД ЗАСЧИТАН! ", "#7be088");
     setProgress(100);
-    $("gym-game-feedback").textContent = "Идеально! Подход выполнен 🔥";
+    $("gym-game-feedback").textContent = "Идеально! Подход выполнен ";
 
     const controls = $("gym-game-controls");
     controls.innerHTML = "";
     const btnDone = document.createElement("button");
     btnDone.type = "button";
     btnDone.className = "gym-tap-btn is-green";
-    btnDone.textContent = "ЗАБРАТЬ +1 К СИЛЕ ❤️";
+    btnDone.textContent = "ЗАБРАТЬ +1 К СИЛЕ ";
     btnDone.addEventListener("click", () => {
       const cb = active && active.onComplete;
       const id = active && active.gameId;
@@ -236,7 +236,7 @@
 
   /* ==================== 1. ФИТНЕС-БАР «АСТРОН» (АНИМИРОВАННЫЙ ШЕЙКЕР!) ==================== */
   function setupBar() {
-    $("gym-game-title").textContent = "🥤 ФИТНЕС-БАР «АСТРОН»";
+    $("gym-game-title").textContent = " ФИТНЕС-БАР «АСТРОН»";
     $("gym-game-sub").textContent = "Закинь 3 ингредиента в шейкер, а потом мощно взболтай!";
     $("gym-game-stat").textContent = "Шаг 1: выбери ингредиенты (0 / 3)";
     $("gym-game-feedback").textContent = "Жми на ингредиенты ниже!";
@@ -261,15 +261,15 @@
       const count = Object.values(st.added).filter(Boolean).length;
       if (count < 3) {
         const items = [
-          { key: "milk", label: "🥛 МОЛОКО", col: "#f5f8ff" },
-          { key: "berry", label: "🍓 ЯГОДЫ", col: "#ff4d6d" },
-          { key: "protein", label: "💪 ПРОТЕИН", col: "#ff9947" },
+          { key: "milk", label: " МОЛОКО", col: "#f5f8ff" },
+          { key: "berry", label: " ЯГОДЫ", col: "#ff4d6d" },
+          { key: "protein", label: " ПРОТЕИН", col: "#ff9947" },
         ];
         items.forEach((it) => {
           const b = document.createElement("button");
           b.type = "button";
           b.className = "gym-tap-btn" + (st.added[it.key] ? " is-done" : "");
-          b.textContent = st.added[it.key] ? `${it.label} ✓` : it.label;
+          b.textContent = st.added[it.key] ? `${it.label} ` : it.label;
           b.disabled = st.added[it.key];
           b.addEventListener("pointerdown", (e) => {
             e.preventDefault();
@@ -288,7 +288,7 @@
             spawnParticles(115, 48, [it.col, "#ffffff"], 14, { spd: 36, lift: 22 });
             spawnFloatText(115, 34, `+ ${it.label}`, it.col);
             $("gym-game-stat").textContent = c < 3 ? `Шаг 1: ингредиенты (${c} / 3)` : "Шаг 2: ВЗБОЛТАЙ! (0 / 6)";
-            $("gym-game-feedback").textContent = c < 3 ? "Вкуснота! Добавляй дальше!" : "Крышка закрыта — ТРЯСИ!";
+            $("gym-game-feedback").textContent = c < 3 ? "Вкуснота! Добавляй дальше!" : "Крышка закрыта - ТРЯСИ!";
             setProgress((c / 9) * 100);
             renderControls();
           });
@@ -298,7 +298,7 @@
         const b = document.createElement("button");
         b.type = "button";
         b.className = "gym-tap-btn is-accent";
-        b.textContent = "🥤 ВЗБОЛТАТЬ ШЕЙКЕР! (КЛАЦАЙ)";
+        b.textContent = " ВЗБОЛТАТЬ ШЕЙКЕР! (КЛАЦАЙ)";
         const doShake = () => {
           if (!active || active.done) return;
           st.shakes += 1;
@@ -310,9 +310,9 @@
           spawnRing(115, 62, "#ff8547", 26);
           $("gym-game-stat").textContent = `Взбалтываем: ${st.shakes} / ${st.shakeGoal}`;
           setProgress(((3 + st.shakes) / 9) * 100);
-          $("gym-game-feedback").textContent = st.shakes < 4 ? "Шейк-шейк-шейк! 🍓" : "Пена пошла! Ещё чуть-чуть! 🔥";
+          $("gym-game-feedback").textContent = st.shakes < 4 ? "Шейк-шейк-шейк! " : "Пена пошла! Ещё чуть-чуть! ";
           if (st.shakes >= st.shakeGoal) {
-            finishGame("Свежий ягодный коктейль из фитнес-бара «Астрон» — заряд +100%! 🥤❤️");
+            finishGame("Свежий ягодный коктейль из фитнес-бара «Астрон» - заряд +100%! ");
           }
         };
         b.addEventListener("pointerdown", (e) => { e.preventDefault(); doShake(); });
@@ -518,7 +518,7 @@
 
   /* ==================== 2. ЖИМ ЛЁЖА (ДАША ЖМЁТ, МИША СТРАХУЕТ!) ==================== */
   function setupBench() {
-    $("gym-game-title").textContent = "🏋️ ЖИМ ЛЁЖА • СВОБОДНЫЕ ВЕСА";
+    $("gym-game-title").textContent = " ЖИМ ЛЁЖА • СВОБОДНЫЕ ВЕСА";
     $("gym-game-sub").textContent = "Быстро клацай кнопку (или Пробел), чтобы выжать штангу 5 раз!";
     $("gym-game-stat").textContent = "Повторения: 0 / 5";
     $("gym-game-feedback").textContent = "Жми быстро!";
@@ -531,7 +531,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "gym-tap-btn is-accent";
-    btn.textContent = "💪 ЖАТЬ ШТАНГУ! (КЛАЦАЙ)";
+    btn.textContent = " ЖАТЬ ШТАНГУ! (КЛАЦАЙ)";
 
     const doPress = () => {
       if (!active || active.done || st.cooldown > 0) return;
@@ -557,10 +557,10 @@
         spawnRing(115, 38, "#ffe07d", 34);
         spawnParticles(115, 38, ["#ffe07d", "#ff4d6d", "#ffffff"], 16, { spd: 55 });
         spawnParticles(86, 46, "#ff4d6d", 3, { heart: true, spd: 22, lift: 26, g: 20 });
-        spawnFloatText(115, 28, `+1 (${st.reps}/${st.goal}) 🔥`, "#ffe07d");
-        $("gym-game-feedback").textContent = st.reps < st.goal ? "Мощный жим! Давай ещё!" : "РЕКОРД! 🔥";
+        spawnFloatText(115, 28, `+1 (${st.reps}/${st.goal}) `, "#ffe07d");
+        $("gym-game-feedback").textContent = st.reps < st.goal ? "Мощный жим! Давай ещё!" : "РЕКОРД! ";
         if (st.reps >= st.goal) {
-          finishGame("5 из 5 на жиме лёжа! Миша страхует, Даша — просто машина 💪🔥");
+          finishGame("5 из 5 на жиме лёжа! Миша страхует, Даша - просто машина ");
         }
       }
     };
@@ -576,7 +576,7 @@
         if (!active.done) st.lift = Math.max(0, st.lift - dt * 0.42);
       },
       draw(ctx, w, h, t) {
-        // ФРОНТАЛЬНЫЙ РАКУРС ЖИМА ЛЁЖА — штанга строго ПОПЕРЁК груди!
+        // ФРОНТАЛЬНЫЙ РАКУРС ЖИМА ЛЁЖА - штанга строго ПОПЕРЁК груди!
         // Задняя стена зоны свободных весов + огромное зеркало + чёрная резина
         px(ctx, 0, 0, w, 84, "#171a24");
         px(ctx, 18, 22, 194, 58, "#3b4759");
@@ -611,7 +611,7 @@
         // Передняя ножка скамьи
         px(ctx, 110, 103, 10, 8, "#141720");
 
-        // === ДАША ЛЕЖИТ НА СКАМЬЕ (ЛИЦОМ ВВЕРХ, НОГИ ПО БОКАМ, РУКИ ШИРОКО — ШТАНГА ПОПЕРЁК ГРУДИ!) ===
+        // === ДАША ЛЕЖИТ НА СКАМЬЕ (ЛИЦОМ ВВЕРХ, НОГИ ПО БОКАМ, РУКИ ШИРОКО - ШТАНГА ПОПЕРЁК ГРУДИ!) ===
         // Ноги Даши стоят на полу слева и справа от скамьи (упор в пол!)
         px(ctx, 88, 86, 12, 16, "#14161e"); // левая штанина
         px(ctx, 130, 86, 12, 16, "#14161e"); // правая штанина
@@ -655,7 +655,7 @@
         px(ctx, 109, 86, 2, 2, "#f0ece4");
         px(ctx, 119, 86, 2, 2, "#f0ece4");
         px(ctx, 103, 91, 24, 10, "#12141c");
-        // Проймы топа — тонкий шов между рукавом и торсом
+        // Проймы топа - тонкий шов между рукавом и торсом
         px(ctx, 103, 77, 1, 6, "#2c303e");
         px(ctx, 126, 77, 1, 6, "#2c303e");
 
@@ -697,10 +697,10 @@
     };
   }
 
-  /* ==================== 3. БЕГОВАЯ ДОРОЖКА (ОДНА КНОПКА — ДЕРЖИ ТЕМП В ЗЕЛЁНОЙ ЗОНЕ!) ==================== */
+  /* ==================== 3. БЕГОВАЯ ДОРОЖКА (ОДНА КНОПКА - ДЕРЖИ ТЕМП В ЗЕЛЁНОЙ ЗОНЕ!) ==================== */
   function setupTreadmill() {
-    $("gym-game-title").textContent = "🏃 БЕГОВАЯ ДОРОЖКА • ДЕРЖИ ТЕМП";
-    $("gym-game-sub").textContent = "Кликай с нужной частотой (не слишком медленно и не слишком быстро) — держи бегунок в ЗЕЛЁНОЙ зоне!";
+    $("gym-game-title").textContent = " БЕГОВАЯ ДОРОЖКА • ДЕРЖИ ТЕМП";
+    $("gym-game-sub").textContent = "Кликай с нужной частотой (не слишком медленно и не слишком быстро) - держи бегунок в ЗЕЛЁНОЙ зоне!";
     $("gym-game-stat").textContent = "Дистанция: 0 / 100 м";
     $("gym-game-feedback").textContent = "Поймай зелёный диапазон темпа!";
     setProgress(0);
@@ -722,7 +722,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "gym-tap-btn is-green";
-    btn.textContent = "🏃 ШАГ! (ДЕРЖИ ЗЕЛЁНЫЙ ТЕМП)";
+    btn.textContent = " ШАГ! (ДЕРЖИ ЗЕЛЁНЫЙ ТЕМП)";
 
     const doStep = () => {
       if (!active || active.done) return;
@@ -764,11 +764,11 @@
           if (inGreen) {
             const rate = inGold ? 22 : 17;
             st.dist = Math.min(st.goal, st.dist + rate * dt);
-            $("gym-game-feedback").textContent = inGold ? "ИДЕАЛЬНЫЙ ТЕМП! ★🔥" : "Отличный темп! Держи так! ✅";
+            $("gym-game-feedback").textContent = inGold ? "ИДЕАЛЬНЫЙ ТЕМП! " : "Отличный темп! Держи так! ";
           } else if (tooFast) {
-            $("gym-game-feedback").textContent = "Слишком быстро! Сбавь клики! 🔴";
+            $("gym-game-feedback").textContent = "Слишком быстро! Сбавь клики! ";
           } else {
-            $("gym-game-feedback").textContent = "Слишком медленно — тапай чаще! 🔵";
+            $("gym-game-feedback").textContent = "Слишком медленно - тапай чаще! ";
           }
 
           const kmh = (st.pace * 18).toFixed(1);
@@ -776,7 +776,7 @@
           setProgress((st.dist / st.goal) * 100);
 
           if (st.dist >= st.goal) {
-            finishGame("100 метров в идеальном темпе на дорожке «Астрона»! 🏃🔥");
+            finishGame("100 метров в идеальном темпе на дорожке «Астрона»! ");
           }
         }
 
@@ -888,7 +888,7 @@
   }
 
   /* ==================== 4. ЖИМ НОГАМИ (45° ПЛАТФОРМА С БЛИНАМИ!) ==================== */
-  // Пиксельный диск (блин) построчно — без AA
+  // Пиксельный диск (блин) построчно - без AA
   function pxDisc(R, cx, cy, r, col) {
     for (let dy = -r; dy <= r; dy++) {
       const hw = Math.round(Math.sqrt(r * r - dy * dy));
@@ -910,8 +910,8 @@
 
   function setupTrueMachine() {
     // id игры остаётся "true_machine" (на него ссылаются app.js и интерактив в зале)
-    $("gym-game-title").textContent = "🦵 ЖИМ НОГАМИ";
-    $("gym-game-sub").textContent = "Нажми «ЖМИ!» (или Пробел), когда бегунок в зелёной зоне — выжми платформу 5 раз!";
+    $("gym-game-title").textContent = " ЖИМ НОГАМИ";
+    $("gym-game-sub").textContent = "Нажми «ЖМИ!» (или Пробел), когда бегунок в зелёной зоне - выжми платформу 5 раз!";
     $("gym-game-stat").textContent = "Чистых жимов: 0 / 5";
     $("gym-game-feedback").textContent = "Лови зелёную полосу!";
     setProgress(0);
@@ -923,7 +923,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "gym-tap-btn is-green";
-    btn.textContent = "🦵 ЖМИ! (ПОЙМАЙ ЗОНУ)";
+    btn.textContent = " ЖМИ! (ПОЙМАЙ ЗОНУ)";
 
     const pull = () => {
       if (!active || active.done) return;
@@ -942,12 +942,12 @@
 
         $("gym-game-stat").textContent = `Чистых жимов: ${st.reps} / ${st.goal}`;
         setProgress((st.reps / st.goal) * 100);
-        $("gym-game-feedback").textContent = perfect ? "ИДЕАЛЬНАЯ ТЕХНИКА! ★" : "Отлично! +1 жим!";
+        $("gym-game-feedback").textContent = perfect ? "ИДЕАЛЬНАЯ ТЕХНИКА! " : "Отлично! +1 жим!";
         spawnRing(84, 34, perfect ? "#ffe07d" : "#7be088", 30);
         spawnParticles(84, 34, perfect ? ["#ffe07d", "#ffffff"] : ["#7be088", "#d8ffe0"], perfect ? 18 : 11);
-        spawnFloatText(115, 22, perfect ? "ИДЕАЛЬНО! ★" : "+1 ЖИМ!", perfect ? "#ffe07d" : "#7be088");
+        spawnFloatText(115, 22, perfect ? "ИДЕАЛЬНО! " : "+1 ЖИМ!", perfect ? "#ffe07d" : "#7be088");
         if (st.reps >= st.goal) {
-          finishGame("Жим ногами покорён! 5 чистейших подходов подряд 🦵🔥");
+          finishGame("Жим ногами покорён! 5 чистейших подходов подряд ");
         }
       } else {
         active.shake = 3.5;
@@ -960,7 +960,7 @@
     btn.addEventListener("pointerdown", (e) => { e.preventDefault(); pull(); });
     controls.appendChild(btn);
 
-    // Сцена жима ногами (вид сбоку): ext 0 — колени глубоко согнуты, 1 — ноги выпрямлены (без блокировки)
+    // Сцена жима ногами (вид сбоку): ext 0 - колени глубоко согнуты, 1 - ноги выпрямлены (без блокировки)
     function drawLegPress(ctx, ext, t) {
       const R = (x, y, w2, h2, col) => px(ctx, x, y, w2, h2, col);
       const k = Math.max(0, Math.min(1, ext));
@@ -974,7 +974,7 @@
       const TOP = "#171922";
       const DOT = "#f0ece4";
 
-      // Траектория стопы по 45° (вправо-вверх) — вместе с ней едут каретка, платформа и блины
+      // Траектория стопы по 45° (вправо-вверх) - вместе с ней едут каретка, платформа и блины
       const P = { x: 46, y: 72 };                        // таз на сиденье
       const A = { x: 67 + 8 * k, y: 50 - 8 * k };        // голеностоп на платформе
       const C = { x: A.x + 9, y: A.y - 9 };              // центр каретки / рогов с блинами
@@ -1058,7 +1058,7 @@
       stampPoly(R, [Hc, { x: Hc.x - 4, y: Hc.y + 11 }], 6, 6, -4, -2, "#130f16");
       stampPoly(R, [Hc, { x: Hc.x - 4, y: Hc.y + 10 }], 4, 4, -3, -1, "#1d1622");
 
-      // Дальняя нога (темнее, чуть смещена) — для объёма
+      // Дальняя нога (темнее, чуть смещена) - для объёма
       const L1 = 21;
       const L2 = 21;
       const Pf = { x: P.x + 2, y: P.y - 2 };
@@ -1111,7 +1111,7 @@
       R(Math.round(wb.x) - 2, Math.round(wb.y) - 2, 4, 3, "#c9c5bf"); // серая митенка на запястье
       pxBlob(R, hand.x - 1, hand.y - 1, 3, "#7a4f3e", SKIN, SKIN_SH, SKIN_HI);
 
-      // Ближняя нога: бедро + голень (IK — колено уходит к груди внизу, почти прямая наверху)
+      // Ближняя нога: бедро + голень (IK - колено уходит к груди внизу, почти прямая наверху)
       const K = solveJoint(P, A, L1, L2, -1);
       stampPoly(R, [P, K], 9, 9, -4, -4, OUT);
       stampPoly(R, [K, A], 7, 7, -3, -3, OUT);
@@ -1152,7 +1152,7 @@
         px(ctx, 0, 0, w, 90, "#191c26");
         px(ctx, 0, 90, w, h - 90, "#b5afa3");
         px(ctx, 0, 90, w, 2, "#878278");
-        // Светлое зеркало-панель за тренажёром — чтобы тёмный силуэт хорошо читался
+        // Светлое зеркало-панель за тренажёром - чтобы тёмный силуэт хорошо читался
         px(ctx, 6, 16, 140, 70, "#3b4759");
         px(ctx, 8, 18, 136, 66, "#4b5a70");
         px(ctx, 30, 18, 14, 66, "rgba(255,255,255,0.07)");
@@ -1202,8 +1202,8 @@
 
   /* ==================== 5. ЗЕЛЁНАЯ ГИРЯ И BOSU (КАК НА ВАШЕМ ФОТО!) ==================== */
   function setupKettlebell() {
-    $("gym-game-title").textContent = "🟢 МАХИ ЗЕЛЁНОЙ ГИРЕЙ • ВАША СТОЙКА";
-    $("gym-game-sub").textContent = "Лови зелёную гирю в золотом кольце (МАХ или Пробел) — 6 раз!";
+    $("gym-game-title").textContent = " МАХИ ЗЕЛЁНОЙ ГИРЕЙ • ВАША СТОЙКА";
+    $("gym-game-sub").textContent = "Лови зелёную гирю в золотом кольце (МАХ или Пробел) - 6 раз!";
     $("gym-game-stat").textContent = "Махов: 0 / 6";
     $("gym-game-feedback").textContent = "Тапай, когда гиря в кружке!";
     setProgress(0);
@@ -1215,7 +1215,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "gym-tap-btn is-green";
-    btn.textContent = "🟢 МАХ В ЦЕЛЬ!";
+    btn.textContent = " МАХ В ЦЕЛЬ!";
 
     const swing = () => {
       if (!active || active.done) return;
@@ -1230,12 +1230,12 @@
 
         $("gym-game-stat").textContent = `Махов: ${st.reps} / ${st.goal}`;
         setProgress((st.reps / st.goal) * 100);
-        $("gym-game-feedback").textContent = perfect ? "В ЯБЛОЧКО! ★🔥" : "Супер мах! 💪";
+        $("gym-game-feedback").textContent = perfect ? "В ЯБЛОЧКО! " : "Супер мах! ";
         spawnRing(115, 76, perfect ? "#ffe07d" : "#76c92e", 30);
         spawnParticles(115, 76, ["#8ae03d", "#ffe07d", "#ffffff"], perfect ? 18 : 11);
-        spawnFloatText(115, 42, perfect ? "ИДЕАЛЬНЫЙ МАХ! ★" : "+1 МАХ!", "#8ae03d");
+        spawnFloatText(115, 42, perfect ? "ИДЕАЛЬНЫЙ МАХ! " : "+1 МАХ!", "#8ae03d");
         if (st.reps >= st.goal) {
-          finishGame("6 мощных махов той самой зелёной гирей! Пора фоткаться у зеркала 📸❤️");
+          finishGame("6 мощных махов той самой зелёной гирей! Пора фоткаться у зеркала ");
         }
       } else {
         active.shake = 3.2;
@@ -1350,10 +1350,10 @@
 
   /* ==================== 6. ШКОЛА: ДОЖИТЬ ДО ЗВОНКА! (НЕ СПАЛИТЬСЯ УЧИТЕЛЮ!) ==================== */
   function setupSchoolBell() {
-    $("gym-game-title").textContent = "🔔 МЕДВЕДЕВСКАЯ ГИМНАЗИЯ • ДОЖИТЬ ДО ЗВОНКА";
-    $("gym-game-sub").textContent = "Кликай «СЛАТЬ ЗАПИСКУ 💌», пока учитель пишет у доски — и НЕ жми, когда он оборачивается (!)";
+    $("gym-game-title").textContent = " МЕДВЕДЕВСКАЯ ГИМНАЗИЯ • ДОЖИТЬ ДО ЗВОНКА";
+    $("gym-game-sub").textContent = "Кликай «СЛАТЬ ЗАПИСКУ », пока учитель пишет у доски - и НЕ жми, когда он оборачивается (!)";
     $("gym-game-stat").textContent = "До звонка: 0%";
-    $("gym-game-feedback").textContent = "Учитель отвернулся — жми!";
+    $("gym-game-feedback").textContent = "Учитель отвернулся - жми!";
     setProgress(0);
 
     const st = {
@@ -1368,7 +1368,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "gym-tap-btn";
-    btn.textContent = "💌 ПЕРЕДАТЬ ЗАПИСКУ ДАШЕ! (КЛАЦАЙ)";
+    btn.textContent = " ПЕРЕДАТЬ ЗАПИСКУ ДАШЕ! (КЛАЦАЙ)";
 
     const sendNote = () => {
       if (!active || active.done) return;
@@ -1382,7 +1382,7 @@
         SFX.miss();
         $("gym-game-stat").textContent = `До звонка: ${Math.floor(st.prog)}%`;
         setProgress(st.prog);
-        $("gym-game-feedback").textContent = "ОЙ! Учитель заметил! Тише! 😅";
+        $("gym-game-feedback").textContent = "ОЙ! Учитель заметил! Тише! ";
         spawnFloatText(115, 36, "ТИХО НА КАМЧАТКЕ!!", "#ff6b6b");
       } else {
         st.prog = Math.min(100, st.prog + 8.5);
@@ -1390,10 +1390,10 @@
         SFX.tap();
         $("gym-game-stat").textContent = `До звонка: ${Math.floor(st.prog)}%`;
         setProgress(st.prog);
-        $("gym-game-feedback").textContent = st.teacherState === "warn" ? "Осторожно, оборачивается! ⚠️" : "Записка передана! ❤️";
+        $("gym-game-feedback").textContent = st.teacherState === "warn" ? "Осторожно, оборачивается! " : "Записка передана! ";
         spawnParticles(115, 76, ["#ff99ac", "#ffe07d", "#ffffff"], 5, { heart: true, spd: 28, lift: 22, g: 30 });
         if (st.prog >= 100) {
-          finishGame("ДЗЗЗЫНЬ! 🔔 Уроки кончились — бегом на маршрутку №30 и в «Астрон»! ❤️");
+          finishGame("ДЗЗЗЫНЬ!  Уроки кончились - бегом на маршрутку №30 и в «Астрон»! ");
         }
       }
     };
@@ -1413,15 +1413,15 @@
               st.teacherState = "warn";
               st.stateTimer = 0.65;
               SFX.stepL();
-              $("gym-game-feedback").textContent = "⚠️ Внимание, оборачивается!";
+              $("gym-game-feedback").textContent = " Внимание, оборачивается!";
             } else if (st.teacherState === "warn") {
               st.teacherState = "look";
               st.stateTimer = 1.25 + Math.random() * 0.6;
-              $("gym-game-feedback").textContent = "👀 НЕ ШЕВЕЛИСЬ! СМОТРИТ!";
+              $("gym-game-feedback").textContent = " НЕ ШЕВЕЛИСЬ! СМОТРИТ!";
             } else {
               st.teacherState = "write";
               st.stateTimer = 1.7 + Math.random() * 1.1;
-              $("gym-game-feedback").textContent = "Учитель пишет у доски — жми! 💌";
+              $("gym-game-feedback").textContent = "Учитель пишет у доски - жми! ";
             }
           }
         }
@@ -1567,7 +1567,7 @@
           px(ctx, tx + 24, ty - 4, 2, 6, "#14161e");
           px(ctx, tx + 24, ty + 4, 2, 2, "#14161e");
         } else {
-          // Пишет мелом по доске — анимированная рука + белая меловая пыль!
+          // Пишет мелом по доске - анимированная рука + белая меловая пыль!
           const chalkY = ty + 13 + Math.round(Math.sin(t * 16) * 2);
           px(ctx, tx - 4, chalkY, 5, 3, "#3b4863");
           px(ctx, tx - 6, chalkY, 3, 3, "#f2cbb0");
@@ -1579,7 +1579,7 @@
         px(ctx, 12, 74, 46, 10, "#3b2618"); px(ctx, 14, 75, 42, 6, "#b5844c");
         px(ctx, 174, 74, 46, 10, "#3b2618"); px(ctx, 176, 75, 42, 6, "#b5844c");
 
-        // 4. ПОСЛЕДНЯЯ ПАРТА «КАМЧАТКА» — СТРОЙНАЯ ДАША И МИША ВМЕСТЕ!
+        // 4. ПОСЛЕДНЯЯ ПАРТА «КАМЧАТКА» - СТРОЙНАЯ ДАША И МИША ВМЕСТЕ!
         if (window.PixelSprites) {
           window.PixelSprites.drawCharacter(ctx, "dasha", 74, 57, 1.5, 0, false, false, "down");
           window.PixelSprites.drawCharacter(ctx, "misha", 122, 55, 1.5, 0, false, false, "down");
@@ -1618,14 +1618,14 @@
   }
 
   /* =========================================================================
-     7. ШКОЛЬНЫЙ БОСС: «КОРОЛЁВА 👑» — НАСТОЯЩАЯ ИМПРОВИЗИРОВАННАЯ БИТВА!
+     7. ШКОЛЬНЫЙ БОСС: «КОРОЛЁВА » - НАСТОЯЩАЯ ИМПРОВИЗИРОВАННАЯ БИТВА!
      ========================================================================= */
   function setupKorolevaBoss() {
-    $("gym-game-title").textContent = "👑 БОСС: КОРОЛЁВА — БИТВА В КАБИНЕТЕ!";
+    $("gym-game-title").textContent = " БОСС: КОРОЛЁВА - БИТВА В КАБИНЕТЕ!";
     $("gym-game-sub").textContent = "Уклоняйся (◀ ▶ / A D), делай РЫВОК (W / Shift) и бей в ответ (Пробел)!";
-    $("gym-game-stat").textContent = "♥♥♥♥♥ • УЛЬТА 0%";
+    $("gym-game-stat").textContent = " • УЛЬТА 0%";
     $("gym-game-feedback").textContent = "Королёва: «А голову ты дома не забыл?!»";
-    setProgress(100); // верхняя полоска — это HP босса!
+    setProgress(100); // верхняя полоска - это HP босса!
 
     const BOSS_MAX_HP = 120;
     const st = {
@@ -1680,7 +1680,7 @@
       "ВНЕЗАПНАЯ КОНТРОЛЬНАЯ!!",
       "ДОСТАЁМ ДВОЙНЫЕ ЛИСТОЧКИ!",
       "НИКАКИХ ШПАРГАЛОК!!",
-      "НЕ СДАДИТЕ — ОСТАНЕТЕСЬ!",
+      "НЕ СДАДИТЕ - ОСТАНЕТЕСЬ!",
       "Я КОРОЛЁВА ЭТОЙ ШКОЛЫ!!",
     ];
     const QUOTES_HURT = [
@@ -1716,12 +1716,12 @@
     const btnDash = document.createElement("button");
     btnDash.type = "button";
     btnDash.className = "gym-tap-btn is-boss-dash";
-    btnDash.textContent = "💨 РЫВОК";
+    btnDash.textContent = " РЫВОК";
 
     const btnAttack = document.createElement("button");
     btnAttack.type = "button";
     btnAttack.className = "gym-tap-btn is-boss-ult";
-    btnAttack.textContent = "✈️ БРОСОК";
+    btnAttack.textContent = " БРОСОК";
 
     function bindHold(el, prop) {
       const down = (e) => { e.preventDefault(); st[prop] = true; el.classList.add("is-hit"); };
@@ -1759,7 +1759,7 @@
         active.shake = 5;
         active.flash = 0.7;
         SFX.win();
-        spawnFloatText(115, 58, "КОМБО Д+М! ❤️🔥", "#ffe066");
+        spawnFloatText(115, 58, "КОМБО Д+М! ", "#ffe066");
         for (let i = -2; i <= 2; i++) {
           st.playerShots.push({
             x: st.px + i * 7,
@@ -1799,15 +1799,14 @@
     controls.appendChild(btnAttack);
 
     function updateHud() {
-      const hearts = "♥".repeat(Math.max(0, st.hp)) + "♡".repeat(Math.max(0, st.maxHp - st.hp));
       const pct = Math.max(0, Math.ceil((st.bossHp / BOSS_MAX_HP) * 100));
-      $("gym-game-stat").textContent = `${hearts} • БОСС ${pct}% • УЛЬТА ${Math.floor(st.ult)}%`;
+      $("gym-game-stat").textContent = `Жизни: ${Math.max(0, st.hp)}/${st.maxHp} · Босс: ${pct}% · Залп: ${Math.floor(st.ult)}%`;
       setProgress(pct);
       if (st.ult >= 100) {
-        btnAttack.textContent = "🔥 КОМБО Д+М!";
+        btnAttack.textContent = "Залп";
         btnAttack.classList.add("is-charged");
       } else {
-        btnAttack.textContent = "✈️ БРОСОК";
+        btnAttack.textContent = "Бросок";
         btnAttack.classList.remove("is-charged");
       }
     }
@@ -1820,9 +1819,9 @@
       active.shake = 5.5;
       active.flash = 0.45;
       SFX.miss();
-      spawnFloatText(st.px, st.py - 16, "-1 ♥ ДВОЙКА!", "#ff4d6d");
+      spawnFloatText(st.px, st.py - 16, "-1  ДВОЙКА!", "#ff4d6d");
       spawnParticles(st.px, st.py, ["#ff4d6d", "#ffe066"], 12, { spd: 48, lift: 25, g: 80 });
-      sayBoss(st.hp <= 1 ? "ЕЩЁ ОДНА ОШИБКА — И ПЕРЕСДАЧА!" : pick(st.phase2 ? QUOTES_P2 : QUOTES_P1), 1.9);
+      sayBoss(st.hp <= 1 ? "ЕЩЁ ОДНА ОШИБКА - И ПЕРЕСДАЧА!" : pick(st.phase2 ? QUOTES_P2 : QUOTES_P1), 1.9);
       updateHud();
 
       if (st.hp <= 0) {
@@ -1834,7 +1833,7 @@
         const retryBtn = document.createElement("button");
         retryBtn.type = "button";
         retryBtn.className = "gym-tap-btn is-accent";
-        retryBtn.textContent = "🔄 РЕВАНШ! ПОБЕДИТЬ КОРОЛЁВУ";
+        retryBtn.textContent = " РЕВАНШ! ПОБЕДИТЬ КОРОЛЁВУ";
         retryBtn.addEventListener("click", () => {
           open("koroleva_boss", active.onComplete);
         });
@@ -1868,7 +1867,7 @@
         active.flash = 0.65;
         SFX.miss();
         spawnRing(st.bossX, 34, "#ff2a4b", 48);
-        spawnFloatText(115, 48, "ФАЗА 2: РАССВИРЕПЕЛА! 👑", "#ff4d6d");
+        spawnFloatText(115, 48, "ФАЗА 2: РАССВИРЕПЕЛА! ", "#ff4d6d");
         sayBoss("ДОСТАЁМ ДВОЙНЫЕ ЛИСТОЧКИ!!", 2.8);
       } else if (st.comboCount % 4 === 0 && st.bossHp > 0) {
         sayBoss(pick(QUOTES_HURT), 1.6);
@@ -1885,11 +1884,11 @@
         st.pickups = [];
         active.shake = 7;
         active.flash = 0.9;
-        sayBoss("ЛАДНО... СТАВЛЮ 5 АВТОМАТОМ! 😤", 6);
+        sayBoss("ЛАДНО... СТАВЛЮ 5 АВТОМАТОМ! ", 6);
         for (let i = 0; i < 6; i++) {
           spawnFloatText(36 + i * 30, 30 + (i % 2) * 18, "5+!", "#7be088");
         }
-        finishGame("ПОБЕДА! 🏆 Вы победили босса КОРОЛЁВУ! Пятёрка автоматом — сваливаем в «Астрон»! ❤️");
+        finishGame("ПОБЕДА!  Вы победили босса КОРОЛЁВУ! Пятёрка автоматом - сваливаем в «Астрон»! ");
       }
     }
 
@@ -1962,7 +1961,7 @@
         }
         st.bossTimer = st.phase2 ? 1.15 : 1.45;
       } else if (kind === "bell_shockwave") {
-        // Ударная звуковая волна школьного звонка — нужно перепрыгнуть/проскочить РЫВКОМ!
+        // Ударная звуковая волна школьного звонка - нужно перепрыгнуть/проскочить РЫВКОМ!
         st.shockwaves.push({ x: st.bossX, y: 42, r: 8, maxR: 175, hitDone: false });
         active.shake = 4;
         SFX.miss();
@@ -2076,7 +2075,7 @@
           if (Math.abs(pk.x - st.px) < 15) {
             if (pk.kind === "coffee") {
               st.hp = Math.min(st.maxHp, st.hp + 1);
-              spawnFloatText(pk.x, pk.y - 12, "+1 ♥ КОФЕ!", "#7be088");
+              spawnFloatText(pk.x, pk.y - 12, "+1  КОФЕ!", "#7be088");
             } else {
               st.ult = Math.min(100, st.ult + 45);
               spawnFloatText(pk.x, pk.y - 12, "ШПАРГАЛКА +45%!", "#ffe066");

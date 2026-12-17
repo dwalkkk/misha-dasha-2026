@@ -189,6 +189,12 @@
     return bestS;
   }
 
+  const STAGE1_X0 = 9240;
+  const STAGE1_X1 = 11080;
+  function inStage1Autumn(wx) {
+    return wx >= STAGE1_X0 && wx <= STAGE1_X1;
+  }
+
   /* -------------------- Ленивая выпечка чанков Stardew Valley -------------------- */
   const CHUNK_W = CH;
   const NUM_CHUNKS = Math.ceil(W / CHUNK_W);
@@ -629,7 +635,17 @@
 
       borderTrees.sort((a, b) => a.y - b.y);
       borderTrees.forEach((tr) => {
-        // На чанке 1 арт-px = 1 px, масштаб 1.5 → 3x в мировых единицах!
+        const txClamped = inStage1Autumn(x0 + tr.x * 2) ? clamp(tr.x, 22, aw - 22) : tr.x;
+        const twx = x0 + txClamped * 2;
+        if (tr.season === "autumn" && inStage1Autumn(twx) && S.drawStage1AutumnTree) {
+          // Этап 1: единая сетка 1:1 арт-пикселя в полном объёме крон 8-bylo.jpg
+          if (tr.pick < 0.42) S.drawStage1AutumnPine(ctx, txClamped, tr.y, 1);
+          else if (tr.pick < 0.72) S.drawStage1AutumnTree(ctx, txClamped, tr.y, 1);
+          else if (tr.pick < 0.90) S.drawStage1AutumnBirch(ctx, txClamped, tr.y, 1, 0);
+          else S.drawBush(ctx, txClamped, tr.y, 1, tr.season);
+          return;
+        }
+        // На остальных участках карты сохраняем прежний вид до Этапа 5
         if (tr.pick < 0.42) S.drawPineTree(ctx, tr.x, tr.y, 1.5, tr.season);
         else if (tr.pick < 0.72) S.drawRoundTree(ctx, tr.x, tr.y, 1.5, tr.season);
         else if (tr.pick < 0.90) S.drawBirchTree(ctx, tr.x, tr.y, 1.5, 0, tr.season);
@@ -688,14 +704,14 @@
         id: `chest-${i}`,
         kind: "chest",
         monthIdx: i,
-        label: m.name,
-        place: m.subtitle || m.place || "",
+        label: m.name ? (m.name.charAt(0).toUpperCase() + m.name.slice(1).toLowerCase()) : `Месяц ${i + 1}`,
+        place: (m.subtitle || m.place || "").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, "").trim(),
         x: Math.round(cx),
         y: chestY,
         doorX: Math.round(cx),
         doorY: Math.round(trailY),
         s: sAtX(cx),
-        actionText: "ОТКРЫТЬ",
+        actionText: "Открыть",
         radius: 54,
       });
     }
@@ -708,9 +724,9 @@
         frac: 0.18,
         landmark: "school",
         monthIdx: 0,
-        label: "НАША ШКОЛА 😤",
+        label: "Наша школа",
         place: "Медведевская гимназия",
-        actionText: "ВОЙТИ",
+        actionText: "Войти",
       },
       {
         id: "b-kb",
@@ -718,9 +734,9 @@
         frac: 0.30,
         landmark: "kb_shop",
         monthIdx: 6,
-        label: "КРАСНОЕ&БЕЛОЕ",
-        place: "Ясная поляна • газява и хрумки",
-        actionText: "ЗАЙТИ",
+        label: "Красное и Белое",
+        place: "Ясная поляна, газява и хрумки",
+        actionText: "Зайти",
       },
       {
         id: "b-gym",
@@ -728,9 +744,9 @@
         frac: 0.20,
         landmark: "gym",
         monthIdx: 7,
-        label: "НАШ ЗАЛ 💪",
+        label: "Наш зал",
         place: "Фитнес-клуб «Астрон»",
-        actionText: "ВОЙТИ",
+        actionText: "Войти",
       },
       {
         id: "b-dasha",
@@ -738,9 +754,9 @@
         frac: 0.20,
         landmark: "dasha_house",
         monthIdx: 10,
-        label: "ДОМ ДАШИ ❤️",
-        place: "ул. Мира, 18 • подъезд №2",
-        actionText: "ВО ДВОР",
+        label: "Дом Даши",
+        place: "ул. Мира, 18, подъезд 2",
+        actionText: "Во двор",
       },
     ];
 
@@ -794,14 +810,14 @@
       kind: "story",
       storyId: "bonya",
       monthIdx: 4,
-      label: "МАЛЫШКА БОНЯ 🐶",
-      place: "Вязаная фиолетовая шапочка 💜",
+      label: "Малышка Боня",
+      place: "Вязаная фиолетовая шапочка",
       x: bonyaX,
       y: bonyaY,
       doorX: bonyaX,
       doorY: bonyaTY,
       s: sAtX(bonyaX),
-      actionText: "ПОГЛАДИТЬ",
+      actionText: "Погладить",
       radius: 62,
     });
 
@@ -821,14 +837,14 @@
       kind: "story",
       storyId: "pond",
       monthIdx: 5,
-      label: "НАШ ПРУД ❤️",
-      place: "25 июня • 2 года вместе",
+      label: "Наш пруд",
+      place: "25 июня, 2 года вместе",
       x: juneBenchX,
       y: juneBenchY,
       doorX: juneBenchX,
       doorY: Math.round(yAtX(juneBenchX)),
       s: sAtX(juneBenchX),
-      actionText: "ПРИСЕСТЬ",
+      actionText: "Присесть",
       radius: 64,
     });
 
@@ -913,14 +929,14 @@
       kind: "story",
       storyId: "july_bench",
       monthIdx: 6,
-      label: "НАША ЛАВОЧКА 🥤",
+      label: "Наша лавочка",
       place: "Газява и хрумки на закате",
       x: jBenchX,
       y: jBenchY,
       doorX: jBenchX,
       doorY: jBenchTY,
       s: sAtX(jBenchX),
-      actionText: "ПОЕСТЬ 🥤",
+      actionText: "Поесть",
       radius: 66,
     });
 
@@ -936,14 +952,14 @@
       kind: "story",
       storyId: "sep_home",
       monthIdx: 8,
-      label: "ВЕЧЕР У ДАШИ 🌙",
+      label: "Вечер у Даши",
       place: "Уютный осенний вечер дома",
       x: sepX,
       y: sepY,
       doorX: sepX,
       doorY: sepTY,
       s: sAtX(sepX),
-      actionText: "ЗАЙТИ",
+      actionText: "Зайти",
       radius: 64,
     });
 
@@ -1005,13 +1021,13 @@
           mem,
           thumbSrc,
           label: `${mem.day} ${m.name.toLowerCase()}`,
-          place: mem.badge || "Воспоминание 📸",
+          place: (mem.badge || "Воспоминание").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, "").trim() || "Воспоминание",
           x: px,
           y: py,
           doorX: px,
           doorY: Math.round(trailY),
           s: sAtX(px),
-          actionText: "СМОТРЕТЬ",
+          actionText: "Смотреть",
           radius: 44,
         });
       });
@@ -1024,14 +1040,14 @@
       id: "finale-gate",
       kind: "finale",
       monthIdx: 11,
-      label: "ФИНАЛ 2026 ❤️",
+      label: "Финал 2026",
       place: "Сердце из всех наших фото и письмо",
       x: finX,
       y: clamp(Math.round(finTrailY - 36), 190, H - 125),
       doorX: finX,
       doorY: Math.round(finTrailY),
       s: sAtX(finX),
-      actionText: "ФИНАЛ ❤",
+      actionText: "Финал",
       radius: 64,
     });
 
@@ -1358,17 +1374,27 @@
   function drawDecorItem(pctx, it, t, story) {
     const S = window.PixelSprites;
     if (!S) return;
+    const s1 = inStage1Autumn(it.x) && S.drawStage1AutumnTree;
     switch (it.kind) {
-      case "pine": S.drawPineTree(pctx, it.x, it.y, it.s, it.season); break;
-      case "birch": S.drawBirchTree(pctx, it.x, it.y, it.s, t, it.season || "winter"); break;
-      case "round_tree": S.drawRoundTree(pctx, it.x, it.y, it.s, it.season); break;
-      case "bush": S.drawBush(pctx, it.x, it.y, it.s, it.season); break;
-      case "rock": S.drawRock(pctx, it.x, it.y, it.s, it.winter); break;
+      case "pine":
+        if (s1 && it.season === "autumn") S.drawStage1AutumnPine(pctx, it.x, it.y, 2);
+        else S.drawPineTree(pctx, it.x, it.y, it.s, it.season);
+        break;
+      case "birch":
+        if (s1 && (it.season || "winter") === "autumn") S.drawStage1AutumnBirch(pctx, it.x, it.y, 2, t);
+        else S.drawBirchTree(pctx, it.x, it.y, it.s, t, it.season || "winter");
+        break;
+      case "round_tree":
+        if (s1 && it.season === "autumn") S.drawStage1AutumnTree(pctx, it.x, it.y, 2);
+        else S.drawRoundTree(pctx, it.x, it.y, it.s, it.season);
+        break;
+      case "bush": S.drawBush(pctx, it.x, it.y, s1 ? 2 : it.s, it.season); break;
+      case "rock": S.drawRock(pctx, it.x, it.y, s1 ? 2 : it.s, it.winter); break;
       case "snow_mound": S.drawSnowMound(pctx, it.x, it.y, it.s); break;
-      case "flowers": S.drawFlowers(pctx, it.x, it.y, it.s, it.season); break;
-      case "flower_bed": S.drawFlowerBed(pctx, it.x, it.y, it.s, it.season); break;
-      case "stump": S.drawStump(pctx, it.x, it.y, it.s, it.winter); break;
-      case "log": S.drawLog(pctx, it.x, it.y, it.s, it.winter); break;
+      case "flowers": S.drawFlowers(pctx, it.x, it.y, s1 ? 2 : it.s, it.season); break;
+      case "flower_bed": S.drawFlowerBed(pctx, it.x, it.y, s1 ? 2 : it.s, it.season); break;
+      case "stump": S.drawStump(pctx, it.x, it.y, s1 ? 2 : it.s, it.winter); break;
+      case "log": S.drawLog(pctx, it.x, it.y, s1 ? 2 : it.s, it.winter); break;
       case "fence": S.drawFence(pctx, it.x, it.y, it.s, it.len, it.opts); break;
       case "pond": drawLushPond(pctx, it.x, it.y, it.s, it.season, t); break;
       case "park_fountain": S.drawParkFountain(pctx, it.x, it.y, it.s, t); break;
@@ -1378,15 +1404,25 @@
       case "l_lamp": S.drawLLamp(pctx, it.x, it.y, it.s, true); break;
       case "playground": S.drawPlayground(pctx, it.x, it.y, it.s, t); break;
       case "snowman": S.drawSnowman(pctx, it.x, it.y, it.s); break;
-      case "bench": S.drawBench(pctx, it.x, it.y, it.s, it.withHeart, t); break;
-      case "house": S.drawHouseSmall(pctx, it.x, it.y, it.s, it.roof, it.winter); break;
-      case "mailbox": S.drawMailbox(pctx, it.x, it.y, it.s, it.color); break;
+      case "bench":
+        if (s1) S.drawStage1AutumnBench(pctx, it.x, it.y, 2, it.withHeart, t);
+        else S.drawBench(pctx, it.x, it.y, it.s, it.withHeart, t);
+        break;
+      case "house":
+        if (s1 && !it.winter) S.drawStage1AutumnCottage(pctx, it.x, it.y, 2, it.roof);
+        else S.drawHouseSmall(pctx, it.x, it.y, it.s, it.roof, it.winter);
+        break;
+      case "mailbox": S.drawMailbox(pctx, it.x, it.y, s1 ? 2 : it.s, it.color); break;
       case "lamp": {
         if (typeof it.octLampIdx === "number") {
           const lit = Boolean(story && Array.isArray(story.octLamps) && story.octLamps.includes(it.octLampIdx));
-          S.drawStreetlamp(pctx, it.x, it.y, it.s, lit ? (Math.sin(t * 5 + it.x * 0.05) * 0.5 + 0.5) : false);
+          const fl = lit ? (Math.sin(t * 5 + it.x * 0.05) * 0.5 + 0.5) : false;
+          if (s1) S.drawStage1AutumnLamp(pctx, it.x, it.y, 2, fl);
+          else S.drawStreetlamp(pctx, it.x, it.y, it.s, fl);
         } else {
-          S.drawStreetlamp(pctx, it.x, it.y, it.s, Math.sin(t * 5 + it.x * 0.05) * 0.5 + 0.5);
+          const fl = Math.sin(t * 5 + it.x * 0.05) * 0.5 + 0.5;
+          if (s1) S.drawStage1AutumnLamp(pctx, it.x, it.y, 2, fl);
+          else S.drawStreetlamp(pctx, it.x, it.y, it.s, fl);
         }
         break;
       }
@@ -1493,14 +1529,20 @@
         const isOpen = opened.has(sp.monthIdx);
         const isLocked = !isOpen && typeof o.isChestLocked === "function" && o.isChestLocked(sp.monthIdx);
         const isNext = o.nextChest === sp.monthIdx || o.nearSpotId === sp.id;
+        const s1Chest = inStage1Autumn(sp.x) && S.drawStage1AutumnChest;
         renderList.push({
           y: sp.y,
-          draw: (c) => S.drawChest(c, sp.x, sp.y, 3, { open: isOpen, glow: isNext || !isOpen, locked: isLocked, t }),
+          draw: (c) => s1Chest
+            ? S.drawStage1AutumnChest(c, sp.x, sp.y, 2, { open: isOpen, glow: isNext || !isOpen, locked: isLocked, t })
+            : S.drawChest(c, sp.x, sp.y, 3, { open: isOpen, glow: isNext || !isOpen, locked: isLocked, t }),
         });
       } else if (sp.kind === "building") {
+        const s1House = inStage1Autumn(sp.x) && sp.landmark === "dasha_house" && S.drawStage1DashaHouse;
         renderList.push({
           y: sp.y,
-          draw: (c) => S.drawLandmark(c, sp.landmark, sp.x, sp.y, 3, t),
+          draw: (c) => s1House
+            ? S.drawStage1DashaHouse(c, sp.x, sp.y, 2, t)
+            : S.drawLandmark(c, sp.landmark, sp.x, sp.y, 3, t),
         });
       } else if (sp.kind === "memory") {
         const img = getThumbImage(sp.thumbSrc);
@@ -1560,17 +1602,6 @@
     pctx.restore();
   }
 
-  function drawOutlinedText(ctx, text, cx, y, fillCol, font) {
-    ctx.font = font || '700 13px "MinecraftPixel", monospace';
-    ctx.textAlign = "center";
-    ctx.lineJoin = "round";
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#261a14";
-    ctx.strokeText(text, Math.round(cx), Math.round(y));
-    ctx.fillStyle = fillCol || "#ffffff";
-    ctx.fillText(text, Math.round(cx), Math.round(y));
-  }
-
   function drawOverlay(ctx, camX, camY, vw, vh, t, opts) {
     if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
     const o = opts || {};
@@ -1581,16 +1612,9 @@
     const minX = snapCamX - 180;
     const maxX = snapCamX + vw + 180;
 
-    if (!CT) {
-      ctx.save();
-      ctx.translate(-snapCamX, -snapCamY);
-    }
-
     const putLabel = (wx, wy, text, color, size) => {
       if (CT) {
         CT.label(wx, wy, text, { color: color || "#ffffff", size: size || 12, outline: "#261a14" });
-      } else {
-        drawOutlinedText(ctx, text, wx, wy, color || "#ffffff", '12px "MinecraftPixel", monospace');
       }
     };
 
@@ -1600,9 +1624,9 @@
       if (it.kind === "year_sign") {
         putLabel(it.x, it.y - 31, it.text || "2026", "#ffe89e", 12);
       } else if (it.kind === "yasnaya_tower" && (it.variant || 0) === 0) {
-        putLabel(it.x, it.y - 140, "ЯСНАЯ ПОЛЯНА", "#ffe4a8", 12);
+        putLabel(it.x, it.y - 140, "Ясная поляна", "#ffe4a8", 12);
       } else if (it.kind === "park_fountain") {
-        putLabel(it.x, it.y + 42, "БУЛЬВАР 75-ЛЕТИЯ ПОБЕДЫ", "#eef8ff", 12);
+        putLabel(it.x, it.y + 42, "Бульвар 75-летия Победы", "#eef8ff", 12);
       }
     }
 
@@ -1614,31 +1638,14 @@
         const isCurrent = o.nextChest === sp.monthIdx || isNear;
         putLabel(sp.x, sp.y + 22, sp.label, isCurrent ? "#ffe066" : "#f5f4f0", 12);
       } else if (sp.kind === "building") {
-        const by = Math.max(snapCamY + 6, Math.round(sp.y - (sp.landmark === "kb_shop" ? 244 : 178)));
+        const topOff = sp.landmark === "kb_shop" ? 244 : (sp.landmark === "dasha_house" ? 200 : 186);
+        const by = Math.max(snapCamY + 6, Math.round(sp.y - topOff));
         if (CT) {
           CT.box(sp.x, by, sp.label, sp.place, isNear);
           if (sp.landmark === "kb_shop") {
-            // Объёмные буквы на сером портале: «Красное» — красным, «&Белое» — кремовым (как на панораме)
             CT.label(sp.x - 6, sp.y - 74, "Красное", { color: "#e02a2a", size: 12, outline: "#3a0d0d", align: "right" });
             CT.label(sp.x - 6, sp.y - 74, "&Белое", { color: "#f2f0ec", size: 12, outline: "#2b2b2b", align: "left" });
           }
-        } else {
-          ctx.font = '12px "MinecraftPixel", monospace';
-          const w1 = ctx.measureText(sp.label).width;
-          const w2 = ctx.measureText(sp.place).width;
-          const bw = Math.max(w1, w2) + 20;
-          const bh = 34;
-          const bx = Math.round(sp.x - bw / 2);
-          ctx.fillStyle = isNear ? "#f5d33f" : "rgba(38, 28, 22, 0.90)";
-          ctx.fillRect(bx, by, bw, bh);
-          ctx.strokeStyle = isNear ? "#2b1c14" : "#f5d33f";
-          ctx.lineWidth = 2;
-          ctx.strokeRect(bx, by, bw, bh);
-          ctx.textAlign = "center";
-          ctx.fillStyle = isNear ? "#17141a" : "#ffe07d";
-          ctx.fillText(sp.label, Math.round(sp.x), by + 14);
-          ctx.fillStyle = isNear ? "#2b2016" : "#f5f2ea";
-          ctx.fillText(sp.place, Math.round(sp.x), by + 28);
         }
       } else if (sp.kind === "story") {
         const showLbl =
@@ -1653,10 +1660,6 @@
       } else if (sp.kind === "finale") {
         putLabel(sp.x, sp.y + 28, sp.label, "#ffe066", 12);
       }
-    }
-
-    if (!CT) {
-      ctx.restore();
     }
 
     // Атмосферные 16-битные сезонные частицы Stardew Valley (параллакс-снег, лепестки, светлячки, кленовые листья)
@@ -1776,17 +1779,6 @@
         }
       }
     });
-
-    if (!o.skipVignette) {
-      const vig = ctx.createRadialGradient(
-        vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.38,
-        vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.76
-      );
-      vig.addColorStop(0, "rgba(28, 32, 46, 0)");
-      vig.addColorStop(1, curSeason === "winter" ? "rgba(32, 42, 64, 0.28)" : "rgba(24, 34, 22, 0.20)");
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, vw, vh);
-    }
   }
 
   function findSpotAt(wx, wy) {

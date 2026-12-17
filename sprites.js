@@ -1990,7 +1990,7 @@
 
     if (label) {
       ctx.save();
-      ctx.font = '13px "MinecraftPixel", monospace';
+      ctx.font = '16px "MinecraftPixel", monospace';
       ctx.textAlign = "center";
       const tw = ctx.measureText(label).width + 12;
       const bx = Math.round(x - tw / 2);
@@ -2121,7 +2121,7 @@
 
     if (!o.skipLabel) {
       ctx.save();
-      ctx.font = '13px "MinecraftPixel", monospace';
+      ctx.font = '16px "MinecraftPixel", monospace';
       ctx.textAlign = "center";
       const badgeY = Math.round(y - (30 * s) + bounce * s);
       ctx.fillStyle = "#1f2538";
@@ -5211,12 +5211,622 @@
     drawPixelHeart(ctx, bx - 7 * step, by - (47 + Math.round(pulse * 2)) * step, Math.round(step * 1.6), "#ff3b6b", "#ffb8cc");
   }
 
+  /* ==================== ЭТАП 1: ЕДИНЫЙ 1:1 АРТ-ПИКСЕЛЬ И 3/4 ДЕТАЛИ ОСЕННЕГО ЭКРАНА ==================== */
+  function stage1Seed(x, y) {
+    let n = Math.imul(Math.round(x) | 0, 374761393) ^ Math.imul(Math.round(y) | 0, 668265263);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return (n ^ (n >>> 16)) >>> 0;
+  }
+
+  function drawStage1AutumnTree(ctx, x, y, artStep) {
+    const step = artStep || 2;
+    const px = pxHelper(ctx, x, y, step);
+    const h = stage1Seed(x, y);
+    const v = h % 4;
+    const palettes = [
+      { out: "#3d1d11", deep: "#822914", sh: "#a63e1b", mid: "#d1621f", light: "#f09c30", hi: "#fad65c", leaf: "#d94b22" },
+      { out: "#3b1912", deep: "#752017", sh: "#9c2f1d", mid: "#c74c20", light: "#e8842a", hi: "#f7c24c", leaf: "#bf361d" },
+      { out: "#3f2212", deep: "#8c3816", sh: "#b3521d", mid: "#de7b24", light: "#f5b338", hi: "#ffe473", leaf: "#e88925" },
+      { out: "#3d1f12", deep: "#7d2c15", sh: "#a1441c", mid: "#cc6822", light: "#ed9e34", hi: "#fad460", leaf: "#d45820" },
+    ];
+    const p = palettes[v];
+    const j1 = ((h >>> 3) % 3) - 1;
+    const j2 = ((h >>> 6) % 3) - 1;
+
+    // Мягкая ступенчатая тень 3/4 + пара опавших листьев у корней
+    drawPixelOval(px, 2, 2, 18, 5, "rgba(30, 20, 40, 0.26)");
+    px(-11 + j1, 3, 2, 1, p.leaf);
+    px(8 + j2, 4, 2, 1, "#f2b838");
+
+    // Ствол с корнями, текстурой коры и глубокой тенью под кроной (строго 1 арт-px контур)
+    px(-7, 0, 14, 3, "#3b2215");
+    px(-5, -21, 10, 22, "#3b2215");
+    px(-6, 0, 12, 2, "#59351f");
+    px(-4, -20, 8, 21, "#6e4429");
+    px(-3, -19, 3, 19, "#94603e");
+    px(1, -19, 3, 19, "#54321d");
+    px(0, -15, 1, 12, "#452817");
+    px(-4, -20, 8, 3, "#381f13");
+
+    // Объёмная многокластерная крона Stardew (9 пучков с тёмным тёплым контуром и светом NW)
+    const boughs = [
+      { cx: -14 + j1, cy: -24, rx: 8, ry: 6 },
+      { cx: 14 + j2, cy: -23, rx: 8, ry: 6 },
+      { cx: 0, cy: -23, rx: 13, ry: 7 },
+      { cx: -11 - j2, cy: -33, rx: 9, ry: 7 },
+      { cx: 11 + j1, cy: -32, rx: 9, ry: 7 },
+      { cx: 0 + j1, cy: -32, rx: 13, ry: 8 },
+      { cx: -6 + j2, cy: -41, rx: 9, ry: 7 },
+      { cx: 6 - j1, cy: -40, rx: 8, ry: 7 },
+      { cx: 0 + j1, cy: -44, rx: 9, ry: 6 },
+    ];
+    boughs.forEach((b) => drawPixelOval(px, b.cx, b.cy, b.rx + 1, b.ry + 1, p.out));
+    boughs.forEach((b) => drawPixelOval(px, b.cx, b.cy + 1, b.rx, b.ry, p.deep));
+    boughs.forEach((b) => drawPixelOval(px, b.cx, b.cy, b.rx, b.ry - 1, p.sh));
+    boughs.forEach((b) => drawPixelOval(px, b.cx - 1, b.cy - 1, b.rx - 1, Math.max(2, b.ry - 2), p.mid));
+
+    // Внутренние теневые складки между нижним и верхним ярусами кроны (объём 3/4!)
+    drawPixelOval(px, -7 + j1, -27, 5, 2, p.deep);
+    drawPixelOval(px, 6 + j2, -26, 6, 2, p.deep);
+    drawPixelOval(px, 2, -36, 5, 2, p.sh);
+
+    // Освещённые солнцем верхне-левые шапки листвы
+    drawPixelOval(px, -6 + j2, -43, 7, 4, p.light);
+    drawPixelOval(px, 2 + j1, -45, 6, 4, p.light);
+    drawPixelOval(px, -11 - j2, -35, 6, 4, p.light);
+    drawPixelOval(px, 6 + j1, -34, 5, 3, p.light);
+    drawPixelOval(px, -13 + j1, -26, 5, 3, p.light);
+    drawPixelOval(px, -2, -32, 6, 3, p.light);
+
+    // Аккуратные кластеры солнечных листьев (без белых квадратов!)
+    drawPixelOval(px, -5 + j2, -46, 5, 2, p.hi);
+    drawPixelOval(px, 1 + j1, -47, 4, 2, p.hi);
+    px(-13 - j2, -37, 4, 2, p.hi);
+    px(-10 - j2, -38, 3, 1, p.hi);
+    px(-16 + j1, -28, 3, 2, p.hi);
+    px(4 + j1, -36, 3, 2, p.hi);
+    px(-4, -34, 4, 2, p.hi);
+  }
+
+  function drawStage1AutumnBirch(ctx, x, y, artStep, t) {
+    const step = artStep || 2;
+    const px = pxHelper(ctx, x, y, step);
+    const h = stage1Seed(x, y);
+    const j = (h % 3) - 1;
+    const sway = Math.round(Math.sin((t || 0) * 1.4 + x * 0.03) * 0.5);
+
+    drawPixelOval(px, 2, 2, 15, 4, "rgba(30, 20, 40, 0.24)");
+    px(-8, 3, 2, 1, "#e3a62b");
+    px(6, 3, 2, 1, "#f7cf48");
+
+    // Стройный берёзовый ствол с тонкими 1-px чечевичками коры
+    px(-5, 0, 10, 3, "#303847");
+    px(-4, -27, 8, 28, "#303847");
+    px(-4, 0, 8, 2, "#dfe6f0");
+    px(-3, -26, 6, 27, "#eef2f7");
+    px(-3, -26, 2, 26, "#ffffff");
+    px(1, -26, 2, 26, "#c2cedf");
+    px(-3, -21, 3, 1, "#2f3645");
+    px(0, -17, 3, 1, "#2f3645");
+    px(-3, -12, 3, 1, "#2f3645");
+    px(0, -8, 2, 1, "#2f3645");
+    px(-3, -4, 3, 1, "#2f3645");
+    px(-8 + sway, -30, 5, 2, "#394254");
+    px(4 + sway, -31, 5, 2, "#394254");
+
+    const puffs = [
+      { cx: -12 + sway + j, cy: -32, rx: 7, ry: 5 },
+      { cx: 12 + sway - j, cy: -31, rx: 7, ry: 5 },
+      { cx: 0 + sway, cy: -33, rx: 12, ry: 6 },
+      { cx: -8 + sway, cy: -41, rx: 8, ry: 6 },
+      { cx: 8 + sway, cy: -40, rx: 8, ry: 6 },
+      { cx: 0 + sway + j, cy: -47, rx: 9, ry: 6 },
+    ];
+    puffs.forEach((pf) => drawPixelOval(px, pf.cx, pf.cy, pf.rx + 1, pf.ry + 1, "#4d3012"));
+    puffs.forEach((pf) => drawPixelOval(px, pf.cx, pf.cy + 1, pf.rx, pf.ry - 1, "#a86719"));
+    puffs.forEach((pf) => drawPixelOval(px, pf.cx, pf.cy, pf.rx - 1, pf.ry - 1, "#de9e26"));
+    puffs.forEach((pf) => drawPixelOval(px, pf.cx - 1, pf.cy - 2, Math.max(2, pf.rx - 2), Math.max(2, pf.ry - 2), "#f7cf48"));
+    drawPixelOval(px, -3 + sway + j, -50, 5, 2, "#fff08c");
+    px(-10 + sway, -44, 4, 2, "#fff08c");
+    px(-14 + sway + j, -35, 3, 2, "#fff08c");
+    // Тонкие плакучие золотистые веточки 1 арт-px
+    px(-16 + sway + j, -27, 1, 5, "#b5741f");
+    px(-10 + sway, -26, 1, 5, "#e3a62b");
+    px(9 + sway, -26, 1, 5, "#b5741f");
+    px(15 + sway - j, -27, 1, 4, "#a86719");
+  }
+
+  function drawStage1AutumnPine(ctx, x, y, artStep) {
+    const step = artStep || 2;
+    const px = pxHelper(ctx, x, y, step);
+    drawPixelOval(px, 2, 2, 17, 5, "rgba(30, 20, 40, 0.25)");
+
+    px(-6, 0, 12, 2, "#361e14");
+    px(-4, -8, 8, 9, "#361e14");
+    px(-3, -7, 6, 8, "#633c26");
+    px(-2, -7, 2, 7, "#8a5738");
+
+    const tiers = [
+      { ty: -6, hw: 19, h: 9 },
+      { ty: -14, hw: 16, h: 9 },
+      { ty: -22, hw: 13, h: 9 },
+      { ty: -30, hw: 10, h: 8 },
+      { ty: -37, hw: 7, h: 7 },
+      { ty: -43, hw: 4, h: 6 },
+    ];
+    tiers.forEach((tr) => {
+      for (let row = 0; row < tr.h; row++) {
+        const w = Math.max(1, tr.hw - Math.floor((row * tr.hw) / (tr.h + 1)));
+        const ry = tr.ty - row;
+        px(-w - 1, ry, w * 2 + 2, 1, "#3d1e14");
+        px(-w, ry, w * 2, 1, row < 2 ? "#7d2c16" : row < 5 ? "#bd5324" : "#e38c30");
+        if (row >= 2 && w > 2) {
+          px(-w + 1, ry, Math.max(1, Math.floor(w * 0.65)), 1, row >= 5 ? "#f7be4a" : "#e38c30");
+        }
+      }
+      px(-tr.hw + 2, tr.ty + 1, 3, 1, "#3d1e14");
+      px(tr.hw - 5, tr.ty + 1, 3, 1, "#3d1e14");
+      px(-Math.floor(tr.hw * 0.5), tr.ty + 1, 3, 1, "#7d2c16");
+      px(Math.floor(tr.hw * 0.4) - 1, tr.ty + 1, 3, 1, "#7d2c16");
+      if (tr.hw >= 7) {
+        px(-tr.hw + 3, tr.ty - 3, 3, 2, "#f7be4a");
+        px(-Math.floor(tr.hw * 0.35), tr.ty - 4, 3, 2, "#ffe078");
+      }
+    });
+    px(-1, -50, 2, 2, "#3d1e14");
+    px(-1, -49, 2, 2, "#ffe078");
+  }
+
+  function drawStage1AutumnCottage(ctx, x, y, artStep, roof) {
+    const step = artStep || 2;
+    const px = pxHelper(ctx, x, y, step);
+    const PK = window.PixelKit;
+    const rPal = (PK && PK.PAL.roof[roof || "red"]) || {
+      out: "#45151e", dark: "#7a2331", mid: "#a83445", light: "#cc4b5b", hi: "#e3707e",
+    };
+    const Ow = "#4a4035";
+
+    // Мягкая тень 3/4
+    drawPixelOval(px, 3, 2, 28, 5, "rgba(30, 20, 40, 0.26)");
+
+    // 1. Правая боковая стена 3/4 (x = +17..+26, уходит вверх-вправо под углом 2:1, в тени NW!)
+    for (let dx = 0; dx < 10; dx++) {
+      const sh = Math.floor(dx / 2);
+      const wx = 17 + dx;
+      const yBot = 1 - sh;
+      const yTop = -23 - sh;
+      px(wx, yTop - 1, 1, yBot - yTop + 2, Ow);
+      px(wx, yTop, 1, yBot - yTop, "#cfc3a8");
+      for (let sy = yTop + 3; sy < yBot - 3; sy += 3) px(wx, sy, 1, 1, "#b8ab8e");
+      px(wx, yBot - 3, 1, 3, "#595552");
+      px(wx, yBot - 3, 1, 1, "#75706c");
+    }
+    // Треугольный боковой фронтон под правым скатом крыши + боковое окошко
+    for (let ry = 0; ry < 14; ry++) {
+      const span = Math.max(1, 10 - Math.floor(ry * 0.72));
+      const xStart = 17 + Math.floor((10 - span) * 0.5);
+      px(xStart, -24 - ry, span, 1, "#c7ba9d");
+      px(xStart + span, -24 - ry, 1, 1, Ow);
+    }
+    px(20, -18, 4, 6, "#423529");
+    px(21, -17, 2, 4, "#5882a6");
+    px(21, -17, 1, 2, "#8db8db");
+
+    // 2. Фронтальная стена с сайдингом (x = -25..+17, ширина 42 арт-px, высота 25 арт-px)
+    px(-26, -24, 44, 26, Ow);
+    px(-25, -23, 42, 24, "#ede5d0");
+    px(-25, -23, 2, 21, "#f8f3e6"); // солнечный левый угол
+    for (let sy = -20; sy <= -5; sy += 3) {
+      px(-25, sy, 42, 1, "#d6cbb0");
+    }
+    // Каменный цоколь
+    px(-25, -3, 42, 4, "#75706b");
+    px(-25, -3, 42, 1, "#9c968e");
+    for (let kx = -21; kx <= 13; kx += 7) px(kx, -2, 1, 3, "#595450");
+    // Глубокая тень под свесом крыши
+    px(-25, -23, 42, 2, "#b8ad93");
+
+    // 3. Соразмерная персонажам дубовая дверь (10 x 19 арт-px) + каменное крыльцо 3/4
+    px(-9, 1, 14, 2, "#59534d");
+    px(-8, 0, 12, 2, "#9c948a");
+    px(-8, 0, 12, 1, "#bab2a6");
+    px(-7, -19, 10, 20, "#3d2415");
+    px(-6, -18, 8, 18, "#804d2c");
+    px(-6, -18, 8, 1, "#b07146");
+    px(-5, -16, 6, 6, "#693d21");
+    px(-4, -15, 4, 4, "#995f39");
+    px(-5, -8, 6, 6, "#693d21");
+    px(-4, -7, 4, 4, "#995f39");
+    px(0, -10, 1, 2, "#f5cc4c");
+
+    // 4. Два окна 9x9 арт-px с рамами, ставнями и осенним цветочным ящиком
+    [-21, 5].forEach((wx, idx) => {
+      px(wx, -17, 9, 9, "#423223");
+      px(wx + 1, -16, 7, 7, "#f5f0e4");
+      px(wx + 2, -15, 2, 5, idx === 0 ? "#628eb5" : "#ffe28a");
+      px(wx + 5, -15, 2, 5, idx === 0 ? "#4f789e" : "#f5c864");
+      px(wx + 2, -15, 1, 2, idx === 0 ? "#9ec9ed" : "#fff7cf");
+      px(wx + 1, -13, 7, 1, "#f5f0e4");
+      px(wx - 1, -9, 11, 2, "#dfd6c1");
+      px(wx - 1, -8, 11, 1, Ow);
+    });
+    px(-21, -7, 9, 3, "#3d2415");
+    px(-20, -6, 7, 2, "#78492a");
+    px(-20, -8, 7, 2, "#467d2b");
+    px(-19, -8, 2, 1, "#e05328");
+    px(-16, -8, 2, 1, "#f7c948");
+
+    // 5. Кирпичная печная труба 3/4 на правом скате
+    px(8, -48, 7, 11, "#452016");
+    px(9, -47, 4, 9, "#c2654c");
+    px(9, -47, 1, 9, "#de856d");
+    px(13, -47, 1, 9, "#8c412e");
+    px(9, -44, 5, 1, "#7d3928");
+    px(9, -41, 5, 1, "#7d3928");
+    px(7, -49, 9, 2, "#452016");
+    px(8, -49, 6, 1, "#9e4b36");
+
+    // 6. Скатная черепичная крыша 3/4 с боковым уступом вверх-вправо
+    for (let row = 0; row < 20; row++) {
+      const yRow = -23 - row;
+      const rightEdge = 19 + Math.min(8, Math.floor(row * 0.45));
+      const leftEdge = -28 + Math.floor(row * 0.15);
+      const wRow = rightEdge - leftEdge;
+      px(leftEdge - 1, yRow, wRow + 2, 1, rPal.out);
+      let col = rPal.mid;
+      if (row <= 1) col = rPal.dark;
+      else if (row >= 17) col = rPal.hi;
+      else if (row >= 12) col = rPal.light;
+      px(leftEdge, yRow, wRow, 1, col);
+      // Фактура отдельных черепичек (строго 1 арт-px!)
+      if (row > 1 && row < 18 && row % 3 === 0) {
+        const off = ((row / 3) & 1) * 2;
+        for (let tx = leftEdge + 1 + off; tx < rightEdge - 2; tx += 4) {
+          px(tx, yRow, 2, 1, row >= 12 ? rPal.mid : rPal.dark);
+        }
+      }
+      // Тёмный правый торец кровли 3/4
+      px(rightEdge - 2, yRow, 2, 1, rPal.dark);
+    }
+    px(-26, -43, 52, 1, rPal.out);
+  }
+
+  function drawStage1DashaHouse(ctx, x, y, artStep, t) {
+    const step = artStep || 2;
+    const px = pxHelper(ctx, x, y, step);
+    const Ob = "#453218";
+    const Om = "#3d141c";
+
+    // Ступенчатая тень 3/4 + асфальтовая дорожка и фирменный зелёно-жёлтый бордюр ул. Мира, 18
+    drawPixelOval(px, 4, 3, 82, 7, "rgba(30, 20, 40, 0.26)");
+    px(-80, -1, 158, 3, "#545963");
+    px(-80, -1, 158, 1, "#6c7380");
+    for (let kx = -79; kx < 73; kx += 10) {
+      px(kx, 2, 5, 1, "#4ca64c");
+      px(kx + 5, 2, 5, 1, "#ebd042");
+    }
+    px(-79, 3, 156, 2, "#9c7438");
+    [-66, -44, -21, 14, 38, 61].forEach((lx, i) => {
+      px(lx, 3, 3, 1, i % 2 === 0 ? "#db6e25" : "#f2be38");
+    });
+
+    // 1. Дальняя угловая 8-этажная секция справа (x = +42..+78, y = -82..0) + её правая боковая стена 3/4
+    for (let dx = 0; dx < 6; dx++) {
+      const sh = Math.floor(dx / 2);
+      const wx = 78 + dx;
+      px(wx, -83 - sh, 1, 83, Ob);
+      px(wx, -82 - sh, 1, 10, "#5e1c25");
+      px(wx, -72 - sh, 1, 43, "#a38338");
+      px(wx, -29 - sh, 1, 12, "#8c422f");
+      px(wx, -17 - sh, 1, 16, "#414752");
+    }
+    px(42, -82, 36, 82, Ob);
+    px(43, -3, 34, 2, "#302724");
+    px(43, -16, 34, 13, "#565d68");
+    px(43, -12, 34, 1, "#d4b052");
+    px(43, -7, 34, 1, "#d4b052");
+    px(43, -28, 34, 12, "#b85e46");
+    px(43, -71, 34, 43, "#cca752");
+    for (let ky = -68; ky <= -31; ky += 4) px(43, ky, 34, 1, "#ad8939");
+    px(41, -83, 38, 12, Om);
+    px(42, -82, 36, 10, "#7d2632");
+    px(42, -82, 36, 2, "#a33a49");
+    for (let wy = -78; wy <= -22; wy += 11) {
+      [47, 57, 67].forEach((wx) => {
+        const lit = (wx + wy) % 3 !== 0;
+        px(wx, wy, 5, 6, "#3b342b");
+        px(wx + 1, wy + 1, 3, 4, lit ? "#ffe28a" : "#5680a6");
+        px(wx + 2, wy + 1, 1, 4, "#e6edf5");
+      });
+    }
+
+    // 2. Правая боковая стена 3/4 основного 6-этажного корпуса (x = +55..+61, делает корпус объёмным!)
+    for (let dx = 0; dx < 7; dx++) {
+      const sh = Math.floor(dx / 2);
+      const wx = 55 + dx;
+      px(wx, -73 - sh, 1, 74, Ob);
+      px(wx, -61 - sh, 1, 33, "#a88738");
+      px(wx, -28 - sh, 1, 11, "#8f432f");
+      px(wx, -17 - sh, 1, 16, "#434954");
+      px(wx, -72 - sh, 1, 11, "#631d27");
+    }
+
+    // 3. Основной 6-этажный кирпичный корпус ул. Мира, 18 (x = -79..+55, ширина 134 арт-px, высота 73 арт-px)
+    px(-79, -72, 134, 72, Ob);
+    px(-78, -3, 132, 2, "#302724");
+    // 1-й этаж: графитовый кирпич + 2 жёлтые полосы + светлый карниз (высота 16 арт-px)
+    px(-78, -17, 132, 14, "#5c646e");
+    for (let gy = -15; gy <= -5; gy += 3) px(-78, gy, 132, 1, "#4b525c");
+    px(-78, -13, 132, 1, "#d9b452");
+    px(-78, -8, 132, 1, "#d9b452");
+    px(-78, -18, 132, 1, "#f2ead5");
+    // Синяя адресная табличка «ул. Мира, 18» слева
+    px(-74, -21, 13, 3, "#153870");
+    px(-73, -20, 11, 1, "#eef5ff");
+
+    // 2-й этаж: тёплый терракотовый кирпич (высота 11 арт-px)
+    px(-78, -28, 132, 10, "#c2654c");
+    px(-78, -28, 132, 1, "#de836a");
+    for (let ty = -25; ty <= -20; ty += 3) px(-78, ty, 132, 1, "#9c4b36");
+
+    // 3–5-й этажи: сочный жёлто-охристый кирпич (33 арт-px, по 11 арт-px на этаж)
+    px(-78, -61, 132, 33, "#d9b760");
+    px(-78, -61, 132, 2, "#ad8632"); // тень под карнизом мансарды
+    for (let ky = -58; ky <= -31; ky += 3) {
+      px(-78, ky, 132, 1, "#bf9b45");
+      for (let kx = -76 + (ky % 2) * 3; kx <= 50; kx += 7) {
+        px(kx, ky + 1, 3, 1, (kx + ky) % 4 === 0 ? "#edd182" : "#c7a34c");
+      }
+    }
+
+    // 4. Бордовая мансарда 3/4 (6-й этаж) + верхняя площадка плоской крыши с парапетом
+    for (let r = 0; r < 5; r++) {
+      px(-79 + r, -75 - r, 135, 1, r === 4 ? Ob : "#656d7a");
+    }
+    px(-76, -79, 130, 1, "#828b99");
+    px(-80, -74, 136, 14, Om);
+    px(-79, -73, 134, 12, "#852b37");
+    px(-79, -73, 134, 2, "#ad4050");
+    px(-79, -73, 134, 1, "#c45465");
+    px(-79, -62, 134, 1, "#5c1a23");
+    for (let rx = -75; rx <= 51; rx += 6) {
+      px(rx, -71, 1, 9, "#691e28");
+      px(rx + 1, -71, 1, 9, "#9c3544");
+    }
+
+    // 5. Три выступающих в 3/4 терракотовых ризалита подъездов (1, 2, 3) с боковой теневой гранью и водостоками
+    const risers = [-53, -13, 27];
+    risers.forEach((rx) => {
+      px(rx, -73, 13, 71, "#4f2318");
+      px(rx + 1, -73, 10, 71, "#c4664d");
+      px(rx + 1, -73, 1, 71, "#e0876e"); // левое солнечное ребро
+      px(rx + 11, -73, 2, 71, "#823a29"); // правая теневая грань 3/4 ризалита!
+      // Башенка выхода на кровлю
+      px(rx + 1, -81, 11, 8, Ob);
+      px(rx + 2, -80, 8, 6, "#d4af57");
+      px(rx + 10, -80, 1, 6, "#9e7e34");
+      px(rx + 1, -82, 11, 2, "#852b37");
+      // Окна лестничной клетки
+      for (let sy = -68; sy <= -24; sy += 11) {
+        px(rx + 3, sy, 5, 6, "#382b25");
+        px(rx + 4, sy + 1, 3, 4, "#ffe285");
+        px(rx + 4, sy + 3, 3, 1, "#e8eef7");
+      }
+      // Белая водосточная труба слева от ризалита
+      px(rx - 1, -72, 1, 70, "#eef4fc");
+      px(rx - 2, -72, 1, 70, "rgba(65, 50, 35, 0.28)");
+    });
+
+    // 6. Квартирные окна 6x7 арт-px с белыми Т-переплётами и тёплое окно Даши с сердечком
+    const winXs = [-72, -63, -35, -25, 5, 15, 44];
+    const floorsY = [-71, -58, -47, -36, -26, -15];
+    floorsY.forEach((wy, fi) => {
+      winXs.forEach((wx, wi) => {
+        if (fi === 5 && (wi === 2 || wi === 4)) return;
+        const lit = (fi + wi) % 3 !== 1;
+        if (fi === 0) {
+          px(wx - 1, wy - 2, 8, 2, "#5c1a23");
+          px(wx, wy - 1, 6, 1, "#eef4fc");
+        }
+        px(wx, wy, 6, 7, "#3d342b");
+        px(wx + 1, wy + 1, 4, 5, lit ? "#ffe28a" : "#5885ab");
+        px(wx + 1, wy + 1, 1, 3, lit ? "#fff8d6" : "#99c9f0");
+        px(wx + 1, wy + 2, 4, 1, "#f2f6fc");
+        px(wx + 3, wy + 2, 1, 4, "#f2f6fc");
+        px(wx, wy + 6, 6, 1, "#e6edf5");
+        // Окно Даши над 2-м подъездом с маленьким сердечком
+        if (fi === 2 && wi === 4) {
+          px(wx + 1, wy + 1, 4, 5, "#ffed9e");
+          px(wx + 2, wy + 3, 2, 2, "#ff4d6d");
+        }
+      });
+    });
+
+    // 7. Соразмерные персонажам двустворчатые двери подъездов (10 x 16 арт-px) под козырьками 3/4 + табличка «2»
+    risers.forEach((rx, idx) => {
+      const isMain = idx === 1;
+      if (isMain) {
+        drawPixelDitherHalo(px, rx + 6, -6, 14, 7, "rgba(255, 226, 136, 0.24)", "rgba(255, 196, 98, 0.14)");
+      }
+      const cw = isMain ? 17 : 15;
+      const cx0 = isMain ? rx - 2 : rx - 1;
+      px(cx0, -19, cw, 4, Om);
+      px(cx0 + 1, -18, cw - 3, 2, isMain ? "#ad3b4a" : "#9c3240");
+      px(cx0 + 1, -18, cw - 3, 1, "#c75262");
+      px(cx0 + cw - 2, -18, 2, 2, "#631c26");
+      // Двустворчатая металлическая дверь в человеческий рост (10 x 15 арт-px)
+      px(rx + 1, -15, 10, 15, "#232833");
+      px(rx + 2, -14, 5, 14, "#495163");
+      px(rx + 8, -14, 2, 14, "#3b4252");
+      px(rx + 2, -14, 1, 14, "#667085");
+      px(rx + 3, -12, 3, 4, isMain ? "#ffe596" : "#6c8cab");
+      px(rx + 6, -7, 1, 2, "#d8e0ed");
+    });
+
+    // Синие таблички номеров подъездов 1, 2, 3 (чёткие 3x5 пиксельные цифры, над средним подъездом «2»)
+    risers.forEach((rx, idx) => {
+      px(rx + 3, -27, 7, 7, "#153870");
+      px(rx + 4, -26, 5, 5, "#2164c4");
+      if (idx === 0) {
+        px(rx + 5, -25, 1, 1, "#ffffff");
+        px(rx + 6, -26, 1, 5, "#ffffff");
+      } else if (idx === 1) {
+        px(rx + 5, -26, 3, 1, "#ffffff");
+        px(rx + 7, -25, 1, 1, "#ffffff");
+        px(rx + 5, -24, 3, 1, "#ffffff");
+        px(rx + 5, -23, 1, 1, "#ffffff");
+        px(rx + 5, -22, 3, 1, "#ffffff");
+      } else {
+        px(rx + 5, -26, 3, 1, "#ffffff");
+        px(rx + 7, -25, 1, 1, "#ffffff");
+        px(rx + 6, -24, 2, 1, "#ffffff");
+        px(rx + 7, -23, 1, 1, "#ffffff");
+        px(rx + 5, -22, 3, 1, "#ffffff");
+      }
+    });
+
+    const puff = Math.floor(((t || 0) * 4) % 6);
+    px(-6 + Math.round(puff * 0.5), -84 - puff, 2, 2, "rgba(248, 244, 236, 0.55)");
+  }
+
+  function drawStage1AutumnBench(ctx, x, y, artStep, withHeart, t) {
+    const step = artStep || 2;
+    const px = pxHelper(ctx, x, y, step);
+    drawPixelOval(px, 1, 2, 14, 3, "rgba(30, 20, 40, 0.26)");
+    // Кованые ножки и подлокотники 3/4
+    px(-11, -8, 3, 10, "#241e24");
+    px(9, -8, 3, 10, "#241e24");
+    px(-10, -7, 1, 8, "#4d434d");
+    px(10, -7, 1, 8, "#4d434d");
+    // Спинка из двух дубовых реек с верхней толщиной 3/4
+    px(-13, -14, 27, 7, "#3d2415");
+    px(-12, -13, 25, 2, "#d99b62");
+    px(-12, -13, 25, 1, "#edc08a");
+    px(-12, -10, 25, 2, "#ad6f3e");
+    // Сиденье 3/4 (видна верхняя плоскость и передний торец на уровне колен персонажа)
+    px(-13, -6, 27, 5, "#3d2415");
+    px(-12, -5, 25, 2, "#cfa872");
+    px(-12, -5, 25, 1, "#e8bd84");
+    px(-12, -3, 25, 1, "#965b32");
+    if (withHeart) {
+      const sway = Math.round(Math.sin((t || 0) * 2.4));
+      px(10, -21, 1, 8, "#3a2e38");
+      drawPixelHeart(ctx, Math.round(x + (7 + sway) * step), Math.round(y - 27 * step), step, "#ff4d6d", "#ffd0d9");
+    }
+  }
+
+  function drawStage1AutumnLamp(ctx, x, y, artStep, flicker) {
+    const step = artStep || 2;
+    const px = pxHelper(ctx, x, y, step);
+    const isLit = flicker !== false && (flicker === undefined || flicker >= 0);
+    const bright = (flicker || 0) > 0.45;
+    drawPixelOval(px, 2, 1, 6, 2, "rgba(30, 20, 40, 0.25)");
+    if (isLit) {
+      drawPixelDitherHalo(
+        px, 0, -28, 14, 12,
+        bright ? "rgba(255, 226, 132, 0.22)" : "rgba(255, 220, 120, 0.16)",
+        "rgba(255, 204, 96, 0.16)"
+      );
+      drawPixelDitherHalo(
+        px, 0, 2, 12, 4,
+        "rgba(255, 224, 135, 0.20)",
+        "rgba(255, 210, 110, 0.14)"
+      );
+    }
+    // Кованая база и столб высотой 36 арт-px (чуть выше персонажа, БЕЗ зимнего снега и сосульки!)
+    px(-4, 0, 8, 2, "#1c2230");
+    px(-3, -3, 6, 3, "#273042");
+    px(-2, -2, 2, 2, "#465370");
+    px(-1, -27, 3, 25, "#1c2230");
+    px(-1, -26, 1, 23, "#43506b");
+    px(0, -26, 1, 23, "#2b3447");
+    // 4-гранный фонарь 3/4 с кованой крышкой и шпилем
+    px(-3, -28, 7, 1, "#1c2230");
+    px(-4, -34, 9, 6, "#1c2230");
+    px(-3, -33, 4, 4, isLit ? "#ffe07d" : "#4b5568");
+    px(1, -33, 2, 4, isLit ? "#e8ae48" : "#394152"); // правая боковая грань 3/4
+    px(-2, -32, 2, 2, isLit ? "#fff9db" : "#6f7d94");
+    px(0, -33, 1, 4, "#1c2230");
+    px(-5, -35, 11, 2, "#232b3d");
+    px(-4, -35, 7, 1, "#485573");
+    px(-3, -36, 7, 1, "#2c354a");
+    px(-1, -38, 3, 2, "#232b3d");
+    px(0, -38, 1, 1, "#556487");
+  }
+
+  function drawStage1AutumnChest(ctx, x, y, artStep, opts) {
+    const step = artStep || 2;
+    const o = opts || {};
+    const px = pxHelper(ctx, x, y, step);
+    const t = o.t || 0;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3.6);
+    const open = !!o.open;
+    const locked = !!o.locked;
+
+    drawPixelOval(px, 1, 2, 12, 3, "rgba(30, 20, 40, 0.28)");
+    if (o.glow && !locked) {
+      drawPixelDitherHalo(
+        px, 0, -7, 14, 9,
+        pulse > 0.5 ? "rgba(255, 234, 140, 0.24)" : "rgba(255, 212, 102, 0.16)",
+        "rgba(255, 244, 190, 0.14)"
+      );
+    }
+
+    const O = "#3d2415";
+    // Сундук 3/4 с видимой правой боковой стенкой (22 x 16 арт-px)
+    px(-10, -14, 21, 15, O);
+    // Правая боковая грань 3/4
+    px(8, -13, 2, 13, "#613517");
+    // Передние дубовые доски
+    px(-9, -8, 17, 8, "#8c5226");
+    px(-9, -7, 17, 2, "#b06d37");
+    px(-9, -4, 17, 1, "#6b3b19");
+    px(-9, -1, 17, 1, "#572e12");
+    // Кованые обручи
+    px(-7, -13, 2, 13, "#2f3440");
+    px(-7, -13, 1, 13, "#50596e");
+    px(4, -13, 2, 13, "#2f3440");
+    px(4, -13, 1, 13, "#50596e");
+    px(-9, -2, 2, 2, "#d99d26");
+    px(6, -2, 2, 2, "#d99d26");
+
+    if (open) {
+      px(-10, -20, 20, 6, O);
+      px(-9, -19, 17, 4, "#75431f");
+      px(-9, -19, 17, 1, "#bd783e");
+      px(-7, -19, 2, 4, "#383f4f");
+      px(4, -19, 2, 4, "#383f4f");
+      px(-9, -14, 17, 5, "#f5be2c");
+      px(-7, -13, 13, 3, "#fff099");
+    } else {
+      px(-9, -15, 18, 1, O);
+      px(-9, -14, 17, 5, "#a86732");
+      px(-8, -14, 15, 2, "#d18f52");
+      px(-6, -14, 11, 1, "#ebae6e");
+      px(8, -14, 2, 5, "#75431f");
+      px(-9, -9, 19, 1, O);
+      px(-7, -14, 2, 5, "#3a404f");
+      px(4, -14, 2, 5, "#3a404f");
+      px(-2, -11, 4, 5, O);
+      px(-1, -10, 2, 3, locked ? "#a8b0bf" : "#f7cc3e");
+      px(-1, -10, 1, 1, locked ? "#e2e8f2" : "#fff7bd");
+    }
+  }
+
   window.PixelSprites = {
     getCharStyle,
     setCharStyle,
     toggleCharStyle,
     drawCharacter,
     getCoupleDataURL,
+    drawStage1AutumnTree,
+    drawStage1AutumnBirch,
+    drawStage1AutumnPine,
+    drawStage1AutumnCottage,
+    drawStage1DashaHouse,
+    drawStage1AutumnBench,
+    drawStage1AutumnLamp,
+    drawStage1AutumnChest,
     drawPortrait,
     getPortraitDataURL,
     drawPixelHeart,

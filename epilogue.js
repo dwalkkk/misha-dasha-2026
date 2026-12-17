@@ -1,13 +1,13 @@
 /* ==========================================================================
-   epilogue.js — «ЭПИЛОГ • 2035» (GTA VI / Vice City • Leonida Keys)
+   epilogue.js - «ЭПИЛОГ • 2035» (GTA VI / Vice City • Leonida Keys)
    Даша и Миша мчатся на матово-чёрной тюнингованной Audi по мосту
    Overseas Highway на тропическом закате Вейс-Сити.
    Всё процедурно в высоком пиксель-арте, тихий эмбиент без музыки.
 
    API:
-     window.Epilogue.start(onExit, opts) — открыть полноэкранную сцену
-     window.Epilogue.stop()              — закрыть и всё освободить
-     window.Epilogue.isOpen()            — открыта ли сцена
+     window.Epilogue.start(onExit, opts) - открыть полноэкранную сцену
+     window.Epilogue.stop()              - закрыть и всё освободить
+     window.Epilogue.isOpen()            - открыта ли сцена
    ========================================================================== */
 (function () {
   "use strict";
@@ -36,7 +36,7 @@
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
-  function snap9(px) { return Math.max(9, Math.round(px / 9) * 9); }
+  function snap9(px) { return Math.max(8, Math.round(px / 8) * 8); }
 
   function hexToRgb(h) {
     h = h.replace("#", "");
@@ -325,7 +325,7 @@
       "dddd"
     ], 42, -31, { d: "#14111c" });
 
-    // МИША — driver (front seat, tall, fluffy brown wolf-cut hair, hands on wheel)
+    // МИША - driver (front seat, tall, fluffy brown wolf-cut hair, hands on wheel)
     stampWin([
       "..bBBb...",
       ".BBBBBB..",
@@ -356,7 +356,7 @@
       ".W.."
     ], 77, -29, { W: "#4b4d5e", S: "#f4c69e" });
 
-    // ДАША — passenger (near open window, long straight black hair, happy smile)
+    // ДАША - passenger (near open window, long straight black hair, happy smile)
     stampWin([
       "..HHHH...",
       ".HHhhHH..",
@@ -983,7 +983,7 @@
     S.canvas.height = H;
     S.ctx.imageSmoothingEnabled = false;
 
-    // Fine pixel resolution: BH ≈ 256+ px, small camera breathing margin M = 4
+    // Fine pixel resolution: BH  256+ px, small camera breathing margin M = 4
     var s = Math.max(1, Math.floor(H / 245));
     var M = 4;
     var BW = Math.ceil(W / s) + M * 2;
@@ -1031,11 +1031,11 @@
     S.islands = buildKeyIslands(L);
     S.safe = readSafeArea();
 
-    // Snap ALL HUD font sizes strictly to multiples of 9px (Monocraft grid!)
+    // Snap ALL HUD font sizes strictly to multiples of 8px (minecraft.ttf grid!)
     S.fs = {
-      L: snap9(clamp(H * 0.056, 27, 63)),
-      M: snap9(clamp(H * 0.036, 18, 36)),
-      S: snap9(clamp(H * 0.025, 18, 27))
+      L: snap9(clamp(H * 0.056, 24, 64)),
+      M: snap9(clamp(H * 0.036, 16, 32)),
+      S: snap9(clamp(H * 0.025, 16, 24))
     };
 
     if (!S.seeded) seedWorld();
@@ -2027,7 +2027,7 @@
     var jointDip = S.jointBump > 0 ? Math.round(Math.sin(S.jointBump * Math.PI * 1.4) * 1.6) : 0;
     var bob = microBob + jointDip;
 
-    // Ground contact shadow (no neon synthwave underglow — authentic realistic GTA VI asphalt shadow!)
+    // Ground contact shadow (no neon synthwave underglow - authentic realistic GTA VI asphalt shadow!)
     g.fillStyle = "rgba(14,10,22,0.58)";
     g.fillRect(x + 2, gy, CAR_W - 2, 2);
     g.fillStyle = "rgba(14,10,22,0.28)";
@@ -2477,7 +2477,7 @@
       }
     }
 
-    // 2) 8.0s..14.0s: «ДАША ❤ МИША»
+    // 2) 8.0s..14.0s: «ДАША  МИША»
     A = fadeWin(t, 8.0, 14.0, 0.45, 0.85);
     if (A > 0) {
       viceText(ctx, "ДАША \u2764 МИША", cx, Math.round(H * 0.11), fs.L, {
@@ -2485,7 +2485,7 @@
       });
     }
 
-    // 3) 14.6s+: «ДАША ❤ МИША» + typewriter «11 лет вместе… и весь мир впереди»
+    // 3) 14.6s+: «ДАША  МИША» + typewriter «11 лет вместе… и весь мир впереди»
     if (t > 14.6) {
       var Af = clamp((t - 14.6) / 0.8, 0, 1);
       viceText(ctx, "ДАША \u2764 МИША", cx, Math.round(H * 0.075), fs.M, {
@@ -2552,7 +2552,7 @@
         alpha: Math.floor(t * 7) % 2 ? 1 : 0.72
       });
     } else if (!S.everBoosted && t > 1.8) {
-      var msg = S.isTouch ? "ЗАЖМИ ЭКРАН — ГАЗ!" : "ЗАЖМИ ПРОБЕЛ ИЛИ ЭКРАН — ГАЗ!";
+      var msg = S.isTouch ? "ЗАЖМИ ЭКРАН - ГАЗ!" : "ЗАЖМИ ПРОБЕЛ ИЛИ ЭКРАН - ГАЗ!";
       var blinkCol = Math.sin(t * 3.2) > 0 ? "#fff6eb" : "#ffd670";
       viceText(ctx, msg, padL, H - padB - fs.S, fs.S, {
         col: blinkCol, shadow: "#69285a", out: "#1c1026", align: "left",
@@ -2712,7 +2712,7 @@
       "position:absolute;top:12px;top:max(12px, calc(env(safe-area-inset-top) + 8px));" + pos +
       "z-index:2;display:inline-flex;align-items:center;justify-content:center;" +
       "min-height:44px;min-width:44px;" + pad + "margin:0;" +
-      "font-family:" + font + ";font-size:18px;line-height:18px;letter-spacing:0;" +
+      "font-family:" + font + ";font-size:16px;line-height:16px;letter-spacing:0;" +
       "color:#fff6eb;background:rgba(28,16,38,0.78);border:3px solid #ff5c93;border-radius:0;" +
       "box-shadow:3px 3px 0 #ffc452, 0 0 0 3px #1c1026;" +
       "text-shadow:2px 2px 0 #1c1026;cursor:pointer;-webkit-tap-highlight-color:transparent;" +
@@ -2799,7 +2799,7 @@
     S.probe = probe;
     S.ctx = canvas.getContext("2d");
 
-    var back = makeButton("✕ НАЗАД", "left", false);
+    var back = makeButton(" НАЗАД", "left", false);
     back.setAttribute("aria-label", "Назад");
     back.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); exit(); });
     root.appendChild(back);
@@ -2846,7 +2846,7 @@
 
     initAudio();
     resumeAudio();
-    try { if (document.fonts && document.fonts.load) document.fonts.load("18px " + S.font); } catch (e) { /* ignore */ }
+    try { if (document.fonts && document.fonts.load) document.fonts.load("16px " + S.font); } catch (e) { /* ignore */ }
 
     S.raf = requestAnimationFrame(frame);
   }

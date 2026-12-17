@@ -1,5 +1,5 @@
 /* ==========================================================================
-   app.js — Игровой движок "ДАША ❤️ МИША — Игра о нашем 2026 • Йошкар-Ола"
+   app.js - Игровой движок "ДАША  МИША - Игра о нашем 2026 • Йошкар-Ола"
    ========================================================================== */
 (function () {
   "use strict";
@@ -11,7 +11,7 @@
   const STORAGE_TRAIL = "md2026_trail_v1";
   const STORAGE_STORY = "md2026_story_v1";
 
-  const MONTHS_SHORT = ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"];
+  const MONTHS_SHORT = ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"];
 
   const MONTHS_GEN = [
     "января", "февраля", "марта", "апреля", "мая", "июня",
@@ -244,7 +244,7 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.meta && Array.isArray(parsed.months) && parsed.months.length === 12) {
-          // Подстраховка: если старый черновик без координат Йошкар-Олы — докидываем их из BASE_DATA
+          // Подстраховка: если старый черновик без координат Йошкар-Олы - докидываем их из BASE_DATA
           parsed.months.forEach((m, i) => {
             const b = BASE_DATA.months[i];
             if (!m.place) m.place = b.place;
@@ -327,21 +327,21 @@
   }
 
   function applyMetaUI() {
-    $("title-left").textContent = DATA.meta.titleLeft || "ДАША";
-    $("title-right").textContent = DATA.meta.titleRight || "МИША";
+    $("title-left").textContent = DATA.meta.titleLeft || "Даша";
+    $("title-right").textContent = DATA.meta.titleRight || "Миша";
     $("title-subtitle").textContent = DATA.meta.subtitle || "игра о нашем 2026";
-    document.title = `${DATA.meta.titleLeft} ❤️ ${DATA.meta.titleRight} — Игра о нашем 2026`;
-    $("letter-title").textContent = DATA.meta.finaleTitle || "С Новым 2027 годом! ❤️";
+    document.title = `${DATA.meta.titleLeft} и ${DATA.meta.titleRight} - Игра о нашем 2026`;
+    $("letter-title").textContent = DATA.meta.finaleTitle || "С Новым 2027 годом";
     $("letter-body").textContent = DATA.meta.finaleLetter || "";
     const chNames = document.querySelector(".trail-ch-names");
-    if (chNames) chNames.textContent = `${DATA.meta.titleLeft || "ДАША"} ♥ ${DATA.meta.titleRight || "МИША"}`;
+    if (chNames) chNames.textContent = "Даша и Миша";
 
     const forceEdit = new URLSearchParams(window.location.search).get("edit") === "1";
     $("btn-open-editor").classList.toggle("hidden", !(DATA.meta.showEditorButton || forceEdit));
 
     const { total, viewed } = getStats();
-    $("title-progress").textContent = `пройдено ${viewed} из ${total} ${pluralMemories(total)} • 12 глав`;
-    $("map-progress").textContent = `${viewed}/${total} ♥`;
+    $("title-progress").textContent = `пройдено ${viewed} из ${total} ${pluralMemories(total)}, 12 глав`;
+    $("map-progress").textContent = `${viewed}/${total}`;
   }
 
   /* ---------------------- Переключение экранов и переходы ---------------------- */
@@ -402,10 +402,10 @@
       setTimeout(() => {
         if (state.screen === "map" && !state.interior && !state.story.prologue && !state.dialogueSeq) {
           playDialogueSeq([
-            { who: "misha", text: "Даш, держи — пустой альбом 📖", expr: "happy" },
+            { who: "misha", text: "Даш, держи - пустой альбом ", expr: "happy" },
             { who: "dasha", text: "А почему пустой?", expr: "happy" },
-            { who: "misha", text: "Заполним вместе: 12 глав — 12 сундуков", expr: "love" },
-            { who: "dasha", text: "Успеем до курантов ⏰❤️", expr: "love" },
+            { who: "misha", text: "Заполним вместе: 12 глав - 12 сундуков", expr: "love" },
+            { who: "dasha", text: "Успеем до курантов ", expr: "love" },
           ], () => {
             state.story.prologue = true;
             saveStory();
@@ -464,9 +464,20 @@
 
   const floatHearts = [];
 
+  function pickArtPixelScale(clientH, maxArtH) {
+    // Строго целочисленный масштаб 1 арт-пикселя >= 3 пикселей экрана устройства, персонаж ~1/8 высоты экрана
+    const dpr = window.devicePixelRatio || 1;
+    const effDpr = clientH < 540 ? Math.max(dpr, 2) : dpr;
+    const devH = Math.max(1, Math.round(Math.max(1, clientH) * effDpr));
+    const cap = Math.max(120, maxArtH || 450);
+    let k = Math.max(3, Math.round(devH / 270));
+    while (Math.ceil(devH / k) > cap && k < 12) k++;
+    return { k, effDpr };
+  }
+
   function pickPixelScale(clientH, worldH) {
-    const raw = Math.ceil((Math.max(1, clientH) * 2) / Math.max(1, worldH));
-    return Math.max(2, Math.min(4, raw));
+    const maxArtH = Math.floor(Math.max(240, worldH || 900) / 2);
+    return pickArtPixelScale(clientH, maxArtH).k;
   }
 
   function startTitleCanvas() {
@@ -476,25 +487,27 @@
     let lastTs = performance.now();
     let elapsed = 0;
 
-    // Пиксельный буфер 1:2 с адаптивным масштабом PS (2..4) — экран всегда заполнен без пустых полос!
     const titlePix = document.createElement("canvas");
     const tpCtx = titlePix.getContext("2d");
     let lastCW = 0;
     let lastCH = 0;
+    let lastK = 0;
 
     function resize() {
       const cw = canvas.clientWidth || window.innerWidth;
       const ch = canvas.clientHeight || window.innerHeight;
+      const worldH = window.TrailWorld ? window.TrailWorld.H : 900;
+      const maxArtH = Math.floor(worldH / 2);
+      const { k, effDpr } = pickArtPixelScale(ch, maxArtH);
       lastCW = cw;
       lastCH = ch;
-      const worldH = window.TrailWorld ? window.TrailWorld.H : 900;
-      const ps = pickPixelScale(ch, worldH);
-      const vw = Math.max(320, Math.round((cw * 2) / ps / 2) * 2);
-      const vh = Math.max(180, Math.round((ch * 2) / ps / 2) * 2);
-      canvas.width = vw;
-      canvas.height = vh;
-      titlePix.width = vw / 2;
-      titlePix.height = vh / 2;
+      lastK = k;
+      const artW = Math.max(180, Math.round((cw * effDpr) / k));
+      const artH = Math.min(maxArtH, Math.max(120, Math.round((ch * effDpr) / k)));
+      canvas.width = artW * 2;
+      canvas.height = artH * 2;
+      titlePix.width = artW;
+      titlePix.height = artH;
     }
     resize();
     window._titleResize = resize;
@@ -507,7 +520,9 @@
       }
       const cw = canvas.clientWidth || window.innerWidth;
       const ch = canvas.clientHeight || window.innerHeight;
-      if (cw !== lastCW || ch !== lastCH) resize();
+      const worldH = window.TrailWorld ? window.TrailWorld.H : 900;
+      const curK = pickPixelScale(ch, worldH);
+      if (cw !== lastCW || ch !== lastCH || curK !== lastK) resize();
       const dt = Math.min((ts - lastTs) / 1000, 0.05);
       lastTs = ts;
       elapsed += dt;
@@ -528,11 +543,11 @@
         const baseCamY = Math.max(0, Math.min(Math.max(0, TW.H - vh), heroY - vh * 0.56));
         const idleBob = Math.sin(elapsed * 2.8) > 0.35 ? 2 : 0;
 
-        // Влюблённая пара стоит на заснеженной тропинке лицом друг к другу (как на видео m_5.png!)
-        const sc = 2.4;
-        const mishaX = Math.round(heroX - 18 * sc);
-        const dashaX = Math.round(heroX + 2 * sc);
-        const charY = Math.round(heroY - 23 * sc);
+        // Влюблённая пара стоит на заснеженной тропинке лицом друг к другу в пропорциональном масштабе sc=2
+        const sc = 2;
+        const mishaX = Math.round((heroX - 15 * sc) / 2) * 2;
+        const dashaX = Math.round((heroX - 1 * sc) / 2) * 2;
+        const charY = Math.round((heroY - 23 * sc) / 2) * 2;
 
         if (Math.random() < dt * 0.95) {
           floatHearts.push({
@@ -572,7 +587,7 @@
           nextChest: 0,
         });
 
-        ctx.drawImage(titlePix, 0, 0, pw * 2, ph * 2);
+        ctx.drawImage(titlePix, 0, 0, vw, vh);
         TW.drawOverlay(ctx, baseCamX, baseCamY, vw, vh, elapsed, {
           nextChest: 0,
           skipVignette: true,
@@ -655,8 +670,13 @@
     }
 
     function snapFontPx(size) {
-      // MinecraftPixel: 1em = 9 пикселей шрифта → идеальная резкость на кратных 9 px (9, 18, 27, 36)
-      return 9 * Math.max(1, Math.round(((size || 12) * k * 0.78) / 9));
+      // minecraft.ttf: 1em = 8 пикселей шрифта -> идеальная резкость на кратных 8 device px (8, 16, 24, 32, 48)
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const ch = (canvas && canvas.clientHeight) || window.innerHeight || 720;
+      const compact = ch <= 500;
+      const target = (size || 12) * (compact ? dpr * 0.75 : Math.max(dpr, k * 0.68));
+      const minMult = (compact && dpr < 2) ? 1 : 2;
+      return 8 * Math.max(minMult, Math.round(target / 8));
     }
 
     function drawPixelBorder(x, y, w, h, b, col) {
@@ -673,7 +693,7 @@
       const fontPx = snapFontPx(o.size || 12);
       const sx = Math.round((wx - camX) * kx);
       const sy = Math.round((wy - camY) * ky);
-      const op = Math.max(1, Math.round(fontPx / 9));
+      const op = Math.max(1, Math.round(fontPx / 8));
       tctx.save();
       if (typeof o.alpha === "number") tctx.globalAlpha = Math.max(0, Math.min(1, o.alpha));
       tctx.font = `${fontPx}px "MinecraftPixel", monospace`;
@@ -698,7 +718,7 @@
     function tag(wx, wy, text, borderCol, textCol, bgCol) {
       if (!ensure() || !text) return;
       const fontPx = snapFontPx(12);
-      const op = Math.max(1, Math.round(fontPx / 9));
+      const op = Math.max(1, Math.round(fontPx / 8));
       const bdr = op * 2;
       const sx = Math.round((wx - camX) * kx);
       const sy = Math.round((wy - camY) * ky);
@@ -717,14 +737,14 @@
       tctx.fillRect(bx, by, bw, bh);
       drawPixelBorder(bx, by, bw, bh, bdr, borderCol || "#ffe07d");
       tctx.fillStyle = textCol || "#ffffff";
-      tctx.fillText(text, sx, by + padY + Math.round(fontPx * 0.84));
+      tctx.fillText(text, sx, by + padY + Math.round(fontPx * 0.86));
       tctx.restore();
     }
 
     function box(wx, topWy, line1, line2, isNear) {
       if (!ensure()) return;
       const fontPx = snapFontPx(12);
-      const op = Math.max(1, Math.round(fontPx / 9));
+      const op = Math.max(1, Math.round(fontPx / 8));
       const bdr = op * 2;
       const sx = Math.round((wx - camX) * kx);
       const topSy = Math.round((topWy - camY) * ky);
@@ -745,12 +765,12 @@
       tctx.fillRect(bx, by, bw, bh);
       drawPixelBorder(bx, by, bw, bh, bdr, isNear ? "#2b1c14" : "#f5d33f");
       if (line1) {
-        tctx.fillStyle = isNear ? "#17141a" : "#ffe07d";
-        tctx.fillText(line1, sx, by + padY + Math.round(fontPx * 0.84));
+        tctx.fillStyle = isNear ? "#1c1512" : "#ffe07d";
+        tctx.fillText(line1, sx, by + padY + Math.round(fontPx * 0.86));
       }
       if (line2) {
         tctx.fillStyle = isNear ? "#2b2016" : "#f5f2ea";
-        tctx.fillText(line2, sx, by + padY + fontPx + gapY + Math.round(fontPx * 0.84));
+        tctx.fillText(line2, sx, by + padY + fontPx + gapY + Math.round(fontPx * 0.86));
       }
       tctx.restore();
     }
@@ -761,7 +781,7 @@
 
   function drawOutlinedNameTag(ctx, text, cx, y) {
     ctx.save();
-    ctx.font = '700 9px "MinecraftPixel", monospace';
+    ctx.font = '8px "MinecraftPixel", monospace';
     ctx.textAlign = "center";
     const sx = Math.round(cx);
     const sy = Math.round(y);
@@ -778,30 +798,30 @@
 
   function drawNameplate(ctx, text, cx, y) {
     ctx.save();
-    ctx.font = '14px "MinecraftPixel", monospace';
+    ctx.font = '16px "MinecraftPixel", monospace';
     ctx.textAlign = "center";
     const padX = 7;
     const tw = ctx.measureText(text).width;
     const bx = Math.round(cx - tw / 2 - padX);
-    const by = Math.round(y - 16);
+    const by = Math.round(y - 18);
     const bw = Math.round(tw + padX * 2);
-    const bh = 20;
+    const bh = 22;
     ctx.fillStyle = "rgba(16, 20, 34, 0.9)";
     ctx.fillRect(bx, by, bw, bh);
     ctx.strokeStyle = "rgba(255, 224, 125, 0.85)";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(bx, by, bw, bh);
     ctx.fillStyle = "#fff8ea";
-    ctx.fillText(text, Math.round(cx), by + 14);
+    ctx.fillText(text, Math.round(cx), by + 16);
     ctx.restore();
   }
 
   function drawTinyTag(ctx, text, cx, cy, borderCol, textCol) {
     ctx.save();
-    ctx.font = '12px "MinecraftPixel", monospace';
+    ctx.font = '16px "MinecraftPixel", monospace';
     ctx.textAlign = "center";
     const w = ctx.measureText(text).width + 12;
-    const h = 17;
+    const h = 20;
     const x = Math.round(cx - w / 2);
     const y = Math.round(cy - h / 2);
     ctx.fillStyle = "rgba(14, 18, 30, 0.92)";
@@ -810,7 +830,7 @@
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x, y, w, h);
     ctx.fillStyle = textCol || "#fff";
-    ctx.fillText(text, Math.round(cx), y + 12);
+    ctx.fillText(text, Math.round(cx), y + 15);
     ctx.restore();
   }
 
@@ -1142,17 +1162,28 @@
     Sfx.updateNature(mode, 0.34, pondW);
   }
 
+  function pxHeartsHtml(hp, maxHp) {
+    const full = Math.max(0, hp | 0);
+    const empty = Math.max(0, (maxHp | 0) - full);
+    return pxIconHtml("heart").repeat(full) + pxIconHtml("heart_empty").repeat(empty);
+  }
+
+  function pxIconHtml(name) {
+    return `<img class="px-ui-icon" src="media/sprites/ui/${name}.png" alt="" />`;
+  }
+
   function syncMusicButtons() {
-    const label = ambientMusic.on ? "🔊 ЗВУК" : "🔇 ТИХО";
+    const ico = ambientMusic.on ? pxIconHtml("sound_on") : pxIconHtml("sound_off");
+    const word = ambientMusic.on ? "Звук" : "Тихо";
     ["btn-music-toggle", "btn-title-music"].forEach((id) => {
       const b = $(id);
       if (!b) return;
-      b.textContent = label;
+      b.innerHTML = `${ico} ${word}`;
       b.classList.toggle("is-music-on", ambientMusic.on);
     });
     const tb = $("btn-trail-music");
     if (tb) {
-      tb.textContent = ambientMusic.on ? "🔊" : "🔇";
+      tb.innerHTML = ico;
       tb.classList.toggle("is-music-on", ambientMusic.on);
     }
   }
@@ -1203,20 +1234,20 @@
   function syncCharStyleUI() {
     const style = getActiveCharStyle();
     const isAlt = style === "alt";
-    const fullLabel = isAlt ? "✨ АНИМЕ" : "🎭 КЛАССИКА";
+    const fullHtml = `${pxIconHtml("chars")} ${isAlt ? "Аниме" : "Классика"}`;
     ["btn-title-chars", "btn-map-chars"].forEach((id) => {
       const b = $(id);
       if (!b) return;
-      b.textContent = fullLabel;
+      b.innerHTML = fullHtml;
       b.classList.toggle("is-chars-alt", isAlt);
     });
     const tb = $("btn-trail-chars");
     if (tb) {
-      tb.textContent = isAlt ? "✨" : "🎭";
+      tb.innerHTML = pxIconHtml("chars");
       tb.classList.toggle("is-chars-alt", isAlt);
       tb.title = isAlt
-        ? "Модели: Аниме 16-bit (нажми или C — вернуть Классику)"
-        : "Модели: Классика (нажми или C — включить Аниме 16-bit)";
+        ? "Модели: аниме (нажми или C)"
+        : "Модели: классика (нажми или C)";
     }
     if ($("rotate-couple") && window.PixelSprites && window.PixelSprites.getCoupleDataURL) {
       $("rotate-couple").src = window.PixelSprites.getCoupleDataURL(0, true);
@@ -1237,7 +1268,7 @@
     syncCharStyleUI();
     if (state.screen === "map" && !state.dialogueSeq) {
       setSpeech(
-        next === "alt" ? "Альтернативные 16-bit модели ✨" : "Классические модели ♥",
+        next === "alt" ? "Альтернативные модели" : "Классические модели",
         2.1,
         "dasha",
         "love"
@@ -1649,7 +1680,7 @@
     const gx = goalPt.x;
     const gy = goalPt.y;
 
-    // Если прямая линия полностью свободна — идём напрямик без лишних изгибов
+    // Если прямая линия полностью свободна - идём напрямик без лишних изгибов
     const directDist = Math.hypot(gx - sx, gy - sy);
     const steps = Math.max(2, Math.ceil(directDist / 16));
     let clearLine = true;
@@ -1662,7 +1693,7 @@
     }
     if (clearLine) return [{ x: gx, y: gy }];
 
-    // 2D сетка A* (шаг 20px — быстро и огибает любые здания, столы и перегородки!)
+    // 2D сетка A* (шаг 20px - быстро и огибает любые здания, столы и перегородки!)
     const STEP = 20;
     const maxW = state.interior ? state.interior.room.w : WORLD.w;
     const maxH = state.interior ? state.interior.room.h : WORLD.h;
@@ -1759,7 +1790,7 @@
   const SPEAKER_NAMES = {
     misha: "МИША",
     dasha: "ДАША",
-    koroleva: "КОРОЛЁВА 👑",
+    koroleva: "КОРОЛЁВА ",
     gopnik: "ГОПНИК",
     bus: "МАРШРУТКА №30",
     cashier: "КАССИР К&Б",
@@ -1774,9 +1805,9 @@
       return { who: "bus", expr: "happy" };
     }
     if (t.includes("Даша") || t.includes("Остановка Даши") || t.includes("Астрон")) {
-      return { who: "dasha", expr: t.includes("❤️") ? "love" : "happy" };
+      return { who: "dasha", expr: "happy" };
     }
-    return { who: "misha", expr: t.includes("❤️") ? "love" : "happy" };
+    return { who: "misha", expr: "happy" };
   }
 
   function showDialogue(who, text, opts) {
@@ -1919,8 +1950,8 @@
         n -= 1;
         storyOverlayTimer = setTimeout(tick, 600);
       } else {
-        txtEl.textContent = "С НОВЫМ 2027! 🎆";
-        if (subEl) subEl.textContent = "Даша ❤️ Миша";
+        txtEl.textContent = "С НОВЫМ 2027! ";
+        if (subEl) subEl.textContent = "Даша  Миша";
         playSfx("ach");
         storyOverlayTimer = setTimeout(() => {
           stopStoryOverlay();
@@ -1934,40 +1965,40 @@
   function storyRequirement(idx) {
     const s = state.story;
     if (idx === 1 && !s.febLesson) {
-      return { hint: "Сначала сходи на урок в гимназию 📚", quest: "Зайди в гимназию на урок 📚" };
+      return { hint: "Сначала сходи на урок в гимназию ", quest: "Зайди в гимназию на урок " };
     }
     if (idx === 2 && s.flowers.length < 3) {
       return {
-        hint: `Собери 3 цветочка по дороге 🌷 (${s.flowers.length}/3)`,
-        quest: `Собери 3 цветочка по дороге 🌷 (${s.flowers.length}/3)`,
+        hint: `Собери 3 цветочка по дороге  (${s.flowers.length}/3)`,
+        quest: `Собери 3 цветочка по дороге  (${s.flowers.length}/3)`,
       };
     }
     if (idx === 4 && !s.bonya) {
-      return { hint: "Погладь Боню 🐶", quest: "Погладь Боню 🐶" };
+      return { hint: "Погладь Боню ", quest: "Погладь Боню " };
     }
     if (idx === 5 && !s.pond) {
-      return { hint: "Посиди у пруда на лавочке ❤️", quest: "Посиди у пруда на лавочке ❤️" };
+      return { hint: "Посиди у пруда на лавочке ", quest: "Посиди у пруда на лавочке " };
     }
     if (idx === 6 && s.july < 3) {
       if (s.july === 2) {
-        return { hint: "Сядь на нашу лавочку с газявой и хрумками 🥤", quest: "Сядь на нашу лавочку 🥤" };
+        return { hint: "Сядь на нашу лавочку с газявой и хрумками ", quest: "Сядь на нашу лавочку " };
       }
-      return { hint: "Зайди в «Красное&Белое» за газявой и хрумками 🥤", quest: "Зайди в «Красное&Белое» 🥤" };
+      return { hint: "Зайди в «Красное&Белое» за газявой и хрумками ", quest: "Зайди в «Красное&Белое» " };
     }
     if (idx === 7 && !s.aug) {
-      return { hint: "Потренируйся в «Астроне» 💪", quest: "Потренируйся в «Астроне» 💪" };
+      return { hint: "Потренируйся в «Астроне» ", quest: "Потренируйся в «Астроне» " };
     }
     if (idx === 8 && !s.sep) {
-      return { hint: "Зайди в гости к Даше 🌙", quest: "Зайди в гости к Даше 🌙" };
+      return { hint: "Зайди в гости к Даше ", quest: "Зайди в гости к Даше " };
     }
     if (idx === 9 && s.octLamps.length < 4) {
       return {
-        hint: `Зажги 4 фонаря по дороге 🏮 (${s.octLamps.length}/4)`,
-        quest: `Зажги 4 фонаря по дороге 🏮 (${s.octLamps.length}/4)`,
+        hint: `Зажги 4 фонаря по дороге  (${s.octLamps.length}/4)`,
+        quest: `Зажги 4 фонаря по дороге  (${s.octLamps.length}/4)`,
       };
     }
     if (idx === 10 && !s.nov) {
-      return { hint: "Проводи Дашу до подъезда №2 🛡️", quest: "Проводи Дашу до подъезда №2 🛡️" };
+      return { hint: "Проводи Дашу до подъезда №2 ", quest: "Проводи Дашу до подъезда №2 " };
     }
     return null;
   }
@@ -2054,9 +2085,9 @@
       if (!state.gymDone.has("yard_gopniks") && !state.story.nov) {
         txt.textContent = "Проводи Дашу до подъезда №2!";
       } else if (viewed < total) {
-        txt.textContent = `Подъезд №2 открыт! Альбом (${viewed}/${total} ♥)`;
+        txt.textContent = `Подъезд №2 открыт! Альбом (${viewed}/${total} )`;
       } else {
-        txt.textContent = "Даша дома в безопасности ❤️ Жми ФИНАЛ!";
+        txt.textContent = "Даша дома в безопасности  Жми ФИНАЛ!";
       }
       return;
     }
@@ -2065,11 +2096,11 @@
       const hasSoda = state.story.bag.includes("soda");
       const hasHrumki = state.story.bag.includes("hrumki");
       if (state.story.july >= 2) {
-        txt.textContent = "Возвращаемся на нашу лавочку 🥤";
+        txt.textContent = "Возвращаемся на нашу лавочку ";
       } else if (hasSoda && hasHrumki) {
-        txt.textContent = "Оплати покупки на кассе 💳";
+        txt.textContent = "Оплати покупки на кассе ";
       } else {
-        txt.textContent = `🥤 ${hasSoda ? "✔" : "✖"}  хрумки ${hasHrumki ? "✔" : "✖"}`;
+        txt.textContent = ` ${hasSoda ? "" : ""}  хрумки ${hasHrumki ? "" : ""}`;
       }
       return;
     }
@@ -2078,9 +2109,9 @@
       if (gymDoneCount < gymGamesCount) {
         txt.textContent = `Тренировка в «Астроне» (${gymDoneCount}/${gymGamesCount})`;
       } else if (viewed < total) {
-        txt.textContent = `Подойди к зеркалу 📸 (${viewed}/${total} ♥)`;
+        txt.textContent = `Подойди к зеркалу  (${viewed}/${total} )`;
       } else {
-        txt.textContent = "Все воспоминания открыты! Жми ФИНАЛ ❤";
+        txt.textContent = "Все воспоминания открыты! Жми ФИНАЛ ";
       }
       return;
     }
@@ -2088,29 +2119,29 @@
     if (state.interior && state.interior.landmark === "school") {
       txt.textContent = state.story.febLesson
         ? "Урок пройден! Можешь вернуться на тропинку"
-        : "Пройди направо в класс на урок 📚";
+        : "Пройди направо в класс на урок ";
       return;
     }
 
-    // На тропе 2026 — показываем актуальный сюжетный шаг первой неоткрытой главы!
+    // На тропе 2026 - показываем актуальный сюжетный шаг первой неоткрытой главы!
     if (state.trailCar && state.trailCar.driving) {
-      txt.textContent = "🚗 Катаемся! Нажми ❤, чтобы выйти";
+      txt.textContent = "Катаемся, нажми E чтобы выйти";
       return;
     }
     const curCh = state.trail.chapter;
     const curReq = curCh >= 0 && curCh < 12 ? storyRequirement(curCh) : null;
     if (curReq) {
-      txt.textContent = `✨ ${curReq.quest}`;
+      txt.textContent = curReq.quest;
       return;
     }
     for (let i = 0; i < 12; i++) {
       if (!state.trail.opened.has(i)) {
         const mName = (DATA.months[i] && DATA.months[i].name) || MONTHS_SHORT[i];
-        txt.textContent = `Гуляем по «${mName}» 🌿 (альбомов ${state.trail.opened.size}/12)`;
+        txt.textContent = `Гуляем: ${mName.toLowerCase()} (${state.trail.opened.size} из 12)`;
         return;
       }
     }
-    txt.textContent = "Дойди до финальных ворот ❤️";
+    txt.textContent = "Дойти до конца тропы";
   }
 
   function findSpotAtWorldPoint(wx, wy) {
@@ -2145,7 +2176,7 @@
       state.bus.dashaWaiting = true;
       state.bus.dashaRunX = WORLD.stopDashaX;
       state.bus.dashaRunY = 532;
-      setSpeech("Сажусь в 30-ю в Медведево! Сейчас заедем за Дашей 🚌", 3.2, "misha", "happy");
+      setSpeech("Сажусь в 30-ю в Медведево! Сейчас заедем за Дашей ", 3.2, "misha", "happy");
     } else {
       state.bus.phase = "to_medvedevo";
       state.bus.x = WORLD.stopAstronX;
@@ -2154,7 +2185,7 @@
       state.bus.hasMisha = true;
       state.bus.hasDasha = true;
       state.bus.dashaWaiting = false;
-      setSpeech("Едем на маршрутке №30 обратно в родное Медведево! 🚌❤️", 3.8, "dasha", "love");
+      setSpeech("Едем на маршрутке №30 обратно в родное Медведево! ", 3.8, "dasha", "love");
     }
   }
 
@@ -2184,7 +2215,7 @@
         b.x = WORLD.stopDashaX;
         b.phase = "pickup_dasha";
         b.timer = 0;
-        setSpeech("Я уже здесь! Бегу к тебе в 30-ю ❤️🚌", 2.8, "dasha", "love");
+        setSpeech("Я уже здесь! Бегу к тебе в 30-ю ", 2.8, "dasha", "love");
       }
     } else if (b.phase === "pickup_dasha") {
       b.timer += dt;
@@ -2197,7 +2228,7 @@
         b.dashaWaiting = false;
         b.phase = "to_astron";
         b.timer = 0;
-        setSpeech("Вдвоём в 30-ке! Мчим прямо в «Астрон» 💪❤️", 3.4, "misha", "love");
+        setSpeech("Вдвоём в 30-ке! Мчим прямо в «Астрон» ", 3.4, "misha", "love");
       }
     } else if (b.phase === "to_astron") {
       b.x += 390 * dt;
@@ -2211,9 +2242,9 @@
         b.hasDasha = false;
         state.player.x = WORLD.stopAstronX;
         state.player.y = 505;
-        unlockAchievement("bus_ride", "Постоянный пассажир №30 🚌");
+        unlockAchievement("bus_ride", "Постоянный пассажир №30 ");
         updateQuestPill();
-        setSpeech("Приехали! Фитнес-клуб «Астрон», ул. Йывана Кырли, 42А 💪", 4, "bus", "happy");
+        setSpeech("Приехали! Фитнес-клуб «Астрон», ул. Йывана Кырли, 42А ", 4, "bus", "happy");
       }
     } else if (b.phase === "to_medvedevo") {
       b.x -= 430 * dt;
@@ -2228,7 +2259,7 @@
         b.facingLeft = false;
         state.player.x = WORLD.stopMedvedevoX;
         state.player.y = 505;
-        setSpeech("Вернулись в Медведево! Рядом наша «любимая» гимназия 😅", 4, "misha", "happy");
+        setSpeech("Вернулись в Медведево! Рядом наша «любимая» гимназия ", 4, "misha", "happy");
       }
     }
   }
@@ -2255,22 +2286,22 @@
       state.footprints = [];
       state.idleTime = 0;
       if (spot.landmark === "school") {
-        setSpeech("Зайди в класс — Королёва уже ждёт у доски 😤", 4, "misha", "happy");
+        setSpeech("Зайди в класс - Королёва уже ждёт у доски ", 4, "misha", "happy");
       } else if (spot.landmark === "dasha_house") {
         if (!state.gymDone.has("yard_gopniks")) {
           startYardScenario();
         } else {
-          setSpeech("Вот твой дом, ул. Мира, 18! Провожу тебя до подъезда №2 ❤️", 4.5, "misha", "love");
+          setSpeech("Вот твой дом, ул. Мира, 18! Провожу тебя до подъезда №2 ", 4.5, "misha", "love");
         }
       } else if (spot.landmark === "kb_shop") {
-        setSpeech("Так, газява и хрумки 🥤 — и на кассу!", 4.5, "dasha", "happy");
+        setSpeech("Так, газява и хрумки  - и на кассу!", 4.5, "dasha", "happy");
       } else {
-        setSpeech("Зашли в наш «Астрон»! Тренируемся прямо в зале 💪 или к зеркалу 📸", 4.5, "dasha", "happy");
+        setSpeech("Зашли в наш «Астрон»! Тренируемся прямо в зале  или к зеркалу ", 4.5, "dasha", "happy");
       }
       updateInteriorHud();
       updateQuestPill();
       $("btn-map-home").textContent = "◀ НА КАРТУ";
-      $("btn-map-places").textContent = "КАЛЕНДАРЬ ♥";
+      $("btn-map-places").textContent = "КАЛЕНДАРЬ ";
       $("minimap-wrap").classList.add("hidden");
     });
     return true;
@@ -2282,7 +2313,7 @@
     const games = (room.interactables || []).filter((i) => i.kind === "minigame");
     const doneHere = games.filter((g) => state.gymDone.has(g.gameId)).length;
     if (games.length > 0) {
-      const icon = room.id === "school" ? "🔔" : "💪";
+      const icon = room.id === "school" ? "" : "";
       $("hud-city").textContent = `${room.title || "ВНУТРИ"} • ${doneHere}/${games.length} ${icon}`;
     } else {
       $("hud-city").textContent = room.title || "ВНУТРИ";
@@ -2378,7 +2409,7 @@
     }
   }
 
-  // Лёгкая анимация «ГЛАВА N» при пересечении границы месяца — игра НЕ останавливается!
+  // Лёгкая анимация «ГЛАВА N» при пересечении границы месяца - игра НЕ останавливается!
   function flashChapterBanner(monthIdx) {
     const el = $("chapter-banner");
     if (!el) return;
@@ -2412,7 +2443,7 @@
     if (state.trail.opened.size < 12) {
       playSfx("blip");
       const left = 12 - state.trail.opened.size;
-      setSpeech(`Сначала догуляй весь год ❤️ (осталось месяцев: ${left})`, 3.6, "dasha", "happy");
+      setSpeech(`Сначала догуляй весь год  (осталось месяцев: ${left})`, 3.6, "dasha", "happy");
       return;
     }
     playSfx("ach");
@@ -2466,7 +2497,7 @@
     const footSide = p.frame === 1 ? -1 : 1;
     const now = performance.now() / 1000;
     const life = kind === "snow" ? 14 : 8;
-    // Два человека — два следа: Даша и Миша идут рядом
+    // Два человека - два следа: Даша и Миша идут рядом
     const offs = horiz ? [[-6, -3], [6, 3]] : [[-12, 0], [12, 0]];
     offs.forEach(([ox, oy], i) => {
       const side = (i === 0 ? footSide : -footSide) * 3;
@@ -2553,9 +2584,9 @@
     return {
       id: "trail-car",
       kind: "trail_car",
-      label: car.driving ? "🚗 ЕДЕМ!" : "🚗 ЧУЖАЯ ТАЧКА",
+      label: car.driving ? " ЕДЕМ!" : " ЧУЖАЯ ТАЧКА",
       place: car.driving ? "Нажми, чтобы припарковаться" : "Угнать и прокатиться по тропе!",
-      actionText: car.driving ? "ВЫЙТИ" : "УГНАТЬ 🚗",
+      actionText: car.driving ? "ВЫЙТИ" : "УГНАТЬ ",
       x: pos.x,
       y: pos.y,
       doorX: pos.x,
@@ -2575,14 +2606,14 @@
       tr.targetS = null;
       tr.targetOff = null;
       playSfx("horn");
-      setSpeech("Врум-врум! Пристёгивайся, Даш 😎🚗", 3, "misha", "happy");
+      setSpeech("Врум-врум! Пристёгивайся, Даш ", 3, "misha", "happy");
       Sfx.startEngine();
     } else {
       car.driving = false;
       car.s = tr.s;
       car.off = tr.off;
       Sfx.stopEngine();
-      setSpeech("Припарковались 😅 Пойдём дальше пешком ❤️", 3, "dasha", "happy");
+      setSpeech("Припарковались  Пойдём дальше пешком ", 3, "dasha", "happy");
     }
   }
 
@@ -2620,10 +2651,10 @@
     if (!lbl || !window.TrailWorld) return;
     const nxt = getNextTrailTarget();
     if (nxt.kind === "finale") {
-      lbl.textContent = "ФИНАЛ ❤";
+      lbl.textContent = "Финал";
     } else {
       const m = DATA.months[nxt.monthIdx] || { name: "" };
-      lbl.textContent = `ДАЛЬШЕ: ${m.name}`;
+      lbl.textContent = `Дальше: ${String(m.name || "").toLowerCase()}`;
     }
     if (prevBtn) {
       prevBtn.disabled = state.trail.chapter <= 0 && state.trail.s <= window.TrailWorld.getChestSpot(0).s - 40;
@@ -2656,7 +2687,7 @@
           playSfx("click");
           if (!state.trail.opened.has(i)) {
             const mName = (DATA.months[i] && DATA.months[i].name) || MONTHS_SHORT[i];
-            setSpeech(`🔒 Догуляй «${mName}» до конца — тогда откроется альбом`, 3, "misha", "happy");
+            setSpeech(` Догуляй «${mName}» до конца - тогда откроется альбом`, 3, "misha", "happy");
             return;
           }
           openMonthAlbum(i);
@@ -2672,7 +2703,7 @@
       btn.classList.toggle("is-opened", isOpen);
       btn.classList.toggle("is-locked", !isOpen);
       const dot = btn.querySelector(".trail-ch-dot");
-      if (dot) dot.textContent = isOpen ? "" : "🔒";
+      if (dot) dot.textContent = isOpen ? "" : "";
     }
   }
 
@@ -2688,7 +2719,7 @@
       if (!state.trail.opened.has(idx)) {
         const mName = (DATA.months[idx] && DATA.months[idx].name) || MONTHS_SHORT[idx];
         playSfx("blip");
-        setSpeech(`Догуляй «${mName}» до конца — и альбом откроется 🌿`, 3.4, "dasha", "happy");
+        setSpeech(`Догуляй «${mName}» до конца - и альбом откроется `, 3.4, "dasha", "happy");
         return;
       }
       openMonthAlbum(idx);
@@ -2710,13 +2741,13 @@
             heart: true,
           });
         }
-        setSpeech("Боня! 🐶❤️ Пойдёшь с нами?", 4, "dasha", "love");
+        setSpeech("Боня!  Пойдёшь с нами?", 4, "dasha", "love");
         updateQuestPill();
       } else if (spot.storyId === "pond" && !s.pond) {
         const pt = (window.TrailWorld && window.TrailWorld.storyPoints && window.TrailWorld.storyPoints.juneBench) || spot;
         s.pond = true;
         saveStory();
-        setSpeech("Посидим у нашего пруда? 2 года вместе… ❤️", 4, "dasha", "love");
+        setSpeech("Посидим у нашего пруда? 2 года вместе… ", 4, "dasha", "love");
         updateQuestPill();
         walkToBenchThenSit("june_pond", pt.x, pt.y, 7);
       } else if (spot.storyId === "july_bench") {
@@ -2725,12 +2756,12 @@
           s.july = 3;
           s.bag = [];
           saveStory();
-          setSpeech("Газява, хрумки и закат — идеально 🌅❤️", 4, "dasha", "love");
+          setSpeech("Газява, хрумки и закат - идеально ", 4, "dasha", "love");
           updateQuestPill();
           walkToBenchThenSit("july_bench", pt.x, pt.y, 8);
         } else if (s.july < 2) {
           playSfx("blip");
-          setSpeech("Сначала купим газяву и хрумки в «К&Б» 🥤", 3.5, "dasha", "happy");
+          setSpeech("Сначала купим газяву и хрумки в «К&Б» ", 3.5, "dasha", "happy");
           updateQuestPill();
         }
       } else if (spot.storyId === "sep_home" && !s.sep) {
@@ -2750,10 +2781,10 @@
           });
         }
         playDialogueSeq([
-          { who: "dasha", text: "Заходи ко мне на чай 🍵 У меня плед!", expr: "love" },
+          { who: "dasha", text: "Заходи ко мне на чай  У меня плед!", expr: "love" },
           { who: "misha", text: "А Боня с нами?", expr: "happy" },
-          { who: "dasha", text: "Боня уже сопит на диване 🐾", expr: "happy" },
-          { who: "misha", text: "Самый уютный осенний вечер 🍂❤️", expr: "love" },
+          { who: "dasha", text: "Боня уже сопит на диване ", expr: "happy" },
+          { who: "misha", text: "Самый уютный осенний вечер ", expr: "love" },
         ], () => updateQuestPill());
       }
     } else if (spot.kind === "building") {
@@ -2790,7 +2821,7 @@
 
     const hasMoveInput = Boolean(state.joyVec)
       || state.input.up || state.input.down || state.input.left || state.input.right;
-    // Никакого захвата управления: любое движение — и пара встаёт с лавочки!
+    // Никакого захвата управления: любое движение - и пара встаёт с лавочки!
     if (state.storyCutscene && hasMoveInput && state.storyCutscene.t > 0.35) {
       state.storyCutscene = null;
     }
@@ -2835,14 +2866,14 @@
           state.story.pond = true;
           saveStory();
           playSfx("ach");
-          setSpeech("2 года вместе… ❤️", 4, "dasha", "love");
+          setSpeech("2 года вместе… ", 4, "dasha", "love");
           updateQuestPill();
         } else if (doneKind === "__legacy_july") {
           state.story.july = 3;
           state.story.bag = [];
           saveStory();
           playSfx("ach");
-          setSpeech("Самый вкусный закат 🌅❤️", 4, "dasha", "love");
+          setSpeech("Самый вкусный закат ", 4, "dasha", "love");
           updateQuestPill();
         }
       }
@@ -2973,11 +3004,11 @@
             playSfx("click");
             if (state.story.flowers.length >= 3) {
               playDialogueSeq([
-                { who: "misha", text: "Это тебе 💐", expr: "love" },
-                { who: "dasha", text: "Миш… 🥹", expr: "love" },
+                { who: "misha", text: "Это тебе ", expr: "love" },
+                { who: "dasha", text: "Миш… ", expr: "love" },
               ], null);
             } else {
-              setSpeech(`🌷 ${state.story.flowers.length}/3`, 2.4, "misha", "happy");
+              setSpeech(` ${state.story.flowers.length}/3`, 2.4, "misha", "happy");
             }
             updateQuestPill();
           }
@@ -2986,7 +3017,7 @@
       if (state.story.july === 0 && p.x > TW.INTRO + 6 * TW.CH + 60) {
         state.story.july = 1;
         saveStory();
-        setSpeech("Жарко… хочу газявы 🥤", 4, "dasha", "happy");
+        setSpeech("Жарко… хочу газявы ", 4, "dasha", "happy");
         updateQuestPill();
       }
       if (Array.isArray(spPts.octLamps) && state.story.octLamps.length < 4) {
@@ -3009,7 +3040,7 @@
                   gravity: 22,
                 });
               }
-              setSpeech("Как красиво… 🍂", 4, "dasha", "love");
+              setSpeech("Как красиво… ", 4, "dasha", "love");
             }
             updateQuestPill();
           }
@@ -3019,7 +3050,7 @@
         state.story.pond = true;
         saveStory();
         playSfx("ach");
-        setSpeech("2 года вместе у нашего пруда… ❤️", 4, "dasha", "love");
+        setSpeech("2 года вместе у нашего пруда… ", 4, "dasha", "love");
         for (let k = 0; k < 14; k++) {
           const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
           state.mapSparks.push({ x: spPts.juneBench.x, y: spPts.juneBench.y - 34, vx: Math.cos(ang) * 55, vy: Math.sin(ang) * 55 - 20, col: k % 2 ? "#ff4d6d" : "#ffe066", life: 1.0, heart: true, gravity: 45 });
@@ -3031,7 +3062,7 @@
         state.story.bag = [];
         saveStory();
         playSfx("ach");
-        setSpeech("Газява, хрумки и закат на нашей лавочке 🌅❤️", 4, "dasha", "love");
+        setSpeech("Газява, хрумки и закат на нашей лавочке ", 4, "dasha", "love");
         for (let k = 0; k < 14; k++) {
           state.mapSparks.push({ x: spPts.julyBench.x + (Math.random() - 0.5) * 28, y: spPts.julyBench.y - 26, vx: (Math.random() - 0.5) * 45, vy: -35 - Math.random() * 25, col: k % 2 ? "#f5c242" : "#ff6b8b", life: 1.0, heart: k % 2 === 0, gravity: 40 });
         }
@@ -3091,7 +3122,7 @@
       updateQuestPill();
       playSfx("ach");
       const mName = (DATA.months[newlyOpened] && DATA.months[newlyOpened].name) || MONTHS_SHORT[newlyOpened];
-      setSpeech(`📖 Альбом «${mName}» открыт — жми на месяц слева`, 3.4, "dasha", "love");
+      setSpeech(` Альбом «${mName}» открыт - жми на месяц слева`, 3.4, "dasha", "love");
     }
 
     const newCh = TW.monthAt(p.x);
@@ -3234,7 +3265,7 @@
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(mapPixCanvas, 0, 0, pw * 2, ph * 2);
+    ctx.drawImage(mapPixCanvas, 0, 0, vw, vh);
     if (cs && cs.kind === "july_bench") {
       ctx.fillStyle = "rgba(255, 140, 60, 0.18)";
       ctx.fillRect(0, 0, vw, vh);
@@ -3251,7 +3282,7 @@
     });
 
     if (cs && cs.kind === "june_pond") {
-      CrispText.label(cs.x, cs.y - 70, "2 ГОДА ❤️", {
+      CrispText.label(cs.x, cs.y - 70, "2 ГОДА ", {
         size: 36,
         color: "#ffe066",
         outline: "#4d1224",
@@ -3262,14 +3293,14 @@
       const sc = 2;
       const dir = p.dir || "down";
       const wx = Math.round(p.x / 2) * 2;
-      const wy = Math.round(p.y / 2) * 2 - 23 * sc - 8;
+      const wy = Math.round(p.y / 2) * 2 - 23 * sc - 12;
       if (dir === "left" || dir === "right") {
         const lead = dir === "right" ? 1 : -1;
         CrispText.label(wx + lead * 22, wy - 4, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
-        CrispText.label(wx - lead * 22, wy + 2, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
+        CrispText.label(wx - lead * 22, wy + 4, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
       } else {
-        CrispText.label(wx - 24, wy, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
-        CrispText.label(wx + 24, wy, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
+        CrispText.label(wx - 22, wy, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
+        CrispText.label(wx + 22, wy, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
       }
     }
   }
@@ -3326,7 +3357,7 @@
       {
         kind: "building",
         monthIdx: 0,
-        label: "НАША ШКОЛА 😤",
+        label: "НАША ШКОЛА ",
         place: "Медведевская гимназия (ул. Лермонтова, 13)",
         landmark: "school",
         x: 420,
@@ -3339,7 +3370,7 @@
       },
       {
         kind: "bus_to_astron",
-        label: "МАРШРУТКА №30 🚌",
+        label: "МАРШРУТКА №30 ",
         place: "Остановка «Медведево» → к Даше → в «Астрон»",
         x: WORLD.stopMedvedevoX,
         y: 540,
@@ -3349,7 +3380,7 @@
       },
       {
         kind: "dasha_stop",
-        label: "ОСТАНОВКА ДАШИ ❤️",
+        label: "ОСТАНОВКА ДАШИ ",
         place: "Здесь Даша садится ко мне в маршрутку №30",
         x: WORLD.stopDashaX,
         y: 540,
@@ -3360,7 +3391,7 @@
       {
         kind: "building",
         monthIdx: 11,
-        label: "ДОМ ДАШИ ❤️",
+        label: "ДОМ ДАШИ ",
         place: "ул. Мира, 18 • проводить до подъезда",
         landmark: "dasha_house",
         x: 1140,
@@ -3374,7 +3405,7 @@
       {
         kind: "building",
         monthIdx: 7,
-        label: "НАШ ЗАЛ 💪",
+        label: "НАШ ЗАЛ ",
         place: "Фитнес-клуб «Астрон» (ул. Йывана Кырли, 42А)",
         landmark: "gym",
         x: 1840,
@@ -3387,7 +3418,7 @@
       },
       {
         kind: "bus_to_medvedevo",
-        label: "МАРШРУТКА №30 🚌",
+        label: "МАРШРУТКА №30 ",
         place: "Остановка «Астрон» → обратно в Медведево",
         x: WORLD.stopAstronX,
         y: 540,
@@ -3427,18 +3458,34 @@
       const ch = canvas.clientHeight || window.innerHeight;
       const isInt = Boolean(state.interior && state.interior.room);
       const wh = getCurrentWorldH();
-      const ps = isInt ? Math.max(2, Math.min(3, pickPixelScale(ch, 900))) : pickPixelScale(ch, wh);
-      lastCW = cw;
-      lastCH = ch;
-      lastPS = ps;
-      lastWorldH = wh;
-      lastIsInt = isInt;
-      const vw = Math.max(320, Math.round((cw * 2) / ps / 2) * 2);
-      const vh = Math.max(180, Math.round((ch * 2) / ps / 2) * 2);
-      canvas.width = vw;
-      canvas.height = vh;
-      mapPixCanvas.width = isInt ? vw : vw / 2;
-      mapPixCanvas.height = isInt ? vh : vh / 2;
+      if (isInt) {
+        const psInt = Math.max(2, Math.min(3, Math.ceil((Math.max(1, ch) * 2) / 900)));
+        lastCW = cw;
+        lastCH = ch;
+        lastPS = psInt;
+        lastWorldH = wh;
+        lastIsInt = true;
+        const vw = Math.max(320, Math.round((cw * 2) / psInt / 2) * 2);
+        const vh = Math.max(180, Math.round((ch * 2) / psInt / 2) * 2);
+        canvas.width = vw;
+        canvas.height = vh;
+        mapPixCanvas.width = vw;
+        mapPixCanvas.height = vh;
+      } else {
+        const maxArtH = Math.floor(wh / 2);
+        const { k, effDpr } = pickArtPixelScale(ch, maxArtH);
+        lastCW = cw;
+        lastCH = ch;
+        lastPS = k;
+        lastWorldH = wh;
+        lastIsInt = false;
+        const artW = Math.max(180, Math.round((cw * effDpr) / k));
+        const artH = Math.min(maxArtH, Math.max(120, Math.round((ch * effDpr) / k)));
+        canvas.width = artW * 2;
+        canvas.height = artH * 2;
+        mapPixCanvas.width = artW;
+        mapPixCanvas.height = artH;
+      }
       CrispText.resizeText(cw, ch);
     }
     resize();
@@ -3455,7 +3502,9 @@
       const ch = canvas.clientHeight || window.innerHeight;
       const isInt = Boolean(state.interior && state.interior.room);
       const wh = getCurrentWorldH();
-      const ps = isInt ? Math.max(2, Math.min(3, pickPixelScale(ch, 900))) : pickPixelScale(ch, wh);
+      const ps = isInt
+        ? Math.max(2, Math.min(3, Math.ceil((Math.max(1, ch) * 2) / 900)))
+        : pickPixelScale(ch, wh);
       if (cw !== lastCW || ch !== lastCH || ps !== lastPS || wh !== lastWorldH || isInt !== lastIsInt) {
         resize();
       }
@@ -3530,7 +3579,7 @@
     let dx = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
     let dy = (state.input.down ? 1 : 0) - (state.input.up ? 1 : 0);
 
-    // Если игрок управляет вручную — отменяем авто-ходьбу к тапу
+    // Если игрок управляет вручную - отменяем авто-ходьбу к тапу
     if (dx !== 0 || dy !== 0) {
       state.emote = null;
       p.target = null;
@@ -3696,9 +3745,11 @@
       targetX = vw >= TW.W
         ? -(vw - TW.W) / 2
         : Math.max(0, Math.min(TW.W - vw, state.player.x - vw / 2));
+      const inStage1 = state.player.x >= 9650 && state.player.x <= 10950;
+      const focusY = inStage1 ? (state.player.y + 18) : state.player.y;
       targetY = vh >= TW.H
         ? -(vh - TW.H) / 2
-        : Math.max(0, Math.min(TW.H - vh, state.player.y - vh / 2));
+        : Math.max(0, Math.min(TW.H - vh, focusY - vh / 2));
     } else {
       targetX = Math.max(0, Math.min(WORLD.w - vw, state.player.x - vw / 2));
       targetY = Math.max(0, Math.min(WORLD.h - vh, state.player.y - vh / 2));
@@ -3748,14 +3799,14 @@
           kind: "yard_car",
           x: yc.x,
           y: yc.y + 28,
-          badge: state.car ? "🚗 ЕДЕМ!" : "🚗 ЧУЖАЯ ТАЧКА",
-          title: state.car ? "Нажми, чтобы припарковаться (H — сигнал)" : "Угнать и покататься по двору!",
-          actionText: state.car ? "ВЫЙТИ" : "УГНАТЬ 🚗",
+          badge: state.car ? " ЕДЕМ!" : " ЧУЖАЯ ТАЧКА",
+          title: state.car ? "Нажми, чтобы припарковаться (H - сигнал)" : "Угнать и покататься по двору!",
+          actionText: state.car ? "ВЫЙТИ" : "УГНАТЬ ",
         };
         if (state.car) {
           best = carSpot;
         } else if (state.swing) {
-          best = { id: "yard_swing", kind: "swing", x: 182, y: 346, badge: "🎠 КАЧЕЛИ", title: "Жми, чтобы раскачать выше! (стрелки — слезть)", actionText: "РАСКАЧАТЬ" };
+          best = { id: "yard_swing", kind: "swing", x: 182, y: 346, badge: " КАЧЕЛИ", title: "Жми, чтобы раскачать выше! (стрелки - слезть)", actionText: "РАСКАЧАТЬ" };
         } else {
           const dCar = Math.hypot(state.player.x - carSpot.x, state.player.y - carSpot.y);
           if (dCar < 62 && dCar < bestDist) {
@@ -3771,8 +3822,8 @@
           kind: "gym_live",
           x: g.x,
           y: g.y,
-          badge: `💪 ${g.title} • ${g.reps}/${g.goal}`,
-          title: "Жми Пробел / ❤ в зелёную зону! (стрелки — отойти)",
+          badge: ` ${g.title} • ${g.reps}/${g.goal}`,
+          title: "Жми Пробел /  в зелёную зону! (стрелки - отойти)",
           actionText: `ЖАТЬ ${g.reps}/${g.goal}`,
         };
       }
@@ -3782,7 +3833,7 @@
         $("prompt-month").textContent = best.badge || "МЕСТО";
         $("prompt-place").textContent = best.title || "";
         const cta = prompt.querySelector(".prompt-cta");
-        if (cta) cta.textContent = `НАЖМИ ❤ — ${best.actionText || "ОТКРЫТЬ"}`;
+        if (cta) cta.textContent = `НАЖМИ  - ${best.actionText || "ОТКРЫТЬ"}`;
         actionBtn.classList.add("is-ready");
         actionLabel.textContent = best.actionText || "ДЕЙСТВИЕ";
         $("gamepad-hint").classList.add("hidden");
@@ -3844,13 +3895,13 @@
         $("prompt-month").textContent = best.label;
         $("prompt-place").textContent = best.place;
         const cta = prompt.querySelector(".prompt-cta");
-        if (cta) cta.textContent = `НАЖМИ ❤ ${best.actionText || "ОТКРЫТЬ"}`;
+        if (cta) cta.textContent = `Нажми E: ${(best.actionText || "открыть").toLowerCase()}`;
         if (actionBtn) actionBtn.classList.add("is-ready");
-        if (actionLabel) actionLabel.textContent = best.actionText || "ОТКРЫТЬ";
+        if (actionLabel) actionLabel.textContent = best.actionText || "Открыть";
       } else {
         prompt.classList.add("hidden");
         if (actionBtn) actionBtn.classList.remove("is-ready");
-        if (actionLabel) actionLabel.textContent = "ИДИ ПО ТРОПЕ";
+        if (actionLabel) actionLabel.textContent = "Идти";
       }
       return;
     }
@@ -3872,7 +3923,7 @@
       $("prompt-month").textContent = best.label;
       $("prompt-place").textContent = best.place;
       const cta = prompt.querySelector(".prompt-cta");
-      if (cta) cta.textContent = `НАЖМИ ❤ — ${best.actionText || "ВОЙТИ"}`;
+      if (cta) cta.textContent = `НАЖМИ  - ${best.actionText || "ВОЙТИ"}`;
       actionBtn.classList.add("is-ready");
       actionLabel.textContent = best.actionText || "ВОЙТИ";
       $("gamepad-hint").classList.add("hidden");
@@ -3925,7 +3976,7 @@
       } else if (state.nearSpot.kind === "shop_item") {
         const item = state.nearSpot.item;
         if (state.story.july >= 2) {
-          setSpeech("Мы уже всё купили ❤️ Бежим на лавочку!", 3.2, "dasha", "love");
+          setSpeech("Мы уже всё купили  Бежим на лавочку!", 3.2, "dasha", "love");
           return;
         }
         if (state.story.july === 0) state.story.july = 1;
@@ -3933,35 +3984,35 @@
           state.story.bag.push(item);
           saveStory();
           playSfx("ach");
-          setSpeech(item === "soda" ? "Взяли холодную газяву 🥤!" : "Хрумки в корзинке 😋!", 3.2, "dasha", "happy");
+          setSpeech(item === "soda" ? "Взяли холодную газяву !" : "Хрумки в корзинке !", 3.2, "dasha", "happy");
           updateInteriorHud();
           updateQuestPill();
         } else {
-          setSpeech(item === "soda" ? "Газяву уже взяли 🥤" : "Хрумки уже взяли 😋", 2.6, "misha", "happy");
+          setSpeech(item === "soda" ? "Газяву уже взяли " : "Хрумки уже взяли ", 2.6, "misha", "happy");
         }
       } else if (state.nearSpot.kind === "shop_pay") {
         if (state.story.july >= 2) {
-          setSpeech("Уже оплатили ❤️ Пошли на нашу лавочку!", 3.2, "dasha", "love");
+          setSpeech("Уже оплатили  Пошли на нашу лавочку!", 3.2, "dasha", "love");
           return;
         }
         const hasSoda = state.story.bag.includes("soda");
         const hasHrumki = state.story.bag.includes("hrumki");
         if (!hasSoda || !hasHrumki) {
           playSfx("blip");
-          setSpeech("Мы ещё не всё взяли! Нужны газява 🥤 и хрумки!", 3.4, "dasha", "happy");
+          setSpeech("Мы ещё не всё взяли! Нужны газява  и хрумки!", 3.4, "dasha", "happy");
           updateQuestPill();
           return;
         }
         playDialogueSeq([
           { who: "cashier", text: "Пакет нужен?", expr: "happy" },
-          { who: "misha", text: "Не, так донесём 😄", expr: "happy" },
+          { who: "misha", text: "Не, так донесём ", expr: "happy" },
         ], () => {
           state.story.july = 2;
           saveStory();
           playSfx("ach");
           updateInteriorHud();
           updateQuestPill();
-          setSpeech("Бежим на нашу лавочку на бульваре! 🥤", 4, "dasha", "love");
+          setSpeech("Бежим на нашу лавочку на бульваре! ", 4, "dasha", "love");
         });
       } else if (state.nearSpot.kind === "school_scenario") {
         startSchoolScenario("lesson");
@@ -3975,7 +4026,7 @@
       } else if (state.nearSpot.kind === "minigame") {
         startGymLive(state.nearSpot);
       } else if (state.nearSpot.kind === "flavor") {
-        setSpeech(state.nearSpot.bubble || "Классное место ❤️", 3.6, "dasha", "happy");
+        setSpeech(state.nearSpot.bubble || "Классное место ", 3.6, "dasha", "happy");
       }
       return;
     }
@@ -3990,7 +4041,7 @@
     } else if (state.nearSpot.kind === "bus_to_medvedevo") {
       startMarshrutkaRide("to_medvedevo");
     } else if (state.nearSpot.kind === "dasha_stop") {
-      setSpeech("Здесь я сажусь к тебе в 30-ю маршрутку по пути в «Астрон» ❤️🚌", 4.2, "dasha", "love");
+      setSpeech("Здесь я сажусь к тебе в 30-ю маршрутку по пути в «Астрон» ", 4.2, "dasha", "love");
     } else if (window.PixelInteriors && window.PixelInteriors.has(state.nearSpot.landmark)) {
       enterInterior(state.nearSpot);
     } else {
@@ -4106,13 +4157,13 @@
         $("prompt-month").textContent = best.label;
         $("prompt-place").textContent = best.place;
         const cta = prompt.querySelector(".prompt-cta");
-        if (cta) cta.textContent = `НАЖМИ ❤ ${best.actionText || "ОТКРЫТЬ"}`;
+        if (cta) cta.textContent = `Нажми E: ${(best.actionText || "открыть").toLowerCase()}`;
         if (actionBtn) actionBtn.classList.add("is-ready");
-        if (actionLabel) actionLabel.textContent = best.actionText || "ОТКРЫТЬ";
+        if (actionLabel) actionLabel.textContent = best.actionText || "Открыть";
       } else {
         prompt.classList.add("hidden");
         if (actionBtn) actionBtn.classList.remove("is-ready");
-        if (actionLabel) actionLabel.textContent = "ИДИ ПО ТРОПЕ";
+        if (actionLabel) actionLabel.textContent = "Идти";
       }
       return;
     }
@@ -4154,7 +4205,7 @@
     // Три реальные остановки маршрута №30
     const busStops = [
       { x: WORLD.stopMedvedevoX, yPos: 525, label: "№30 • Медведево" },
-      { x: WORLD.stopDashaX, yPos: 525, label: "Остановка Даши ❤️" },
+      { x: WORLD.stopDashaX, yPos: 525, label: "Остановка Даши " },
       { x: WORLD.stopAstronX, yPos: 525, label: "№30 • Астрон" },
     ];
     busStops.forEach((bs) => renderList.push({ y: bs.yPos, kind: "bus_stop", x: bs.x, yPos: bs.yPos }));
@@ -4286,7 +4337,7 @@
     // ========== ПРОХОД 2: ЧЁТКИЙ БЛИТ 2x НА ЭКРАН + ПИКСЕЛЬНЫЕ ТАБЛИЧКИ ==========
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(mapPixCanvas, 0, 0, pw * 2, ph * 2);
+    ctx.drawImage(mapPixCanvas, 0, 0, vw, vh);
 
     ctx.translate(-camX, -camY);
 
@@ -4343,7 +4394,7 @@
       window.PixelSprites.drawPixelHeart(ctx, b.x - 6, badgeY - 27 + Math.round(Math.sin(t * 6)) * 2, 2, "#ff4d6d", "#ffd0d9");
     }
 
-    // Всплывающее облачко реплики отключено — используется 16-битный RPG-диалог #rpg-dialogue
+    // Всплывающее облачко реплики отключено - используется 16-битный RPG-диалог #rpg-dialogue
 
     ctx.restore();
 
@@ -4389,11 +4440,11 @@
 
   /* ==================== ОБНИМАШКИ И «ЗА РУЧКУ» ==================== */
   const EMOTES = [
-    { kind: "hug", label: "ОБНЯТЬ", dur: 2.4, say: ["Иди сюда ❤️", "Обнимашки!! 🤗"] },
-    { kind: "kiss", label: "ЧМОК", dur: 2.1, say: ["Чмок 😘", "Мур ❤️"] },
-    { kind: "spin", label: "ПОКРУЖИТЬ", dur: 2.6, say: ["Ииии! 😆", "Миша, я лечу!! 💫"] },
-    { kind: "bump", label: "БУМ ЛБАМИ", dur: 1.9, say: ["Бум! 😂", "Ай, лоб 🙈"] },
-    { kind: "hearts", label: "СЕРДЕЧКИ", dur: 2.4, say: ["Люблю тебя ❤️", "Ты лучшая 💖"] },
+    { kind: "hug", label: "Обнять", dur: 2.4, say: ["Иди сюда", "Обнимаю"] },
+    { kind: "kiss", label: "Чмок", dur: 2.1, say: ["Чмок", "Люблю"] },
+    { kind: "spin", label: "Покружить", dur: 2.6, say: ["Кружимся", "Держу крепко"] },
+    { kind: "bump", label: "Лоб в лоб", dur: 1.9, say: ["Бум", "Тёплая"] },
+    { kind: "hearts", label: "Тепло", dur: 2.4, say: ["Люблю тебя", "Ты лучшая"] },
   ];
   let emoteCycle = 0;
 
@@ -4453,43 +4504,64 @@
     if (em.t >= em.dur) state.emote = null;
   }
 
-  // Сцепленные ладошки: два маленьких кружочка (бежевые летом, чёрные кожаные перчатки зимой)
-  function drawRoundHand(ctx, x, y, winter) {
-    const u = 2;
-    const fill = winter ? "#1d1b22" : "#f0c4a4";
-    const shade = winter ? "#0e0d12" : "#c98f6f";
-    const hi = winter ? "#5a5666" : "#ffe1c9";
-    // Пиксельный кружок 4×4 со срезанными углами
-    ctx.fillStyle = "#17141a";
-    ctx.fillRect(x + u, y - u, 2 * u, u);
-    ctx.fillRect(x + u, y + 4 * u, 2 * u, u);
-    ctx.fillRect(x - u, y + u, u, 2 * u);
-    ctx.fillRect(x + 4 * u, y + u, u, 2 * u);
-    ctx.fillRect(x, y, u, u);
-    ctx.fillRect(x + 3 * u, y, u, u);
-    ctx.fillRect(x, y + 3 * u, u, u);
-    ctx.fillRect(x + 3 * u, y + 3 * u, u, u);
+  // Маленькая кисть руки (2x2 арт-пикселя с мягким цветным контуром, без крупных шариков)
+  function drawRoundHand(ctx, x, y, winter, artStep) {
+    const u = artStep || 2;
+    const out = winter ? "#1a1824" : "#3b2318";
+    const fill = winter ? "#282b3a" : "#f3c5a2";
+    const shade = winter ? "#1c1e29" : "#d99d77";
+    ctx.fillStyle = out;
+    ctx.fillRect(x - u, y, u, 2 * u);
+    ctx.fillRect(x + 2 * u, y, u, 2 * u);
+    ctx.fillRect(x, y - u, 2 * u, u);
+    ctx.fillRect(x, y + 2 * u, 2 * u, u);
     ctx.fillStyle = fill;
-    ctx.fillRect(x + u, y, 2 * u, 4 * u);
-    ctx.fillRect(x, y + u, 4 * u, 2 * u);
+    ctx.fillRect(x, y, 2 * u, u);
     ctx.fillStyle = shade;
-    ctx.fillRect(x + u, y + 3 * u, 2 * u, u);
-    ctx.fillRect(x + 3 * u, y + u, u, 2 * u);
-    ctx.fillStyle = hi;
-    ctx.fillRect(x + u, y + u, u, u);
+    ctx.fillRect(x, y + u, 2 * u, u);
   }
 
-  function drawHoldingHands(ctx, px, dy, sc, winter, dir, frame) {
-    const snap = (v) => Math.round(v / 2) * 2;
-    const swing = frame === 1 ? -2 : frame === 2 ? 2 : 0;
+  // Сцепленные ладони 2–3 арт-пикселя как естественное продолжение рук Миши и Даши
+  function drawHoldingHands(ctx, px, dy, sc, winter, dir, frame, forceIndoor) {
+    const u = forceIndoor ? 1 : 2;
+    const snap = (v) => Math.round(v / u) * u;
+    const swing = frame === 1 ? -u : frame === 2 ? u : 0;
     const side = dir === "left" || dir === "right";
     const isAlt = getActiveCharStyle() === "alt";
-    // На уровне ладошек, ровно в просвете между Дашей и Мишей
-    const handRow = isAlt ? (side ? 14.5 : 14.5) : (side ? 12.5 : 12);
-    const hy = snap(dy + handRow * sc);
+    const out = winter ? "#1a1824" : "#3b2318";
+    const skin = winter ? "#282b3a" : "#f3c5a2";
+    const skinSh = winter ? "#1c1e29" : "#d99d77";
+    const sleeveM = winter ? "#242c42" : "#1c202e";
+    const sleeveD = winter ? "#1c1f2b" : "#f3c5a2";
+
+    const handRow = isAlt ? 15.0 : 14.5;
+    const hy = snap(dy + handRow * sc) + (side ? 0 : swing);
     const cx = snap(px + (side ? swing : 0));
-    drawRoundHand(ctx, cx - 7, hy + (side ? 0 : swing), winter);
-    drawRoundHand(ctx, cx - 1, hy - 2 + (side ? 0 : swing), winter);
+
+    if (side) {
+      const lead = dir === "right" ? 1 : -1;
+      // Непрерывные предплечья от каждого персонажа к маленькой кисти 2x2 арт-px
+      ctx.fillStyle = out;
+      ctx.fillRect(cx - 3 * u, hy - u, 6 * u, 3 * u);
+      ctx.fillRect(cx - u, hy + 2 * u, 2 * u, u);
+      ctx.fillStyle = lead > 0 ? sleeveD : sleeveM;
+      ctx.fillRect(cx - 2 * u, hy, u, u);
+      ctx.fillStyle = lead > 0 ? sleeveM : sleeveD;
+      ctx.fillRect(cx + u, hy, u, u);
+      ctx.fillStyle = skin;
+      ctx.fillRect(cx - u, hy, 2 * u, u);
+      ctx.fillStyle = skinSh;
+      ctx.fillRect(cx - u, hy + u, 2 * u, u);
+    } else {
+      // Вид спереди / со спины: аккуратный замок ладошек 2x2 арт-px ровно между запястьями
+      ctx.fillStyle = out;
+      ctx.fillRect(cx - 2 * u, hy - u, 4 * u, 3 * u);
+      ctx.fillRect(cx - u, hy + 2 * u, 2 * u, u);
+      ctx.fillStyle = skin;
+      ctx.fillRect(cx - u, hy, 2 * u, u);
+      ctx.fillStyle = skinSh;
+      ctx.fillRect(cx - u, hy + u, 2 * u, u);
+    }
   }
 
   function drawEmotePose(ctx, px, py, sc, winter, t) {
@@ -4590,15 +4662,15 @@
     // Во время драки с гопниками во дворе Даша стоит в безопасности у подъезда, а Миша дерётся спереди!
     if (state.yardQuest && (state.yardQuest.stage === "fight" || state.yardQuest.stage === "intro" || state.yardQuest.stage === "lost")) {
       drawPixelPad(ctx, px, py + 4, Math.round(7 * sc), Math.round(2.5 * sc), "rgba(18, 26, 48, 0.32)", "rgba(18, 26, 48, 0.12)");
-      const dy = py - 23 * sc - bob;
-      window.PixelSprites.drawCharacter(ctx, "misha", px - 8 * sc, dy, sc, p.frame, true, false, dir);
+      const dy = Math.round((py - 23 * sc - bob) / 2) * 2;
+      window.PixelSprites.drawCharacter(ctx, "misha", Math.round((px - 8 * sc) / 2) * 2, dy, sc, p.frame, true, false, dir);
       return;
     }
 
-    // Чёткая пиксельная тень под парой (без гладких эллипсов!)
-    drawPixelPad(ctx, px, py + 4, Math.round(10 * sc), Math.round(3 * sc), "rgba(18, 26, 48, 0.32)", "rgba(18, 26, 48, 0.12)");
+    // Чёткая пиксельная тень под парой
+    drawPixelPad(ctx, px, py + 4, Math.round(9.5 * sc), Math.round(2.8 * sc), "rgba(30, 20, 40, 0.30)", "rgba(30, 20, 40, 0.12)");
 
-    const dy = py - 23 * sc - bob;
+    const dy = Math.round((py - 23 * sc - bob) / 2) * 2;
     const mishaFrame = (p.frame + (p.frame ? 1 : 0)) % 3;
 
     // Обнимашки на месте: объятие, чмок, кружение, бум лбами, сердечки
@@ -4609,18 +4681,20 @@
 
     if (dir === "left" || dir === "right") {
       const lead = dir === "right" ? 1 : -1;
-      const mishaX = px - 8 * sc + lead * 6 * sc;
-      const dashaX = px - 8 * sc - lead * 6 * sc;
+      const sep = forceIndoor ? 5 * sc : 8;
+      const mishaX = Math.round((px - 8 * sc + lead * sep) / 2) * 2;
+      const dashaX = Math.round((px - 8 * sc - lead * sep) / 2) * 2;
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - 2, sc, mishaFrame, winter, false, dir);
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + 2, sc, p.frame, winter, false, dir);
     } else {
-      const dx = px - 14 * sc;
-      window.PixelSprites.drawCharacter(ctx, "dasha", dx, dy, sc, p.frame, winter, false, dir);
-      window.PixelSprites.drawCharacter(ctx, "misha", dx + 12 * sc, dy, sc, mishaFrame, winter, false, dir);
+      const dashaX = Math.round((px - 14 * sc) / 2) * 2;
+      const mishaX = Math.round((px - 2 * sc) / 2) * 2;
+      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy, sc, p.frame, winter, false, dir);
+      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy, sc, mishaFrame, winter, false, dir);
     }
-    // Идём за ручку: сцепленные ладошки между Мишей и Дашей
-    drawHoldingHands(ctx, px, dy, sc, winter, dir, p.frame);
-    window.PixelSprites.drawPixelHeart(ctx, px - 6, dy - 12 + Math.round(Math.sin(t * 4)) * 2, 2, "#ff4d6d", "#ffd0d9");
+    // Идём за ручку: маленькие сцепленные кисти 2–3 арт-px продолжением руки
+    drawHoldingHands(ctx, px, dy, sc, winter, dir, p.frame, forceIndoor);
+    window.PixelSprites.drawPixelHeart(ctx, px - 6, dy - 10 + Math.round(Math.sin(t * 4)) * 2, forceIndoor ? 1.5 : 2, "#ff4d6d", "#ffd0d9");
 
     // Пиксельный пар изо рта на морозе!
     if (winter && dir !== "up") {
@@ -4650,7 +4724,7 @@
      Акт 1: Урок (передай записки за партой!) -> Кат-сцена -> Акт 2: Босс КОРОЛЁВА!
      ========================================================================== */
   function sqTone(freq, dur, type, vol, slideTo) {
-    // 0 синтетических 8-битных осцилляторов — только живые органичные фоли-звуки!
+    // 0 синтетических 8-битных осцилляторов - только живые органичные фоли-звуки!
     if (!ambientMusic.on) return;
     if (freq >= 400) Sfx.foley("clink", 0.13);
     else if (slideTo && slideTo > freq) Sfx.foley("whoosh", 0.13);
@@ -4730,7 +4804,7 @@
       state.player.x = 712;
       state.player.y = 468;
       state.player.dir = "up";
-      setSpeech("Урок начался! Передавай записки (Пробел / ❤), пока учитель пишет!", 4, "dasha", "happy");
+      setSpeech("Урок начался! Передавай записки (Пробел / ), пока учитель пишет!", 4, "dasha", "happy");
     }
     updateQuestPill();
     syncSchoolScenarioHud();
@@ -4745,7 +4819,7 @@
     if (dash) dash.classList.add("hidden");
     const act = $("btn-map-action");
     if (act) act.classList.remove("is-boss-ult-ready");
-    if ($("action-icon")) $("action-icon").textContent = "❤";
+    if ($("action-icon")) $("action-icon").innerHTML = pxIconHtml("heart");
   }
 
   function syncSchoolScenarioHud() {
@@ -4763,51 +4837,51 @@
     hud.classList.toggle("is-phase2", !!sq.phase2);
 
     if (sq.stage === "lesson_notes") {
-      $("ss-title").textContent = "🔔 АКТ 1: УРОК • ПЕРЕДАЙ ЗАПИСКИ";
+      $("ss-title").textContent = "Урок: передай записки";
       $("ss-hearts").textContent = `${Math.floor(sq.noteProg)}%`;
       $("ss-bar-fill").style.width = `${Math.min(100, sq.noteProg)}%`;
       $("ss-bar-mid").classList.add("hidden");
       $("ss-quote").textContent = sq.quote;
-      $("ss-ult").textContent = sq.teacherState === "look" ? "👀 СТОП!" : sq.teacherState === "warn" ? "⚠️ ОСТОРОЖНО" : "💌 ЖМИ!";
+      $("ss-ult").textContent = sq.teacherState === "look" ? "Стоп" : sq.teacherState === "warn" ? "Осторожно" : "Передать";
       if (dash) dash.classList.add("hidden");
       if (act) { act.classList.add("is-ready"); act.classList.remove("is-boss-ult-ready"); }
-      if (actIcon) actIcon.textContent = "💌";
-      if (actLabel) actLabel.textContent = "ЗАПИСКА";
+      if (actIcon) actIcon.innerHTML = pxIconHtml("heart");
+      if (actLabel) actLabel.textContent = "Записка";
     } else if (sq.stage === "boss_intro") {
-      $("ss-title").textContent = "👑 БОСС: КОРОЛЁВА ВХОДИТ В КЛАСС!";
-      $("ss-hearts").textContent = "♥♥♥♥♥";
+      $("ss-title").innerHTML = `${pxIconHtml("crown")} Королёва входит в класс`;
+      $("ss-hearts").innerHTML = pxHeartsHtml(5, 5);
       $("ss-bar-fill").style.width = "100%";
       $("ss-bar-mid").classList.remove("hidden");
       $("ss-quote").textContent = sq.quote;
-      $("ss-ult").textContent = "ПРИГОТОВЬСЯ!";
+      $("ss-ult").textContent = "Приготовься";
       if (dash) dash.classList.add("hidden");
-      if (actIcon) actIcon.textContent = "⚔️";
-      if (actLabel) actLabel.textContent = "В БОЙ!";
+      if (actIcon) actIcon.innerHTML = pxIconHtml("crown");
+      if (actLabel) actLabel.textContent = "В бой";
     } else if (sq.stage === "boss_fight") {
       const pct = Math.max(0, Math.ceil((sq.bossHp / sq.bossMaxHp) * 100));
-      $("ss-title").textContent = sq.phase2 ? "👑 КОРОЛЁВА • ФАЗА 2 (ЯРОСТЬ!)" : "👑 АКТ 2: БОСС КОРОЛЁВА";
-      $("ss-hearts").textContent = "♥".repeat(Math.max(0, sq.hp)) + "♡".repeat(Math.max(0, sq.maxHp - sq.hp));
+      $("ss-title").innerHTML = `${pxIconHtml("crown")} ${sq.phase2 ? "Королёва, фаза 2" : "Босс: Королёва"}`;
+      $("ss-hearts").innerHTML = pxHeartsHtml(sq.hp, sq.maxHp);
       $("ss-bar-fill").style.width = `${pct}%`;
       $("ss-bar-mid").classList.remove("hidden");
       $("ss-quote").textContent = `Королёва: «${sq.quote}»`;
-      $("ss-ult").textContent = sq.ult >= 100 ? "🔥 УЛЬТА ГОТОВА!" : `⚡ ${Math.floor(sq.ult)}%`;
+      $("ss-ult").textContent = sq.ult >= 100 ? "Залп готов" : `${Math.floor(sq.ult)}%`;
       if (dash) dash.classList.remove("hidden");
       if (act) {
         act.classList.add("is-ready");
         act.classList.toggle("is-boss-ult-ready", sq.ult >= 100);
       }
-      if (actIcon) actIcon.textContent = sq.ult >= 100 ? "🔥" : "🔫";
-      if (actLabel) actLabel.textContent = sq.ult >= 100 ? "ЗАЛП Д+М!" : "ОГОНЬ";
+      if (actIcon) actIcon.innerHTML = pxIconHtml(sq.ult >= 100 ? "crown" : "arrow_right");
+      if (actLabel) actLabel.textContent = sq.ult >= 100 ? "Залп" : "Бросок";
     } else if (sq.stage === "boss_lost") {
-      $("ss-title").textContent = "😤 ПЕРЕСДАЧА! ПОПРОБУЙ ЕЩЁ РАЗ";
-      $("ss-hearts").textContent = "♡♡♡♡♡";
+      $("ss-title").textContent = "Пересдача, попробуй ещё раз";
+      $("ss-hearts").innerHTML = pxHeartsHtml(0, 5);
       $("ss-bar-fill").style.width = `${Math.ceil((sq.bossHp / sq.bossMaxHp) * 100)}%`;
-      $("ss-quote").textContent = "Королёва: «Пересдача прямо сейчас!»";
-      $("ss-ult").textContent = "ЖМИ РЕВАНШ";
+      $("ss-quote").textContent = "Королёва: «Пересдача прямо сейчас»";
+      $("ss-ult").textContent = "Реванш";
       if (dash) dash.classList.add("hidden");
       if (act) { act.classList.add("is-ready"); act.classList.remove("is-boss-ult-ready"); }
-      if (actIcon) actIcon.textContent = "🔄";
-      if (actLabel) actLabel.textContent = "РЕВАНШ";
+      if (actIcon) actIcon.innerHTML = pxIconHtml("arrow_right");
+      if (actLabel) actLabel.textContent = "Реванш";
     }
   }
 
@@ -4846,7 +4920,7 @@
         sq.noteProg = Math.min(100, sq.noteProg + 14);
         sq.noteFly = 1;
         sqTone(340, 0.07, "square", 0.045, 520);
-        sq.floats.push({ x: 712, y: 420, text: "💌 ЗАПИСКА!", color: "#ffe07d", life: 0.75 });
+        sq.floats.push({ x: 712, y: 420, text: " ЗАПИСКА!", color: "#ffe07d", life: 0.75 });
         for (let i = 0; i < 6; i++) {
           state.mapSparks.push({
             x: 712, y: 432,
@@ -4855,7 +4929,7 @@
           });
         }
         if (sq.noteProg >= 100) {
-          // Урок пройден — засчитываем сюжет февраля!
+          // Урок пройден - засчитываем сюжет февраля!
           state.story.febLesson = true;
           saveStory();
           // БЕСШОВНЫЙ ПЕРЕХОД В АКТ 2: ПОЯВЛЕНИЕ БОССА КОРОЛЁВОЙ!
@@ -4865,7 +4939,7 @@
           state.player.dir = "up";
           sqTone(170, 0.25, "sawtooth", 0.07, 90);
           setTimeout(() => sqTone(130, 0.3, "sawtooth", 0.07, 70), 180);
-          sq.floats.push({ x: 640, y: 180, text: "👑 БОСС: КОРОЛЁВА!", color: "#ff4d6d", life: 1.8 });
+          sq.floats.push({ x: 640, y: 180, text: " БОСС: КОРОЛЁВА!", color: "#ff4d6d", life: 1.8 });
         }
       }
       syncSchoolScenarioHud();
@@ -4893,7 +4967,7 @@
         sq.enemyBullets = [];
         sq.lasers = [];
         sqGunshotSfx(true);
-        sq.floats.push({ x: state.player.x, y: state.player.y - 46, text: "🔥 ДВОЙНОЙ ЗАЛП!", color: "#ffe066", life: 1.1 });
+        sq.floats.push({ x: state.player.x, y: state.player.y - 46, text: " ДВОЙНОЙ ЗАЛП!", color: "#ffe066", life: 1.1 });
         for (let i = -2; i <= 2; i++) {
           const a = ang + i * 0.11;
           sq.playerShots.push({
@@ -4915,7 +4989,7 @@
       sq.shootCd = 0.19;
       sq.gunRecoil = 4;
       sq.muzzleFlash = 0.08;
-      // Стреляют оба по очереди (Миша справа, Даша слева) — 100% АВТОНАВОДКА прямо в Королёву!
+      // Стреляют оба по очереди (Миша справа, Даша слева) - 100% АВТОНАВОДКА прямо в Королёву!
       const side = (sq.combo++ % 2 === 0) ? 14 : -14;
       const sx = state.player.x + side;
       const sy = state.player.y - 22;
@@ -4952,7 +5026,7 @@
   }
 
   function updateSchoolScenario(dt) {
-    // Без скриптов и телепортов: зашли в класс — Королёва сразу вступает в бой!
+    // Без скриптов и телепортов: зашли в класс - Королёва сразу вступает в бой!
     if (!state.schoolQuest) {
       if (!state.gymDone.has("koroleva_boss") && state.player.x > 376) {
         startSchoolScenario("boss");
@@ -4975,16 +5049,16 @@
         if (sq.teacherState === "write") {
           sq.teacherState = "warn";
           sq.teacherTimer = 0.68;
-          sq.quote = "⚠️ Внимание, оборачивается...";
+          sq.quote = " Внимание, оборачивается...";
           sqTone(220, 0.06, "triangle", 0.05, 160);
         } else if (sq.teacherState === "warn") {
           sq.teacherState = "look";
           sq.teacherTimer = 1.2 + Math.random() * 0.55;
-          sq.quote = "👀 НЕ ШЕВЕЛИСЬ! СМОТРИТ НА КАМЧАТКУ!";
+          sq.quote = " НЕ ШЕВЕЛИСЬ! СМОТРИТ НА КАМЧАТКУ!";
         } else {
           sq.teacherState = "write";
           sq.teacherTimer = 1.6 + Math.random() * 1.0;
-          sq.quote = "Пишет на доске — передавай записки! 💌";
+          sq.quote = "Пишет на доске - передавай записки! ";
         }
         syncSchoolScenarioHud();
       }
@@ -5097,7 +5171,7 @@
         } else if (kind === "bell_shockwave") {
           sq.shockwaves.push({ x: sq.bossX, y: sq.bossY, r: 22, maxR: 430, hitDone: false });
           sqTone(150, 0.2, "sawtooth", 0.06, 95);
-          sq.floats.push({ x: state.player.x, y: state.player.y - 44, text: "💨 ЖМИ SHIFT / РЫВОК!", color: "#72efdd", life: 0.9 });
+          sq.floats.push({ x: state.player.x, y: state.player.y - 44, text: " ЖМИ SHIFT / РЫВОК!", color: "#72efdd", life: 0.9 });
           sq.bossTimer = 1.45;
         } else {
           for (let i = 0; i < 3; i++) {
@@ -5122,7 +5196,7 @@
       }
     }
 
-    // Случайные бонусы на полу класса (Кофе +1♥ / Шпаргалка +45% ульты)
+    // Случайные бонусы на полу класса (Кофе +1 / Шпаргалка +45% ульты)
     sq.pickupTimer -= dt;
     if (sq.pickupTimer <= 0 && sq.pickups.length < 1) {
       sq.pickupTimer = 5.5 + Math.random() * 3.0;
@@ -5135,7 +5209,7 @@
       if (Math.hypot(pk.x - state.player.x, pk.y - state.player.y) < 34) {
         if (pk.kind === "coffee") {
           sq.hp = Math.min(sq.maxHp, sq.hp + 1);
-          sq.floats.push({ x: pk.x, y: pk.y - 20, text: "+1 ♥ КОФЕ!", color: "#7be088", life: 1.0 });
+          sq.floats.push({ x: pk.x, y: pk.y - 20, text: "+1  КОФЕ!", color: "#7be088", life: 1.0 });
         } else {
           sq.ult = Math.min(100, sq.ult + 45);
           sq.floats.push({ x: pk.x, y: pk.y - 20, text: "ШПАРГАЛКА +45%!", color: "#ffe066", life: 1.0 });
@@ -5156,15 +5230,15 @@
       state.damageVignette = 1;
       state.hitstop = 0.04;
       sqTone(140, 0.18, "sawtooth", 0.06, 85);
-      sq.floats.push({ x: state.player.x, y: state.player.y - 36, text: "-1 ♥ ДВОЙКА!", color: "#ff4d6d", life: 0.95 });
+      sq.floats.push({ x: state.player.x, y: state.player.y - 36, text: "-1  ДВОЙКА!", color: "#ff4d6d", life: 0.95 });
       if (sq.hp <= 0) {
         sq.hp = 4;
         sq.invuln = 1.2;
         sq.enemyBullets = [];
         sq.lasers = [];
         sq.shockwaves = [];
-        sq.floats.push({ x: state.player.x, y: state.player.y - 44, text: "+4 ♥ НЕ СДАЁМСЯ!", color: "#7be088", life: 1.1 });
-        setSpeech("Даша, держись — мы её сделаем! ❤️", 2.4, "misha", "battle");
+        sq.floats.push({ x: state.player.x, y: state.player.y - 44, text: "+4  НЕ СДАЁМСЯ!", color: "#7be088", life: 1.1 });
+        setSpeech("Даша, держись - мы её сделаем! ", 2.4, "misha", "battle");
       }
       syncSchoolScenarioHud();
     }
@@ -5202,7 +5276,7 @@
           sq.bossTimer = 0.8;
           sq.pendingAttack = "bell_shockwave";
           sq.quote = "ДОСТАЁМ ДВОЙНЫЕ ЛИСТОЧКИ!!";
-          sq.floats.push({ x: 640, y: 260, text: "ФАЗА 2: РАССВИРЕПЕЛА! 👑", color: "#ff4d6d", life: 1.4 });
+          sq.floats.push({ x: 640, y: 260, text: "ФАЗА 2: РАССВИРЕПЕЛА! ", color: "#ff4d6d", life: 1.4 });
           sqTone(150, 0.25, "sawtooth", 0.07, 80);
         }
 
@@ -5225,16 +5299,16 @@
             state.mapSparks.push({ x: sq.bossX, y: sq.bossY - 20, vx: Math.cos(ang) * 130, vy: Math.sin(ang) * 110 - 60, col: ["#ffe066", "#ff4d6d", "#7be088", "#72efdd"][k % 4], life: 1.0 });
           }
           stopSchoolScenario();
-          // Парты вернулись — сдвигаем пару ТОЛЬКО если она оказалась внутри парты
+          // Парты вернулись - сдвигаем пару ТОЛЬКО если она оказалась внутри парты
           if (!canWalkTo(state.player.x, state.player.y)) {
             state.player.x = 618;
             state.player.y = 320;
           }
           state.player.target = null;
           updateInteriorHud();
-          unlockAchievement("boss_win", "Гроза Королёвой 👑");
+          unlockAchievement("boss_win", "Гроза Королёвой ");
           updateQuestPill();
-          setSpeech("Ладно, ставлю 5 автоматом! 😤 Можете бежать на 30-ку в «Астрон»!", 6, "koroleva", "defeated");
+          setSpeech("Ладно, ставлю 5 автоматом!  Можете бежать на 30-ку в «Астрон»!", 6, "koroleva", "defeated");
           return;
         }
         syncSchoolScenarioHud();
@@ -5508,11 +5582,11 @@
      ТРЕНИРОВКА ПРЯМО В ЗАЛЕ «АСТРОН» (БЕЗ ОТДЕЛЬНЫХ ОКОН, В МАСШТАБЕ МИРА!)
      ========================================================================== */
   const GYM_DONE_BUBBLES = {
-    true_machine: "Огонь подход на жиме ногами! Ноги горят 🔥❤️",
-    bench: "Мощный жим лёжа! Даша подстраховала идеально 💪❤️",
-    treadmill: "Отличная пробежка на кардио! 🏃‍♀️✨",
-    kettlebell: "Та самая зелёная гиря покорена! 🟢💪",
-    bar: "Вкуснейшие протеиновые коктейли на двоих! 🥤❤️",
+    true_machine: "Огонь подход на жиме ногами! Ноги горят ",
+    bench: "Мощный жим лёжа! Даша подстраховала идеально ",
+    treadmill: "Отличная пробежка на кардио! ",
+    kettlebell: "Та самая зелёная гиря покорена! ",
+    bar: "Вкуснейшие протеиновые коктейли на двоих! ",
   };
 
   function startGymLive(spot) {
@@ -5594,10 +5668,10 @@
         const roomGames = (state.interior && state.interior.room && state.interior.room.interactables || []).filter((i) => i.kind === "minigame");
         const doneHere = roomGames.filter((it) => state.gymDone.has(it.gameId)).length;
         if (state.interior && state.interior.room && state.interior.room.id === "gym" && doneHere >= roomGames.length && roomGames.length > 0) {
-          unlockAchievement("gym_master", "Легенды «Астрона» 💪");
-          setSpeech("Вся тренировка в «Астроне» пройдена! Пора к зеркалу 📸❤️", 5, "dasha", "love");
+          unlockAchievement("gym_master", "Легенды «Астрона» ");
+          setSpeech("Вся тренировка в «Астроне» пройдена! Пора к зеркалу ", 5, "dasha", "love");
         } else {
-          setSpeech(GYM_DONE_BUBBLES[doneId] || "Отличный подход! 💪❤️", 4, "misha", "happy");
+          setSpeech(GYM_DONE_BUBBLES[doneId] || "Отличный подход! ", 4, "misha", "happy");
         }
       }
     } else {
@@ -5687,7 +5761,7 @@
     state.skids = state.skids || [];
     playSfx("horn");
     Sfx.startEngine();
-    setSpeech("Только никому не говори 😅🚗 Газуй!", 3, "dasha", "happy");
+    setSpeech("Только никому не говори  Газуй!", 3, "dasha", "happy");
   }
 
   function exitYardCar(silent) {
@@ -5713,7 +5787,7 @@
       state.player.y = c.y + 32;
     }
     clearInputs();
-    if (!silent) setSpeech("Припарковались 😎 Хорошо, что хозяин не видел!", 3, "misha", "happy");
+    if (!silent) setSpeech("Припарковались  Хорошо, что хозяин не видел!", 3, "misha", "happy");
   }
 
   function updateYardCar(dt) {
@@ -5783,7 +5857,7 @@
     clearInputs();
     state.swing = { t: 0, phase: 0, amp: 0.34, push: 0, lastSign: 1 };
     window.__swingActive = true;
-    setSpeech("Миша, раскачай меня! 🎠 (жми ❤)", 3.2, "dasha", "love");
+    setSpeech("Миша, раскачай меня!  (жми )", 3.2, "dasha", "love");
   }
 
   function stopSwing() {
@@ -5796,7 +5870,7 @@
     if (!s) return;
     s.amp = Math.min(1.15, s.amp + 0.17);
     s.push = 0.35;
-    if (s.amp > 1.0) setSpeech("Ааа, выше-выше!! 😆", 1.6, "dasha", "love");
+    if (s.amp > 1.0) setSpeech("Ааа, выше-выше!! ", 1.6, "dasha", "love");
   }
 
   function updateSwing(dt) {
@@ -5970,12 +6044,12 @@
       healCooldown: 0,
       dashaX: 463,
       dashaY: 236,
-      quote: "Бей гопников (Пробел / 👊) и уклоняйся (Shift / 💨)!",
+      quote: "Бей гопников (Пробел / ) и уклоняйся (Shift / )!",
     };
     state.yardQuest = yq;
     window.__yardQuest = yq;
     state.player.dir = "up";
-    setSpeech("Эй, слышь! Сюда подошёл! — Даша, отойди, я сам разберусь!", 3.2, "misha", "battle");
+    setSpeech("Эй, слышь! Сюда подошёл! - Даша, отойди, я сам разберусь!", 3.2, "misha", "battle");
     updateQuestPill();
     syncYardScenarioHud();
   }
@@ -5989,7 +6063,7 @@
     if (dash) dash.classList.add("hidden");
     const act = $("btn-map-action");
     if (act) act.classList.remove("is-boss-ult-ready");
-    if ($("action-icon")) $("action-icon").textContent = "❤";
+    if ($("action-icon")) $("action-icon").innerHTML = pxIconHtml("heart");
   }
 
   function syncYardScenarioHud() {
@@ -6011,39 +6085,39 @@
     const pct = Math.max(0, Math.ceil((totalHp / maxHp) * 100));
 
     if (yq.stage === "intro") {
-      $("ss-title").textContent = "🛡️ ПРОВОЖАЕМ ДАШУ • УЛ. МИРА, 18";
-      $("ss-hearts").textContent = "♥♥♥♥♥♥";
+      $("ss-title").textContent = "Двор на ул. Мира, 18";
+      $("ss-hearts").innerHTML = pxHeartsHtml(6, 6);
       $("ss-bar-fill").style.width = "100%";
       $("ss-bar-mid").classList.add("hidden");
       $("ss-quote").textContent = yq.quote;
-      $("ss-ult").textContent = "ЗАЩИТИ ДАШУ!";
+      $("ss-ult").textContent = "Защити Дашу";
       if (dash) dash.classList.add("hidden");
-      if (actIcon) actIcon.textContent = "👊";
-      if (actLabel) actLabel.textContent = "В БОЙ!";
+      if (actIcon) actIcon.innerHTML = pxIconHtml("heart");
+      if (actLabel) actLabel.textContent = "В бой";
     } else if (yq.stage === "fight") {
-      $("ss-title").textContent = yq.wave === 2 ? "🥊 ВОЛНА 2: ГЛАВАРЬ БОРЗЫЙ!" : `🥊 ВОЛНА 1: ГОПНИКИ (${alive.length})`;
-      $("ss-hearts").textContent = "♥".repeat(Math.max(0, yq.hp)) + "♡".repeat(Math.max(0, yq.maxHp - yq.hp));
+      $("ss-title").textContent = yq.wave === 2 ? "Волна 2: главарь" : `Волна 1: двор (${alive.length})`;
+      $("ss-hearts").innerHTML = pxHeartsHtml(yq.hp, yq.maxHp);
       $("ss-bar-fill").style.width = `${pct}%`;
       $("ss-bar-mid").classList.add("hidden");
       $("ss-quote").textContent = yq.quote;
-      $("ss-ult").textContent = yq.ult >= 100 ? "🔥 УЛЬТА ГОТОВА!" : `⚡ ${Math.floor(yq.ult)}%`;
+      $("ss-ult").textContent = yq.ult >= 100 ? "Удар готов" : `${Math.floor(yq.ult)}%`;
       if (dash) dash.classList.remove("hidden");
       if (act) {
         act.classList.add("is-ready");
         act.classList.toggle("is-boss-ult-ready", yq.ult >= 100);
       }
-      if (actIcon) actIcon.textContent = yq.ult >= 100 ? "🔥" : "👊";
-      if (actLabel) actLabel.textContent = yq.ult >= 100 ? "ЗА ДАШУ!" : "УДАР";
+      if (actIcon) actIcon.innerHTML = pxIconHtml(yq.ult >= 100 ? "crown" : "arrow_right");
+      if (actLabel) actLabel.textContent = yq.ult >= 100 ? "За Дашу" : "Удар";
     } else if (yq.stage === "lost") {
-      $("ss-title").textContent = "😤 ГОПНИКИ ТЕБЯ ПОТРЕПАЛИ!";
-      $("ss-hearts").textContent = "♡♡♡♡♡♡";
+      $("ss-title").textContent = "Попробуй ещё раз";
+      $("ss-hearts").innerHTML = pxHeartsHtml(0, 6);
       $("ss-bar-fill").style.width = `${pct}%`;
-      $("ss-quote").textContent = "Даша: «Миша, вставай! Покажи им!»";
-      $("ss-ult").textContent = "ЖМИ РЕВАНШ";
+      $("ss-quote").textContent = "Даша: «Миша, вставай»";
+      $("ss-ult").textContent = "Реванш";
       if (dash) dash.classList.add("hidden");
       if (act) { act.classList.add("is-ready"); act.classList.remove("is-boss-ult-ready"); }
-      if (actIcon) actIcon.textContent = "🔄";
-      if (actLabel) actLabel.textContent = "РЕВАНШ";
+      if (actIcon) actIcon.innerHTML = pxIconHtml("arrow_right");
+      if (actLabel) actLabel.textContent = "Реванш";
     }
   }
 
@@ -6074,7 +6148,7 @@
     const alive = yq.enemies.filter((e) => e.hp > 0);
     if (!alive.length) return;
 
-    // УЛЬТА «ЗА ДАШУ!» — мощная ударная волна по всем гопникам!
+    // УЛЬТА «ЗА ДАШУ!» - мощная ударная волна по всем гопникам!
     if (yq.ult >= 100) {
       yq.ult = 0;
       yq.ultFlash = 0.5;
@@ -6083,7 +6157,7 @@
       state.hitstop = 0.055;
       sqGunshotSfx(true);
       yq.slashes.push({ x: state.player.x, y: state.player.y - 20, ang: 0, r: 96, isUlt: true, life: 0.28 });
-      yq.floats.push({ x: state.player.x, y: state.player.y - 48, text: "🔥 ЗА ДАШУ!!", color: "#ffe066", life: 1.1 });
+      yq.floats.push({ x: state.player.x, y: state.player.y - 48, text: " ЗА ДАШУ!!", color: "#ffe066", life: 1.1 });
       alive.forEach((en) => {
         const d = Math.hypot(en.x - state.player.x, en.y - state.player.y);
         if (d < 220) {
@@ -6185,13 +6259,13 @@
     state.camShake = 7;
     stopYardScenario();
     updateInteriorHud();
-    unlockAchievement("yard_hero", "Защитник Даши 🛡️");
+    unlockAchievement("yard_hero", "Защитник Даши ");
     updateQuestPill();
     for (let k = 0; k < 24; k++) {
       const ang = (Math.PI * 2 * k) / 24;
       state.mapSparks.push({ x: state.player.x, y: state.player.y - 24, vx: Math.cos(ang) * 120, vy: Math.sin(ang) * 90 - 50, col: k % 2 ? "#ff4d6d" : "#ffe066", life: 0.9, heart: k % 3 === 0 });
     }
-    setSpeech("Мой герой!! ❤️ Спасибо, что проводил меня до подъезда №2! Заходи смотреть альбом 2026!", 5.5, "dasha", "love");
+    setSpeech("Мой герой!!  Спасибо, что проводил меня до подъезда №2! Заходи смотреть альбом 2026!", 5.5, "dasha", "love");
   }
 
   function updateYardScenario(dt) {
@@ -6217,8 +6291,8 @@
       yq.timer -= dt;
       if (yq.timer <= 0) {
         yq.stage = "fight";
-        yq.quote = "Бей гопников (Пробел / 👊) и уклоняйся (Shift / 💨)!";
-        setSpeech("Даша, отойди к подъезду — я сам разберусь!", 3, "misha", "battle");
+        yq.quote = "Бей гопников (Пробел / ) и уклоняйся (Shift / )!";
+        setSpeech("Даша, отойди к подъезду - я сам разберусь!", 3, "misha", "battle");
         syncYardScenarioHud();
       }
       return;
@@ -6235,7 +6309,7 @@
     if (yq.hp <= 3 && yq.healCooldown <= 0 && yq.pickups.length === 0) {
       yq.healCooldown = 9;
       yq.pickups.push({ x: 540 + (Math.random() - 0.5) * 180, y: 290 + Math.random() * 120, life: 8 });
-      yq.floats.push({ x: yq.dashaX, y: yq.dashaY - 40, text: "♥ ДЕРЖИСЬ, МИША!", color: "#ff99ac", life: 1.3 });
+      yq.floats.push({ x: yq.dashaX, y: yq.dashaY - 40, text: " ДЕРЖИСЬ, МИША!", color: "#ff99ac", life: 1.3 });
     }
     for (let i = yq.pickups.length - 1; i >= 0; i--) {
       const pk = yq.pickups[i];
@@ -6243,7 +6317,7 @@
       if (Math.hypot(pk.x - state.player.x, pk.y - state.player.y) < 34) {
         yq.hp = Math.min(yq.maxHp, yq.hp + 2);
         yq.ult = Math.min(100, yq.ult + 20);
-        yq.floats.push({ x: pk.x, y: pk.y - 18, text: "+2 ♥ ЛЮБОВЬ ДАШИ!", color: "#7be088", life: 1.1 });
+        yq.floats.push({ x: pk.x, y: pk.y - 18, text: "+2  ЛЮБОВЬ ДАШИ!", color: "#7be088", life: 1.1 });
         sqTone(660, 0.1, "square", 0.05, 990);
         yq.pickups.splice(i, 1);
         syncYardScenarioHud();
@@ -6273,7 +6347,7 @@
       state.damageVignette = 1;
       state.hitstop = 0.035;
       sqTone(140, 0.16, "sawtooth", 0.06, 80);
-      yq.floats.push({ x: state.player.x, y: state.player.y - 36, text: "-1 ♥ ОЙ!", color: "#ff4d6d", life: 0.9 });
+      yq.floats.push({ x: state.player.x, y: state.player.y - 36, text: "-1  ОЙ!", color: "#ff4d6d", life: 0.9 });
       if (yq.hp <= 0) {
         yq.hp = 4;
         yq.invuln = 1.2;
@@ -6284,8 +6358,8 @@
           en.x = Math.max(240, Math.min(840, en.x + Math.cos(a) * 52));
           en.y = Math.max(240, Math.min(500, en.y + Math.sin(a) * 40));
         });
-        yq.floats.push({ x: state.player.x, y: state.player.y - 44, text: "+4 ♥ ВТОРОЕ ДЫХАНИЕ!", color: "#7be088", life: 1.1 });
-        setSpeech("Миша, держись!! ❤️ Я рядом!", 2.5, "dasha", "love");
+        yq.floats.push({ x: state.player.x, y: state.player.y - 44, text: "+4  ВТОРОЕ ДЫХАНИЕ!", color: "#7be088", life: 1.1 });
+        setSpeech("Миша, держись!!  Я рядом!", 2.5, "dasha", "love");
       }
       syncYardScenarioHud();
     }
@@ -6564,7 +6638,7 @@
     CrispText.begin(camX, camY, vw, vh);
     if (state.gymLive) {
       const g = state.gymLive;
-      CrispText.tag(g.x, g.y - 86, `${g.title} • ${g.reps}/${g.goal} (ЖМИ ❤)`, "#ffe07d", "#ffffff");
+      CrispText.tag(g.x, g.y - 86, `${g.title} • ${g.reps}/${g.goal} (ЖМИ )`, "#ffe07d", "#ffffff");
     }
 
     if (Array.isArray(room.labels)) {
@@ -6596,7 +6670,7 @@
             : it.kind === "yard_scenario"
               ? state.gymDone.has("yard_gopniks")
               : state.gymDone.has(it.gameId);
-          CrispText.label(it.x, it.y + 5, completed ? "✓" : "▶", {
+          CrispText.label(it.x, it.y + 5, completed ? "" : "▶", {
             color: completed ? "#d8ffe0" : "#fff8e8",
             size: 12,
             outline: "#17141a",
@@ -6605,14 +6679,14 @@
             CrispText.tag(
               it.x,
               it.y - 24 + bobY,
-              completed ? `${it.shortLabel} ✓` : it.shortLabel,
+              completed ? `${it.shortLabel} ` : it.shortLabel,
               completed ? "#3fb555" : (isNear ? "#ffe07d" : "#ff7b39"),
               "#ffffff"
             );
           }
         } else if (it.kind === "shop_item") {
           const picked = state.story.bag.includes(it.item) || state.story.july >= 2;
-          CrispText.label(it.x, it.y + 5, picked ? "✓" : "▶", {
+          CrispText.label(it.x, it.y + 5, picked ? "" : "▶", {
             color: picked ? "#d8ffe0" : "#fff8e8",
             size: 12,
             outline: "#17141a",
@@ -6621,7 +6695,7 @@
             CrispText.tag(
               it.x,
               it.y - 24 + bobY,
-              picked ? `${it.shortLabel} ✓` : it.shortLabel,
+              picked ? `${it.shortLabel} ` : it.shortLabel,
               picked ? "#3fb555" : (isNear ? "#ffe07d" : "#ff7b39"),
               "#ffffff"
             );
@@ -6629,7 +6703,7 @@
         } else if (it.kind === "shop_pay") {
           const paid = state.story.july >= 2;
           const ready = state.story.bag.includes("soda") && state.story.bag.includes("hrumki");
-          CrispText.label(it.x, it.y + 5, paid ? "✓" : "▶", {
+          CrispText.label(it.x, it.y + 5, paid ? "" : "▶", {
             color: paid ? "#d8ffe0" : "#fff8e8",
             size: 12,
             outline: "#17141a",
@@ -6638,7 +6712,7 @@
             CrispText.tag(
               it.x,
               it.y - 24 + bobY,
-              paid ? `${it.shortLabel} ✓` : it.shortLabel,
+              paid ? `${it.shortLabel} ` : it.shortLabel,
               paid ? "#3fb555" : (ready || isNear ? "#ffe07d" : "#ff7b39"),
               "#ffffff"
             );
@@ -6708,8 +6782,102 @@
     mctx.fillRect(Math.round(state.player.x * sx - 3), Math.round(state.player.y * sy - 3), 6, 6);
   }
 
-  /* -------------------- Плавающий сенсорный джойстик и тап по карте -------------------- */
+  /* -------------------- Экранная крестовина (D-Pad), джойстик и тап по карте -------------------- */
   function bindGamepad() {
+    const dpad = $("touch-dpad");
+    if (dpad) {
+      const dpadBtns = Array.from(dpad.querySelectorAll(".dpad-btn[data-dir]"));
+      let dpadPointerId = null;
+
+      const syncDpadClasses = () => {
+        dpadBtns.forEach((btn) => {
+          const d = btn.getAttribute("data-dir");
+          btn.classList.toggle("is-pressed", Boolean(d && state.input[d]));
+        });
+      };
+
+      const applyDpadPoint = (clientX, clientY) => {
+        let up = false;
+        let down = false;
+        let left = false;
+        let right = false;
+
+        const hit = document.elementFromPoint(clientX, clientY);
+        const btn = hit && hit.closest ? hit.closest("#touch-dpad .dpad-btn[data-dir]") : null;
+        if (btn) {
+          const d = btn.getAttribute("data-dir");
+          if (d === "up") up = true;
+          else if (d === "down") down = true;
+          else if (d === "left") left = true;
+          else if (d === "right") right = true;
+        } else {
+          const rect = dpad.getBoundingClientRect();
+          const cx = rect.left + rect.width * 0.5;
+          const cy = rect.top + rect.height * 0.5;
+          const dx = clientX - cx;
+          const dy = clientY - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist >= 10) {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            right = nx > 0.38;
+            left = nx < -0.38;
+            down = ny > 0.38;
+            up = ny < -0.38;
+          }
+        }
+
+        state.joyVec = null;
+        state.input.up = up;
+        state.input.down = down;
+        state.input.left = left;
+        state.input.right = right;
+        if (up || down || left || right) {
+          state.trail.targetS = null;
+          state.trail.targetOff = null;
+          state.trail.pendingSpot = null;
+          state.trail.pendingSit = null;
+          state.player.target = null;
+          state.player.path = [];
+          state.player.pendingSpot = null;
+        }
+        syncDpadClasses();
+      };
+
+      dpad.addEventListener("pointerdown", (e) => {
+        if (state.screen !== "map") return;
+        e.preventDefault();
+        e.stopPropagation();
+        dpadPointerId = e.pointerId;
+        if (dpad.setPointerCapture) {
+          try { dpad.setPointerCapture(e.pointerId); } catch {}
+        }
+        applyDpadPoint(e.clientX, e.clientY);
+      });
+
+      dpad.addEventListener("pointermove", (e) => {
+        if (dpadPointerId !== e.pointerId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        applyDpadPoint(e.clientX, e.clientY);
+      });
+
+      const releaseDpad = (e) => {
+        if (dpadPointerId !== null && e && e.pointerId !== undefined && e.pointerId !== dpadPointerId) return;
+        dpadPointerId = null;
+        state.input.up = false;
+        state.input.down = false;
+        state.input.left = false;
+        state.input.right = false;
+        syncDpadClasses();
+      };
+
+      dpad.addEventListener("pointerup", releaseDpad);
+      dpad.addEventListener("pointercancel", releaseDpad);
+      dpad.addEventListener("lostpointercapture", releaseDpad);
+      dpad.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
+
     const joyZone = $("joy-zone");
     const joyBase = $("joy-base");
     const joyKnob = $("joy-knob");
@@ -6792,7 +6960,7 @@
       joyZone.addEventListener("pointercancel", endJoy);
     }
 
-    // Тап/клик прямо по канвасу карты — точное масштабирование + A* обход препятствий + автовход!
+    // Тап/клик прямо по канвасу карты - точное масштабирование + A* обход препятствий + автовход!
     $("map-canvas").addEventListener("pointerdown", (e) => {
       if (state.screen !== "map") return;
       if (state.overlayActive || state.storyCutscene) return;
@@ -6900,7 +7068,7 @@
 
     const realPlaces = [
       {
-        tag: "🏫 МЕДВЕДЕВО",
+        tag: " МЕДВЕДЕВО",
         name: "Медведевская гимназия",
         sub: "ул. Лермонтова, 13 • зайти внутрь",
         onClick: () => {
@@ -6910,7 +7078,7 @@
         },
       },
       {
-        tag: "🚌 МАРШРУТ №30",
+        tag: " МАРШРУТ №30",
         name: "Сесть в 30-ю в Медведево",
         sub: "Миша садится → подбираем Дашу → Астрон!",
         onClick: () => {
@@ -6920,7 +7088,7 @@
         },
       },
       {
-        tag: "🏠 ДОМ ДАШИ ❤️",
+        tag: " ДОМ ДАШИ ",
         name: "ул. Мира, 18 (Двор)",
         sub: "Проводить Дашу до подъезда (бой с гопниками!)",
         onClick: () => {
@@ -6931,7 +7099,7 @@
         },
       },
       {
-        tag: "💪 ЙОШКАР-ОЛА",
+        tag: " ЙОШКАР-ОЛА",
         name: "Фитнес-клуб «Астрон»",
         sub: "ул. Йывана Кырли, 42А • 5 тренажёров",
         onClick: () => {
@@ -6941,7 +7109,7 @@
         },
       },
       {
-        tag: "📅 АЛЬБОМ 2026",
+        tag: " АЛЬБОМ 2026",
         name: "Календарь (12 месяцев)",
         sub: "Все фотки, голосовые и даты 2026",
         onClick: () => {
@@ -7280,7 +7448,7 @@
     $("cal-month-title").innerHTML = `${month.name} <span class="cal-year">${year}</span>`;
     $("cal-subtitle").textContent = month.subtitle || "";
     if (month.place) {
-      $("cal-place-tag").textContent = `📍 ${month.place}`;
+      $("cal-place-tag").textContent = ` ${month.place}`;
       $("cal-place-tag").classList.remove("hidden");
     } else {
       $("cal-place-tag").classList.add("hidden");
@@ -7304,7 +7472,7 @@
     const emptyNote = $("cal-empty-note");
     if (emptyNote) {
       if (!memories.length) {
-        emptyNote.textContent = "Наша переписка в этом альбоме начинается с марта ❤️";
+        emptyNote.textContent = "Наша переписка в этом альбоме начинается с марта ";
         emptyNote.classList.remove("hidden");
       } else {
         emptyNote.classList.add("hidden");
@@ -7367,7 +7535,7 @@
         ? `<span class="cell-multi-tag">×${dayMems.length}</span>`
         : "";
       const viewedRibbon = allViewed
-        ? `<span class="cell-viewed-ribbon">✓ ПРОСМОТРЕНО</span>`
+        ? `<span class="cell-viewed-ribbon"> ПРОСМОТРЕНО</span>`
         : "";
       cell.innerHTML = `
         <div class="cell-top">
@@ -7440,7 +7608,7 @@
   }
 
   function updateVoiceVisual() {
-    $("btn-voice-play").textContent = state.voicePlaying ? "❚❚" : "▶";
+    $("btn-voice-play").innerHTML = state.voicePlaying ? "||" : pxIconHtml("arrow_right");
     const dur = voiceAudio.duration || 0;
     const cur = voiceAudio.currentTime || 0;
     const pct = dur > 0 ? cur / dur : 0;
@@ -7460,14 +7628,14 @@
   function stopVoice() {
     voiceAudio.pause();
     state.voicePlaying = false;
-    $("btn-voice-play").textContent = "▶";
+    $("btn-voice-play").innerHTML = pxIconHtml("arrow_right");
   }
 
   $("btn-voice-play").addEventListener("click", () => {
     const month = DATA.months[state.currentMonthIdx];
     const src = resolveMediaSrc(month.voice && month.voice.src);
     if (!src) {
-      $("voice-hint").textContent = "Голосовое ещё не добавлено — добавь его в редакторе ✎";
+      $("voice-hint").textContent = "Голосовое ещё не добавлено - добавь его в редакторе ";
       return;
     }
     $("voice-hint").textContent = "";
@@ -7533,9 +7701,9 @@
       vidCtrl.classList.remove("hidden");
       memVideo.loop = !!mem.isCircle;
       memVideo.src = src;
-      $("btn-vid-play").textContent = "▶";
+      $("btn-vid-play").innerHTML = pxIconHtml("arrow_right");
       if (mem.isCircle) {
-        memVideo.play().then(() => { $("btn-vid-play").textContent = "❚❚"; }).catch(() => {});
+        memVideo.play().then(() => { $("btn-vid-play").textContent = "||"; }).catch(() => {});
       }
     } else {
       memVideo.classList.add("hidden");
@@ -7562,7 +7730,7 @@
     if (state.screen === "calendar") renderCalendar(state.currentMonthIdx);
     const { total, viewed } = getStats();
     if (total > 0 && viewed >= total) {
-      unlockAchievement("memory_keeper", "Хранители 2026 📸");
+      unlockAchievement("memory_keeper", "Хранители 2026 ");
     }
     applyMetaUI();
   }
@@ -7603,17 +7771,17 @@
 
   $("btn-vid-play").addEventListener("click", () => {
     if (memVideo.paused) {
-      memVideo.play().then(() => { $("btn-vid-play").textContent = "❚❚"; }).catch(() => {});
+      memVideo.play().then(() => { $("btn-vid-play").textContent = "||"; }).catch(() => {});
     } else {
       memVideo.pause();
-      $("btn-vid-play").textContent = "▶";
+      $("btn-vid-play").innerHTML = pxIconHtml("arrow_right");
     }
   });
   memVideo.addEventListener("click", () => $("btn-vid-play").click());
-  memVideo.addEventListener("ended", () => { $("btn-vid-play").textContent = "▶"; });
+  memVideo.addEventListener("ended", () => { $("btn-vid-play").innerHTML = pxIconHtml("arrow_right"); });
   $("btn-vid-mute").addEventListener("click", () => {
     memVideo.muted = !memVideo.muted;
-    $("btn-vid-mute").textContent = memVideo.muted ? "🔇" : "🔊";
+    $("btn-vid-mute").innerHTML = pxIconHtml(memVideo.muted ? "sound_off" : "sound_on");
   });
   $("btn-vid-fs").addEventListener("click", () => {
     if (memVideo.requestFullscreen) memVideo.requestFullscreen();
@@ -7659,7 +7827,7 @@
       ...(DATA.extraPhotos || []).filter((p) => p && p.src).map((p) => ({ ...p, type: "photo", monthIndex: -1 })),
     ];
     if (!photos.length) {
-      stage.innerHTML = `<p style="color:#fff;text-align:center;margin-top:30vh;font-size:24px;">Добавь фото в месяцы, чтобы собрать сердце ❤️</p>`;
+      stage.innerHTML = `<p style="color:#fff;text-align:center;margin-top:30vh;font-size:24px;">Добавь фото в месяцы, чтобы собрать сердце </p>`;
       return;
     }
 
@@ -7922,7 +8090,7 @@
         const c = drag.card;
         c.classList.remove("is-dragging");
         if (drag.moved) {
-          // Закрепляем карточку на новом месте — назад в сердце она больше не прыгнет!
+          // Закрепляем карточку на новом месте - назад в сердце она больше не прыгнет!
           const stage = $("heart-stage");
           const sw = (stage && stage.clientWidth) || window.innerWidth;
           const sh = (stage && stage.clientHeight) || window.innerHeight * 0.7;
@@ -8232,7 +8400,7 @@
     else if (e.key === "ArrowRight" || k === "d" || k === "в") state.input.right = false;
   });
 
-  /* ==================== ВСТРОЕННЫЙ РЕДАКТОР ✎ ==================== */
+  /* ==================== ВСТРОЕННЫЙ РЕДАКТОР  ==================== */
   let editorMonthIdx = 0;
 
   function openEditor() {
@@ -8369,7 +8537,7 @@
         <div class="ed-mem-row-2">
           <label class="ed-field">
             <span>Стикер (необязательно)</span>
-            <input type="text" value="${escapeHtml(mem.badge || "")}" placeholder="Например: 14 февраля ❤️" data-k="badge" />
+            <input type="text" value="${escapeHtml(mem.badge || "")}" placeholder="Например: 14 февраля " data-k="badge" />
           </label>
           <label class="ed-field">
             <span>Цвет</span>
@@ -8440,7 +8608,7 @@
   }
 
   $("btn-ed-download").addEventListener("click", () => {
-    const content = `/* ==========================================================================\n   data.js — Сгенерировано встроенным редактором\n   ========================================================================== */\nwindow.LOVE_DATA = ${JSON.stringify(DATA, null, 2)};\n`;
+    const content = `/* ==========================================================================\n   data.js - Сгенерировано встроенным редактором\n   ========================================================================== */\nwindow.LOVE_DATA = ${JSON.stringify(DATA, null, 2)};\n`;
     const blob = new Blob([content], { type: "application/javascript;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -8480,6 +8648,9 @@
   // Отладочные диплинки (?story=reset|all&touch=1&screen=map|calendar|finale&month=N&s=S&mem=ID&interior=gym|school|dasha_house|kb_shop&ix=X&iy=Y)
   (function applyDeepLink() {
     const q = new URLSearchParams(window.location.search);
+    if (document.fonts && document.fonts.load) {
+      document.fonts.load('16px "MinecraftPixel"').catch(() => {});
+    }
     if (q.get("touch") === "1") {
       document.documentElement.classList.add("force-touch");
     }

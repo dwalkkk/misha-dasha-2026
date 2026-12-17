@@ -666,6 +666,7 @@
   const thumbImages = new Map();
   let spots = [];
   let decorItems = [];
+  let obstacles = [];
   let storyPoints = { flowers: [], octLamps: [], juneBench: null, julyBench: null, bonya: null, sepHome: null };
   let initialized = false;
 
@@ -691,6 +692,7 @@
   function buildSpotsAndDecor(data) {
     spots = [];
     decorItems = [];
+    obstacles = [];
     const months = (data && data.months) || [];
 
     // 1. 12 сундуков-глав (всегда в безопасной зоне 160..H-125, чтобы опушка не перекрывала)
@@ -1184,6 +1186,60 @@
       if (Math.abs(dy - yAtX(dx)) < 85 || Math.hypot(dx - finX, dy - finTrailY) < 130) continue;
       decorItems.push({ kind: k % 3 === 0 ? "snow_mound" : "pine", x: dx, y: dy, s: k % 3 === 0 ? 2 : 3, season: "winter" });
     }
+
+    // 10. Твёрдые AABB-коллайдеры для всех зданий, домов, башен, прудов, беседок, остановок, сундуков и лавочек
+    const addObs = (x0, y0, x1, y1, kind) => {
+      let cy0 = Math.round(y0);
+      let cy1 = Math.round(y1);
+      const mx = (x0 + x1) * 0.5;
+      const ty = yAtX(mx);
+      // Ни один коллайдер не должен перекрывать центральную полосу тропинки (±30px)
+      if ((cy0 + cy1) * 0.5 < ty) {
+        cy1 = Math.min(cy1, Math.round(ty - 30));
+      } else {
+        cy0 = Math.max(cy0, Math.round(ty + 30));
+      }
+      if (x1 - x0 < 10 || cy1 - cy0 < 8) return;
+      obstacles.push({ x0: Math.round(x0), y0: cy0, x1: Math.round(x1), y1: cy1, kind });
+    };
+
+    spots.forEach((sp) => {
+      if (sp.kind === "building") {
+        let hw = 112;
+        let hUp = 82;
+        if (sp.landmark === "school") { hw = 132; hUp = 86; }
+        else if (sp.landmark === "dasha_house") { hw = 136; hUp = 88; }
+        else if (sp.landmark === "gym") { hw = 122; hUp = 84; }
+        else if (sp.landmark === "kb_shop") { hw = 104; hUp = 84; }
+        addObs(sp.x - hw, sp.y - hUp, sp.x + hw, sp.y - 2, "building");
+      } else if (sp.kind === "chest") {
+        addObs(sp.x - 18, sp.y - 22, sp.x + 18, sp.y - 4, "chest");
+      }
+    });
+
+    const isStoryBench = (it) => (
+      (storyPoints.juneBench && Math.hypot(it.x - storyPoints.juneBench.x, it.y - storyPoints.juneBench.y) < 26)
+      || (storyPoints.julyBench && Math.hypot(it.x - storyPoints.julyBench.x, it.y - storyPoints.julyBench.y) < 26)
+    );
+
+    decorItems.forEach((it) => {
+      const sc = it.s || 2;
+      if (it.kind === "house") {
+        addObs(it.x - 15 * sc, it.y - 17 * sc, it.x + 15 * sc, it.y - 2, "house");
+      } else if (it.kind === "yasnaya_tower") {
+        addObs(it.x - 24 * sc, it.y - 32 * sc, it.x + 24 * sc, it.y - 2, "tower");
+      } else if (it.kind === "pond") {
+        addObs(it.x - 28 * sc, it.y - 14 * sc, it.x + 28 * sc, it.y + 11 * sc, "pond");
+      } else if (it.kind === "playground") {
+        addObs(it.x - 24 * sc, it.y - 16 * sc, it.x + 24 * sc, it.y - 2, "playground");
+      } else if (it.kind === "pergola") {
+        addObs(it.x - 20 * sc, it.y - 12 * sc, it.x + 20 * sc, it.y - 2, "pergola");
+      } else if (it.kind === "bus_stop") {
+        addObs(it.x - 17 * sc, it.y - 12 * sc, it.x + 17 * sc, it.y - 2, "bus_stop");
+      } else if ((it.kind === "bench" || it.kind === "boulevard_bench") && !isStoryBench(it)) {
+        addObs(it.x - 10 * sc, it.y - 6 * sc, it.x + 10 * sc, it.y - 1, "bench");
+      }
+    });
 
     initialized = true;
   }
@@ -1843,6 +1899,10 @@
     get storyPoints() {
       if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
       return storyPoints;
+    },
+    getObstacles() {
+      if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
+      return obstacles;
     },
     init(data) {
       for (let i = 0; i < chunkCache.length; i++) chunkCache[i] = null;

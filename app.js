@@ -103,7 +103,7 @@
     car: null,
     swing: null,
     gymLive: null,
-    trailCar: { s: null, off: 72, driving: false, col: "#c23b4a", facingLeft: false, dir8: 0 },
+    trailCar: { s: null, off: 72, driving: false, col: "#c23b4a", facingLeft: false, dir8: 0, vx: 0, vy: 0, wheelPhase: 0, brake: false, hornPulse: 0, exhaustT: 0 },
 
     // Состояние тропинки 2026 (стиль референс-видео)
     trail: {
@@ -2450,8 +2450,13 @@
 
   function trailCarPos() {
     const car = ensureTrailCar();
+    if (typeof car.x === "number" && typeof car.y === "number") {
+      return { x: car.x, y: car.y };
+    }
     const { pt, nx, ny } = trailNormalAt(car.s);
-    return { x: pt.x + nx * car.off, y: pt.y + ny * car.off };
+    car.x = pt.x + nx * car.off;
+    car.y = pt.y + ny * car.off;
+    return { x: car.x, y: car.y };
   }
 
   /* ==================== СЛЕДЫ БОТИНОК (снег / земля) И ШИН ==================== */
@@ -2487,30 +2492,73 @@
     if (state.trailPrints.length > 220) state.trailPrints.splice(0, state.trailPrints.length - 220);
   }
 
-  let tireTrackT = 0;
-  function addTireTracks(p, surface, dxw, dyw, dt) {
-    const kind = printKindFor(surface);
-    if (!kind) return;
-    tireTrackT += dt;
-    if (tireTrackT < 0.04 || Math.hypot(dxw, dyw) < 0.5) return;
-    tireTrackT = 0;
-    state.trailPrints = state.trailPrints || [];
-    const now = performance.now() / 1000;
-    const dlen = Math.hypot(dxw, dyw) || 1;
-    const pxN = -dyw / dlen;
-    const pyN = dxw / dlen;
-    [-12, 12].forEach((side) => {
-      state.trailPrints.push({
-        x: Math.round((p.x + pxN * side) / 2) * 2,
-        y: Math.round((p.y + 2 + pyN * side) / 2) * 2,
-        horiz: Math.abs(dxw) >= Math.abs(dyw),
-        flip: false,
-        kind: kind === "snow" ? "tire_snow" : "tire_dirt",
-        born: now,
-        life: kind === "snow" ? 12 : 7,
+  function resolveTrailObstacles(candX, candY, oldX, oldY, hw, hh) {
+    const TW = window.TrailWorld;
+    if (!TW || typeof TW.getObstacles !== "function") return { x: candX, y: candY };
+    const obs = TW.getObstacles();
+    if (!obs || !obs.length) return { x: candX, y: candY };
+    const hits = (x, y) => {
+      for (let i = 0; i < obs.length; i++) {
+        const b = obs[i];
+        if (x + hw > b.x0 && x - hw < b.x1 && y + hh > b.y0 && y - hh < b.y1) return true;
+      }
+      return false;
+    };
+    if (!hits(candX, candY)) return { x: candX, y: candY };
+    // Если уже были внутри препятствия (например, после старого сейва) — позволяем выйти наружу
+    if (hits(oldX, oldY)) {
+      return { x: candX, y: candY };
+    }
+    if (!hits(candX, oldY)) return { x: candX, y: oldY };
+    if (!hits(oldX, candY)) return { x: oldX, y: candY };
+    return { x: oldX, y: oldY };
+  }
+
+  function spawnCarPuffs(x, y, dir8, speed, season, dt, carObj) {
+    const ang = ((dir8 || 0) * Math.PI) / 4;
+    const bx = -Math.cos(ang);
+    const by = -Math.sin(ang);
+    carObj.exhaustT = (carObj.exhaustT || 0) + dt;
+    const exInterval = speed > 60 ? 0.075 : 0.24;
+    if (carObj.exhaustT >= exInterval) {
+      carObj.exhaustT = 0;
+      const exX = x + bx * 26 + (Math.random() - 0.5) * 4;
+      const exY = y + by * 14 - 4 + (Math.random() - 0.5) * 3;
+      state.mapSparks.push({
+        x: exX,
+        y: exY,
+        vx: bx * (22 + speed * 0.12) + (Math.random() - 0.5) * 14,
+        vy: by * (14 + speed * 0.08) - 14 - Math.random() * 10,
+        col: speed > 140 ? "rgba(232, 238, 248, 0.72)" : "rgba(205, 212, 224, 0.58)",
+        life: 0.42 + Math.random() * 0.24,
+        gravity: -16,
+        size: speed > 140 ? 6 : 4,
       });
-    });
-    if (state.trailPrints.length > 260) state.trailPrints.splice(0, state.trailPrints.length - 260);
+      // Лёгкая пыль или снежный вихрь из-под колёс на скорости (без квадратных следов шин!)
+      if (speed > 130) {
+        const isWin = season === "winter";
+        const dustCol = isWin
+          ? (Math.random() > 0.4 ? "rgba(238, 246, 255, 0.82)" : "rgba(196, 218, 245, 0.72)")
+          : (Math.random() > 0.4 ? "rgba(218, 198, 162, 0.65)" : "rgba(186, 162, 128, 0.55)");
+        [-10, 10].forEach((side) => {
+          state.mapSparks.push({
+            x: x + bx * 18 - by * side,
+            y: y + by * 10 + bx * side + 2,
+            vx: bx * (30 + Math.random() * 24) + (Math.random() - 0.5) * 18,
+            vy: by * (20 + Math.random() * 16) - 10 - Math.random() * 12,
+            col: dustCol,
+            life: 0.34 + Math.random() * 0.20,
+            gravity: 14,
+            size: 4,
+          });
+        });
+      }
+      if (state.mapSparks.length > 140) state.mapSparks.splice(0, state.mapSparks.length - 140);
+    }
+  }
+
+  function addTireTracks() {
+    // Отключено: вместо прямоугольных блоков шин используются живые облачка выхлопа и пыли/снега
   }
 
   // Пиксельный отпечаток ботинка: подошва + каблук (по направлению шага)
@@ -2572,10 +2620,17 @@
     const car = ensureTrailCar();
     const tr = state.trail;
     if (!car.driving) {
+      const cp = trailCarPos();
       car.driving = true;
+      car.vx = 0;
+      car.vy = 0;
+      car.brake = false;
+      car.hornPulse = 1;
       state.emote = null;
       tr.s = car.s;
       tr.off = car.off;
+      state.player.x = cp.x;
+      state.player.y = cp.y;
       tr.targetS = null;
       tr.targetOff = null;
       playSfx("horn");
@@ -2583,8 +2638,16 @@
       Sfx.startEngine();
     } else {
       car.driving = false;
+      car.vx = 0;
+      car.vy = 0;
+      car.brake = false;
       car.s = tr.s;
       car.off = tr.off;
+      car.x = state.player.x;
+      car.y = state.player.y;
+      const exitPos = resolveTrailObstacles(car.x, car.y + 30, car.x, car.y, 14, 9);
+      state.player.x = exitPos.x;
+      state.player.y = exitPos.y;
       Sfx.stopEngine();
       setSpeech("Припарковались  Пойдём дальше пешком ", 3, "dasha", "happy");
     }
@@ -2855,11 +2918,6 @@
 
     const oldX = p.x;
     const oldY = p.y;
-    const curPt = TW.pointAt(tr.s);
-    const tx = Math.cos(curPt.angle);
-    const ty = Math.sin(curPt.angle);
-    const nx = -ty;
-    const ny = tx;
 
     // 2D-вектор ввода: аналоговый джойстик ИЛИ клавиатура WASD/стрелки
     let vx = 0;
@@ -2878,25 +2936,78 @@
     }
 
     const vLen = Math.hypot(vx, vy);
-    const vDotT = vx * tx + vy * ty;
-    const vDotN = vx * nx + vy * ny;
     const driving = state.trailCar.driving;
-    const moveSpeed = driving ? TRAIL_CAR_SPEED : TRAIL_SPEED;
+    const tcar = state.trailCar;
+    const offYMax = TW.H - 85;
+    let usedManualMove = false;
 
-    if (vLen > 0.05) {
-      state.emote = null;
-      tr.targetS = null;
-      tr.pendingSpot = null;
-      tr.pendingSit = null;
-      tr.targetOff = null;
-      const ds = vDotT * moveSpeed * dt;
-      let doff = vDotN * (driving ? TRAIL_SPEED * 1.3 : TRAIL_SPEED) * dt;
-      if (doff !== 0 && Math.sign(doff) === Math.sign(tr.off) && Math.abs(tr.off) > TRAIL_FREE_OFF) {
-        const over = (Math.abs(tr.off) - TRAIL_FREE_OFF) / (TRAIL_MAX_OFF - TRAIL_FREE_OFF);
-        doff *= Math.max(0, 1 - over);
+    if (driving) {
+      tcar.hornPulse = Math.max(0, (tcar.hornPulse || 0) - dt * 2.2);
+    }
+
+    if (vLen > 0.05 || (driving && Math.hypot(tcar.vx || 0, tcar.vy || 0) > 6 && tr.targetS == null)) {
+      usedManualMove = true;
+      if (vLen > 0.05) {
+        state.emote = null;
+        tr.targetS = null;
+        tr.pendingSpot = null;
+        tr.pendingSit = null;
+        tr.targetOff = null;
       }
-      tr.s = Math.max(80, Math.min(TW.length - 40, tr.s + ds));
-      tr.off = Math.max(-TRAIL_MAX_OFF, Math.min(TRAIL_MAX_OFF, tr.off + doff));
+
+      let candX = oldX;
+      let candY = oldY;
+      if (driving) {
+        // Честное 2D-управление машиной в экранных координатах (вверх/вниз едет строго ровно без диагонального увода!)
+        const tvx = vLen > 0.05 ? vx * TRAIL_CAR_SPEED : 0;
+        const tvy = vLen > 0.05 ? vy * TRAIL_CAR_SPEED : 0;
+        const accel = vLen > 0.05 ? Math.min(1, dt * 8.5) : Math.min(1, dt * 7.0);
+        const prevSpd = Math.hypot(tcar.vx || 0, tcar.vy || 0);
+        tcar.brake = (vLen <= 0.05 && prevSpd > 20)
+          || (vLen > 0.05 && prevSpd > 70 && ((tcar.vx || 0) * vx + (tcar.vy || 0) * vy) < -15);
+        tcar.vx = (tcar.vx || 0) + (tvx - (tcar.vx || 0)) * accel;
+        tcar.vy = (tcar.vy || 0) + (tvy - (tcar.vy || 0)) * accel;
+        if (Math.hypot(tcar.vx, tcar.vy) < 4 && vLen <= 0.05) {
+          tcar.vx = 0;
+          tcar.vy = 0;
+        }
+        candX = oldX + tcar.vx * dt;
+        candY = oldY + tcar.vy * dt;
+      } else {
+        candX = oldX + vx * TRAIL_SPEED * dt;
+        candY = oldY + vy * TRAIL_SPEED * dt;
+      }
+
+      candX = Math.max(80, Math.min(TW.W - 80, candX));
+      candY = Math.max(TRAIL_OFF_Y_MIN, Math.min(offYMax, candY));
+
+      // Твёрдые коллизии со всеми домами, зданиями, сундуками, прудом и лавочками (со скольжением вдоль стен!)
+      const res = resolveTrailObstacles(candX, candY, oldX, oldY, driving ? 26 : 14, driving ? 12 : 9);
+      candX = res.x;
+      candY = res.y;
+      if (driving) {
+        if (Math.abs(candX - (oldX + tcar.vx * dt)) > 1) tcar.vx *= 0.2;
+        if (Math.abs(candY - (oldY + tcar.vy * dt)) > 1) tcar.vy *= 0.2;
+      }
+
+      // Проецируем на коридор тропинки ±100px без искажения прямого движения внутри свободной зоны
+      const ns = Math.max(80, Math.min(TW.length - 40, TW.nearestS(candX, candY)));
+      const npt = TW.pointAt(ns);
+      const nnx = -Math.sin(npt.angle);
+      const nny = Math.cos(npt.angle);
+      let noff = (candX - npt.x) * nnx + (candY - npt.y) * nny;
+      if (Math.abs(noff) > TRAIL_MAX_OFF) {
+        noff = Math.sign(noff) * TRAIL_MAX_OFF;
+        const clampedX = Math.max(80, Math.min(TW.W - 80, npt.x + nnx * noff));
+        const clampedY = Math.max(TRAIL_OFF_Y_MIN, Math.min(offYMax, npt.y + nny * noff));
+        const res2 = resolveTrailObstacles(clampedX, clampedY, oldX, oldY, driving ? 26 : 14, driving ? 12 : 9);
+        candX = res2.x;
+        candY = res2.y;
+      }
+      tr.s = ns;
+      tr.off = noff;
+      p.x = candX;
+      p.y = candY;
     } else if (tr.targetS != null) {
       const diff = tr.targetS - tr.s;
       const step = tr.walkSpeed * dt;
@@ -2934,12 +3045,17 @@
           openTrailSpot(arriveSpot);
         }
       }
+      const pt = TW.pointAt(tr.s);
+      const nnx = -Math.sin(pt.angle);
+      const nny = Math.cos(pt.angle);
+      p.x = pt.x + nnx * tr.off;
+      p.y = Math.max(TRAIL_OFF_Y_MIN, Math.min(offYMax, pt.y + nny * tr.off));
     }
 
-    // Свободная зона ±75px без притяжения; при пересечении 75px (в коридоре 75..100px) мягко возвращает к отметке 75px
+    // Мягкий возврат к отметке ±75px только когда игрок отпустил клавиши (не уводит машину вбок при езде!)
     if (
-      Math.abs(tr.off) > TRAIL_FREE_OFF
-      && (vLen <= 0.05 || vDotN * Math.sign(tr.off) < 0.2)
+      !usedManualMove
+      && Math.abs(tr.off) > TRAIL_FREE_OFF
       && tr.targetOff == null
       && !state.storyCutscene
     ) {
@@ -2948,22 +3064,24 @@
       const k = driving ? 1.4 : TRAIL_SPRING * 1.6;
       tr.off -= excess * Math.min(1, k * dt);
       if (Math.abs(tr.off - limit) < 0.35) tr.off = limit;
+      const pt = TW.pointAt(tr.s);
+      const nnx = -Math.sin(pt.angle);
+      const nny = Math.cos(pt.angle);
+      const pullX = pt.x + nnx * tr.off;
+      const pullY = Math.max(TRAIL_OFF_Y_MIN, Math.min(offYMax, pt.y + nny * tr.off));
+      const res = resolveTrailObstacles(pullX, pullY, p.x, p.y, driving ? 26 : 14, driving ? 12 : 9);
+      p.x = res.x;
+      p.y = res.y;
     }
 
-    const pt = TW.pointAt(tr.s);
-    const nnx = -Math.sin(pt.angle);
-    const nny = Math.cos(pt.angle);
-    let px = pt.x + nnx * tr.off;
-    let py = pt.y + nny * tr.off;
-    const offYMax = TW.H - 85;
-    if ((py < TRAIL_OFF_Y_MIN || py > offYMax) && Math.abs(nny) > 0.2) {
-      const clampedY = Math.max(TRAIL_OFF_Y_MIN, Math.min(offYMax, py));
-      tr.off = Math.max(-TRAIL_MAX_OFF, Math.min(TRAIL_MAX_OFF, (clampedY - pt.y) / nny));
-      px = pt.x + nnx * tr.off;
-      py = pt.y + nny * tr.off;
+    // Если не было движения — синхронизируем стартовую точку один раз без дёрганий
+    if (!usedManualMove && tr.targetS == null && (p.x === 0 && p.y === 0)) {
+      const pt = TW.pointAt(tr.s);
+      const nnx = -Math.sin(pt.angle);
+      const nny = Math.cos(pt.angle);
+      p.x = pt.x + nnx * tr.off;
+      p.y = Math.max(TRAIL_OFF_Y_MIN, Math.min(offYMax, pt.y + nny * tr.off));
     }
-    p.x = px;
-    p.y = py;
 
     // Сюжетные авто-триггеры на тропе: март (цветочки), июль (жажда газявы), октябрь (4 фонаря)
     const spPts = TW.storyPoints;
@@ -3045,32 +3163,51 @@
 
     const dxw = p.x - oldX;
     const dyw = p.y - oldY;
+    const movedDist = Math.hypot(dxw, dyw);
     if (driving) {
-      if (Math.abs(dxw) > 0.3) state.trailCar.facingLeft = dxw < 0;
-      if (Math.hypot(dxw, dyw) > 0.35) state.trailCar.dir8 = vecToDir8(dxw, dyw, state.trailCar.dir8);
-      Sfx.setEngineSpeed(Math.min(1, Math.hypot(dxw, dyw) / Math.max(0.001, TRAIL_CAR_SPEED * dt)));
-    }
-    if (Math.hypot(dxw, dyw) > 0.4 * dt * 60) {
-      p.dir = Math.abs(dyw) > Math.abs(dxw) * 1.1
-        ? (dyw < 0 ? "up" : "down")
-        : (dxw < 0 ? "left" : "right");
-      p.facingLeft = p.dir === "left";
-      p.walkTimer += dt;
-      if (p.walkTimer >= 0.11) {
-        p.walkTimer = 0;
-        p.frame = (p.frame % 4) + 1;
-        if (!driving && (p.frame === 1 || p.frame === 3)) {
-          const surf = trailSurfaceAt(p.x, p.y, tr.off);
-          Sfx.step(surf);
-          addTrailFootprints(p, surf, dxw, dyw);
-        }
+      const carSpd = Math.hypot(tcar.vx || 0, tcar.vy || 0);
+      if (vLen > 0.05) {
+        if (Math.abs(vx) > 0.15) tcar.facingLeft = vx < 0;
+        tcar.dir8 = vecToDir8(vx, vy, tcar.dir8);
+      } else if (movedDist > 0.35) {
+        if (Math.abs(dxw) > 0.3) tcar.facingLeft = dxw < 0;
+        tcar.dir8 = vecToDir8(dxw, dyw, tcar.dir8);
       }
-      if (driving) addTireTracks(p, trailSurfaceAt(p.x, p.y, tr.off), dxw, dyw, dt);
-      state.idleTime = 0;
-      const nowTs = performance.now();
-      if (nowTs - lastTrailSaveTs > 1000) {
-        lastTrailSaveTs = nowTs;
-        saveTrailState();
+      tcar.wheelPhase = (tcar.wheelPhase || 0) + (movedDist / Math.max(0.001, dt)) * dt * 0.14;
+      Sfx.setEngineSpeed(Math.min(1, carSpd / Math.max(1, TRAIL_CAR_SPEED)));
+      spawnCarPuffs(p.x, p.y, tcar.dir8 || 0, carSpd, TW.seasonAt(p.x), dt, tcar);
+    }
+    const isMoving = movedDist > 0.35 * dt * 60;
+    if (isMoving || (!driving && vLen > 0.05)) {
+      if (vLen > 0.05) {
+        p.dir = Math.abs(vy) > Math.abs(vx) * 1.05
+          ? (vy < 0 ? "up" : "down")
+          : (vx < 0 ? "left" : "right");
+      } else if (isMoving) {
+        p.dir = Math.abs(dyw) > Math.abs(dxw) * 1.1
+          ? (dyw < 0 ? "up" : "down")
+          : (dxw < 0 ? "left" : "right");
+      }
+      p.facingLeft = p.dir === "left";
+      if (isMoving) {
+        p.walkTimer += dt;
+        if (p.walkTimer >= 0.115) {
+          p.walkTimer = 0;
+          p.frame = (p.frame % 4) + 1;
+          if (!driving && (p.frame === 1 || p.frame === 3)) {
+            const surf = trailSurfaceAt(p.x, p.y, tr.off);
+            Sfx.step(surf);
+            addTrailFootprints(p, surf, dxw, dyw);
+          }
+        }
+        state.idleTime = 0;
+        const nowTs = performance.now();
+        if (nowTs - lastTrailSaveTs > 1000) {
+          lastTrailSaveTs = nowTs;
+          saveTrailState();
+        }
+      } else if (p.frame !== 0) {
+        p.frame = 0;
       }
     } else {
       if (p.frame !== 0) {
@@ -3194,16 +3331,23 @@
         x: state.player.x,
         y: state.player.y + 4,
         draw: (c) => {
-          const bob = state.player.frame !== 0 ? (Math.floor(t * 18) % 2) * 2 : 0;
           const cx = Math.round(state.player.x / 2) * 2;
-          const cy = Math.round(state.player.y / 2) * 2 - bob;
+          const cy = Math.round(state.player.y / 2) * 2;
           const isWin = TW.seasonAt(state.player.x) === "winter";
+          const carSpd = Math.hypot(tcar.vx || 0, tcar.vy || 0);
           if (S.drawCar8) {
-            S.drawCar8(c, cx, cy, 2.4, tcar.col, tcar.dir8 || 0, { snow: isWin, people: true });
+            S.drawCar8(c, cx, cy, 2.4, tcar.col, tcar.dir8 || 0, {
+              snow: isWin,
+              people: true,
+              moving: carSpd > 14,
+              wheelPhase: tcar.wheelPhase || 0,
+              brake: Boolean(tcar.brake),
+              hornPulse: tcar.hornPulse || 0,
+              t,
+            });
           } else {
             S.drawCar(c, cx, cy, 2.4, tcar.col, tcar.facingLeft);
           }
-          S.drawPixelHeart(c, cx - 6, cy - 52 + Math.round(Math.sin(t * 6) * 2), 2, "#ff4d6d", "#ffd0d9");
         },
       });
     } else {
@@ -3235,8 +3379,9 @@
             if (sp.heart && S) {
               S.drawPixelHeart(c, Math.round(sp.x / 2) * 2, Math.round(sp.y / 2) * 2, 2, sp.col, "#ffd0d9");
             } else {
+              const sz = sp.size || 4;
               c.fillStyle = sp.col;
-              c.fillRect(Math.round(sp.x / 2) * 2, Math.round(sp.y / 2) * 2, 4, 4);
+              c.fillRect(Math.round(sp.x / 2) * 2, Math.round(sp.y / 2) * 2, sz, sz);
             }
           });
         },
@@ -4744,7 +4889,7 @@
       : ((state.interior && state.interior.landmark === "dasha_house") ? "winter" : "summer");
     const winter = season === "winter";
     const celebrateHop = state.celebrateTimer > 0 ? Math.round(Math.abs(Math.sin(t * 14)) * 5) * 2 : 0;
-    const bob = (p.frame === 0 ? (Math.sin(t * 3) > 0.3 ? 2 : 0) : 0) + celebrateHop;
+    const bob = celebrateHop;
     const px = Math.round(p.x / 2) * 2;
     const py = Math.round(p.y / 2) * 2;
 
@@ -4760,7 +4905,7 @@
     drawPixelPad(ctx, px, py + 4, Math.round(9.5 * sc), Math.round(2.8 * sc), "rgba(30, 20, 40, 0.30)", "rgba(30, 20, 40, 0.12)");
 
     const dy = Math.round((py - 23 * sc - bob) / 2) * 2;
-    const mishaFrame = p.frame ? ((p.frame + 1) % 4) + 1 : 0;
+    const mishaFrame = p.frame === 0 ? 0 : (p.frame === 1 ? 3 : p.frame === 3 ? 1 : p.frame);
 
     // Обнимашки на месте: объятие, чмок, кружение, бум лбами, сердечки
     if (state.emote) {
@@ -4784,8 +4929,6 @@
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy, sc, p.frame, season, false, dir);
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy, sc, mishaFrame, season, false, dir);
     }
-    // Идём за ручку: маленькие сцепленные кисти 2–3 арт-px продолжением руки
-    drawHoldingHands(ctx, px, dy, sc, season, dir, p.frame);
     window.PixelSprites.drawPixelHeart(ctx, px - 6, dy - 10 + Math.round(Math.sin(t * 4)) * 2, forceIndoor ? 1.5 : 2, "#ff4d6d", "#ffd0d9");
 
     // Пиксельный пар изо рта на морозе!
@@ -5844,6 +5987,8 @@
     const c = yardCar();
     c.vx = 0;
     c.vy = 0;
+    c.brake = false;
+    c.hornPulse = 1;
     state.emote = null;
     clearInputs();
     state.car = c;
@@ -5863,6 +6008,8 @@
     window.__yardCarDriving = false;
     c.vx = 0;
     c.vy = 0;
+    c.brake = false;
+    c.hornPulse = 1;
     Sfx.stopEngine();
     const spots = [[c.x, c.y + 32], [c.x, c.y - 34], [c.x - 52, c.y + 8], [c.x + 52, c.y + 8]];
     let placed = false;
@@ -5916,20 +6063,12 @@
     if (Math.hypot(c.vx, c.vy) > 14) c.dir8 = vecToDir8(c.vx, c.vy, c.dir8);
     else if (il > 0) c.dir8 = vecToDir8(ix, iy, c.dir8);
 
-    // Дрифт: следы шин на снегу при резком повороте на скорости
+    // Анимации машины во дворе: вращение дисков, стоп-огни, выхлоп и снежный вихрь (без квадратных полос!)
     const speed = Math.hypot(c.vx, c.vy);
-    if (speed > 150 && turnDot < 0.55) {
-      state.skids = state.skids || [];
-      state.skids.push({ x: c.x - 18, y: c.y + 2, life: 3 });
-      state.skids.push({ x: c.x + 18, y: c.y + 2, life: 3 });
-      if (state.skids.length > 160) state.skids.splice(0, state.skids.length - 160);
-    }
-    if (state.skids) {
-      for (let i = state.skids.length - 1; i >= 0; i--) {
-        state.skids[i].life -= dt;
-        if (state.skids[i].life <= 0) state.skids.splice(i, 1);
-      }
-    }
+    c.wheelPhase = (c.wheelPhase || 0) + speed * dt * 0.14;
+    c.brake = (il <= 0 && speed > 20) || (il > 0 && speed > 70 && turnDot < 0);
+    c.hornPulse = Math.max(0, (c.hornPulse || 0) - dt * 2.2);
+    spawnCarPuffs(c.x, c.y, c.dir8 || 0, speed, "winter", dt, c);
     state.player.x = c.x;
     state.player.y = c.y;
     state.player.frame = speed > 20 ? 1 : 0;
@@ -5938,7 +6077,7 @@
       const sp = state.mapSparks[i];
       sp.x += sp.vx * dt;
       sp.y += sp.vy * dt;
-      sp.vy += 120 * dt;
+      sp.vy += (sp.gravity != null ? sp.gravity : 120) * dt;
       sp.life -= dt;
       if (sp.life <= 0) state.mapSparks.splice(i, 1);
     }
@@ -6094,17 +6233,19 @@
   function drawYardVehicles(ctx, t) {
     const S = window.PixelSprites;
     const c = yardCar();
-    if (state.skids && state.skids.length) {
-      state.skids.forEach((sk) => {
-        ctx.fillStyle = `rgba(40, 46, 60, ${Math.min(0.5, sk.life * 0.18).toFixed(2)})`;
-        ctx.fillRect(Math.round(sk.x / 2) * 2 - 2, Math.round(sk.y / 2) * 2, 4, 4);
-      });
-    }
-    const bob = state.car && Math.hypot(c.vx, c.vy) > 30 ? (Math.floor(t * 20) % 2) * 2 : 0;
     const cx = Math.round(c.x / 2) * 2;
-    const cy = Math.round(c.y / 2) * 2 - bob;
+    const cy = Math.round(c.y / 2) * 2;
+    const carSpd = Math.hypot(c.vx || 0, c.vy || 0);
     if (S.drawCar8) {
-      S.drawCar8(ctx, cx, cy, 2.2, c.col, c.dir8 != null ? c.dir8 : (c.facingLeft ? 4 : 0), { snow: true, people: Boolean(state.car) });
+      S.drawCar8(ctx, cx, cy, 2.2, c.col, c.dir8 != null ? c.dir8 : (c.facingLeft ? 4 : 0), {
+        snow: true,
+        people: Boolean(state.car),
+        moving: Boolean(state.car) && carSpd > 14,
+        wheelPhase: c.wheelPhase || 0,
+        brake: Boolean(state.car && c.brake),
+        hornPulse: c.hornPulse || 0,
+        t,
+      });
     } else {
       S.drawCar(ctx, cx, cy, 2, c.col, c.facingLeft);
     }
@@ -6712,8 +6853,9 @@
       if (sp.heart && window.PixelSprites) {
         window.PixelSprites.drawPixelHeart(pctx, Math.round(sp.x / 2) * 2, Math.round(sp.y / 2) * 2, 1, sp.col, "#ffd0d9");
       } else {
+        const sz = sp.size || 4;
         pctx.fillStyle = sp.col;
-        pctx.fillRect(Math.round(sp.x / 2) * 2, Math.round(sp.y / 2) * 2, 4, 4);
+        pctx.fillRect(Math.round(sp.x / 2) * 2, Math.round(sp.y / 2) * 2, sz, sz);
       }
     });
 
@@ -8434,7 +8576,12 @@
       }
       else if ((k === "q" || k === "й") && !e.repeat) { e.preventDefault(); startEmote(); }
       else if (/^[1-5]$/.test(e.key) && !e.repeat) { e.preventDefault(); startEmote(parseInt(e.key, 10) - 1); }
-      else if ((k === "h" || k === "р") && (state.car || state.trailCar.driving)) { e.preventDefault(); playSfx("horn"); }
+      else if ((k === "h" || k === "р") && (state.car || state.trailCar.driving)) {
+        e.preventDefault();
+        if (state.car) state.car.hornPulse = 1;
+        if (state.trailCar.driving) state.trailCar.hornPulse = 1;
+        playSfx("horn");
+      }
       else if (e.key === "Enter" || e.key === " " || k === "e" || k === "у") {
         if (state.dialogueSeq) { e.preventDefault(); advanceDialogueSeq(); }
         else if (state.schoolQuest) { e.preventDefault(); schoolScenarioAction(); }
@@ -8842,5 +8989,17 @@
         }
       }
     }
+    window.__mdState = () => ({
+      px: state.player.x,
+      py: state.player.y,
+      dir: state.player.dir,
+      frame: state.player.frame,
+      driving: state.trailCar.driving,
+      dir8: state.trailCar.dir8,
+      sparks: state.mapSparks.length,
+      tirePrints: (state.trailPrints || []).filter((p) => p.kind === "tire_snow" || p.kind === "tire_dirt").length,
+      near: state.nearSpot ? state.nearSpot.id : null,
+      toggleCar: toggleTrailCar,
+    });
   })();
 })();

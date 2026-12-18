@@ -1168,16 +1168,22 @@ html.force-touch .lawn-btn {
   font-size: 8px;
 }
 
-/* При открытом сюжетном RPG-диалоге (пролог/кат-сцены) скрываем всплывающую карточку #map-prompt */
+/* При открытом любом RPG-диалоге скрываем всплывающую карточку #map-prompt и клавиатурную подсказку */
+body.dialogue-open #map-prompt,
 body.dialogue-seq-open #map-prompt {
   display: none !important;
 }
 
-/* 16-битный RPG-диалог с портретом */
+body.dialogue-open #gamepad-hint {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 16-битный RPG-диалог: прижат к нижнему краю экрана, не перекрывает персонажей */
 .rpg-dialogue {
   position: absolute;
   left: 50%;
-  bottom: calc(env(safe-area-inset-bottom) + 132px);
+  bottom: calc(env(safe-area-inset-bottom) + 18px);
   transform: translateX(-50%);
   z-index: 14;
   width: min(560px, calc(100% - 260px));
@@ -1194,6 +1200,10 @@ body.dialogue-seq-open #map-prompt {
   text-align: left;
   cursor: pointer;
   animation: dialogueIn 0.18s ease-out;
+}
+
+.app.on-trail .rpg-dialogue {
+  bottom: calc(env(safe-area-inset-bottom) + 72px);
 }
 
 @keyframes dialogueIn {
@@ -2788,17 +2798,21 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   .quest-pill,
   .app.on-trail .quest-pill { font-size: 8px; padding: 3px 8px; max-width: 48vw; }
   .emote-btn { font-size: 8px; padding: 6px 10px; }
-  .rpg-dialogue {
-    bottom: 108px;
-    width: min(460px, calc(100% - 210px));
+  .rpg-dialogue,
+  .app.on-trail .rpg-dialogue {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: min(456px, calc(100% - 296px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    min-width: 220px;
     padding: 6px 9px;
     gap: 9px;
   }
+  body.dialogue-open #trail-bottom-nav,
+  body.dialogue-open #map-prompt,
   body.dialogue-seq-open #trail-bottom-nav {
     display: none !important;
   }
   body.dialogue-seq-open .rpg-dialogue {
-    bottom: max(12px, env(safe-area-inset-bottom));
+    bottom: max(8px, env(safe-area-inset-bottom));
   }
   .rpg-speaker { font-size: 8px; }
   .rpg-text { font-size: 8px; }
@@ -2990,6 +3004,28 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
     left: 50%;
     transform: translateX(-50%);
   }
+  .rpg-dialogue,
+  .app.on-trail .rpg-dialogue {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: min(456px, calc(100% - 296px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    min-width: 220px;
+  }
+  body.dialogue-open #trail-bottom-nav,
+  body.dialogue-open #map-prompt {
+    display: none !important;
+  }
+}
+
+html.force-touch .rpg-dialogue,
+html.force-touch .app.on-trail .rpg-dialogue {
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: min(456px, calc(100% - 296px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  min-width: 220px;
+}
+
+html.force-touch body.dialogue-open #trail-bottom-nav,
+html.force-touch body.dialogue-open #map-prompt {
+  display: none !important;
 }
 
 html.force-touch .joy-zone {

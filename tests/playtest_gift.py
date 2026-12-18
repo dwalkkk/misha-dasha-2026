@@ -88,6 +88,13 @@ def check_trip(page, url):
         "driver_open_dasha_in/misha", "both_in",
     }
 
+    # Verify click/tap-to-walk on #map-canvas is completely disabled on the open-world map (Variant 3A)
+    pos_before = page.evaluate("[__mdState().px, __mdState().py]")
+    page.mouse.click(820, 260)
+    page.wait_for_timeout(120)
+    assert page.evaluate("[__mdState().px, __mdState().py]") == pos_before, "Canvas click must not move player on map"
+    assert not page.evaluate("__mdState().hasWalkTarget"), "Canvas click must not create a walk path on map"
+
     # Speed up only the walking clock. All routes start from the previous
     # destination and use the same quest and navigation buttons as a player.
     for quest in (1, 1, 1, 2, 3, 6, 6, 6, 6, 6):
@@ -170,6 +177,14 @@ def check_gym(page, url):
     page.keyboard.up("ArrowDown")
     assert page.evaluate("__mdState().py <= 266"), "Studio fitballs collider must block player"
 
+    # Verify click/tap-to-walk on #map-canvas is completely disabled inside interiors too (Variant 3A)
+    page.goto(url + "?interior=gym&ix=480&iy=420")
+    page.wait_for_function("__mdState().px===480 && __mdState().py===420")
+    page.mouse.click(760, 260)
+    page.wait_for_timeout(120)
+    assert page.evaluate("[__mdState().px, __mdState().py]") == [480, 420], "Canvas click must not move player in interior"
+    assert not page.evaluate("__mdState().hasWalkTarget"), "Canvas click must not create a walk path in interior"
+
     for sx, sy, pose_kind in [(1065, 240, "gym_studio_stretch"), (350, 298, "gym_lounge_sit")]:
         page.goto(url + f"?interior=gym&ix={sx}&iy={sy}")
         page.wait_for_function("([x,y])=>__mdState().px===x && __mdState().py===y", arg=[sx, sy])
@@ -179,13 +194,16 @@ def check_gym(page, url):
         assert page.inner_text("#action-label").strip() == "ВСТАТЬ", "Action button must say ВСТАТЬ during worldPose"
         assert not page.is_visible("#btn-emote"), "#btn-emote must stay hidden during worldPose"
         if pose_kind == "gym_lounge_sit":
-            # Tapping directly on the lounge sofa itself (screen center 512,300 => world 350,298) must stand up without re-sitting!
-            page.mouse.click(512, 300)
+            # Canvas click does not walk or exit worldPose; stand up cleanly via #btn-map-action («ВСТАТЬ») and KeyE
+            page.mouse.click(720, 260)
+            page.wait_for_timeout(80)
+            assert page.evaluate("__mdState().worldPose") == "gym_lounge_sit"
+            assert not page.evaluate("__mdState().hasWalkTarget")
+            page.click("#btn-map-action")
             page.wait_for_function("__mdState().worldPose===null")
             page.keyboard.press("KeyE")
             page.wait_for_function("__mdState().worldPose==='gym_lounge_sit'")
-            # Tapping open floor also stands up cleanly
-            page.mouse.click(720, 260)
+            page.keyboard.press("KeyE")
             page.wait_for_function("__mdState().worldPose===null")
         else:
             page.keyboard.down("ArrowDown")

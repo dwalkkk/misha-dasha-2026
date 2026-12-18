@@ -1976,6 +1976,7 @@
     spk.textContent = o.speaker || SPEAKER_NAMES[d.who] || "Миша";
     txt.textContent = "";
     box.classList.remove("hidden");
+    document.body.classList.add("dialogue-open");
   }
 
   function hideDialogue() {
@@ -1983,6 +1984,7 @@
     state.speechBubble = null;
     const box = $("rpg-dialogue");
     if (box) box.classList.add("hidden");
+    document.body.classList.remove("dialogue-open");
     if (!state.dialogueSeq) document.body.classList.remove("dialogue-seq-open");
   }
 
@@ -2480,11 +2482,11 @@
      КИНЕМАТОГРАФИЧНЫЕ КАТ-СЦЕНЫ И ДИНАМИЧЕСКИЙ ЗУМ (Варианты 2А + 3А)
      ========================================================================== */
   const GYM_ZOOM_CONFIGS = {
-    bar:          { z: 1.50, zTouch: 1.44, fx: 265,  fy: 530 },
-    kettlebell:   { z: 1.54, zTouch: 1.32, fx: 710,  fy: 184, touchFx: 710, touchFy: 146 },
-    true_machine: { z: 1.54, zTouch: 1.46, fx: 634,  fy: 452 },
-    treadmill:    { z: 1.54, zTouch: 1.46, fx: 700,  fy: 572 },
-    bench:        { z: 1.54, zTouch: 1.46, fx: 1188, fy: 540 },
+    bar:          { z: 1.50, zTouch: 1.44, fx: 265,  fy: 526 },
+    kettlebell:   { z: 1.54, zTouch: 1.32, fx: 710,  fy: 180, touchFx: 710, touchFy: 146 },
+    true_machine: { z: 1.54, zTouch: 1.46, fx: 634,  fy: 446 },
+    treadmill:    { z: 1.54, zTouch: 1.46, fx: 700,  fy: 566 },
+    bench:        { z: 1.54, zTouch: 1.46, fx: 1188, fy: 534 },
   };
 
   function startCinematic(cfg) {
@@ -9606,7 +9608,7 @@
         : `${g.title} · ${g.reps}/${g.goal}`;
       const tagPos = window.GymCanvasGames && window.GymCanvasGames.getTagPos
         ? window.GymCanvasGames.getTagPos(g)
-        : { x: g.x, y: g.y - 94 };
+        : { x: g.x, y: g.y - 102 };
       CrispText.tag(tagPos.x, tagPos.y, tagTxt, "#ffe07d", "#ffffff");
     }
 
@@ -9933,8 +9935,8 @@
       joyZone.addEventListener("pointercancel", endJoy);
     }
 
-    // Тап/клик прямо по канвасу карты - точное масштабирование + A* обход препятствий + автовход!
-    $("map-canvas").addEventListener("pointerdown", (e) => {
+    // Тап/клик по канвасу обрабатывает только активные встроенные мини-игры и бои (передвижение по нажатию отключено — Вариант 3А)
+    $("map-canvas").addEventListener("pointerdown", () => {
       if (state.screen !== "map") return;
       if (state.overlayActive || state.storyCutscene || state.actionCutscene || state.cinematic) return;
       if (state.schoolQuest) {
@@ -9951,70 +9953,6 @@
       }
       if (state.gymLive) {
         hitGymLive();
-        return;
-      }
-      const canvas = e.currentTarget;
-      const rect = canvas.getBoundingClientRect();
-      const curVW = state.lastViewW || canvas.width;
-      const curVH = state.lastViewH || canvas.height;
-      const scaleX = curVW / Math.max(1, rect.width);
-      const scaleY = curVH / Math.max(1, rect.height);
-      const wx = (e.clientX - rect.left) * scaleX + state.camera.x;
-      const wy = (e.clientY - rect.top) * scaleY + state.camera.y;
-
-      if (!state.interior && window.TrailWorld) {
-        if (state.trail.bannerActive) return;
-        const sp = window.TrailWorld.findSpotAt(wx, wy);
-        const st = state.story;
-        const activeSp = sp && !(sp.kind === "story" && (
-          (sp.storyId === "bonya" && st.bonya)
-          || (sp.storyId === "pond" && st.pond)
-          || (sp.storyId === "july_bench" && st.july !== 2)
-          || (sp.storyId === "sep_home" && st.sep)
-        )) ? sp : null;
-        if (activeSp) {
-          if (Math.hypot(state.player.x - activeSp.doorX, state.player.y - activeSp.doorY) < 76) {
-            openTrailSpot(activeSp);
-          } else {
-            walkOpenWorldTo(activeSp.doorX, activeSp.doorY, activeSp);
-          }
-          return;
-        }
-        walkOpenWorldTo(wx, wy, null);
-        return;
-      }
-
-      const wasWorldPose = Boolean(state.worldPose);
-      if (wasWorldPose) {
-        exitWorldPose(true);
-      }
-
-      const clickedSpot = findSpotAtWorldPoint(wx, wy);
-      if (wasWorldPose && clickedSpot && ["gym_lounge", "gym_studio", "cafe_sit"].includes(clickedSpot.kind)) {
-        return;
-      }
-      if (clickedSpot) {
-        const destX = state.interior ? clickedSpot.x : clickedSpot.doorX;
-        const destY = state.interior ? clickedSpot.y : clickedSpot.doorY;
-        if (Math.hypot(state.player.x - destX, state.player.y - destY) < 42) {
-          state.nearSpot = clickedSpot;
-          triggerMapAction();
-          return;
-        }
-        const path = computeWalkPath(state.player.x, state.player.y, destX, destY);
-        if (path.length) {
-          state.player.path = path;
-          state.player.target = path[path.length - 1];
-          state.player.pendingSpot = clickedSpot;
-          return;
-        }
-      }
-
-      const path = computeWalkPath(state.player.x, state.player.y, wx, wy);
-      if (path.length) {
-        state.player.path = path;
-        state.player.target = path[path.length - 1];
-        state.player.pendingSpot = null;
       }
     });
 
@@ -11838,6 +11776,7 @@
       viewW: state.lastViewW || 0,
       viewH: state.lastViewH || 0,
       cinematicActive: Boolean(state.cinematic || state.storyCutscene),
+      hasWalkTarget: Boolean((state.trail && state.trail.targetX !== null) || (state.player && (state.player.target !== null || (state.player.path && state.player.path.length > 0)))),
       npcCount: (window.TrailWorld && window.TrailWorld.getNpcCount) ? window.TrailWorld.getNpcCount() : 0,
       interiorNpcCount: (state.interior && window.PixelInteriors && window.PixelInteriors.getRoomNpcCount)
         ? window.PixelInteriors.getRoomNpcCount(state.interior.landmark)

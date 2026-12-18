@@ -2394,7 +2394,7 @@
         const dHop = L > 0.7 ? Math.round(Math.abs(Math.sin(t * 10)) * 4) : 0;
         S.drawCharacter(ctx, "dasha", Math.round(732 - 8 * sc), Math.round(228 - 23 * sc) - dHop, sc, L > 0.5 ? 1 : 0, false, false, "left");
         if (L > 0.6 && S.drawPixelHeart) {
-          S.drawPixelHeart(ctx, 726, 162 + Math.round(Math.sin(t * 8) * 3), 2, "#ff4d6d", "#ffd0d9");
+          S.drawPixelHeart(ctx, 748, 164 + Math.round(Math.sin(t * 8) * 3), 2, "#ff4d6d", "#ffd0d9");
         }
         return;
       }

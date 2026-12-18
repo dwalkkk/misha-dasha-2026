@@ -19,11 +19,11 @@
   }
 
   const WIDGET_ANCHORS = {
-    bar: { wx: 265, wy: 576, tagDy: -94 },
-    true_machine: { wx: 636, wy: 472, tagDy: -94 },
-    treadmill: { wx: 724, wy: 590, tagDy: -92 },
-    bench: { wx: 1196, wy: 556, tagDy: -94 },
-    kettlebell: { wx: 708, wy: 234, tagDy: -86 },
+    bar: { wx: 265, wy: 576, tagDy: -104 },
+    true_machine: { wx: 636, wy: 468, tagDy: -102 },
+    treadmill: { wx: 724, wy: 590, tagDy: -102 },
+    bench: { wx: 1196, wy: 556, tagDy: -102 },
+    kettlebell: { wx: 708, wy: 234, tagDy: -110 },
   };
 
   function create(spot) {
@@ -35,7 +35,7 @@
       y: spot ? spot.y : 0,
       wx: anch ? anch.wx : (spot ? spot.x : 0),
       wy: anch ? anch.wy : (spot ? spot.y : 0),
-      tagDy: anch ? anch.tagDy : -94,
+      tagDy: anch ? anch.tagDy : -102,
       title: (spot && spot.shortLabel) || "ПОДХОД",
       reps: 0,
       goal: id === "bar" ? 6 : (id === "treadmill" ? 100 : 5),
@@ -286,27 +286,82 @@
     }
 
     if (g.gameId === "kettlebell") {
-      // Изогнутая дуга маха лаймовой гири над Мишей
-      const rx = 38;
+      // Гладкая 16-битная Stardew-дуга маха лаймовой гири в 3 чистых прохода (0 внутренних чёрных швов!)
+      const rx = 40;
       const ry = 14;
-      const ay = topY + 14;
-      for (let i = 0; i <= 24; i++) {
-        const u = i / 24;
-        const ang = Math.PI + u * Math.PI;
-        const ax = Math.round(cx + Math.cos(ang) * rx);
-        const py = Math.round(ay + Math.sin(ang) * ry);
-        const inZone = u >= 0.22 && u <= 0.78;
-        const isCore = u >= 0.40 && u <= 0.60;
-        px(ctx, ax - 3, py - 3, 6, 6, "#12151e");
-        px(ctx, ax - 2, py - 2, 4, 4, isCore ? "#ffe066" : (inZone ? "#66cc33" : "#2c3448"));
+      const ay = topY + 2;
+      const outCol = "#161926";
+
+      // Проход 1: сплошной тёмный силуэт-основание дуги со скруглёнными торцами
+      px(ctx, cx - rx - 2, ay - 2, 1, 5, outCol);
+      px(ctx, cx - rx - 1, ay - 3, 1, 7, outCol);
+      px(ctx, cx + rx + 1, ay - 3, 1, 7, outCol);
+      px(ctx, cx + rx + 2, ay - 2, 1, 5, outCol);
+      for (let dx = -rx; dx <= rx; dx++) {
+        const nx = dx / rx;
+        const dy = -Math.round(Math.sqrt(Math.max(0, 1 - nx * nx)) * ry);
+        px(ctx, cx + dx, ay + dy - 4, 1, 9, outCol);
       }
-      const cAng = Math.PI + g.cursor * Math.PI;
-      const mx = Math.round(cx + Math.cos(cAng) * rx);
-      const my = Math.round(ay + Math.sin(cAng) * ry);
-      px(ctx, mx - 4, my - 4, 8, 8, "#12151e");
-      px(ctx, mx - 3, my - 3, 6, 6, "#a6ff4d");
-      px(ctx, mx - 2, my - 2, 2, 2, "#ffffff");
-      drawPipRow(ctx, cx, ay + 4, g.reps, g.goal, "#8be640");
+
+      // Проход 2: непрерывная пиксельная цветная полоса зон с верхним 1px-бликом, нижним скосом и засечками
+      const missFlash = g.flash < -0.15;
+      for (let dx = -rx; dx <= rx; dx++) {
+        const nx = dx / rx;
+        const dy = -Math.round(Math.sqrt(Math.max(0, 1 - nx * nx)) * ry);
+        const py = ay + dy;
+        const u = Math.acos(Math.max(-1, Math.min(1, -nx))) / Math.PI;
+        let topHi;
+        let bodyCol;
+        let botShade;
+        if (u >= 0.40 && u <= 0.60) {
+          topHi = "#fff8bd";
+          bodyCol = "#f5c236";
+          botShade = "#c48818";
+        } else if (u >= 0.22 && u <= 0.78) {
+          topHi = "#9ef26d";
+          bodyCol = "#4ec23a";
+          botShade = "#2c8a24";
+        } else if (missFlash) {
+          topHi = "#b84b5a";
+          bodyCol = "#7a2837";
+          botShade = "#4d1722";
+        } else {
+          topHi = "#48536e";
+          bodyCol = "#31394d";
+          botShade = "#222838";
+        }
+        px(ctx, cx + dx, py - 2, 1, 1, topHi);
+        px(ctx, cx + dx, py - 1, 1, 3, bodyCol);
+        px(ctx, cx + dx, py + 2, 1, 1, botShade);
+      }
+      const tickMarks = [0.22, 0.40, 0.60, 0.78];
+      for (let ti = 0; ti < tickMarks.length; ti++) {
+        const uTick = tickMarks[ti];
+        const tNx = -Math.cos(uTick * Math.PI);
+        const tx = cx + Math.round(tNx * rx);
+        const ty = ay - Math.round(Math.sqrt(Math.max(0, 1 - tNx * tNx)) * ry);
+        px(ctx, tx, ty - 2, 1, 5, "#1b2030");
+        px(ctx, tx, ty - 3, 1, 1, (ti === 1 || ti === 2) ? "#ffe875" : "#7be058");
+      }
+
+      // Проход 3: выразительный пиксельный курсор-указатель с контуром и живой искрой
+      const cNx = -Math.cos(g.cursor * Math.PI);
+      const mx = cx + Math.round(cNx * rx);
+      const my = ay - Math.round(Math.sqrt(Math.max(0, 1 - cNx * cNx)) * ry);
+      const inZone = g.cursor >= 0.22 && g.cursor <= 0.78;
+      const isCore = g.cursor >= 0.40 && g.cursor <= 0.60;
+      px(ctx, mx - 3, my - 4, 7, 9, outCol);
+      px(ctx, mx - 2, my - 5, 5, 11, outCol);
+      px(ctx, mx - 2, my - 3, 5, 7, isCore ? "#ffd43b" : (inZone ? "#7be838" : "#c7d2eb"));
+      px(ctx, mx - 1, my - 4, 3, 9, isCore ? "#fff3a1" : (inZone ? "#b8ff66" : "#eef3ff"));
+      px(ctx, mx - 1, my - 2, 2, 3, "#ffffff");
+      if (inZone) {
+        const spY = my - 7 - (Math.floor(t * 10) % 2);
+        px(ctx, mx - 1, spY, 2, 2, isCore ? "#fff7b8" : "#c8ff85");
+      }
+
+      // 5 индикаторов повторений уютно внутри свода дуги строго между головами Миши и Даши
+      drawPipRow(ctx, cx, ay + 5, g.reps, g.goal, "#8be640");
       return;
     }
 
@@ -355,7 +410,7 @@
     if (!g) return { x: 0, y: 0 };
     const cx = Math.round(g.wx != null ? g.wx : g.x);
     const cy = Math.round(g.wy != null ? g.wy : g.y);
-    return { x: cx, y: cy + (g.tagDy || -94) };
+    return { x: cx, y: cy + (g.tagDy || -102) };
   }
 
   function getPromptInfo(g, isTouch) {

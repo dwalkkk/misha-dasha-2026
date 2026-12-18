@@ -96,10 +96,17 @@ def check_trip(page, url):
             page.wait_for_function("!__mdState().cinematicActive")
         page.locator(".trail-q-btn").nth(quest).click()
         page.click("#btn-trail-next")
-        page.evaluate("() => {for(let n=0;n<1000;n++) __mdState().stepTrail(1/60)}")
-        if page.evaluate("__mdState().cinematicActive"):
+        if quest == 3:
+            page.evaluate("() => {for(let n=0;n<1000 && !__mdState().cinematicActive;n++) __mdState().stepTrail(1/60)}")
+            assert page.evaluate("__mdState().cinematicActive"), "June pond cutscene must activate on proximity approach"
+            assert "2 года вместе" in page.inner_text("#cine-caption"), "June pond cutscene caption must appear"
             page.keyboard.press("Escape")
             page.wait_for_function("!__mdState().cinematicActive")
+        else:
+            page.evaluate("() => {for(let n=0;n<1000;n++) __mdState().stepTrail(1/60)}")
+            if page.evaluate("__mdState().cinematicActive"):
+                page.keyboard.press("Escape")
+                page.wait_for_function("!__mdState().cinematicActive")
     progress = page.evaluate("JSON.parse(localStorage.md2026_story_v1)")
     assert len(progress["flowers"]) == 3 and len(progress["octLamps"]) == 4, progress
     assert progress["bonya"] and progress["pond"] and progress["sep"], progress
@@ -172,6 +179,12 @@ def check_gym(page, url):
         assert page.inner_text("#action-label").strip() == "ВСТАТЬ", "Action button must say ВСТАТЬ during worldPose"
         assert not page.is_visible("#btn-emote"), "#btn-emote must stay hidden during worldPose"
         if pose_kind == "gym_lounge_sit":
+            # Tapping directly on the lounge sofa itself (screen center 512,300 => world 350,298) must stand up without re-sitting!
+            page.mouse.click(512, 300)
+            page.wait_for_function("__mdState().worldPose===null")
+            page.keyboard.press("KeyE")
+            page.wait_for_function("__mdState().worldPose==='gym_lounge_sit'")
+            # Tapping open floor also stands up cleanly
             page.mouse.click(720, 260)
             page.wait_for_function("__mdState().worldPose===null")
         else:

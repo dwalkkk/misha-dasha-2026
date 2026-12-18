@@ -2164,6 +2164,7 @@
 
   function finishStoryCutscene() {
     if (!state.storyCutscene) return;
+    const doneKind = state.storyCutscene.kind;
     state.storyCutscene = null;
     if (!state.cinematic) {
       document.body.classList.remove("cinematic-open");
@@ -2172,6 +2173,11 @@
     state.camZoom.focusX = null;
     state.camZoom.focusY = null;
     clearInputs();
+    if (doneKind === "june_pond") {
+      setSpeech("2 года вместе у нашего пруда…", 3.6, "dasha", "love");
+    } else if (doneKind === "july_bench") {
+      setSpeech("Газява, хрумки и закат на нашей лавочке!", 3.6, "dasha", "love");
+    }
   }
 
   function exitWorldPose(restorePos) {
@@ -4257,22 +4263,39 @@
         });
       } else if (spot.storyId === "pond" && !s.pond) {
         const pt = (window.TrailWorld && window.TrailWorld.storyPoints && window.TrailWorld.storyPoints.juneBench) || spot;
-        s.pond = true;
-        saveStory();
-        setSpeech("Посидим у нашего пруда? Два года вместе…", 4, "dasha", "love");
-        advanceChronologyHint(false);
-        updateQuestPill();
-        walkToBenchThenSit("june_pond", pt.x, pt.y, 7);
+        if (Math.hypot(state.player.x - pt.x, state.player.y - pt.y) < 56) {
+          s.pond = true;
+          saveStory();
+          advanceChronologyHint(false);
+          for (let k = 0; k < 14; k++) {
+            const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
+            state.mapSparks.push({ x: pt.x, y: pt.y - 34, vx: Math.cos(ang) * 55, vy: Math.sin(ang) * 55 - 20, col: k % 2 ? "#ff4d6d" : "#ffe066", life: 1.0, heart: true, gravity: 45 });
+          }
+          renderTrailChaptersUI(true);
+          updateTrailNextButton();
+          updateQuestPill();
+          startCutscene("june_pond", pt.x, pt.y, 4.5);
+        } else {
+          walkToBenchThenSit("june_pond", pt.x, pt.y, 4.5);
+        }
       } else if (spot.storyId === "july_bench") {
         if (s.july === 2) {
           const pt = (window.TrailWorld && window.TrailWorld.storyPoints && window.TrailWorld.storyPoints.julyBench) || spot;
-          s.july = 3;
-          s.bag = [];
-          saveStory();
-          setSpeech("Газява, хрумки и закат — идеально!", 4, "dasha", "love");
-          advanceChronologyHint(false);
-          updateQuestPill();
-          walkToBenchThenSit("july_bench", pt.x, pt.y, 8);
+          if (Math.hypot(state.player.x - pt.x, state.player.y - pt.y) < 56) {
+            s.july = 3;
+            s.bag = [];
+            saveStory();
+            advanceChronologyHint(false);
+            for (let k = 0; k < 14; k++) {
+              state.mapSparks.push({ x: pt.x + (Math.random() - 0.5) * 28, y: pt.y - 26, vx: (Math.random() - 0.5) * 45, vy: -35 - Math.random() * 25, col: k % 2 ? "#f5c242" : "#ff6b8b", life: 1.0, heart: k % 2 === 0, gravity: 40 });
+            }
+            renderTrailChaptersUI(true);
+            updateTrailNextButton();
+            updateQuestPill();
+            startCutscene("july_bench", pt.x, pt.y, 5.0);
+          } else {
+            walkToBenchThenSit("july_bench", pt.x, pt.y, 5.0);
+          }
         } else if (s.july < 2) {
           playSfx("blip");
           setSpeech("Сначала заглянем в «К&Б» за газявой и хрумками", 3.5, "dasha", "happy");
@@ -4878,29 +4901,45 @@
           }
         }
       }
-      if (!state.story.pond && spPts.juneBench && Math.hypot(p.x - spPts.juneBench.x, p.y - spPts.juneBench.y) < 52) {
+      if (!state.story.pond && !driving && spPts.juneBench && Math.hypot(p.x - spPts.juneBench.x, p.y - spPts.juneBench.y) < 52) {
+        tr.targetX = null;
+        tr.targetY = null;
+        tr.route = [];
+        tr.pendingSpot = null;
+        tr.pendingSit = null;
+        p.frame = 0;
         state.story.pond = true;
         saveStory();
-        playSfx("ach");
-        setSpeech("2 года вместе у нашего пруда…", 4, "dasha", "love");
+        advanceChronologyHint(false);
         for (let k = 0; k < 14; k++) {
           const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
           state.mapSparks.push({ x: spPts.juneBench.x, y: spPts.juneBench.y - 34, vx: Math.cos(ang) * 55, vy: Math.sin(ang) * 55 - 20, col: k % 2 ? "#ff4d6d" : "#ffe066", life: 1.0, heart: true, gravity: 45 });
         }
         renderTrailChaptersUI(true);
+        updateTrailNextButton();
         updateQuestPill();
+        startCutscene("june_pond", spPts.juneBench.x, spPts.juneBench.y, 4.5);
+        return;
       }
-      if (state.story.july === 2 && spPts.julyBench && Math.hypot(p.x - spPts.julyBench.x, p.y - spPts.julyBench.y) < 52) {
+      if (state.story.july === 2 && !driving && spPts.julyBench && Math.hypot(p.x - spPts.julyBench.x, p.y - spPts.julyBench.y) < 52) {
+        tr.targetX = null;
+        tr.targetY = null;
+        tr.route = [];
+        tr.pendingSpot = null;
+        tr.pendingSit = null;
+        p.frame = 0;
         state.story.july = 3;
         state.story.bag = [];
         saveStory();
-        playSfx("ach");
-        setSpeech("Газява, хрумки и закат на нашей лавочке!", 4, "dasha", "love");
+        advanceChronologyHint(false);
         for (let k = 0; k < 14; k++) {
           state.mapSparks.push({ x: spPts.julyBench.x + (Math.random() - 0.5) * 28, y: spPts.julyBench.y - 26, vx: (Math.random() - 0.5) * 45, vy: -35 - Math.random() * 25, col: k % 2 ? "#f5c242" : "#ff6b8b", life: 1.0, heart: k % 2 === 0, gravity: 40 });
         }
         renderTrailChaptersUI(true);
+        updateTrailNextButton();
         updateQuestPill();
+        startCutscene("july_bench", spPts.julyBench.x, spPts.julyBench.y, 5.0);
+        return;
       }
     }
 
@@ -9945,11 +9984,15 @@
         return;
       }
 
-      if (state.worldPose) {
+      const wasWorldPose = Boolean(state.worldPose);
+      if (wasWorldPose) {
         exitWorldPose(true);
       }
 
       const clickedSpot = findSpotAtWorldPoint(wx, wy);
+      if (wasWorldPose && clickedSpot && ["gym_lounge", "gym_studio", "cafe_sit"].includes(clickedSpot.kind)) {
+        return;
+      }
       if (clickedSpot) {
         const destX = state.interior ? clickedSpot.x : clickedSpot.doorX;
         const destY = state.interior ? clickedSpot.y : clickedSpot.doorY;

@@ -1033,7 +1033,7 @@
       actionText: "Поесть",
       radius: 70,
     });
-    reservedZones.push({ x: jBenchX, y: jBenchY, r: 72 });
+    reservedZones.push({ x: jBenchX, y: jBenchY, r: 124 });
 
     // Бульварные лавочки и Г-образные фонари (аккуратно вне дороги и вдали от К&Б!)
     [2280, 2960, 3140, 3310].forEach((bx, bi) => {

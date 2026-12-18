@@ -26,13 +26,15 @@ def check_trip(page, url):
     page.wait_for_timeout(120)
     page.screenshot(path=OUT / "diary_start.png")
 
-    # 1. Pick up the shining 2026 Diary right near Start, verify cinematic + instant skip, and close its warm intro dialogue
+    # 1. Pick up the shining 2026 Diary right near Start, verify cinematic + hidden #rpg-dialogue + a11y + instant skip
     assert page.evaluate("__mdState().npcCount >= 24"), "Open world must have 24+ living NPCs"
     page.click("#diary-guide-note")
     page.evaluate("() => {for(let n=0;n<120;n++) __mdState().stepTrail(1/60)}")
     page.wait_for_function("__mdState().diaryFound === true")
     page.wait_for_function("__mdState().cinematicActive === true")
     page.wait_for_selector("#btn-cine-skip:visible")
+    assert page.evaluate("() => getComputedStyle(document.querySelector('#rpg-dialogue')).opacity") == "0" or not page.is_visible("#rpg-dialogue")
+    assert page.evaluate("() => document.querySelector('#cine-bar-bot').getAttribute('aria-hidden')") is None
     page.click("#btn-cine-skip")
     page.wait_for_function("__mdState().cinematicActive === false && __mdState().dialogueOpen() === true")
     for _ in range(8):
@@ -146,17 +148,37 @@ def check_gym(page, url):
     page.set_viewport_size({"width": 1024, "height": 600})
     page.wait_for_timeout(100)
 
-    # 3. Verify interactive studio stretch & lounge sofa poses (Option 1A)
+    # 3. Verify studio speaker & fitballs colliders + interactive studio stretch & lounge sofa poses (stand up via click & keys!)
+    page.goto(url + "?interior=gym&ix=966&iy=192")
+    page.wait_for_function("__mdState().px===966 && __mdState().py===192")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_timeout(380)
+    page.keyboard.up("ArrowUp")
+    assert page.evaluate("__mdState().py > 176"), "Studio speaker collider must block player"
+
+    page.goto(url + "?interior=gym&ix=1235&iy=250")
+    page.wait_for_function("__mdState().px===1235 && __mdState().py===250")
+    page.keyboard.down("ArrowDown")
+    page.wait_for_timeout(380)
+    page.keyboard.up("ArrowDown")
+    assert page.evaluate("__mdState().py <= 266"), "Studio fitballs collider must block player"
+
     for sx, sy, pose_kind in [(1065, 240, "gym_studio_stretch"), (350, 298, "gym_lounge_sit")]:
         page.goto(url + f"?interior=gym&ix={sx}&iy={sy}")
         page.wait_for_function("([x,y])=>__mdState().px===x && __mdState().py===y", arg=[sx, sy])
         page.wait_for_function("__mdState().near && __mdState().near!=='gym_exit'")
         page.keyboard.press("KeyE")
         page.wait_for_function("(k)=>__mdState().worldPose===k", arg=pose_kind)
-        page.keyboard.down("ArrowDown")
-        page.wait_for_timeout(200)
-        page.keyboard.up("ArrowDown")
-        page.wait_for_function("__mdState().worldPose===null")
+        assert page.inner_text("#action-label").strip() == "ВСТАТЬ", "Action button must say ВСТАТЬ during worldPose"
+        assert not page.is_visible("#btn-emote"), "#btn-emote must stay hidden during worldPose"
+        if pose_kind == "gym_lounge_sit":
+            page.mouse.click(720, 260)
+            page.wait_for_function("__mdState().worldPose===null")
+        else:
+            page.keyboard.down("ArrowDown")
+            page.wait_for_timeout(200)
+            page.keyboard.up("ArrowDown")
+            page.wait_for_function("__mdState().worldPose===null")
 
     # 4. Complete all 5 seamless canvas gym exercises with dynamic zoom (Option 2A) & 0 modals
     for x, y, game in [(265, 572, "bar"), (724, 228, "kettlebell"), (622, 492, "true_machine"),
@@ -193,6 +215,13 @@ def check_album(page, url):
     page.goto(url + "?story=all&interior=dasha_house")
     page.wait_for_function("__mdState().interior==='dasha_house'")
     assert not page.evaluate("!!window.__yardQuest")
+    assert page.evaluate("window.__yardGopniksDefeated === true")
+    # Verify all 4 expanded shops run natively in 1x (844x390) on iPhone 844x390 with 0 black bars!
+    for shop_id in ("kb_shop", "coffee_shop", "bakery_shop", "flower_shop"):
+        page.goto(url + f"?touch=1&interior={shop_id}")
+        page.wait_for_function("(id)=>__mdState().interior===id", arg=shop_id)
+        dims = page.evaluate("() => [document.querySelector('#map-canvas').width, document.querySelector('#map-canvas').height]")
+        assert dims == [844, 390], f"Expected 1x (844x390) on iPhone for {shop_id}, got {dims}"
     page.goto(url + "?screen=calendar&month=0")
     counts = page.evaluate("""async () => {
       const items=LOVE_DATA.months.flatMap(m=>m.memories);

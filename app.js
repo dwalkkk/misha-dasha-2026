@@ -428,7 +428,7 @@
     state.interior = null;
     state.cinematic = null;
     state.camZoom = { cur: 1, target: 1, focusX: null, focusY: null, speed: 5.5 };
-    document.body.classList.remove("gym-live-open", "cinematic-open");
+    document.body.classList.remove("gym-live-open", "cinematic-open", "world-pose-open");
     state.dialogueSeq = null;
     hideDialogue();
     state.trailCar.driving = false;
@@ -2149,8 +2149,40 @@
 
   function startCutscene(kind, x, y, dur) {
     clearInputs();
+    hideDialogue();
     state.storyCutscene = { kind, x, y, t: 0, dur: dur || 3.2, sparkTimer: 0 };
+    const capEl = $("cine-caption");
+    if (capEl) {
+      capEl.textContent = kind === "june_pond"
+        ? "Наш пруд — 25 июня, 2 года вместе"
+        : (kind === "july_bench" ? "Газява, хрумки и тёплый закат на нашей лавочке" : "");
+    }
+    document.body.classList.add("cinematic-open");
+    $("map-prompt").classList.add("hidden");
     playSfx("ach");
+  }
+
+  function finishStoryCutscene() {
+    if (!state.storyCutscene) return;
+    state.storyCutscene = null;
+    if (!state.cinematic) {
+      document.body.classList.remove("cinematic-open");
+    }
+    state.camZoom.target = 1;
+    state.camZoom.focusX = null;
+    state.camZoom.focusY = null;
+    clearInputs();
+  }
+
+  function exitWorldPose(restorePos) {
+    if (!state.worldPose) return;
+    if (restorePos !== false && typeof state.worldPose.standX === "number" && typeof state.worldPose.standY === "number") {
+      state.player.x = state.worldPose.standX;
+      state.player.y = state.worldPose.standY;
+    }
+    state.worldPose = null;
+    document.body.classList.remove("world-pose-open");
+    updateLawnButtonLabel();
   }
 
   function setSpeech(text, timer, who, expr) {
@@ -2443,7 +2475,7 @@
      ========================================================================== */
   const GYM_ZOOM_CONFIGS = {
     bar:          { z: 1.50, zTouch: 1.44, fx: 265,  fy: 530 },
-    kettlebell:   { z: 1.56, zTouch: 1.48, fx: 724,  fy: 190 },
+    kettlebell:   { z: 1.54, zTouch: 1.32, fx: 710,  fy: 184, touchFx: 710, touchFy: 146 },
     true_machine: { z: 1.54, zTouch: 1.46, fx: 634,  fy: 452 },
     treadmill:    { z: 1.54, zTouch: 1.46, fx: 700,  fy: 572 },
     bench:        { z: 1.54, zTouch: 1.46, fx: 1188, fy: 540 },
@@ -2452,7 +2484,9 @@
   function startCinematic(cfg) {
     if (!cfg) return;
     clearInputs();
+    hideDialogue();
     state.emote = null;
+    if (state.worldPose) exitWorldPose(true);
     const keyframes = Array.isArray(cfg.keyframes) && cfg.keyframes.length
       ? cfg.keyframes
       : [{ t: 0, fx: state.player.x, fy: state.player.y, z: 1.24 }];
@@ -2477,7 +2511,9 @@
     const c = state.cinematic;
     if (!c) return;
     state.cinematic = null;
-    document.body.classList.remove("cinematic-open");
+    if (!state.storyCutscene) {
+      document.body.classList.remove("cinematic-open");
+    }
     state.camZoom.target = 1;
     state.camZoom.focusX = null;
     state.camZoom.focusY = null;
@@ -2488,9 +2524,15 @@
   }
 
   function skipCinematic() {
-    if (!state.cinematic) return;
-    playSfx("click");
-    finishCinematic();
+    if (state.cinematic) {
+      playSfx("click");
+      finishCinematic();
+      return;
+    }
+    if (state.storyCutscene) {
+      playSfx("click");
+      finishStoryCutscene();
+    }
   }
 
   function sampleCinematicFrame(c) {
@@ -2561,19 +2603,22 @@
         const isTouch = touchControls();
         return {
           target: isTouch ? cfg.zTouch : cfg.z,
-          fx: cfg.fx,
-          fy: cfg.fy,
+          fx: isTouch && typeof cfg.touchFx === "number" ? cfg.touchFx : cfg.fx,
+          fy: isTouch && typeof cfg.touchFy === "number" ? cfg.touchFy : cfg.fy,
           speed: 5.5,
         };
       }
       return { target: 1.44, fx: state.gymLive.x, fy: state.gymLive.y - 16, speed: 5.5 };
     }
     if (state.interior && state.worldPose) {
+      const isTouch = touchControls();
       if (state.worldPose.kind === "gym_lounge_sit") {
-        return { target: 1.32, fx: 350, fy: 266, speed: 4.2 };
+        return { target: isTouch ? 1.26 : 1.32, fx: 350, fy: 266, speed: 4.2 };
       }
       if (state.worldPose.kind === "gym_studio_stretch") {
-        return { target: 1.38, fx: 1066, fy: 204, speed: 4.2 };
+        return isTouch
+          ? { target: 1.26, fx: 1086, fy: 150, speed: 4.2 }
+          : { target: 1.38, fx: 1066, fy: 204, speed: 4.2 };
       }
     }
     if (state.interior && state.swing) {
@@ -2653,7 +2698,7 @@
       state.cinematic = null;
       state.worldPose = null;
       state.camZoom = { cur: 1, target: 1, focusX: null, focusY: null, speed: 5.5 };
-      document.body.classList.remove("gym-live-open", "cinematic-open");
+      document.body.classList.remove("gym-live-open", "cinematic-open", "world-pose-open");
       updateLawnButtonLabel();
       state.interior = {
         spotId: spot.id,
@@ -2678,6 +2723,9 @@
       state.player.dir = "up";
       state.footprints = [];
       state.idleTime = 0;
+      if (spot.landmark === "dasha_house") {
+        window.__yardGopniksDefeated = state.gymDone.has("yard_gopniks");
+      }
 
       const onEntered = () => {
         if (spot.landmark === "school") {
@@ -2783,7 +2831,7 @@
       stopGymLive();
       state.cinematic = null;
       state.camZoom = { cur: 1, target: 1, focusX: null, focusY: null, speed: 5.5 };
-      document.body.classList.remove("gym-live-open", "cinematic-open");
+      document.body.classList.remove("gym-live-open", "cinematic-open", "world-pose-open");
       if (state.car) exitYardCar(true);
       if (state.swing) stopSwing();
       state.emote = null;
@@ -4193,7 +4241,6 @@
             heart: true,
           });
         }
-        setSpeech("Малышка Боня! Пойдёшь гулять с нами?", 4, "dasha", "love");
         advanceChronologyHint(false);
         updateQuestPill();
         startCinematic({
@@ -4206,6 +4253,7 @@
             { t: 0.6, fx: spot.x, fy: spot.y - 6, z: 1.28 },
             { t: 1.0, fx: state.player.x, fy: state.player.y, z: 1.0 },
           ],
+          onDone: () => setSpeech("Малышка Боня! Пойдёшь гулять с нами?", 3.6, "dasha", "love"),
         });
       } else if (spot.storyId === "pond" && !s.pond) {
         const pt = (window.TrailWorld && window.TrailWorld.storyPoints && window.TrailWorld.storyPoints.juneBench) || spot;
@@ -4424,7 +4472,7 @@
 
     // Никакого захвата управления на отдыхе: любое движение — и пара плавно встаёт с лавочки или с травки!
     if (state.storyCutscene && hasMoveInput && state.storyCutscene.t > 0.35) {
-      state.storyCutscene = null;
+      finishStoryCutscene();
     }
     if (state.worldPose && hasMoveInput && state.worldPose.t > 0.25) {
       if (state.worldPose.kind === "snow_angels") {
@@ -4499,7 +4547,7 @@
       }
       if (cs.t >= cs.dur) {
         const doneKind = cs.kind;
-        state.storyCutscene = null;
+        finishStoryCutscene();
         if (doneKind === "__legacy_pond") {
           state.story.pond = true;
           saveStory();
@@ -4811,7 +4859,6 @@
                   gravity: 22,
                 });
               }
-              setSpeech("Как красиво зажглись все осенние фонари…", 4, "dasha", "love");
               advanceChronologyHint(false);
               startCinematic({
                 id: "story_oct_lamps",
@@ -4823,6 +4870,7 @@
                   { t: 0.55, fx: 1260, fy: TW.southRoadY ? TW.southRoadY(1260) : p.y, z: 1.22 },
                   { t: 1.0, fx: p.x, fy: p.y, z: 1.0 },
                 ],
+                onDone: () => setSpeech("Как красиво зажглись все осенние фонари…", 3.6, "dasha", "love"),
               });
             }
             renderTrailChaptersUI(true);
@@ -5949,20 +5997,15 @@
     let dx = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
     let dy = (state.input.down ? 1 : 0) - (state.input.up ? 1 : 0);
 
-    // Если игрок управляет вручную - отменяем авто-ходьбу к тапу
+    // Если игрок управляет вручную или пошёл по клику/тапу - выходим из позы отдыха
     if (dx !== 0 || dy !== 0) {
       state.emote = null;
-      if (state.worldPose) {
-        if (typeof state.worldPose.standX === "number") {
-          p.x = state.worldPose.standX;
-          p.y = state.worldPose.standY;
-        }
-        state.worldPose = null;
-      }
+      if (state.worldPose) exitWorldPose(true);
       p.target = null;
       p.path = [];
       p.pendingSpot = null;
     } else if (p.path && p.path.length > 0) {
+      if (state.worldPose) exitWorldPose(true);
       const wp = p.path[0];
       const tx = wp.x - p.x;
       const ty = wp.y - p.y;
@@ -6185,7 +6228,8 @@
           best = it;
         }
       }
-      if (!best && !state.gymLive && !state.worldPose && window.PixelInteriors && window.PixelInteriors.findNearRoomNpc) {
+      const yardNpcsHidden = state.interior.landmark === "dasha_house" && !state.gymDone.has("yard_gopniks");
+      if (!best && !state.gymLive && !state.worldPose && !yardNpcsHidden && window.PixelInteriors && window.PixelInteriors.findNearRoomNpc) {
         const npc = window.PixelInteriors.findNearRoomNpc(state.interior.landmark, state.player.x, state.player.y, false);
         if (npc) {
           best = {
@@ -6199,6 +6243,17 @@
             actionText: "ПРИВЕТ",
           };
         }
+      }
+      if (state.worldPose) {
+        best = {
+          id: "world_pose_stand",
+          kind: "world_pose_stand",
+          x: state.player.x,
+          y: state.player.y,
+          badge: "ОТДЫХ",
+          title: "Встать и пойти дальше",
+          actionText: "ВСТАТЬ",
+        };
       }
       if (state.interior.landmark === "dasha_house") {
         const yc = yardCar();
@@ -6433,6 +6488,10 @@
         hitGymLive();
         return;
       }
+      if (state.worldPose || (state.nearSpot && state.nearSpot.kind === "world_pose_stand")) {
+        exitWorldPose(true);
+        return;
+      }
       if (state.nearSpot.kind === "yard_car") {
         startYardCar();
         return;
@@ -6503,7 +6562,8 @@
           standY: state.player.y,
           t: 0,
         };
-        setSpeech("Отдыхаем вдвоём на красном диване лаунжа со смузи и кофе! (стрелки — встать)", 4.2, "dasha", "love");
+        document.body.classList.add("world-pose-open");
+        setSpeech("Отдыхаем вдвоём на красном диване лаунжа со смузи и кофе! (стрелки или клик — встать)", 4.2, "dasha", "love");
       } else if (state.nearSpot.kind === "gym_studio") {
         Sfx.foley("whoosh", 0.11);
         state.worldPose = {
@@ -6512,9 +6572,10 @@
           standY: state.player.y,
           t: 0,
         };
+        document.body.classList.add("world-pose-open");
         state.player.x = 1065;
         state.player.y = 238;
-        setSpeech("Тянемся и танцуем вдвоём перед большим зеркалом студии! (стрелки — встать)", 4.2, "dasha", "love");
+        setSpeech("Тянемся и танцуем вдвоём перед большим зеркалом студии! (стрелки или клик — встать)", 4.2, "dasha", "love");
       } else if (state.nearSpot.kind === "npc_chat" && state.nearSpot.npc) {
         playSfx("click");
         setSpeech(state.nearSpot.npc.quote || "Хорошего вам дня, ребята!", 3.8, "dasha", "happy");
@@ -6580,11 +6641,12 @@
           kind: "indoor_sit",
           x: state.nearSpot.x,
           y: state.nearSpot.seatY || (state.nearSpot.y - 12),
-          standX: Math.min(462, state.player.x),
+          standX: Math.min(state.nearSpot.x - 86, state.player.x),
           standY: state.player.y,
           seatKind: state.nearSpot.seatKind,
           t: 0,
         };
+        document.body.classList.add("world-pose-open");
         state.player.x = state.nearSpot.x;
         state.player.y = state.nearSpot.y;
         const msg = state.nearSpot.seatKind === "bakery_table"
@@ -7041,7 +7103,7 @@
   function startEmote(idx) {
     if (state.screen !== "map") return;
     if (state.car || state.trailCar.driving || state.swing || state.schoolQuest || state.yardQuest || state.actionCutscene || state.gymLive
-      || state.storyCutscene || state.overlayActive || state.trail.bannerActive) return;
+      || state.storyCutscene || state.cinematic || state.worldPose || state.overlayActive || state.trail.bannerActive) return;
     const useIdx = typeof idx === "number" ? idx : emoteCycle;
     const e = EMOTES[useIdx % EMOTES.length];
     emoteCycle = (useIdx + 1) % EMOTES.length;
@@ -7429,43 +7491,65 @@
     if (!S || !S.drawCharacter) return;
     const sc = 2.2;
     const nowT = typeof t === "number" ? t : 0;
-    // 1. Живое отражение тренировки с гирей (строго зеркально: Миша слева, Даша справа — 0 эффекта вампира!)
+    // 1. Живое отражение тренировки с гирей: жёстко привязано к координатам упражнения (Миша 686, Даша 732, лаймовая круглая гиря!)
     if (state.gymLive && state.gymLive.gameId === "kettlebell" && (typeof mx !== "number" || mx < 900)) {
       const L = Math.max(0, Math.min(1, state.gymLive.lift || 0));
-      const swingY = Math.round(L * 14);
+      const dip = Math.round((1 - L) * 2);
       const cheer = L > 0.35 ? -Math.round(Math.abs(Math.sin(nowT * 10)) * 3) : 0;
-      const mx0 = Math.round((cx - 15 * sc) / 2) * 2;
+      const mX = Math.round((686 - 8 * sc) / 2) * 2;
+      const dX = Math.round((732 - 8 * sc) / 2) * 2;
       const dy = Math.round((bottomY - 23 * sc) / 2) * 2;
-      S.drawCharacter(ctx, "misha", mx0, dy - Math.round(L * 2), sc, 0, "summer", false, "down", { t: nowT });
-      S.drawCharacter(ctx, "dasha", mx0 + 14 * sc, dy + cheer, sc, 0, "summer", false, "down", { t: nowT });
-      // Зелёная гиря в руках Миши в отражении
-      const kx = Math.round(mx0 + 7 * sc);
-      const ky = Math.round(bottomY - 12 - swingY);
-      ctx.fillStyle = "#173d28";
-      ctx.fillRect(kx - 4, ky - 4, 10, 10);
-      ctx.fillStyle = "#32b368";
-      ctx.fillRect(kx - 3, ky - 3, 8, 8);
-      ctx.fillStyle = "#8af0b4";
-      ctx.fillRect(kx - 2, ky - 2, 3, 3);
+      S.drawCharacter(ctx, "misha", mX, dy + dip, sc, 0, "summer", false, "down", { t: nowT });
+      S.drawCharacter(ctx, "dasha", dX, dy + cheer, sc, L > 0.5 ? 1 : 0, "summer", false, "left", { t: nowT });
+      // Округлая лаймово-зелёная гиря с дужкой (#66b820 / #98eb49), 1:1 к реальной гире!
+      const kx = 686;
+      const ky = Math.round(bottomY - 12 - L * 18);
+      ctx.fillStyle = "#203d0c";
+      ctx.fillRect(kx - 5, ky - 8, 10, 6);
+      ctx.fillStyle = "#aebad1";
+      ctx.fillRect(kx - 4, ky - 7, 8, 4);
+      ctx.fillStyle = "#232836";
+      ctx.fillRect(kx - 2, ky - 5, 4, 2);
+      ctx.fillStyle = "#23470e";
+      ctx.fillRect(kx - 5, ky - 2, 10, 8);
+      ctx.fillRect(kx - 6, ky, 12, 5);
+      ctx.fillStyle = "#66b820";
+      ctx.fillRect(kx - 4, ky - 1, 8, 6);
+      ctx.fillRect(kx - 5, ky, 10, 4);
+      ctx.fillStyle = "#98eb49";
+      ctx.fillRect(kx - 3, ky, 4, 3);
+      ctx.fillStyle = "#f0ffd6";
+      ctx.fillRect(kx - 3, ky, 2, 1);
       return;
     }
-    // 2. Живое отражение парной растяжки/танца в зеркале студии!
+    // 2. Живое отражение парной растяжки/танца в зеркале студии — точно в фазе по t и с сохранением профиля!
     if (state.worldPose && state.worldPose.kind === "gym_studio_stretch" && typeof mx === "number" && mx > 900) {
       const sway = Math.round(Math.sin(nowT * 3.1) * 3);
       const lift = Math.round(Math.abs(Math.sin(nowT * 3.1)) * 2);
       const dy = Math.round((bottomY - 23 * sc) / 2) * 2 - lift;
-      S.drawCharacter(ctx, "dasha", 1036 + sway - 16, dy, sc, 0, "summer", false, "down", { t: nowT });
-      S.drawCharacter(ctx, "misha", 1094 - sway - 16, dy, sc, 0, "summer", false, "down", { t: nowT });
+      S.drawCharacter(ctx, "dasha", Math.round((1036 + sway - 8 * sc) / 2) * 2, dy, sc, 0, "summer", false, "right", { t: nowT });
+      S.drawCharacter(ctx, "misha", Math.round((1094 - sway - 8 * sc) / 2) * 2, dy, sc, 0, "summer", false, "left", { t: nowT });
       return;
     }
     if (state.gymLive || state.worldPose) return;
-    // 3. Обычное отражение прогуливающейся пары
+    // 3. Обычное отражение прогуливающейся пары (сохраняет реальные позиции X на полу, без лево/право свапа!)
     const p = state.player;
     const reflDir = p.dir === "up" ? "down" : p.dir === "down" ? "up" : p.dir;
-    const dx = Math.round((cx - 14 * sc) / 2) * 2;
+    const mishaFrame = (p.frame + (p.frame ? 1 : 0)) % 3;
     const dy = Math.round((bottomY - 23 * sc) / 2) * 2;
-    S.drawCharacter(ctx, "dasha", dx, dy, sc, p.frame, false, false, reflDir);
-    S.drawCharacter(ctx, "misha", dx + 12 * sc, dy, sc, (p.frame + (p.frame ? 1 : 0)) % 3, false, false, reflDir);
+    if (p.dir === "left" || p.dir === "right") {
+      const lead = p.dir === "right" ? 1 : -1;
+      const sep = 14;
+      const mishaX = Math.round((cx - 8 * sc + lead * sep) / 2) * 2;
+      const dashaX = Math.round((cx - 8 * sc - lead * sep) / 2) * 2;
+      S.drawCharacter(ctx, "misha", mishaX, dy - 1, sc, mishaFrame, false, false, reflDir);
+      S.drawCharacter(ctx, "dasha", dashaX, dy + 1, sc, p.frame, false, false, reflDir);
+    } else {
+      const dashaX = Math.round((cx - 14 * sc) / 2) * 2;
+      const mishaX = Math.round((cx - 2 * sc) / 2) * 2;
+      S.drawCharacter(ctx, "dasha", dashaX, dy, sc, p.frame, false, false, reflDir);
+      S.drawCharacter(ctx, "misha", mishaX, dy, sc, mishaFrame, false, false, reflDir);
+    }
   }
 
   /* ==========================================================================
@@ -8375,7 +8459,7 @@
   function startGymLive(spot) {
     if (!spot || !spot.gameId) return;
     state.emote = null;
-    state.worldPose = null;
+    if (state.worldPose) exitWorldPose(false);
     state.player.target = null;
     state.player.path = [];
     state.player.pendingSpot = null;
@@ -9381,7 +9465,12 @@
       if (state.swing) drawSwingScene(pctx, t);
     }
 
-    const hideRoomNpcs = Boolean(state.schoolQuest || state.yardQuest || (state.cinematic && state.cinematic.hideNpcs));
+    const hideRoomNpcs = Boolean(
+      state.schoolQuest
+      || state.yardQuest
+      || (state.interior.landmark === "dasha_house" && !state.gymDone.has("yard_gopniks"))
+      || (state.cinematic && state.cinematic.hideNpcs)
+    );
     const depthList = [];
     if (typeof room.getDepthObjects === "function") {
       const objs = room.getDepthObjects(t, state.player, {
@@ -9854,6 +9943,10 @@
         }
         walkOpenWorldTo(wx, wy, null);
         return;
+      }
+
+      if (state.worldPose) {
+        exitWorldPose(true);
       }
 
       const clickedSpot = findSpotAtWorldPoint(wx, wy);
@@ -11221,7 +11314,7 @@
   }
 
   window.addEventListener("keydown", (e) => {
-    if (state.screen === "map" && state.cinematic) {
+    if (state.screen === "map" && (state.cinematic || state.storyCutscene)) {
       if (e.key === "Escape" || e.key === " " || e.key === "Enter") {
         e.preventDefault();
         skipCinematic();
@@ -11701,7 +11794,7 @@
       camZoom: Number((state.camZoom && state.camZoom.cur) || 1),
       viewW: state.lastViewW || 0,
       viewH: state.lastViewH || 0,
-      cinematicActive: Boolean(state.cinematic),
+      cinematicActive: Boolean(state.cinematic || state.storyCutscene),
       npcCount: (window.TrailWorld && window.TrailWorld.getNpcCount) ? window.TrailWorld.getNpcCount() : 0,
       interiorNpcCount: (state.interior && window.PixelInteriors && window.PixelInteriors.getRoomNpcCount)
         ? window.PixelInteriors.getRoomNpcCount(state.interior.landmark)

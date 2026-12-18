@@ -3027,7 +3027,8 @@ html.force-touch .action-cluster {
 /* ==================== РЕЖИМ ТРЕНИРОВКИ В «АСТРОНЕ» И КИНЕМАТОГРАФИЧНЫЕ КАТ-СЦЕНЫ (2А + 3А) ==================== */
 body.gym-live-open #btn-emote,
 body.gym-live-open #btn-lawn,
-body.gym-live-open #gamepad-hint {
+body.gym-live-open #gamepad-hint,
+body.world-pose-open #btn-emote {
   display: none !important;
 }
 
@@ -3097,6 +3098,7 @@ body.cinematic-open .cine-bar-bot {
 body.cinematic-open #btn-emote,
 body.cinematic-open #btn-lawn,
 body.cinematic-open #map-prompt,
+body.cinematic-open #rpg-dialogue,
 body.cinematic-open #trail-bottom-nav,
 body.cinematic-open #trail-chapters-panel,
 body.cinematic-open #trail-top-right,

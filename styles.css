@@ -1211,6 +1211,11 @@ body.dialogue-open #gamepad-hint {
   to { transform: translateX(-50%) translateY(0); opacity: 1; }
 }
 
+@keyframes dialogueInMobile {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
 .rpg-dialogue-body {
   flex: 1;
   min-width: 0;
@@ -2799,12 +2804,29 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   .app.on-trail .quest-pill { font-size: 8px; padding: 3px 8px; max-width: 48vw; }
   .emote-btn { font-size: 8px; padding: 6px 10px; }
   .rpg-dialogue,
-  .app.on-trail .rpg-dialogue {
+  .app.on-trail .rpg-dialogue,
+  html.force-touch .rpg-dialogue,
+  html.force-touch .app.on-trail .rpg-dialogue {
+    left: calc(env(safe-area-inset-left) + 148px);
+    right: calc(env(safe-area-inset-right) + 112px);
     bottom: max(8px, env(safe-area-inset-bottom));
-    width: min(456px, calc(100% - 296px - env(safe-area-inset-left) - env(safe-area-inset-right)));
-    min-width: 220px;
+    width: auto;
+    max-width: 456px;
+    min-width: 0;
+    margin-left: auto;
+    margin-right: auto;
+    transform: none;
+    animation: dialogueInMobile 0.18s ease-out;
     padding: 6px 9px;
     gap: 9px;
+  }
+  .app.is-driving .rpg-dialogue,
+  .app:has(#btn-car-drift:not(.hidden)) .rpg-dialogue,
+  .app:has(#btn-boss-dash:not(.hidden)) .rpg-dialogue,
+  html.force-touch .app.is-driving .rpg-dialogue,
+  html.force-touch .app:has(#btn-car-drift:not(.hidden)) .rpg-dialogue,
+  html.force-touch .app:has(#btn-boss-dash:not(.hidden)) .rpg-dialogue {
+    right: calc(env(safe-area-inset-right) + 190px);
   }
   body.dialogue-open #trail-bottom-nav,
   body.dialogue-open #map-prompt,
@@ -3006,9 +3028,21 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   }
   .rpg-dialogue,
   .app.on-trail .rpg-dialogue {
+    left: calc(env(safe-area-inset-left) + 166px);
+    right: calc(env(safe-area-inset-right) + 112px);
     bottom: max(8px, env(safe-area-inset-bottom));
-    width: min(456px, calc(100% - 296px - env(safe-area-inset-left) - env(safe-area-inset-right)));
-    min-width: 220px;
+    width: auto;
+    max-width: 456px;
+    min-width: 0;
+    margin-left: auto;
+    margin-right: auto;
+    transform: none;
+    animation: dialogueInMobile 0.18s ease-out;
+  }
+  .app.is-driving .rpg-dialogue,
+  .app:has(#btn-car-drift:not(.hidden)) .rpg-dialogue,
+  .app:has(#btn-boss-dash:not(.hidden)) .rpg-dialogue {
+    right: calc(env(safe-area-inset-right) + 192px);
   }
   body.dialogue-open #trail-bottom-nav,
   body.dialogue-open #map-prompt {
@@ -3016,11 +3050,37 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   }
 }
 
-html.force-touch .rpg-dialogue,
-html.force-touch .app.on-trail .rpg-dialogue {
-  bottom: max(8px, env(safe-area-inset-bottom));
-  width: min(456px, calc(100% - 296px - env(safe-area-inset-left) - env(safe-area-inset-right)));
-  min-width: 220px;
+@media (pointer: coarse) and (max-height: 500px) {
+  .rpg-dialogue,
+  .app.on-trail .rpg-dialogue {
+    left: calc(env(safe-area-inset-left) + 148px);
+  }
+  .app.is-driving .rpg-dialogue,
+  .app:has(#btn-car-drift:not(.hidden)) .rpg-dialogue,
+  .app:has(#btn-boss-dash:not(.hidden)) .rpg-dialogue {
+    right: calc(env(safe-area-inset-right) + 190px);
+  }
+}
+
+@media (min-height: 501px) {
+  html.force-touch .rpg-dialogue,
+  html.force-touch .app.on-trail .rpg-dialogue {
+    left: calc(env(safe-area-inset-left) + 166px);
+    right: calc(env(safe-area-inset-right) + 112px);
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: auto;
+    max-width: 456px;
+    min-width: 0;
+    margin-left: auto;
+    margin-right: auto;
+    transform: none;
+    animation: dialogueInMobile 0.18s ease-out;
+  }
+  html.force-touch .app.is-driving .rpg-dialogue,
+  html.force-touch .app:has(#btn-car-drift:not(.hidden)) .rpg-dialogue,
+  html.force-touch .app:has(#btn-boss-dash:not(.hidden)) .rpg-dialogue {
+    right: calc(env(safe-area-inset-right) + 192px);
+  }
 }
 
 html.force-touch body.dialogue-open #trail-bottom-nav,

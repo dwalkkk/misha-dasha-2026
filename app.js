@@ -510,6 +510,8 @@
     }
     if (name !== "map") {
       hideChapterBanner();
+      state.dialogueSeq = null;
+      hideDialogue();
       if (window.CrispText) window.CrispText.clear();
       state.emote = null;
       if (name !== "title") Sfx.updateNature("none");
@@ -2705,8 +2707,10 @@
       state.actionCutscene = null;
       state.cinematic = null;
       state.worldPose = null;
+      state.dialogueSeq = null;
+      hideDialogue();
       state.camZoom = { cur: 1, target: 1, focusX: null, focusY: null, speed: 5.5 };
-      document.body.classList.remove("gym-live-open", "cinematic-open", "world-pose-open");
+      document.body.classList.remove("gym-live-open", "cinematic-open", "world-pose-open", "dialogue-open", "dialogue-seq-open");
       updateLawnButtonLabel();
       state.interior = {
         spotId: spot.id,
@@ -6604,7 +6608,7 @@
           t: 0,
         };
         document.body.classList.add("world-pose-open");
-        setSpeech("Отдыхаем вдвоём на красном диване лаунжа со смузи и кофе! (стрелки или клик — встать)", 4.2, "dasha", "love");
+        setSpeech("Отдыхаем вдвоём на красном диване лаунжа со смузи и кофе! (стрелки или E — встать)", 4.2, "dasha", "love");
       } else if (state.nearSpot.kind === "gym_studio") {
         Sfx.foley("whoosh", 0.11);
         state.worldPose = {
@@ -6616,7 +6620,7 @@
         document.body.classList.add("world-pose-open");
         state.player.x = 1065;
         state.player.y = 238;
-        setSpeech("Тянемся и танцуем вдвоём перед большим зеркалом студии! (стрелки или клик — встать)", 4.2, "dasha", "love");
+        setSpeech("Тянемся и танцуем вдвоём перед большим зеркалом студии! (стрелки или E — встать)", 4.2, "dasha", "love");
       } else if (state.nearSpot.kind === "npc_chat" && state.nearSpot.npc) {
         playSfx("click");
         setSpeech(state.nearSpot.npc.quote || "Хорошего вам дня, ребята!", 3.8, "dasha", "happy");

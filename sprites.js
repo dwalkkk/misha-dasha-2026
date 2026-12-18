@@ -746,10 +746,86 @@
     return c;
   }
 
+  // Общий слой ног для кадров 32×32. В исходной зимней полосе вперемешку
+  // оказались светлые летние брюки, тёмные брюки и разная обувь.
+  // Строки идут от пояса до подошвы. Один шаг отражается для второй ноги.
+  const walkLegs = {
+    front: [
+      "..osmmmmmmso..", "..ohmmssmmmo..", "..ohmmosmmso..", "..ommsoosmmo..",
+      "..ommsoosmmo..", "..osssoossso..", ".obbbboobbbbo.", ".obttboobttbo.", "..oooo..oooo..",
+    ],
+    step: [
+      "..osmmmmmmso..", "..ohmmssmmmo..", "..ohmmosmmmo..", "..ommsoosmso..",
+      "..ommsoobbbo..", "..osmsoottto..", "..obbbo.ooo...", ".obttbo.......", "..oooo........",
+    ],
+    profile: [
+      "...osmmmmso...", "...osmhmmso...", "...osshmmso...", "...osshmmo....",
+      "...osmhmmo....", "...ossmmso....", "..obbobboo....", "..otobbtto....", "...oooooo.....",
+    ],
+    stride: [
+      "...osmmmmso...", "...oshmmmso...", "..oshmmmmsso..", "..omhmmossso..",
+      ".osmmso.osmso.", ".osmso...osso.", "obbbo....obbo.", "ottbo...obbtto", ".ooo.....oooo.",
+    ],
+  };
+
+  function drawWalkLayers(canvas, key) {
+    const ctx = canvas.getContext("2d");
+    const dasha = key.startsWith("dasha");
+    const boots = key.endsWith("boots");
+    const summer = key.endsWith("summer");
+    const colors = {
+      o: "#191825", s: "#323141", m: "#484858", h: "#646377",
+      b: "#2b2532", t: summer ? "#e1dae1" : "#73687a",
+    };
+    if (!dasha) Object.assign(colors, summer
+      ? { s: "#575566", m: "#858394", h: "#aca7b5" }
+      : { s: "#30313e", m: "#434553", h: "#5b5e70", t: "#4b4552" });
+    if (boots) Object.assign(colors, { s: "#262131", m: "#393042", h: "#564454", b: "#38212c", t: "#663845" });
+
+    for (let row = 0; row < 4; row++) {
+      const side = row === 1 || row === 2;
+      for (let col = 0; col < 8; col++) {
+        if (row === 3 && col === 7) continue; // отдельная поза сна
+        const contact = col === 0 || col === 2 || col >= 6;
+        const pattern = side ? (contact ? walkLegs.stride : walkLegs.profile)
+          : (contact ? walkLegs.step : walkLegs.front);
+        const y0 = (dasha ? 22 : 23) - Number(contact);
+        const ox = 32 * col, oy = 32 * row;
+        // Сохраняем кисти по краям куртки. Центр и обе ступни заменяем
+        // целиком, чтобы от предыдущей обуви не осталось отдельных пикселей.
+        const inset = side && contact ? 0 : (dasha ? 11 : 10);
+        ctx.clearRect(ox + inset, oy + y0, 32 - inset * 2, 2);
+        ctx.clearRect(ox, oy + y0 + 2, 32, 30 - y0);
+        for (let y = y0; y <= 29; y++) {
+          const line = pattern[y - 21];
+          for (let x = 0; x < line.length; x++) {
+            const ch = line[x];
+            if (ch === ".") continue;
+            const flip = side ? row === 2 : col === 2;
+            let color = colors[ch];
+            if (side && contact && col === 2 && "hms".includes(ch)) {
+              color = x < 7 ? colors.s : colors.m;
+            }
+            if (boots && y >= 24 && "hms".includes(ch)) {
+              color = y === 24 ? "#96616a" : ch === "s" ? "#291c2c" : colors.b;
+            }
+            if (row === 3 && dasha && !boots && y === 23 && (x === 4 || x === 9)) color = "#918998";
+            // У Даши более узкий крой, у Миши шире шаг и плечи.
+            if (dasha && (x === 3 || x === 10)) continue;
+            const u = dasha ? (x < 3 ? x + 1 : x > 10 ? x - 1 : x) : x;
+            ctx.fillStyle = color;
+            ctx.fillRect(ox + 9 + (flip ? 13 - u : u), oy + y, 1, 1);
+          }
+        }
+      }
+    }
+  }
+
   function getMcpSheetCanvas(sheetKey) {
     if (mcpSheetCanvases32.has(sheetKey)) return mcpSheetCanvases32.get(sheetKey);
     const data = MCP_SHEET_DATA_32[sheetKey] || MCP_SHEET_DATA_32.misha_autumn;
     const c = decodeRleSheet(data, 256, 128);
+    drawWalkLayers(c, sheetKey);
     mcpSheetCanvases32.set(sheetKey, c);
     return c;
   }
@@ -2033,26 +2109,79 @@
            6=N (тыл/сзади), 7=NE (3/4 сзади-вправо).
      opts: { snow: boolean, people: boolean }
      ========================================================================== */
+  // Границы стекла по строкам исходной ячейки 88×64, слева направо.
+  // Для обеих дверей и обоих направлений используется один пустой кузов.
+  const cabinViews = {
+    side: { top: 26, glass: [[39,44],[40,47],[40,49],[40,50],[40,52],[41,51],[41,50]],
+      seats: [[40,27],[45,28]], profile: true },
+    front: { top: 25, glass: [[31,55],[31,55],[31,55],[31,55],[30,55],[30,56],[30,56],[31,54]],
+      seats: [[34,25],[46,25]] },
+    approach: { top: 21, glass: [[49,57],[49,58],[49,59],[38,60],[38,61],[38,60],[39,58],[39,56],[40,53],[40,50],[41,47],[41,44]],
+      seats: [[41,24],[50,21]] },
+    rear: { top: 31, glass: [[33,54],[33,53],[33,54],[33,54],[33,54],[33,54],[33,54],[36,51]],
+      seats: [[35,31],[46,31]], back: true },
+    receding: { top: 24, glass: [[21,28],[20,30],[19,34],[18,36],[17,38],[19,37],[21,36],[23,35],[25,34],[28,33]],
+      seats: [[21,24],[29,26]], back: true },
+  };
+
+  function drawCabin(ctx, view, mirror, both) {
+    const glass = view.glass;
+    for (let i = 0; i < glass.length; i++) {
+      const [x0, x1] = glass[i];
+      ctx.fillStyle = i < 2 ? "#445669" : i === 2 ? "#52687b" : "#374557";
+      ctx.fillRect(x0, view.top + i, x1 - x0 + 1, 1);
+      if (i > 1 && i < 6) {
+        ctx.fillStyle = "#7396aa";
+        ctx.fillRect(x0 + 1, view.top + i, 1, 1);
+      }
+    }
+    // В фас Миша справа на экране, со спины слева. Отражение кузова
+    // меняет порядок рисования, но не пересаживает водителя.
+    const driver = mirror !== !!view.back ? 0 : 1;
+    view.seats.forEach(([x, y], seat) => {
+      const misha = seat === driver;
+      if (!both && misha) return;
+      const palette = {
+        h: misha ? "#55352c" : "#201e30", l: misha ? "#986047" : "#514761",
+        s: misha ? "#352433" : "#151725", f: misha ? "#e1a58c" : "#f2bea8",
+        e: "#292337", c: "#21293b", r: "#728295",
+      };
+      const face = view.profile
+        ? [".lhh.", "shhhh", "shffe", "shfff", "sschc", "ccccc"]
+        : view.back
+          ? [".hhhhh.", "hlhhhhs", "hhhhhhh", "shhhhhs", "sshhhss", "csssssc", "ccccccc", "ccccccc"]
+          : [".hhhhh.", "hlhhhhh", "shhhhhs", "shfffhs", "sfefefs", "sfffffs", "scfffcs", "ccccrcc"];
+      for (let j = 0; j < face.length; j++) {
+        const bounds = glass[y + j - view.top];
+        if (!bounds) continue;
+        for (let i = 0; i < face[j].length; i++) {
+          const color = palette[face[j][i]];
+          if (!color || x+i < bounds[0] || x+i > bounds[1]) continue;
+          ctx.fillStyle = color;
+          ctx.fillRect(x+i, y+j, 1, 1);
+        }
+      }
+    });
+  }
+
   function drawCar8(ctx, x, y, s, color, dir8, opts) {
     if (!audiCarCanvas) {
       audiCarCanvas = decodeRleSheet(AUDI_CAR_RLE, 352, 128);
     }
     const o = opts || {};
-    const people = !!o.people;
+    const doorState = o.doorState || (o.people ? "both_in" : "closed");
+    const people = doorState === "both_in";
     const moving = !!o.moving;
     const brake = !!o.brake || (people && !moving);
-    const doorState = o.doorState || (people ? "both_in" : "closed");
     const wp = typeof o.wheelPhase === "number" ? o.wheelPhase : 0;
     const spoke = ((Math.floor(wp * 4) % 4) + 4) % 4;
     const hornPulse = typeof o.hornPulse === "number" ? o.hornPulse : 0;
     const time = typeof o.t === "number" ? o.t : 0;
     const settleBounce = typeof o.suspBounce === "number" ? o.suspBounce : 0;
-    const susp = settleBounce + (moving
-      ? (spoke === 1 || spoke === 3 ? -1 : 0)
-      : (people && Math.sin(time * 16) > 0.72 ? -1 : 0));
+    const susp = settleBounce + (moving && (spoke === 1 || spoke === 3) ? -1 : 0);
 
     const d = ((Math.round(dir8 || 0) % 8) + 8) % 8;
-    const pixStep = (s != null && s < 2.25) ? 2 : 2; // Единый чёткий арт-пиксель 2x (крупная Audi RS ~156 world px!)
+    const pixStep = 2;
     const CW = 88;
     const CH = 64;
 
@@ -2063,13 +2192,8 @@
     if (doorState === "pass_open") {
       row = 1; col = 1;
       mirror = (d === 3 || d === 4 || d === 5);
-    } else if (doorState === "driver_open_dasha_in") {
-      row = 1; col = 2;
-      mirror = (d === 3 || d === 4 || d === 5);
     } else if (d === 0 || d === 4) {
       mirror = (d === 4);
-      if (people || doorState === "both_in") { row = 1; col = 3; }
-      else { row = 0; col = 0; }
     } else if (d === 1 || d === 3) {
       mirror = (d === 3);
       row = 0; col = 1;
@@ -2148,7 +2272,7 @@
 
     // Мягкие лучи LED-фар вперёд, когда пара внутри машины
     const carAng = typeof o.angle === "number" ? o.angle : (d * Math.PI) / 4;
-    if (people || doorState === "both_in") {
+    if (people) {
       const fx = Math.round(Math.cos(carAng) * 42);
       const fy = Math.round(Math.sin(carAng) * 24) - 8;
       drawPixelDitherHalo(px, fx, fy, 14, 8, "rgba(255, 248, 196, 0.24)", "rgba(255, 234, 150, 0.12)");
@@ -2173,47 +2297,18 @@
       -Math.round(drawW / 2), -anchorY * pixStep, drawW, drawH
     );
 
-    if (people && doorState === "both_in") {
-      // Прямая привязка к пикселям окна ячейки 88x64 (sx, sy) — всегда ровно 2 человека (Миша за рулём, Даша рядом)!
-      const spx = (sx, sy, w, h, colStr) => {
-        ctx.fillStyle = colStr;
-        ctx.fillRect(
-          (Math.round(sx) - 44) * pixStep,
-          (Math.round(sy) - anchorY) * pixStep,
-          Math.round(w) * pixStep,
-          Math.round(h) * pixStep
-        );
-      };
-      if (row === 0 && col === 1) {
-        // SE (и зеркально SW): через лобовое стекло видны ровно двое — Даша (пассажир) и Миша (водитель)
-        const leftHair = mirror ? "#543321" : "#171620";
-        const rightHair = mirror ? "#171620" : "#543321";
-        spx(45, 23, 4, 3, leftHair);
-        spx(46, 25, 3, 2, "#f5cbb0");
-        spx(52, 22, 5, 3, rightHair);
-        spx(53, 24, 3, 2, "#efc09e");
-      } else if (row === 0 && col === 2) {
-        // S (фронт): через лобовое стекло слева на экране Даша, справа за рулём Миша
-        spx(36, 24, 5, 4, "#171620");
-        spx(37, 27, 3, 2, "#f5cbb0");
-        spx(36, 29, 5, 1, "#22242e");
-        spx(47, 23, 5, 4, "#543321");
-        spx(48, 27, 3, 2, "#efc09e");
-        spx(47, 29, 5, 1, "#1e222b");
-      } else if (row === 0 && col === 3) {
-        // NE (и зеркально NW): ближний силуэт в боковом окне (x=50..55, y=23..27) + дальний в заднем стекле (x=27..31, y=26..29)
-        const nearHair = mirror ? "#543321" : "#171620";
-        const farHair = mirror ? "#171620" : "#543321";
-        spx(51, 23, 4, 3, nearHair);
-        spx(52, 25, 2, 2, "#f2c6a8");
-        spx(27, 26, 4, 3, farHair);
-      } else if (row === 1 && col === 0) {
-        // N (корма): через заднее стекло (x=33..54, y=30..36) видны затылки Миши (слева) и Даши (справа)
-        spx(37, 30, 5, 4, "#543321");
-        spx(37, 34, 5, 2, "#20242e");
-        spx(46, 30, 5, 4, "#171620");
-        spx(46, 34, 5, 2, "#232530");
+    if (people || doorState === "driver_open_dasha_in" || doorState === "dasha_in") {
+      // Берём только створку дальней двери, без нарисованных в исходнике лиц.
+      if (doorState === "driver_open_dasha_in") {
+        ctx.drawImage(audiCarCanvas, 2 * CW + 50, CH + 10, 12, 10,
+          6 * pixStep, (10 - anchorY) * pixStep, 12 * pixStep, 10 * pixStep);
       }
+      const view = row === 1 ? cabinViews.rear : [
+        cabinViews.side, cabinViews.approach, cabinViews.front, cabinViews.receding,
+      ][col];
+      ctx.translate(-44 * pixStep, -anchorY * pixStep);
+      ctx.scale(pixStep, pixStep);
+      drawCabin(ctx, view, mirror, people);
     }
     ctx.restore();
 

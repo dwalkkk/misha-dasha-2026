@@ -1,0 +1,178 @@
+"""Player journeys and media checks in an isolated browser profile."""
+import threading
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from playtest_map import OUT_DIR, QuietHandler, ThreadingHTTPServer
+
+
+OUT = Path(OUT_DIR)
+
+
+def check_trip(page, url):
+    page.goto(url)
+    assert not page.is_visible("#btn-open-editor")
+    page.click("#btn-start")
+    page.wait_for_function("__mdState().dialogueOpen()")
+    for _ in range(8):
+        if page.evaluate("__mdState().dialogueOpen()"):
+            page.keyboard.press("Space")
+    assert page.evaluate("JSON.parse(localStorage.md2026_story_v1).prologue")
+    assert page.evaluate("__mdState().dir") == "down"
+
+    # Observe the render calls for each actual frame, including entering
+    # and leaving. Neither character may be outside and inside at once.
+    page.evaluate("""() => {
+      const S=PixelSprites, origChar=S.drawCharacter, origCar=S.drawCar8;
+      window.carFrames=new Set();
+      let outside=[],car=null;
+      S.drawCharacter=(ctx,who,...args)=>{outside.push(who);origChar(ctx,who,...args)};
+      S.drawCar8=(ctx,x,y,s,c,d,o)=>{
+        car=o.doorState||(o.people?'both_in':'closed');
+        origCar(ctx,x,y,s,c,d,o);
+      };
+      function tick(){
+        if(car) carFrames.add([car,...outside.sort()].join('/'));
+        outside=[];car=null;requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }""")
+    page.click("#btn-trail-prev")
+    page.wait_for_function("__mdState().driving")
+    page.screenshot(path=OUT / "in-car.png")
+    page.keyboard.down("ArrowRight")
+    page.wait_for_function("__mdState().px>1350")
+    page.keyboard.up("ArrowRight")
+    page.keyboard.press("KeyE")
+    page.wait_for_function("!__mdState().driving && __mdState().near==='trail-car'")
+    assert set(page.evaluate("[...carFrames]")) == {
+        "closed/dasha/misha", "pass_open/dasha/misha", "dasha_in/misha",
+        "driver_open_dasha_in/misha", "both_in",
+    }
+
+    # Speed up only the walking clock. All routes start from the previous
+    # destination and use the same quest and navigation buttons as a player.
+    for quest in (1, 1, 1, 2, 3, 6, 6, 6, 6, 6):
+        page.locator(".trail-q-btn").nth(quest).click()
+        page.click("#btn-trail-next")
+        page.evaluate("() => {for(let n=0;n<1000;n++) __mdState().stepTrail(1/60)}")
+    progress = page.evaluate("JSON.parse(localStorage.md2026_story_v1)")
+    assert len(progress["flowers"]) == 3 and len(progress["octLamps"]) == 4, progress
+    assert progress["bonya"] and progress["pond"] and progress["sep"], progress
+    page.reload()
+    assert page.evaluate("JSON.parse(localStorage.md2026_story_v1)") == progress
+    print("Intro, car transitions, selected routes and saves passed")
+
+
+def check_gym(page, url):
+    for x, y, game in [(265, 446, "bar"), (695, 218, "kettlebell"), (648, 486, "true_machine"),
+                       (706, 530, "treadmill"), (1096, 500, "bench")]:
+        page.goto(url + f"?interior=gym&ix={x}&iy={y}")
+        page.wait_for_function("([x,y])=>__mdState().px===x && __mdState().py===y", arg=[x,y])
+        page.wait_for_function("__mdState().near && __mdState().near!=='gym_exit'")
+        page.keyboard.press("KeyE")
+        assert page.evaluate("window.__gymActive") == game
+        for _ in range(60):
+            page.wait_for_timeout(85)
+            if not page.evaluate("window.__gymActive"):
+                break
+            page.keyboard.press("Space")
+        assert game in page.evaluate("JSON.parse(localStorage.md2026_story_v1).completed")
+    page.goto(url + "?interior=gym")
+    page.wait_for_function("document.querySelector('#hud-city').textContent.includes('5/5')")
+    print("All five gym activities persisted")
+
+
+def check_album(page, url):
+    page.goto(url + "?story=all&interior=dasha_house")
+    page.wait_for_function("__mdState().interior==='dasha_house'")
+    assert not page.evaluate("!!window.__yardQuest")
+    page.goto(url + "?screen=calendar&month=0")
+    counts = page.evaluate("""async () => {
+      const items=LOVE_DATA.months.flatMap(m=>m.memories);
+      const photos=items.filter(m=>m.type==='photo'), videos=items.filter(m=>m.type==='video');
+      const audio=LOVE_DATA.months.map(m=>m.voice.src).filter(Boolean);
+      const images=[...photos.map(m=>m.src), ...videos.map(m=>m.thumb).filter(Boolean)];
+      for (const src of images) {
+        const im=new Image(); im.src=src; await im.decode();
+      }
+      for (const src of [...videos.map(m=>m.src),...audio]) {
+        const media=document.createElement(audio.includes(src)?'audio':'video');
+        await new Promise((ok,fail)=>{
+          const timer=setTimeout(()=>fail(Error(src)),8000);
+          media.onloadedmetadata=()=>{clearTimeout(timer);ok()};
+          media.onerror=()=>fail(Error(src));
+          media.preload='metadata'; media.src=src;
+        });
+        if (!(media.duration>0)) throw Error(src);
+      }
+      return [new Set(items.map(m=>m.id)).size,photos.length,videos.length,audio.length];
+    }""")
+    assert counts == [59, 45, 14, 10], counts
+    for month in range(12):
+        assert page.is_visible("#voice-bar") == (month >= 2)
+        assert page.evaluate("""() => {
+            const rect=s=>document.querySelector(s).getBoundingClientRect();
+            return rect('#btn-to-map').bottom<=innerHeight &&
+              rect('.cal-grid').bottom<=rect('.cal-footer').top &&
+              rect('.cal-month-title').top>=0;
+        }""")
+        if month == 2:
+            page.screenshot(path=OUT / "calendar.png")
+            page.tap("#btn-voice-play")
+            page.wait_for_function("document.querySelector('audio').currentTime>0.05")
+            page.tap("#btn-voice-play")
+            page.locator(".cal-cell.has-memory").first.tap()
+            page.wait_for_selector("#mem-img:visible")
+            page.tap("#btn-mem-close")
+        page.tap("#btn-next-month")
+    page.goto(url + "?screen=calendar&mem=mar-24-c")
+    page.wait_for_selector("#mem-video:visible")
+    assert "МАРТ" in page.inner_text("#cal-month-title")
+    if page.evaluate("document.querySelector('#mem-video').paused"):
+        page.tap("#btn-vid-play")
+    page.wait_for_function("document.querySelector('#mem-video').currentTime>0.05")
+    page.tap("#btn-mem-close")
+    page.tap("#btn-to-map")
+    page.tap("#btn-trail-finale")
+    page.wait_for_selector("#btn-open-letter:visible")
+    page.tap("#btn-open-letter")
+    page.wait_for_selector("#letter-body:visible")
+    page.tap("#btn-letter-epilogue")
+    page.wait_for_selector(".epilogue-overlay canvas:visible")
+    page.locator(".epilogue-overlay button").first.tap()
+    page.wait_for_selector(".epilogue-overlay", state="detached")
+    page.tap("#btn-open-letter")
+    page.tap("#btn-restart")
+    page.wait_for_selector("#btn-start:visible")
+    page.set_viewport_size({"width":390, "height":844})
+    page.wait_for_selector("#rotate-overlay:visible")
+    print("Photos, videos, voice notes, 12 calendar pages, finale and restart passed")
+
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True, parents=True)
+    errors = []
+    with ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler) as server, sync_playwright() as pw:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}/"
+        browser = pw.chromium.launch(channel="chrome")
+        try:
+            for mobile in (False, True):
+                page = browser.new_page(has_touch=mobile, is_mobile=mobile, viewport=(
+                    {"width":844, "height":390} if mobile else {"width":1024, "height":600}))
+                page.set_default_timeout(7000)
+                page.on("pageerror", lambda exc: errors.append(str(exc)))
+                page.on("response", lambda r: errors.append(r.url) if r.status>=400 else None)
+                page.on("console", lambda m: errors.append(m.text) if m.type=="error" else None)
+                if mobile:
+                    check_album(page, url)
+                else:
+                    check_trip(page, url)
+                    check_gym(page, url)
+                page.close()
+        finally:
+            browser.close()
+            server.shutdown()
+    assert not errors, errors

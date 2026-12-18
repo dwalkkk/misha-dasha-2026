@@ -11,7 +11,7 @@ window.LOVE_DATA = {
     year: 2026,
     boyName: "Миша",
     girlName: "Даша",
-    showEditorButton: true,
+    showEditorButton: false,
     finaleTitle: "С Новым 2027 годом, моя любимая!",
     finaleLetter: [
       "Моя любимая Даша,",

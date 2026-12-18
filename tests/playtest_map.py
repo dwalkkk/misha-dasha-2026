@@ -1,14 +1,16 @@
 import math
 import os
 import threading
+from pathlib import Path
+from tempfile import gettempdir
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-ROOT = r"e:\misha-dasha-2026"
+ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = os.environ.get(
     "QA_OUT_DIR",
-    r"C:\Users\mishos\.gemini\antigravity\brain\6b1fe789-9980-4fcb-b315-f44b61c272de",
+    os.path.join(gettempdir(), "md2026-qa"),
 )
 
 
@@ -21,6 +23,7 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 
 def run_full_playtest():
+    os.makedirs(OUT_DIR, exist_ok=True)
     srv = ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base_url = f"http://127.0.0.1:{srv.server_address[1]}/index.html"
@@ -296,6 +299,7 @@ def run_full_playtest():
                 pg.wait_for_timeout(1900)
                 cur_int = pg.evaluate("() => window.__mdState().interior")
                 assert cur_int == bld["landmark"], f"Failed to enter {bld['landmark']}, got {cur_int}"
+                pg.screenshot(path=os.path.join(OUT_DIR, f"room_{cur_int}.png"))
                 # Verify Spacebar still works inside school/dialogue if dialogue active, then exit via #btn-map-home
                 pg.locator("#btn-map-home").click()
                 pg.wait_for_timeout(1050)

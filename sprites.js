@@ -746,7 +746,7 @@
     return c;
   }
 
-  // Общий слой ног для кадров 32×32. В исходной зимней полосе вперемешку
+  // Слой ног Миши для кадров 32×32. В исходной зимней полосе вперемешку
   // оказались светлые летние брюки, тёмные брюки и разная обувь.
   // Строки идут от пояса до подошвы. Один шаг отражается для второй ноги.
   const walkLegs = {
@@ -768,19 +768,14 @@
     ],
   };
 
-  function drawWalkLayers(canvas, key) {
+  function drawMishaWalkLayers(canvas, key) {
     const ctx = canvas.getContext("2d");
-    const dasha = key.startsWith("dasha");
-    const boots = key.endsWith("boots");
     const summer = key.endsWith("summer");
     const colors = {
-      o: "#191825", s: "#323141", m: "#484858", h: "#646377",
-      b: "#2b2532", t: summer ? "#e1dae1" : "#73687a",
+      o: "#191825", b: "#2b2532",
+      s: summer ? "#575566" : "#30313e", m: summer ? "#858394" : "#434553",
+      h: summer ? "#aca7b5" : "#5b5e70", t: summer ? "#e1dae1" : "#4b4552",
     };
-    if (!dasha) Object.assign(colors, summer
-      ? { s: "#575566", m: "#858394", h: "#aca7b5" }
-      : { s: "#30313e", m: "#434553", h: "#5b5e70", t: "#4b4552" });
-    if (boots) Object.assign(colors, { s: "#262131", m: "#393042", h: "#564454", b: "#38212c", t: "#663845" });
 
     for (let row = 0; row < 4; row++) {
       const side = row === 1 || row === 2;
@@ -789,11 +784,11 @@
         const contact = col === 0 || col === 2 || col >= 6;
         const pattern = side ? (contact ? walkLegs.stride : walkLegs.profile)
           : (contact ? walkLegs.step : walkLegs.front);
-        const y0 = (dasha ? 22 : 23) - Number(contact);
+        const y0 = 23 - Number(contact);
         const ox = 32 * col, oy = 32 * row;
         // Сохраняем кисти по краям куртки. Центр и обе ступни заменяем
         // целиком, чтобы от предыдущей обуви не осталось отдельных пикселей.
-        const inset = side && contact ? 0 : (dasha ? 11 : 10);
+        const inset = side && contact ? 0 : 10;
         ctx.clearRect(ox + inset, oy + y0, 32 - inset * 2, 2);
         ctx.clearRect(ox, oy + y0 + 2, 32, 30 - y0);
         for (let y = y0; y <= 29; y++) {
@@ -806,15 +801,8 @@
             if (side && contact && col === 2 && "hms".includes(ch)) {
               color = x < 7 ? colors.s : colors.m;
             }
-            if (boots && y >= 24 && "hms".includes(ch)) {
-              color = y === 24 ? "#96616a" : ch === "s" ? "#291c2c" : colors.b;
-            }
-            if (row === 3 && dasha && !boots && y === 23 && (x === 4 || x === 9)) color = "#918998";
-            // У Даши более узкий крой, у Миши шире шаг и плечи.
-            if (dasha && (x === 3 || x === 10)) continue;
-            const u = dasha ? (x < 3 ? x + 1 : x > 10 ? x - 1 : x) : x;
             ctx.fillStyle = color;
-            ctx.fillRect(ox + 9 + (flip ? 13 - u : u), oy + y, 1, 1);
+            ctx.fillRect(ox + 9 + (flip ? 13 - x : x), oy + y, 1, 1);
           }
         }
       }
@@ -825,7 +813,7 @@
     if (mcpSheetCanvases32.has(sheetKey)) return mcpSheetCanvases32.get(sheetKey);
     const data = MCP_SHEET_DATA_32[sheetKey] || MCP_SHEET_DATA_32.misha_autumn;
     const c = decodeRleSheet(data, 256, 128);
-    drawWalkLayers(c, sheetKey);
+    if (sheetKey.startsWith("misha_")) drawMishaWalkLayers(c, sheetKey);
     mcpSheetCanvases32.set(sheetKey, c);
     return c;
   }

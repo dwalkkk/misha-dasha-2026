@@ -1,8 +1,12 @@
 """Render the actual game sprites, including blink and door transitions."""
+import base64
+import hashlib
+import io
 import os
 from pathlib import Path
 from tempfile import gettempdir
 
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 
@@ -35,12 +39,20 @@ def check_sprites(page):
             for(let a=0;a<data.length;a+=4) if(data[a+3]) { sum+=data[a+1]; n++; }
             light.push(Math.round(sum/n));
           }
-          if (!light.every(Number.isFinite) || Math.max(...light)-Math.min(...light)>24)
+          if (!light.every(Number.isFinite) || (who==="misha" && Math.max(...light)-Math.min(...light)>24))
             errors.push([who,season,dir,light]);
         }
       }
       return errors;
     }""")
+    # Dasha uses the original v67 frames, including differently shaded shoes.
+    # Compare all 112 poses to the pixels rendered from commit f41badd.
+    png = page.locator("canvas").evaluate("c => c.toDataURL().split(',')[1]")
+    with Image.open(io.BytesIO(base64.b64decode(png))) as sheet:
+        dasha = sheet.crop((0, 0, sheet.width, sheet.height // 2)).convert("RGBA")
+        assert hashlib.sha256(dasha.tobytes()).hexdigest() == (
+            "10fe52de948dbde006746345c5582f1bb8a5d942e4095d8c4402659d9209aba4"
+        ), "Dasha's original v67 frames changed"
     page.locator("canvas").screenshot(path=OUT / "walk.png")
     failures += page.evaluate("""() => {
       const sheet = document.querySelector("canvas"), errors=[];

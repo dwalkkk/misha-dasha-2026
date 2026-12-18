@@ -489,6 +489,44 @@ html.force-touch .app.is-driving .editor-fab {
   color: #17141a;
 }
 
+.title-reset-btn {
+  min-width: 124px;
+  padding: 7px 14px;
+  font-size: 8px;
+  border-radius: 3px;
+  background: #393e4a;
+  color: #faf5e8;
+}
+
+.reset-confirm-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: rgba(24, 20, 28, 0.92);
+  border: 2px solid #ffe066;
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+  max-width: min(320px, 92vw);
+}
+
+.reset-confirm-text {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  color: #fff6dc;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.reset-confirm-btns {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 .title-progress {
   margin: 0;
   font-family: var(--font-ui);
@@ -637,6 +675,34 @@ html.force-touch .app.is-driving .editor-fab {
   font-size: 16px;
   font-weight: 400;
   color: #b82935;
+}
+
+.diary-guide-note {
+  display: block;
+  width: 100%;
+  max-width: 176px;
+  margin: 0 0 5px;
+  padding: 4px 6px;
+  border: 2px solid #9e6b21;
+  border-radius: 2px;
+  background: #fff4cc;
+  color: #2b1d12;
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.diary-guide-note:hover {
+  background: #ffe89e;
+}
+
+.diary-guide-note.is-finding {
+  border-color: #c23b5a;
+  background: #ffe3eb;
+  color: #3d1220;
 }
 
 .trail-chapters-list {
@@ -2474,200 +2540,7 @@ html.force-touch .lawn-btn {
   word-break: break-all;
 }
 
-/* ======================== МИНИ-ИГРЫ НА ТРЕНАЖЁРАХ ======================== */
-.gym-game-card {
-  width: 100%;
-  max-width: 540px;
-  background: #232836;
-  color: #f8f5ec;
-  border: 4px solid var(--border);
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 0 0 2px rgba(255, 224, 125, 0.22), 0 20px 54px rgba(0, 0, 0, 0.72);
-  display: flex;
-  flex-direction: column;
-  animation: gymCardPop 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.1);
-}
-
-@keyframes gymCardPop {
-  from { transform: scale(0.92) translateY(10px); opacity: 0; }
-  to { transform: scale(1) translateY(0); opacity: 1; }
-}
-
-.gym-game-header {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 50px 11px 16px;
-  background: #bd5928;
-  color: #14161e;
-  border-bottom: 3px solid var(--border);
-  box-shadow: inset 0 2px 0 rgba(255, 230, 190, 0.45);
-}
-
-.gym-game-head-text h3 {
-  margin: 0;
-  font-family: var(--font-ui);
-  font-size: 16px;
-  letter-spacing: 0px;
-  text-transform: none;
-  color: #14161e;
-  text-shadow: 0 1px 0 rgba(255, 240, 210, 0.4);
-}
-
-.gym-game-head-text p {
-  margin: 2px 0 0;
-  font-family: var(--font-ui);
-  font-size: 16px;
-  color: rgba(20, 22, 30, 0.9);
-}
-
-.gym-game-stage {
-  padding: 12px 14px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-#gym-game-canvas {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 460 / 230;
-  background: #10131c;
-  border: 3px solid #090b12;
-  border-radius: 7px;
-  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.6), 0 4px 14px rgba(0, 0, 0, 0.45);
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-  cursor: pointer;
-}
-
-.gym-game-hud-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-family: var(--font-ui);
-  font-size: 16px;
-}
-
-.gym-game-stat {
-  color: var(--gold-light);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-}
-
-.gym-game-feedback {
-  color: #e4ecfa;
-  text-align: right;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-}
-
-.gym-progress-track {
-  width: 100%;
-  height: 14px;
-  background: #0d1018;
-  border: 2px solid #07090f;
-  border-radius: 999px;
-  overflow: hidden;
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7);
-}
-
-.gym-progress-fill {
-  height: 100%;
-  background: #588247;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35);
-  transition: width 0.12s ease-out;
-}
-
-.gym-game-controls {
-  padding: 8px 14px 14px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  justify-content: center;
-}
-
-.gym-tap-btn {
-  flex: 1 1 130px;
-  min-height: 54px;
-  padding: 12px 16px;
-  border: 3px solid #0a0c12;
-  border-radius: 8px;
-  background: #e8b858;
-  color: #151720;
-  font-family: var(--font-ui);
-  font-size: 16px;
-  letter-spacing: 0px;
-  text-transform: none;
-  cursor: pointer;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 4px 0 #0a0c12;
-  transition: transform 0.06s ease, box-shadow 0.06s ease, filter 0.1s ease;
-  user-select: none;
-  touch-action: manipulation;
-}
-
-.gym-tap-btn:hover { filter: brightness(1.06); }
-
-.gym-tap-btn:active,
-.gym-tap-btn.is-hit {
-  transform: translateY(3px);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.2), 0 1px 0 #0a0c12;
-  filter: brightness(1.1);
-}
-
-.gym-tap-btn.is-accent {
-  background: #bd5928;
-  color: #fff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-}
-
-.gym-tap-btn.is-green {
-  background: #588247;
-  color: #0e2112;
-}
-
-.gym-tap-btn.is-boss-dir {
-  flex: 0 0 64px;
-  min-height: 50px;
-  padding: 10px 8px;
-  font-size: 16px;
-  background: #393e4a;
-  color: #f4f7ff;
-}
-
-.gym-tap-btn.is-boss-dash {
-  flex: 1 1 92px;
-  min-height: 50px;
-  padding: 10px 10px;
-  font-size: 16px;
-  background: #48637a;
-  color: #ffffff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-}
-
-.gym-tap-btn.is-boss-ult {
-  flex: 1.3 1 120px;
-  min-height: 50px;
-  padding: 10px 12px;
-  font-size: 16px;
-  background: #99434e;
-  color: #ffffff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-}
-
-.gym-tap-btn.is-boss-ult.is-charged {
-  background: #e8b858;
-  color: #17131c;
-  text-shadow: none;
-  animation: bossUltPulse 0.65s infinite alternate;
-}
-
-@keyframes bossUltPulse {
-  from { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6), 0 4px 0 #0a0c12, 0 0 8px rgba(255, 224, 102, 0.5); }
-  to   { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.8), 0 4px 0 #0a0c12, 0 0 18px rgba(255, 224, 102, 0.95); }
-}
+/* Все 5 активностей зала «Астрон» рендерятся бесшовно на канвасе зала без модальных окон */
 
 /* ==================== БЕСШОВНЫЙ ВСТРОЕННЫЙ HUD ШКОЛЬНОГО СЦЕНАРИЯ (УРОК -> БОСС) ==================== */
 .school-scenario-hud {
@@ -2950,16 +2823,14 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   .letter-title { font-size: 24px; padding-right: 22px; }
   .letter-body { font-size: 16px; line-height: 1.4; }
 
-  /* Компактная мини-игра на тренажёре для iPhone landscape */
-  .gym-game-card { max-width: 460px; max-height: 92dvh; }
-  .gym-game-header { padding: 8px 42px 8px 12px; }
-  .gym-game-head-text h3 { font-size: 8px; }
-  .gym-game-stage { padding: 8px 12px 6px; gap: 6px; }
-  #gym-game-canvas { max-height: 150px; }
-  .gym-game-controls { padding: 6px 12px 10px; }
-  .gym-tap-btn { min-height: 42px; padding: 8px 12px; font-size: 8px; }
   .pixel-logo { font-size: 24px; }
   .title-subtitle { font-size: 16px; }
+  .trail-chapters-panel { padding: 4px 6px !important; }
+  .trail-chapters-head { padding-bottom: 3px; margin-bottom: 3px; }
+  .diary-guide-note { padding: 2px 5px; margin-bottom: 3px; line-height: 1.2; }
+  .trail-panel-tabs { margin-bottom: 3px; }
+  .trail-quests-list { gap: 2px; }
+  .trail-q-btn { padding: 2px 5px; font-size: 8px; }
 }
 
 /* Шесть недель марта и августа вместе с навигацией на низких экранах. */

@@ -232,6 +232,7 @@
   function defaultStory() {
     return {
       prologue: false,
+      diaryFound: false,
       febLesson: false,
       flowers: [],
       bonya: false,
@@ -242,6 +243,7 @@
       sep: false,
       octLamps: [],
       nov: false,
+      snowAngels: [],
     };
   }
   function loadStory() {
@@ -263,6 +265,15 @@
         if (Array.isArray(raw.completed)) {
           base.completed = raw.completed.filter((id) => GYM_GAMES.includes(id) || id === "koroleva_boss" || id === "school_bell" || id === "yard_gopniks");
         }
+        if (Array.isArray(raw.snowAngels)) {
+          base.snowAngels = raw.snowAngels
+            .filter((a) => a && Number.isFinite(a.x) && Number.isFinite(a.y))
+            .slice(-24)
+            .map((a) => ({ x: Math.round(a.x), y: Math.round(a.y), progress: Math.max(0.2, Math.min(1, Number(a.progress) || 1)) }));
+        }
+        // Обратная совместимость со старыми сохранениями: если уже были открыты задания — дневник уже найден!
+        const hasLegacyProgress = base.febLesson || base.flowers.length > 0 || base.bonya || base.pond || base.july > 0 || base.aug || base.sep || base.octLamps.length > 0 || base.nov || (base.completed && base.completed.length > 0);
+        base.diaryFound = typeof raw.diaryFound === "boolean" ? raw.diaryFound : hasLegacyProgress;
       }
     } catch {}
     return base;
@@ -360,6 +371,79 @@
       .replace(/"/g, "&quot;");
   }
 
+  function hasSavedProgress() {
+    const st = state.story || {};
+    return Boolean(
+      st.prologue
+      || st.diaryFound
+      || st.febLesson
+      || (Array.isArray(st.flowers) && st.flowers.length > 0)
+      || st.bonya
+      || st.pond
+      || st.july > 0
+      || st.aug
+      || st.sep
+      || (Array.isArray(st.octLamps) && st.octLamps.length > 0)
+      || st.nov
+      || (Array.isArray(st.snowAngels) && st.snowAngels.length > 0)
+      || (state.trail && state.trail.opened && state.trail.opened.size > 0)
+      || (state.viewedIds && state.viewedIds.size > 0)
+      || (state.gymDone && state.gymDone.size > 0)
+      || (state.achievements && state.achievements.size > 0)
+    );
+  }
+
+  function resetAllProgress(silent) {
+    try {
+      localStorage.removeItem(STORAGE_STORY);
+      localStorage.removeItem(STORAGE_TRAIL);
+      localStorage.removeItem(STORAGE_ACH);
+      localStorage.removeItem(STORAGE_VIEWED);
+      localStorage.removeItem(STORAGE_LAST_MONTH);
+    } catch {}
+    state.story = defaultStory();
+    state.trail.opened = new Set();
+    state.trail.waypoint = null;
+    state.trail.x = null;
+    state.trail.y = null;
+    state.trail.s = 230;
+    state.trail.targetX = null;
+    state.trail.targetY = null;
+    state.trail.route = [];
+    state.trail.pendingSpot = null;
+    state.trail.pendingSit = null;
+    state.viewedIds = new Set();
+    state.achievements = new Set();
+    state.gymDone = new Set();
+    state.worldPose = null;
+    state.carryingTreat = null;
+    state.interior = null;
+    state.dialogueSeq = null;
+    hideDialogue();
+    state.trailCar.driving = false;
+    state.trailCar.x = null;
+    state.trailCar.y = null;
+    state.trailCar.vx = 0;
+    state.trailCar.vy = 0;
+    state.trailCar.drifting = false;
+    state.trailCar.driftAmount = 0;
+    state.tireTracks = [];
+    state.trailPrints = [];
+    state.mapSparks = [];
+    $("app").classList.remove("is-driving");
+    if ($("btn-car-drift")) $("btn-car-drift").classList.add("hidden");
+    saveStory();
+    syncPlayerToTrail();
+    saveTrailState();
+    renderTrailChaptersUI(true);
+    updateTrailNextButton();
+    updateQuestPill();
+    applyMetaUI();
+    if (!silent && $("title-progress")) {
+      $("title-progress").textContent = "прогресс сброшен · найди «Дневник 2026» на тропинке";
+    }
+  }
+
   function applyMetaUI() {
     $("title-left").textContent = DATA.meta.titleLeft || "Даша";
     $("title-right").textContent = DATA.meta.titleRight || "Миша";
@@ -368,13 +452,25 @@
     $("letter-title").textContent = DATA.meta.finaleTitle || "С Новым 2027 годом";
     $("letter-body").textContent = DATA.meta.finaleLetter || "";
     const chNames = document.querySelector(".trail-ch-names");
-    if (chNames) chNames.textContent = "Даша и Миша";
+    if (chNames) chNames.textContent = "Дневник 2026";
 
     const forceEdit = new URLSearchParams(window.location.search).get("edit") === "1";
     $("btn-open-editor").classList.toggle("hidden", !(DATA.meta.showEditorButton || forceEdit));
 
     const { total, viewed } = getStats();
-    $("title-progress").textContent = `пройдено ${viewed} из ${total} ${pluralMemories(total)}, 12 глав`;
+    const hasProg = hasSavedProgress();
+    const startLbl = $("btn-start-label");
+    if (startLbl) startLbl.textContent = hasProg ? "Продолжить" : "Начать";
+    if ($("btn-reset-progress")) {
+      $("btn-reset-progress").classList.toggle("hidden", !hasProg);
+    }
+    if ($("reset-confirm-box")) {
+      $("reset-confirm-box").classList.add("hidden");
+    }
+    const openedCh = (state.trail && state.trail.opened) ? state.trail.opened.size : 0;
+    $("title-progress").textContent = hasProg
+      ? `открыто ${viewed} из ${total} ${pluralMemories(total)} · ${openedCh} из 12 глав`
+      : "для тебя, Даша · начни наше путешествие по 2026";
     $("map-progress").textContent = `${viewed}/${total}`;
   }
 
@@ -436,13 +532,17 @@
       setTimeout(() => {
         if (state.screen === "map" && !state.interior && !state.story.prologue && !state.dialogueSeq) {
           playDialogueSeq([
-            { who: "misha", text: "Даш, держи - пустой альбом ", expr: "happy" },
-            { who: "dasha", text: "А почему пустой?", expr: "happy" },
-            { who: "misha", text: "Заполним вместе: 12 глав - 12 сундуков", expr: "love" },
-            { who: "dasha", text: "Успеем до курантов ", expr: "love" },
+            { who: "misha", text: "Даш, посмотри чуть ниже на тропинке — я оставил там кое-что для тебя", expr: "happy" },
+            { who: "dasha", text: "Что там так красиво блестит на снегу?", expr: "happy" },
+            { who: "misha", text: "Наш «Дневник 2026». Подними его — внутри маршрут всего нашего года", expr: "love" },
+            { who: "dasha", text: "Идём! Хочу пройти с тобой каждую страницу", expr: "love" },
           ], () => {
             state.story.prologue = true;
             saveStory();
+            if (!state.story.diaryFound && window.TrailWorld && window.TrailWorld.DIARY_POS) {
+              const dp = window.TrailWorld.DIARY_POS;
+              pinWaypoint(dp.x, dp.y, "Дневник 2026", "story-diary");
+            }
             updateQuestPill();
           });
         }
@@ -1197,6 +1297,7 @@
     const TW = window.TrailWorld;
     if (!TW) return "grass";
     const rt = typeof TW.roadTypeAt === "function" ? TW.roadTypeAt(x, y) : null;
+    if (rt === "bridge") return "wood";
     if (rt === "blvd" || rt === "blvd_curb" || rt === "plaza") return "stone";
     const season = TW.seasonAt(x, y);
     if (season === "winter") return rt ? "stone" : "snow";
@@ -2124,11 +2225,11 @@
 
     if (state.interior && state.interior.landmark === "dasha_house") {
       if (!state.gymDone.has("yard_gopniks") && !state.story.nov) {
-        txt.textContent = "Проводи Дашу до подъезда №2!";
+        txt.textContent = "Провожу тебя до подъезда №2 — я рядом!";
       } else if (viewed < total) {
-        txt.textContent = `Подъезд №2 открыт! Альбом (${viewed}/${total} )`;
+        txt.textContent = `Подъезд №2 открыт · Альбом (${viewed}/${total})`;
       } else {
-        txt.textContent = "Даша дома в безопасности  Жми ФИНАЛ!";
+        txt.textContent = "Ты дома в безопасности · Можно открыть Финал";
       }
       return;
     }
@@ -2137,9 +2238,9 @@
       const hasSoda = state.story.bag.includes("soda");
       const hasHrumki = state.story.bag.includes("hrumki");
       if (state.story.july >= 2) {
-        txt.textContent = "Возвращаемся на нашу лавочку ";
+        txt.textContent = "Бежим на нашу закатную лавочку на бульваре";
       } else if (hasSoda && hasHrumki) {
-        txt.textContent = "Оплати покупки на кассе ";
+        txt.textContent = "Оплати покупки на кассе";
       } else {
         txt.textContent = hasSoda ? "Осталось взять хрумки" : hasHrumki ? "Осталось взять газяву" : "Возьми газяву и хрумки";
       }
@@ -2150,37 +2251,44 @@
       if (gymDoneCount < gymGamesCount) {
         txt.textContent = `Тренировка в «Астроне» (${gymDoneCount}/${gymGamesCount})`;
       } else if (viewed < total) {
-        txt.textContent = `Подойди к зеркалу  (${viewed}/${total} )`;
+        txt.textContent = `Подойди к нашему зеркалу (${viewed}/${total})`;
       } else {
-        txt.textContent = "Все воспоминания открыты! Жми ФИНАЛ ";
+        txt.textContent = "Вся тренировка пройдена · Можно открыть Финал";
       }
       return;
     }
 
     if (state.interior && state.interior.landmark === "school") {
       txt.textContent = state.story.febLesson
-        ? "Урок пройден! Можешь вернуться на тропинку"
-        : "Пройди направо в класс на урок ";
+        ? "Урок пройден · Можем возвращаться гулять"
+        : "Пройди направо в класс на урок";
       return;
     }
 
-    // Открытый 2D-мир 2026: показываем текущий район + активную цель (без линейных блокировок!)
+    // Открытый 2D-мир 2026: тёплая хронология через найденный «Дневник 2026» + свобода открытого мира!
     const TW = window.TrailWorld;
     const distInfo = TW && typeof TW.districtAt === "function"
       ? TW.districtAt(state.player.x, state.player.y)
       : { name: "Йошкар-Ола 2026" };
+    if (!state.story.diaryFound) {
+      txt.textContent = `${distInfo.name} · Подними на тропинке «Дневник 2026»`;
+      return;
+    }
     if (state.trailCar && state.trailCar.driving) {
-      txt.textContent = touchControls() ? `${distInfo.name} · За рулём` : `${distInfo.name} · H — сигнал`;
+      txt.textContent = touchControls() ? `${distInfo.name} · За рулём Audi RS` : `${distInfo.name} · За рулём · H — сигнал`;
       return;
     }
     if (state.trail.waypoint && state.trail.waypoint.label) {
       const distM = Math.round(Math.hypot(state.trail.waypoint.x - state.player.x, state.trail.waypoint.y - state.player.y) / 10);
-      txt.textContent = `${distInfo.name} · Цель: ${state.trail.waypoint.label} (${distM}м)`;
+      txt.textContent = `${distInfo.name} · К цели: ${state.trail.waypoint.label} (${distM}м)`;
       return;
     }
     const qs = getOpenWorldQuests();
     const doneQ = qs.filter((q) => q.done).length;
-    txt.textContent = `${distInfo.name} · Дела ${doneQ}/${qs.length}`;
+    const nextQ = qs.find((q) => !q.done);
+    txt.textContent = nextQ
+      ? `${distInfo.name} · Шаг ${nextQ.stepNum}/${qs.length}: ${nextQ.label}`
+      : `${distInfo.name} · Все ${qs.length} страниц пройдены — идём к сердцу 2026!`;
   }
 
   function findSpotAtWorldPoint(wx, wy) {
@@ -2367,7 +2475,7 @@
       }
       updateInteriorHud();
       updateQuestPill();
-      $("btn-map-home").textContent = "◀ НА КАРТУ";
+      $("btn-map-home").innerHTML = '<img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" /> На карту';
       $("btn-map-places").textContent = "КАЛЕНДАРЬ";
       $("minimap-wrap").classList.add("hidden");
     });
@@ -2467,10 +2575,14 @@
           dur: 0.68,
         };
       }
+      if (state.story.diaryFound && state.trail.waypoint && state.trail.waypoint.id !== "custom") {
+        const curQ = getOpenWorldQuests().find((q) => q.id === state.trail.waypoint.id);
+        if (!curQ || curQ.done) advanceChronologyHint(false);
+      }
       renderTrailChaptersUI(true);
       updateTrailNextButton();
       $("hud-city").textContent = "МЕДВЕДЕВО";
-      $("btn-map-home").textContent = "◀ СТАРТ";
+      $("btn-map-home").innerHTML = '<img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" /> На старт';
       $("btn-map-places").textContent = "МЕСТА";
       $("minimap-wrap").classList.remove("hidden");
       updateQuestPill();
@@ -3145,6 +3257,8 @@
     const isWin = window.TrailWorld && window.TrailWorld.seasonAt(state.player.x, state.player.y) === "winter";
     if (!state.worldPose) {
       lbl.textContent = isWin ? "В сугроб" : "На травку";
+    } else if (state.worldPose.kind === "snow_angels") {
+      lbl.textContent = "Встать";
     } else if (state.worldPose.kind === "lawn_sit") {
       lbl.textContent = isWin ? "Ангелы" : "Поваляться";
     } else {
@@ -3200,6 +3314,59 @@
     state.trail.pendingSpot = null;
     const season = window.TrailWorld ? window.TrailWorld.seasonAt(state.player.x, state.player.y) : "summer";
     const isWin = season === "winter";
+    if (isWin) {
+      if (!state.worldPose || state.worldPose.kind !== "snow_angels") {
+        const clearPt = pickClearLawnSpot(state.player.x, state.player.y);
+        state.player.x = clearPt.x;
+        state.player.y = clearPt.y;
+        state.trail.x = clearPt.x;
+        state.trail.y = clearPt.y;
+        if (!Array.isArray(state.story.snowAngels)) state.story.snowAngels = [];
+        let imprint = state.story.snowAngels.find((a) => Math.hypot(a.x - clearPt.x, a.y - clearPt.y) < 34);
+        if (!imprint) {
+          imprint = { x: Math.round(clearPt.x), y: Math.round(clearPt.y), progress: 0.22 };
+          state.story.snowAngels.push(imprint);
+          if (state.story.snowAngels.length > 24) state.story.snowAngels.shift();
+        }
+        state.worldPose = {
+          kind: "snow_angels",
+          x: imprint.x,
+          y: imprint.y,
+          imprint,
+          progress: imprint.progress,
+          snowTimer: 0,
+          t: 0,
+        };
+        saveStory();
+        Sfx.foley("whoosh", 0.14);
+        for (let k = 0; k < 16; k++) {
+          const ang = (Math.PI * 2 * k) / 16;
+          state.mapSparks.push({
+            x: imprint.x + (Math.random() - 0.5) * 64,
+            y: imprint.y + (Math.random() - 0.5) * 20,
+            vx: Math.cos(ang) * (24 + Math.random() * 28),
+            vy: -20 - Math.random() * 26,
+            col: k % 3 === 0 ? "#ffffff" : (k % 3 === 1 ? "#dceeff" : "#b8d6f5"),
+            size: k % 2 ? 4 : 2,
+            life: 0.9 + Math.random() * 0.45,
+            heart: k % 7 === 0,
+            gravity: 34,
+          });
+        }
+        setSpeech("Снежные ангелы! Машем руками и ногами — наши следы останутся на снегу", 4.5, "dasha", "love");
+      } else {
+        if (state.worldPose.imprint) {
+          state.worldPose.imprint.progress = Math.max(0.55, state.worldPose.imprint.progress || 1);
+        }
+        state.worldPose = null;
+        saveStory();
+        Sfx.foley("whoosh", 0.10);
+        setSpeech("Встаём и любуемся нашими снежными ангелами!", 3.2, "misha", "happy");
+      }
+      updateLawnButtonLabel();
+      return;
+    }
+
     if (!state.worldPose || (state.worldPose.kind !== "lawn_sit" && state.worldPose.kind !== "lawn_lie")) {
       const clearPt = pickClearLawnSpot(state.player.x, state.player.y);
       state.player.x = clearPt.x;
@@ -3209,9 +3376,7 @@
       state.worldPose = { kind: "lawn_sit", x: clearPt.x, y: clearPt.y, t: 0 };
       Sfx.foley("whoosh", 0.13);
       setSpeech(
-        isWin
-          ? "Присели вместе в пушистый сугроб! Нажми ещё раз - сделаем снежных ангелов"
-          : "Расстелил плед прямо на лужайке! Нажми ещё раз - поваляемся и посмотрим на облака",
+        "Расстелил плед прямо на лужайке! Нажми ещё раз — поваляемся и посмотрим на облака",
         4.2, "misha", "love"
       );
     } else if (state.worldPose.kind === "lawn_sit") {
@@ -3223,16 +3388,14 @@
           y: state.player.y - 16,
           vx: (Math.random() - 0.5) * 28,
           vy: -18 - Math.random() * 22,
-          col: isWin ? "#ffffff" : (k % 2 ? "#ff6b8b" : "#ffe066"),
+          col: k % 2 ? "#ff6b8b" : "#ffe066",
           life: 1.1,
           heart: k % 3 === 0,
           gravity: 16,
         });
       }
       setSpeech(
-        isWin
-          ? "Снежные ангелы на снегу! Смотри, какое чистое зимнее небо"
-          : "Валяемся на травке вдвоём… смотри, вон то облако похоже на Боню!",
+        "Валяемся на травке вдвоём… смотри, вон то облако похоже на Боню!",
         4.5, "dasha", "love"
       );
     } else {
@@ -3477,6 +3640,7 @@
       car.lastRearL = null;
       car.lastRearR = null;
       state.input.drift = false;
+      state.nearSpot = null;
       $("app").classList.remove("is-driving");
       $("btn-car-drift").classList.add("hidden");
       state.actionCutscene = {
@@ -3521,7 +3685,7 @@
     return { kind: "chest", monthIdx: nextIdx, spot: TW.getChestSpot(nextIdx) };
   }
 
-  /* ==================== ДНЕВНИК ДЕЛ 2026 (ЛЮБОЙ ПОРЯДОК!) ==================== */
+  /* ==================== ДНЕВНИК НАШЕГО 2026 (ХРОНОЛОГИЯ + СВОБОДА МИРА) ==================== */
   function getOpenWorldQuests() {
     const TW = window.TrailWorld;
     const st = state.story;
@@ -3541,23 +3705,73 @@
     const octL = lamps.find((l) => !st.octLamps.includes(l.idx)) || lamps[0] || { x: 780, y: 1915 };
     const gymCount = GYM_GAMES.filter((g) => state.gymDone.has(g)).length;
     return [
-      { id: "q-school", label: "Гимназия", tag: "Зима", done: Boolean(st.febLesson), x: sch ? sch.doorX : 640, y: sch ? sch.doorY : 580, spot: sch },
-      { id: "q-flowers", label: `Цветы ${st.flowers.length}/3`, tag: "Весна", done: st.flowers.length >= 3, x: fl.x, y: fl.y },
-      { id: "q-bonya", label: "Малышка Боня", tag: "Весна", done: Boolean(st.bonya), x: bonya ? bonya.doorX : 3240, y: bonya ? bonya.doorY : 560, spot: bonya },
-      { id: "q-pond", label: "Пруд 2-летия", tag: "Лето", done: Boolean(st.pond), x: pond ? pond.doorX : 2252, y: pond ? pond.doorY : 2330, spot: pond },
+      { id: "q-school", stepNum: 1, label: "Гимназия", tag: "Зима", note: "Страница 1: загляни со мной в нашу гимназию", done: Boolean(st.febLesson), x: sch ? sch.doorX : 640, y: sch ? sch.doorY : 580, spot: sch },
+      { id: "q-flowers", stepNum: 2, label: `Цветы ${st.flowers.length}/3`, tag: "Весна", note: "Страница 2: соберём 3 цветка на весенней аллее", done: st.flowers.length >= 3, x: fl.x, y: fl.y },
+      { id: "q-bonya", stepNum: 3, label: "Малышка Боня", tag: "Весна", note: "Страница 3: за мостиком тебя ждёт малышка Боня", done: Boolean(st.bonya), x: bonya ? bonya.doorX : 3270, y: bonya ? bonya.doorY : 560, spot: bonya },
+      { id: "q-pond", stepNum: 4, label: "Пруд 2-летия", tag: "Лето", note: "Страница 4: 25 июня — присядем у нашего пруда?", done: Boolean(st.pond), x: pond ? pond.doorX : 2252, y: pond ? pond.doorY : 2330, spot: pond },
       {
         id: "q-kb",
+        stepNum: 5,
         label: st.july >= 2 ? "Лавка заката" : "9-эт. К&Б",
         tag: "Лето",
+        note: st.july >= 2 ? "Страница 5: газява и хрумки с собой — на нашу лавочку!" : "Страница 5: зайдём в «К&Б» за газявой и хрумками",
         done: st.july >= 3,
         x: (st.july === 2 && jBench) ? jBench.doorX : (kb ? kb.doorX : 2510),
         y: (st.july === 2 && jBench) ? jBench.doorY : (kb ? kb.doorY : 1760),
         spot: st.july === 2 ? jBench : kb,
       },
-      { id: "q-gym", label: "Зал «Астрон»", tag: "Лето", done: Boolean(st.aug || gymCount >= 5), x: gym ? gym.doorX : 3360, y: gym ? gym.doorY : 1712, spot: gym },
-      { id: "q-autumn", label: st.sep ? `Огни ${st.octLamps.length}/4` : "Осень и огни", tag: "Осень", done: Boolean(st.sep && st.octLamps.length >= 4), x: (!st.sep && sep) ? sep.doorX : octL.x, y: (!st.sep && sep) ? sep.doorY : octL.y, spot: !st.sep ? sep : null },
-      { id: "q-dasha", label: "Двор Даши", tag: "Зима", done: Boolean(st.nov || state.gymDone.has("yard_gopniks")), x: dasha ? dasha.doorX : 580, y: dasha ? dasha.doorY : 1188, spot: dasha },
+      { id: "q-gym", stepNum: 6, label: "Зал «Астрон»", tag: "Лето", note: "Страница 6: потренируемся вместе в «Астроне»", done: Boolean(st.aug || gymCount >= 5), x: gym ? gym.doorX : 3360, y: gym ? gym.doorY : 1712, spot: gym },
+      { id: "q-autumn", stepNum: 7, label: st.sep ? `Огни ${st.octLamps.length}/4` : "Осень и огни", tag: "Осень", note: st.sep ? "Страница 7: зажжём все 4 осенних фонаря" : "Страница 7: осенний чай у тебя дома и фонари", done: Boolean(st.sep && st.octLamps.length >= 4), x: (!st.sep && sep) ? sep.doorX : octL.x, y: (!st.sep && sep) ? sep.doorY : octL.y, spot: !st.sep ? sep : null },
+      { id: "q-dasha", stepNum: 8, label: "Двор Даши", tag: "Зима", note: "Страница 8: провожу тебя домой на ул. Мира, 18", done: Boolean(st.nov || state.gymDone.has("yard_gopniks")), x: dasha ? dasha.doorX : 580, y: dasha ? dasha.doorY : 1188, spot: dasha },
     ];
+  }
+
+  function advanceChronologyHint(forcePin) {
+    if (!state.story.diaryFound || !window.TrailWorld) return;
+    if (!forcePin && state.trail.waypoint && state.trail.waypoint.id === "custom") return;
+    const qs = getOpenWorldQuests();
+    const nextQ = qs.find((q) => !q.done);
+    if (nextQ) {
+      pinWaypoint(nextQ.x, nextQ.y, nextQ.label, nextQ.id);
+    } else {
+      const gate = window.TrailWorld.spots.find((sp) => sp.kind === "finale");
+      if (gate) pinWaypoint(gate.doorX, gate.doorY, "Финал 2026", "finale-gate");
+    }
+  }
+
+  function collectDiary() {
+    if (state.story.diaryFound) return;
+    state.story.diaryFound = true;
+    saveStory();
+    playSfx("ach");
+    const dp = (window.TrailWorld && window.TrailWorld.DIARY_POS) || { x: state.player.x, y: state.player.y };
+    for (let k = 0; k < 18; k++) {
+      const ang = (Math.PI * 2 * k) / 18;
+      state.mapSparks.push({
+        x: dp.x,
+        y: dp.y - 16,
+        vx: Math.cos(ang) * (36 + Math.random() * 44),
+        vy: Math.sin(ang) * 32 - 42,
+        col: k % 2 ? "#ffe066" : "#ff5c8a",
+        life: 0.95 + Math.random() * 0.35,
+        heart: k % 3 === 0,
+        gravity: 34,
+      });
+    }
+    if (state.trail.waypoint && state.trail.waypoint.id === "story-diary") {
+      state.trail.waypoint = null;
+    }
+    renderTrailChaptersUI(true);
+    updateTrailNextButton();
+    updateQuestPill();
+    playDialogueSeq([
+      { who: "dasha", text: "«Дневник нашего 2026 — для любимой Даши»… Миш, ты сам всё собрал?", expr: "love" },
+      { who: "misha", text: "Да. Первая страница — наша зимняя гимназия. Дальше весна, лето, осень и финал", expr: "happy" },
+      { who: "misha", text: "Золотая стрелочка мягко подскажет следующий шаг, но ты можешь гулять где захочется", expr: "love" },
+    ], () => {
+      advanceChronologyHint(true);
+      updateQuestPill();
+    });
   }
 
   function pinWaypoint(x, y, label, id) {
@@ -3573,16 +3787,20 @@
     if (!lbl || !window.TrailWorld) return;
     if (prevBtn) {
       prevBtn.disabled = false;
-      prevBtn.textContent = state.trailCar.driving ? "Выйти" : "Тачка";
-      prevBtn.title = state.trailCar.driving ? "Выйти из машины" : "Сесть в Audi RS";
+      prevBtn.textContent = state.trailCar.driving ? "Выйти" : "Машина";
+      prevBtn.title = state.trailCar.driving ? "Выйти из машины" : "Сесть в нашу Audi RS";
       prevBtn.setAttribute("aria-label", prevBtn.title);
+    }
+    if (!state.story.diaryFound && (!state.trail.waypoint || state.trail.waypoint.id === "story-diary")) {
+      lbl.textContent = "К дневнику 2026";
+      return;
     }
     const qs = getOpenWorldQuests();
     const nextQ = qs.find((q) => !q.done);
     if (state.trail.waypoint && state.trail.waypoint.label) {
       lbl.textContent = `К цели: ${state.trail.waypoint.label}`;
     } else if (nextQ) {
-      lbl.textContent = `Цель: ${nextQ.label}`;
+      lbl.textContent = `Шаг ${nextQ.stepNum}: ${nextQ.label}`;
     } else {
       lbl.textContent = "Финал 2026";
     }
@@ -3592,11 +3810,12 @@
     const list = $("trail-chapters-list");
     const qList = $("trail-quests-list");
     const countEl = $("trail-ch-count");
+    const guideEl = $("diary-guide-note");
     if (!list) return;
     const ch = state.trail.chapter;
     const openedSize = state.trail.opened.size;
     const qs = getOpenWorldQuests();
-    const qSig = qs.map((q) => `${q.id}:${q.done}:${q.label}:${q.x}:${q.y}`).join(",") + `|${state.trail.waypoint ? state.trail.waypoint.id : ""}|${state.trail.panelTab}`;
+    const qSig = `${Boolean(state.story.diaryFound)}|` + qs.map((q) => `${q.id}:${q.done}:${q.label}:${q.x}:${q.y}`).join(",") + `|${state.trail.waypoint ? state.trail.waypoint.id : ""}|${state.trail.panelTab}`;
     if (!force && ch === state.trail.lastRenderedChapter && openedSize === state.trail.lastRenderedOpenedSize && qSig === state.trail.lastRenderedQuestSig) {
       return;
     }
@@ -3606,10 +3825,23 @@
     updateTrailNextButton();
 
     const doneQ = qs.filter((q) => q.done).length;
+    const nextQ = qs.find((q) => !q.done);
     if (countEl) {
       countEl.textContent = state.trail.panelTab === "quests"
-        ? `Дела ${doneQ}/${qs.length}`
-        : `Альбомы ${openedSize}/12`;
+        ? `Путь ${doneQ}/${qs.length}`
+        : `Главы ${openedSize}/12`;
+    }
+    if (guideEl) {
+      if (!state.story.diaryFound) {
+        guideEl.textContent = "Найди «Дневник 2026» у тропинки рядом";
+        guideEl.classList.add("is-finding");
+      } else if (nextQ) {
+        guideEl.textContent = nextQ.note;
+        guideEl.classList.remove("is-finding");
+      } else {
+        guideEl.textContent = "Весь 2026 пройден — идём на площадь к финалу!";
+        guideEl.classList.remove("is-finding");
+      }
     }
 
     if (qList) {
@@ -3621,11 +3853,11 @@
         btn.type = "button";
         const isPinned = Boolean(state.trail.waypoint && state.trail.waypoint.id === q.id);
         btn.className = `trail-q-btn${q.done ? " is-done" : ""}${isPinned ? " is-pinned" : ""}`;
-        btn.innerHTML = `<span>${q.label}</span><span class="trail-q-tag">${q.done ? "OK" : q.tag}</span>`;
+        btn.innerHTML = `<span>${q.stepNum}. ${q.label}</span><span class="trail-q-tag">${q.done ? "OK" : q.tag}</span>`;
         btn.addEventListener("click", () => {
           playSfx("click");
           pinWaypoint(q.x, q.y, q.label, q.id);
-          setSpeech(`Отметил «${q.label}» (${q.tag}) на карте - погнали!`, 2.8, "misha", "happy");
+          setSpeech(`Отметил «${q.label}» (${q.tag}) на карте — пойдём туда!`, 2.8, "misha", "happy");
         });
         qList.appendChild(btn);
       });
@@ -3649,7 +3881,7 @@
           const mName = (DATA.months[i] && DATA.months[i].name) || MONTHS_SHORT[i];
           if (chest) {
             pinWaypoint(chest.doorX, chest.doorY, `Сундук ${mName}`, `chest-${i}`);
-            setSpeech(`Отметил сундук «${mName}» на карте - дойди и открой!`, 3, "dasha", "happy");
+            setSpeech(`Отметил сундук «${mName}» на карте — заглянем туда?`, 3, "misha", "happy");
           }
         });
         list.appendChild(btn);
@@ -3690,7 +3922,9 @@
       openMonthAlbum(idx);
     } else if (spot.kind === "story") {
       const s = state.story;
-      if (spot.storyId === "bonya" && !s.bonya) {
+      if (spot.storyId === "diary" && !s.diaryFound) {
+        collectDiary();
+      } else if (spot.storyId === "bonya" && !s.bonya) {
         s.bonya = true;
         saveStory();
         playSfx("ach");
@@ -3706,13 +3940,15 @@
             heart: true,
           });
         }
-        setSpeech("Боня!  Пойдёшь с нами?", 4, "dasha", "love");
+        setSpeech("Малышка Боня! Пойдёшь гулять с нами?", 4, "dasha", "love");
+        advanceChronologyHint(false);
         updateQuestPill();
       } else if (spot.storyId === "pond" && !s.pond) {
         const pt = (window.TrailWorld && window.TrailWorld.storyPoints && window.TrailWorld.storyPoints.juneBench) || spot;
         s.pond = true;
         saveStory();
-        setSpeech("Посидим у нашего пруда? 2 года вместе… ", 4, "dasha", "love");
+        setSpeech("Посидим у нашего пруда? Два года вместе…", 4, "dasha", "love");
+        advanceChronologyHint(false);
         updateQuestPill();
         walkToBenchThenSit("june_pond", pt.x, pt.y, 7);
       } else if (spot.storyId === "july_bench") {
@@ -3721,12 +3957,13 @@
           s.july = 3;
           s.bag = [];
           saveStory();
-          setSpeech("Газява, хрумки и закат - идеально ", 4, "dasha", "love");
+          setSpeech("Газява, хрумки и закат — идеально!", 4, "dasha", "love");
+          advanceChronologyHint(false);
           updateQuestPill();
           walkToBenchThenSit("july_bench", pt.x, pt.y, 8);
         } else if (s.july < 2) {
           playSfx("blip");
-          setSpeech("Сначала купим газяву и хрумки в «К&Б» ", 3.5, "dasha", "happy");
+          setSpeech("Сначала заглянем в «К&Б» за газявой и хрумками", 3.5, "dasha", "happy");
           updateQuestPill();
         }
       } else if (spot.storyId === "sep_home" && !s.sep) {
@@ -3746,11 +3983,14 @@
           });
         }
         playDialogueSeq([
-          { who: "dasha", text: "Заходи ко мне на чай  У меня плед!", expr: "love" },
+          { who: "dasha", text: "Заходи ко мне на чай, я уже достала тёплый плед", expr: "love" },
           { who: "misha", text: "А Боня с нами?", expr: "happy" },
-          { who: "dasha", text: "Боня уже сопит на диване ", expr: "happy" },
-          { who: "misha", text: "Самый уютный осенний вечер ", expr: "love" },
-        ], () => updateQuestPill());
+          { who: "dasha", text: "Боня уже сладко сопит на диване", expr: "happy" },
+          { who: "misha", text: "Самый уютный осенний вечер рядом с тобой", expr: "love" },
+        ], () => {
+          advanceChronologyHint(false);
+          updateQuestPill();
+        });
       }
       renderTrailChaptersUI(false);
     } else if (spot.kind === "building") {
@@ -3909,11 +4149,41 @@
       state.storyCutscene = null;
     }
     if (state.worldPose && hasMoveInput && state.worldPose.t > 0.25) {
+      if (state.worldPose.kind === "snow_angels") {
+        if (state.worldPose.imprint) {
+          state.worldPose.imprint.progress = Math.max(0.55, state.worldPose.imprint.progress || 1);
+        }
+        saveStory();
+      }
       state.worldPose = null;
       updateLawnButtonLabel();
     }
     if (state.worldPose) {
       state.worldPose.t += dt;
+      if (state.worldPose.kind === "snow_angels") {
+        const wp = state.worldPose;
+        wp.progress = Math.min(1, (wp.progress || 0.22) + dt * 0.46);
+        if (wp.imprint) wp.imprint.progress = wp.progress;
+        wp.snowTimer = (wp.snowTimer || 0) + dt;
+        if (wp.snowTimer >= 0.14) {
+          wp.snowTimer = 0;
+          // Мелкие пиксельные снежинки летят от взмахов рук и ног Миши и Даши!
+          for (let s = 0; s < 3; s++) {
+            const side = Math.random() < 0.5 ? -1 : 1;
+            const whoOff = Math.random() < 0.5 ? -24 : 24;
+            state.mapSparks.push({
+              x: wp.x + whoOff + side * (12 + Math.random() * 16),
+              y: wp.y + (Math.random() - 0.5) * 24,
+              vx: side * (18 + Math.random() * 24),
+              vy: -16 - Math.random() * 20,
+              col: Math.random() < 0.55 ? "#ffffff" : "#cde4fc",
+              size: Math.random() < 0.65 ? 2 : 4,
+              life: 0.55 + Math.random() * 0.35,
+              gravity: 38,
+            });
+          }
+        }
+      }
     }
 
     if (state.storyCutscene) {
@@ -4208,9 +4478,12 @@
       updateQuestPill();
     }
 
-    // Сюжетные авто-триггеры в открытом 2D-мире (в любом порядке!)
+    // Сюжетные авто-триггеры в открытом 2D-мире (включая находку «Дневника 2026» на тропинке!)
     const spPts = TW.storyPoints;
     if (spPts) {
+      if (!state.story.diaryFound && spPts.diary && !driving && !state.dialogueSeq && Math.hypot(p.x - spPts.diary.x, p.y - spPts.diary.y) < 42) {
+        collectDiary();
+      }
       if (Array.isArray(spPts.flowers) && state.story.flowers.length < 3) {
         for (let fi = 0; fi < spPts.flowers.length; fi++) {
           const fl = spPts.flowers[fi];
@@ -4220,11 +4493,14 @@
             playSfx("click");
             if (state.story.flowers.length >= 3) {
               playDialogueSeq([
-                { who: "misha", text: "Это тебе ", expr: "love" },
-                { who: "dasha", text: "Миш… ", expr: "love" },
-              ], () => renderTrailChaptersUI(true));
+                { who: "misha", text: "Этот букетик — тебе, Даш", expr: "love" },
+                { who: "dasha", text: "Миш, они такие нежные… спасибо!", expr: "love" },
+              ], () => {
+                advanceChronologyHint(false);
+                renderTrailChaptersUI(true);
+              });
             } else {
-              setSpeech(`Цветы для Даши: ${state.story.flowers.length}/3`, 2.4, "misha", "happy");
+              setSpeech(`Цветы для тебя: ${state.story.flowers.length}/3`, 2.4, "misha", "happy");
             }
             renderTrailChaptersUI(true);
             updateQuestPill();
@@ -4258,6 +4534,7 @@
                 });
               }
               setSpeech("Как красиво зажглись все осенние фонари…", 4, "dasha", "love");
+              advanceChronologyHint(false);
             }
             renderTrailChaptersUI(true);
             updateQuestPill();
@@ -4420,11 +4697,19 @@
     const tcar = ensureTrailCar();
 
     const actors = [];
-    // Двойные следы задних шин (5–8 сек) и следы ботинок на снегу/земле (рисуются строго на поверхности земли под всеми объектами!)
-    if ((state.tireTracks && state.tireTracks.length) || (state.trailPrints && state.trailPrints.length)) {
+    // Двойные следы задних шин (5–8 сек), следы ботинок и оставшиеся на снегу отпечатки снежных ангелов!
+    const hasSnowAngels = Array.isArray(state.story.snowAngels) && state.story.snowAngels.length > 0;
+    if ((state.tireTracks && state.tireTracks.length) || (state.trailPrints && state.trailPrints.length) || hasSnowAngels) {
       actors.push({
         y: -1e9,
         draw: (c) => {
+          if (hasSnowAngels && S && S.drawSnowAngelImprint) {
+            for (let i = 0; i < state.story.snowAngels.length; i++) {
+              const sa = state.story.snowAngels[i];
+              if (sa.x < camX - 140 || sa.x > camX + vw + 140 || sa.y < camY - 120 || sa.y > camY + vh + 120) continue;
+              S.drawSnowAngelImprint(c, sa.x, sa.y, 2, sa.progress);
+            }
+          }
           drawAllTireTracks(c);
           if (state.trailPrints && state.trailPrints.length) {
             const now = performance.now() / 1000;
@@ -4680,7 +4965,13 @@
         x: bx,
         y: by + 6,
         draw: (c) => {
-          if (wp.kind === "lawn_sit" || wp.kind === "lawn_lie") {
+          if (wp.kind === "snow_angels") {
+            if (S.drawSnowAngelCharacter) {
+              S.drawSnowAngelCharacter(c, "dasha", bx - 24, by, 2, t);
+              S.drawSnowAngelCharacter(c, "misha", bx + 24, by, 2, t);
+            }
+            S.drawPixelHeart(c, bx - 6, by - 46 + Math.round(Math.sin(t * 4.5) * 2), 2, "#ff4d6d", "#ffd0d9");
+          } else if (wp.kind === "lawn_sit" || wp.kind === "lawn_lie") {
             const isLie = wp.kind === "lawn_lie";
             if (S.drawPicnicBlanket) S.drawPicnicBlanket(c, bx, by + 2, 2, season, isLie);
             S.drawSitLieCharacter(c, "dasha", isLie ? "lie" : "sit", bx - (isLie ? 17 : 14), by + (isLie ? 6 : 2), 2, season, t);
@@ -4855,12 +5146,13 @@
           driving: tcar.driving,
           opened: state.trail.opened,
           waypoint: state.trail.waypoint,
+          diaryPending: !state.story.diaryFound,
         });
       }
     }
 
     if (cs && cs.kind === "june_pond") {
-      CrispText.label(cs.x, cs.y - 70, "2 ГОДА ", {
+      CrispText.label(cs.x, cs.y - 70, "2 ГОДА ВМЕСТЕ", {
         size: 36,
         color: "#ffe066",
         outline: "#4d1224",
@@ -4871,9 +5163,10 @@
       const wp = state.worldPose;
       if (wp && !state.interior) {
         const wx = Math.round(wp.x / 2) * 2;
-        const wy = Math.round(wp.y / 2) * 2 - (wp.kind === "lawn_lie" ? 42 : 54);
-        CrispText.label(wx - 20, wy, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
-        CrispText.label(wx + 20, wy, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
+        const wy = Math.round(wp.y / 2) * 2 - (wp.kind === "lawn_lie" || wp.kind === "snow_angels" ? 42 : 54);
+        const dxLbl = wp.kind === "snow_angels" ? 24 : 20;
+        CrispText.label(wx - dxLbl, wy, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
+        CrispText.label(wx + dxLbl, wy, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
       } else {
         const dir = p.dir || "down";
         const wx = Math.round(p.x / 2) * 2;
@@ -4930,10 +5223,41 @@
       });
     }
 
+    const guideNote = $("diary-guide-note");
+    if (guideNote) {
+      guideNote.addEventListener("click", () => {
+        if (!window.TrailWorld || state.actionCutscene) return;
+        playSfx("click");
+        if (!state.story.diaryFound && window.TrailWorld.DIARY_POS) {
+          const dp = window.TrailWorld.DIARY_POS;
+          const dSpot = window.TrailWorld.spots.find((sp) => sp.id === "story-diary");
+          pinWaypoint(dp.x, dp.y, "Дневник 2026", "story-diary");
+          walkOpenWorldTo(dp.x, dp.y, dSpot);
+          return;
+        }
+        const qs = getOpenWorldQuests();
+        const nextQ = qs.find((q) => !q.done);
+        if (nextQ) {
+          pinWaypoint(nextQ.x, nextQ.y, nextQ.label, nextQ.id);
+          setSpeech(`${nextQ.note}`, 3.0, "misha", "love");
+        } else {
+          goToFinale();
+        }
+      });
+    }
+
     if (btnNext) {
       btnNext.addEventListener("click", () => {
         if (!window.TrailWorld || state.actionCutscene) return;
         playSfx("click");
+        if (!state.story.diaryFound && (!state.trail.waypoint || state.trail.waypoint.id === "story-diary") && window.TrailWorld.DIARY_POS) {
+          const dp = window.TrailWorld.DIARY_POS;
+          const dSpot = window.TrailWorld.spots.find((sp) => sp.id === "story-diary");
+          pinWaypoint(dp.x, dp.y, "Дневник 2026", "story-diary");
+          walkOpenWorldTo(dp.x, dp.y, dSpot);
+          setSpeech("Идём за нашим «Дневником 2026»!", 2.6, "dasha", "love");
+          return;
+        }
         const qs = getOpenWorldQuests();
         const pin = state.trail.waypoint;
         const nextQ = pin ? qs.find((q) => q.id === pin.id) || pin : qs.find((q) => !q.done);
@@ -5502,9 +5826,9 @@
           kind: "yard_car",
           x: yc.x,
           y: yc.y + 28,
-          badge: state.car ? " ЕДЕМ!" : " ЧУЖАЯ ТАЧКА",
-          title: state.car ? "Нажми, чтобы припарковаться (H - сигнал)" : "Угнать и покататься по двору!",
-          actionText: state.car ? "ВЫЙТИ" : "УГНАТЬ ",
+          badge: state.car ? "ЕДЕМ ПО ДВОРУ!" : "ДВОРОВАЯ МАШИНА",
+          title: state.car ? "Припарковаться и выйти (H — сигнал)" : "Прокатиться вдвоём по зимнему двору",
+          actionText: state.car ? "ВЫЙТИ" : "ПОЕХАЛИ",
         };
         if (state.car) {
           best = carSpot;
@@ -5520,14 +5844,19 @@
       }
       if (state.gymLive) {
         const g = state.gymLive;
+        const info = (window.GymCanvasGames && window.GymCanvasGames.getPromptInfo(g)) || {
+          badge: `${g.title} · ${g.reps}/${g.goal}`,
+          title: "Жми Пробел или кнопку. Чтобы закончить, просто отойди",
+          actionText: `ЖАТЬ ${g.reps}/${g.goal}`,
+        };
         best = {
           id: "gym_live",
           kind: "gym_live",
           x: g.x,
           y: g.y,
-          badge: ` ${g.title} • ${g.reps}/${g.goal}`,
-          title: "Жми в зелёной зоне. Чтобы закончить, отойди.",
-          actionText: `ЖАТЬ ${g.reps}/${g.goal}`,
+          badge: info.badge,
+          title: info.title,
+          actionText: info.actionText,
         };
       }
       state.nearSpot = best;
@@ -5584,6 +5913,7 @@
       }
       for (const sp of (bestDist < 0 ? [] : spots)) {
         if (sp.kind === "story") {
+          if (sp.storyId === "diary" && st.diaryFound) continue;
           if (sp.storyId === "bonya" && st.bonya) continue;
           if (sp.storyId === "pond" && st.pond) continue;
           if (sp.storyId === "july_bench" && st.july !== 2) continue;
@@ -5932,6 +6262,7 @@
       }
       for (const sp of (bestDist < 0 ? [] : spots)) {
         if (sp.kind === "story") {
+          if (sp.storyId === "diary" && st.diaryFound) continue;
           if (sp.storyId === "bonya" && st.bonya) continue;
           if (sp.storyId === "pond" && st.pond) continue;
           if (sp.storyId === "july_bench" && st.july !== 2) continue;
@@ -7492,12 +7823,46 @@
      ТРЕНИРОВКА ПРЯМО В ЗАЛЕ «АСТРОН» (БЕЗ ОТДЕЛЬНЫХ ОКОН, В МАСШТАБЕ МИРА!)
      ========================================================================== */
   const GYM_DONE_BUBBLES = {
-    true_machine: "Огонь подход на жиме ногами! Ноги горят ",
-    bench: "Мощный жим лёжа! Даша подстраховала идеально ",
-    treadmill: "Отличная пробежка на кардио! ",
-    kettlebell: "Та самая зелёная гиря покорена! ",
-    bar: "Вкуснейшие протеиновые коктейли на двоих! ",
+    true_machine: "Огонь подход на жиме ногами! Даш, ты просто машина!",
+    bench: "Мощный жим лёжа! С тобой на страховке хоть сотку выжму",
+    treadmill: "Отличная пробежка на кардио! Бегаем вместе лучше всех",
+    kettlebell: "Та самая зелёная гиря покорена! Помнишь наше фото у зеркала?",
+    bar: "Вкуснейшие коктейли на двоих готовы! Твой — клубничный",
   };
+
+  function finishGymLive(g) {
+    const doneId = g.gameId;
+    const doneX = g.x;
+    const doneY = g.y;
+    stopGymLive();
+    state.gymDone.add(doneId);
+    state.story.aug = true;
+    saveStory();
+    state.celebrateTimer = 1.4;
+    playSfx("ach");
+    for (let i = 0; i < 18; i++) {
+      const ang = (Math.PI * 2 * i) / 18;
+      state.mapSparks.push({
+        x: doneX,
+        y: doneY - 26,
+        vx: Math.cos(ang) * (50 + Math.random() * 60),
+        vy: Math.sin(ang) * (40 + Math.random() * 40) - 55,
+        col: ["#ffe07d", "#ff4d6d", "#7be088", "#72efdd"][i % 4],
+        life: 0.7 + Math.random() * 0.4,
+        heart: i % 3 === 0,
+      });
+    }
+    updateInteriorHud();
+    updateQuestPill();
+    const roomGames = (state.interior && state.interior.room && state.interior.room.interactables || []).filter((i) => i.kind === "minigame");
+    const doneHere = roomGames.filter((it) => state.gymDone.has(it.gameId)).length;
+    if (state.interior && state.interior.room && state.interior.room.id === "gym" && doneHere >= roomGames.length && roomGames.length > 0) {
+      unlockAchievement("gym_master", "Легенды «Астрона»");
+      setSpeech("Вся тренировка в «Астроне» пройдена! Пойдём к нашему зеркалу?", 5, "misha", "love");
+    } else {
+      setSpeech(GYM_DONE_BUBBLES[doneId] || "Отличный подход!", 4, "misha", "happy");
+    }
+  }
 
   function startGymLive(spot) {
     if (!spot || !spot.gameId) return;
@@ -7505,20 +7870,24 @@
     state.player.target = null;
     state.player.path = [];
     state.player.pendingSpot = null;
-    state.gymLive = {
-      gameId: spot.gameId,
-      x: spot.x,
-      y: spot.y,
-      title: spot.shortLabel || "ПОДХОД",
-      reps: 0,
-      goal: 5,
-      cursor: 0.15,
-      dir: 1,
-      speed: 1.35,
-      lift: 0,
-      flash: 0,
-      t: 0,
-    };
+    state.dialogueSeq = null;
+    hideDialogue();
+    state.gymLive = window.GymCanvasGames
+      ? window.GymCanvasGames.create(spot)
+      : {
+          gameId: spot.gameId,
+          x: spot.x,
+          y: spot.y,
+          title: spot.shortLabel || "ПОДХОД",
+          reps: 0,
+          goal: 5,
+          cursor: 0.25,
+          dir: 1,
+          speed: 1.24,
+          lift: 0,
+          flash: 0,
+          t: 0,
+        };
     window.__gymActive = spot.gameId;
     window.__gymLift = 0;
   }
@@ -7532,75 +7901,51 @@
   function hitGymLive() {
     const g = state.gymLive;
     if (!g) return;
-    const hit = g.cursor >= 0.28 && g.cursor <= 0.72;
-    if (hit) {
-      g.reps += 1;
-      g.lift = 1;
-      g.flash = 1;
-      g.speed = 1.35 + g.reps * 0.14;
-      sqTone(420 + g.reps * 50, 0.055, "triangle", 0.012);
-      for (let i = 0; i < 8; i++) {
-        const a = (Math.PI * 2 * i) / 8;
+    const res = window.GymCanvasGames
+      ? window.GymCanvasGames.hit(g)
+      : { ok: g.cursor >= 0.22 && g.cursor <= 0.78, done: false, tone: 440, colors: ["#7be088", "#ffe07d"] };
+    if (res.ok) {
+      sqTone(res.tone || 460, 0.055, "triangle", 0.012);
+      const cols = res.colors || ["#7be088", "#ffe07d"];
+      const sparkCount = res.perfect ? 11 : 7;
+      for (let i = 0; i < sparkCount; i++) {
+        const a = (Math.PI * 2 * i) / sparkCount;
         state.mapSparks.push({
           x: g.x,
           y: g.y - 36,
-          vx: Math.cos(a) * (42 + Math.random() * 44),
-          vy: Math.sin(a) * 32 - 44,
-          col: i % 2 ? "#7be088" : "#ffe07d",
+          vx: Math.cos(a) * (40 + Math.random() * 44),
+          vy: Math.sin(a) * 32 - 46,
+          col: cols[i % cols.length],
           life: 0.55 + Math.random() * 0.25,
-          heart: i % 4 === 0,
+          heart: i % 3 === 0,
         });
       }
-      if (g.reps >= g.goal) {
-        const doneId = g.gameId;
-        const doneX = g.x;
-        const doneY = g.y;
-        stopGymLive();
-        state.gymDone.add(doneId);
-        state.story.aug = true;
-        saveStory();
-        state.celebrateTimer = 1.4;
-        playSfx("ach");
-        for (let i = 0; i < 18; i++) {
-          const ang = (Math.PI * 2 * i) / 18;
-          state.mapSparks.push({
-            x: doneX,
-            y: doneY - 26,
-            vx: Math.cos(ang) * (50 + Math.random() * 60),
-            vy: Math.sin(ang) * (40 + Math.random() * 40) - 55,
-            col: ["#ffe07d", "#ff4d6d", "#7be088", "#72efdd"][i % 4],
-            life: 0.7 + Math.random() * 0.4,
-            heart: i % 3 === 0,
-          });
-        }
-        updateInteriorHud();
-        updateQuestPill();
-        const roomGames = (state.interior && state.interior.room && state.interior.room.interactables || []).filter((i) => i.kind === "minigame");
-        const doneHere = roomGames.filter((it) => state.gymDone.has(it.gameId)).length;
-        if (state.interior && state.interior.room && state.interior.room.id === "gym" && doneHere >= roomGames.length && roomGames.length > 0) {
-          unlockAchievement("gym_master", "Легенды «Астрона» ");
-          setSpeech("Вся тренировка в «Астроне» пройдена! Пора к зеркалу ", 5, "dasha", "love");
-        } else {
-          setSpeech(GYM_DONE_BUBBLES[doneId] || "Отличный подход! ", 4, "misha", "happy");
-        }
+      if (res.done || g.reps >= g.goal) {
+        finishGymLive(g);
       }
     } else {
-      g.lift = 0.35;
-      g.flash = -1;
-      sqTone(180, 0.06, "triangle", 0.01, 130);
+      sqTone(res.tone || 180, 0.06, "triangle", 0.01, 130);
     }
   }
 
   function updateGymLive(dt) {
     const g = state.gymLive;
     if (!g) return;
-    g.t += dt;
-    g.cursor += g.dir * g.speed * dt;
-    if (g.cursor >= 1) { g.cursor = 1; g.dir = -1; }
-    if (g.cursor <= 0) { g.cursor = 0; g.dir = 1; }
-    g.lift = Math.max(0, g.lift - dt * 2.4);
-    g.flash = g.flash > 0 ? Math.max(0, g.flash - dt * 3) : Math.min(0, g.flash + dt * 3);
+    if (window.GymCanvasGames) {
+      window.GymCanvasGames.update(g, dt);
+    } else {
+      g.t += dt;
+      g.cursor += g.dir * g.speed * dt;
+      if (g.cursor >= 1) { g.cursor = 1; g.dir = -1; }
+      if (g.cursor <= 0) { g.cursor = 0; g.dir = 1; }
+      g.lift = Math.max(0, g.lift - dt * 2.4);
+      g.flash = g.flash > 0 ? Math.max(0, g.flash - dt * 3) : Math.min(0, g.flash + dt * 3);
+    }
     window.__gymLift = g.lift;
+    if (g.reps >= g.goal) {
+      finishGymLive(g);
+      return;
+    }
 
     const moving = Boolean(state.joyVec) || state.input.up || state.input.down || state.input.left || state.input.right;
     if (moving && g.t > 0.32) {
@@ -7618,28 +7963,19 @@
     }
   }
 
-  function drawGymLiveBar(ctx, g) {
+  function drawGymLiveBar(ctx, g, t) {
+    if (window.GymCanvasGames) {
+      window.GymCanvasGames.drawWidget(ctx, g, t || 0);
+      return;
+    }
     const bw = 76;
     const bh = 10;
     const bx = Math.round(g.x - bw / 2);
     const by = Math.round(g.y - 70);
     ctx.fillStyle = "#12151e";
     ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
-    ctx.fillStyle = g.flash > 0 ? "#244d32" : (g.flash < 0 ? "#5c202a" : "#242938");
+    ctx.fillStyle = "#242938";
     ctx.fillRect(bx, by, bw, bh);
-    // Зелёная зона идеального нажатия (28%..72%)
-    const zx = bx + Math.round(bw * 0.28);
-    const zw = Math.round(bw * 0.44);
-    ctx.fillStyle = "#2db854";
-    ctx.fillRect(zx, by + 1, zw, bh - 2);
-    ctx.fillStyle = "#7cf09a";
-    ctx.fillRect(zx + 2, by + 2, zw - 4, 2);
-    // Бегающий пиксельный курсор
-    const cx = bx + Math.round(g.cursor * (bw - 4));
-    ctx.fillStyle = "#12151e";
-    ctx.fillRect(cx - 1, by - 2, 6, bh + 4);
-    ctx.fillStyle = "#fff4b8";
-    ctx.fillRect(cx, by - 1, 4, bh + 2);
   }
 
   /* ==========================================================================
@@ -8520,7 +8856,7 @@
     }
     if (state.gymLive && typeof room.drawExercise === "function") {
       room.drawExercise(pctx, state.gymLive.gameId, state.gymLive.lift, t);
-      drawGymLiveBar(pctx, state.gymLive);
+      drawGymLiveBar(pctx, state.gymLive, t);
     } else if (!blinkSkip && !state.car && !state.swing) {
       drawCoupleOnMap(pctx, t, true);
     }
@@ -8560,7 +8896,10 @@
     CrispText.begin(camX, camY, vw, vh);
     if (state.gymLive) {
       const g = state.gymLive;
-      CrispText.tag(g.x, g.y - 86, `${g.title} • ${g.reps}/${g.goal} (ЖМИ )`, "#ffe07d", "#ffffff");
+      const tagTxt = window.GymCanvasGames
+        ? window.GymCanvasGames.getTagText(g)
+        : `${g.title} · ${g.reps}/${g.goal}`;
+      CrispText.tag(g.x, g.y - 94, tagTxt, "#ffe07d", "#ffffff");
     }
 
     if (Array.isArray(room.labels)) {
@@ -8587,6 +8926,7 @@
         } else if (it.kind === "swing" && it.shortLabel && !state.swing) {
           CrispText.tag(it.x, it.y - 25 + bobY, it.shortLabel, isNear ? "#ffe07d" : "#3b8ce0", "#ffffff");
         } else if (it.kind === "minigame" || it.kind === "school_scenario" || it.kind === "yard_scenario") {
+          if (state.gymLive && it.kind === "minigame" && it.gameId === state.gymLive.gameId) return;
           const completed = it.kind === "school_scenario"
             ? state.gymDone.has("koroleva_boss")
             : it.kind === "yard_scenario"
@@ -10188,8 +10528,27 @@
   /* ==================== НАВИГАЦИЯ И КЛАВИАТУРА ==================== */
   $("btn-start").addEventListener("click", () => {
     playSfx("click");
+    if ($("reset-confirm-box")) $("reset-confirm-box").classList.add("hidden");
     runSceneTransition(() => showScreen("map"));
   });
+  if ($("btn-reset-progress")) {
+    $("btn-reset-progress").addEventListener("click", () => {
+      playSfx("click");
+      if ($("reset-confirm-box")) $("reset-confirm-box").classList.toggle("hidden");
+    });
+  }
+  if ($("btn-reset-cancel")) {
+    $("btn-reset-cancel").addEventListener("click", () => {
+      playSfx("click");
+      if ($("reset-confirm-box")) $("reset-confirm-box").classList.add("hidden");
+    });
+  }
+  if ($("btn-reset-confirm")) {
+    $("btn-reset-confirm").addEventListener("click", () => {
+      playSfx("click");
+      resetAllProgress(false);
+    });
+  }
   $("btn-map-home").addEventListener("click", () => {
     playSfx("click");
     if (state.interior) {
@@ -10268,8 +10627,7 @@
     return !$("memory-modal").classList.contains("hidden")
       || !$("letter-modal").classList.contains("hidden")
       || !$("editor-modal").classList.contains("hidden")
-      || !$("places-modal").classList.contains("hidden")
-      || (window.GymMiniGames && window.GymMiniGames.isOpen());
+      || !$("places-modal").classList.contains("hidden");
   }
 
   window.addEventListener("keydown", (e) => {
@@ -10622,28 +10980,14 @@
     }
     const storyParam = q.get("story");
     if (storyParam === "reset") {
-      try {
-        localStorage.removeItem(STORAGE_STORY);
-        localStorage.removeItem(STORAGE_TRAIL);
-        localStorage.removeItem(STORAGE_ACH);
-        localStorage.removeItem(STORAGE_VIEWED);
-      } catch {}
-      state.story = defaultStory();
-      state.trail.opened = new Set();
-      state.trail.x = state.trail.y = null;
-      state.trail.s = 230;
-      state.viewedIds = new Set();
-      state.achievements = new Set();
-      state.gymDone = new Set();
-      saveStory();
-      syncPlayerToTrail();
-      saveTrailState();
+      resetAllProgress(true);
     } else if (storyParam === "all") {
       const flIds = (window.TrailWorld && window.TrailWorld.storyPoints && window.TrailWorld.storyPoints.flowers.length)
         ? window.TrailWorld.storyPoints.flowers.map((f) => f.id)
         : ["fl-1", "fl-2", "fl-3"];
       state.story = {
         prologue: true,
+        diaryFound: true,
         febLesson: true,
         flowers: flIds,
         bonya: true,
@@ -10654,6 +10998,7 @@
         sep: true,
         octLamps: [0, 1, 2, 3],
         nov: true,
+        snowAngels: [],
       };
       state.trail.opened = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
       state.gymDone = new Set([...GYM_GAMES, "school_bell", "koroleva_boss", "yard_gopniks"]);
@@ -10748,6 +11093,9 @@
       tireSurfaces: [...new Set((state.tireTracks || []).map((t) => t.surf))],
       debug: Boolean(state.debugCollisions),
       openedChapters: [...state.trail.opened],
+      diaryFound: Boolean(state.story.diaryFound),
+      snowAngels: Array.isArray(state.story.snowAngels) ? state.story.snowAngels.length : 0,
+      worldPose: state.worldPose ? state.worldPose.kind : null,
       sparks: state.mapSparks.length,
       near: state.nearSpot ? state.nearSpot.id : null,
       district: window.TrailWorld && window.TrailWorld.districtAt ? window.TrailWorld.districtAt(state.player.x, state.player.y).name : "",

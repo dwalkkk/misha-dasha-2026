@@ -13,7 +13,7 @@
   <title>Даша и Миша - Игра о нашем 2026</title>
 
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=69" />
+  <link rel="stylesheet" href="styles.css?v=71" />
 </head>
 <body>
   <!-- Оверлей поворота экрана -->
@@ -53,14 +53,22 @@
 
           <div class="title-actions">
             <button id="btn-start" class="pixel-btn pixel-btn-gold title-start-btn" type="button">
-              <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" /> Начать
+              <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" /> <span id="btn-start-label">Начать</span>
             </button>
             <div class="title-sub-actions">
               <button id="btn-title-music" class="pixel-btn pixel-btn-light pixel-btn-sm title-music-btn is-music-on" type="button" title="Звуки природы"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" /> Звук</button>
+              <button id="btn-reset-progress" class="pixel-btn pixel-btn-dark pixel-btn-sm title-reset-btn hidden" type="button" title="Сбросить прогресс и начать с дневника">Начать заново</button>
+            </div>
+            <div id="reset-confirm-box" class="reset-confirm-box hidden" role="alert">
+              <span class="reset-confirm-text">Начать 2026 с самой первой страницы?</span>
+              <div class="reset-confirm-btns">
+                <button id="btn-reset-confirm" class="pixel-btn pixel-btn-gold pixel-btn-xs" type="button">Да, заново</button>
+                <button id="btn-reset-cancel" class="pixel-btn pixel-btn-light pixel-btn-xs" type="button">Отмена</button>
+              </div>
             </div>
           </div>
         </div>
-        <p class="title-progress" id="title-progress">пройдено 0 из 59 воспоминаний, 12 глав</p>
+        <p class="title-progress" id="title-progress">для тебя, Даша · начни наше путешествие по 2026</p>
       </div>
     </section>
 
@@ -72,11 +80,12 @@
       <!-- HUD открытого мира: Дневник 2026 и Альбомы слева, кнопки и мини-карта справа, быстрые действия снизу -->
       <aside id="trail-chapters-panel" class="trail-chapters-panel" aria-label="Дневник 2026">
         <div class="trail-chapters-head">
-          <span class="trail-ch-names">Даша и Миша</span>
-          <span class="trail-ch-count" id="trail-ch-count">0 / 12</span>
+          <span class="trail-ch-names">Дневник 2026</span>
+          <span class="trail-ch-count" id="trail-ch-count">0 / 8</span>
         </div>
+        <button id="diary-guide-note" class="diary-guide-note" type="button" title="Отметить текущий шаг дневника на карте">Найди дневник на тропинке</button>
         <div class="trail-panel-tabs" role="tablist">
-          <button id="tab-btn-quests" class="trail-tab-btn is-active" type="button" role="tab" aria-selected="true">Дела</button>
+          <button id="tab-btn-quests" class="trail-tab-btn is-active" type="button" role="tab" aria-selected="true">Путь</button>
           <button id="tab-btn-albums" class="trail-tab-btn" type="button" role="tab" aria-selected="false">Месяцы</button>
         </div>
         <div id="trail-quests-list" class="trail-quests-list"></div>
@@ -91,9 +100,9 @@
       </div>
 
       <div id="trail-bottom-nav" class="trail-bottom-nav">
-        <button id="btn-trail-prev" class="pixel-btn pixel-btn-light trail-prev-btn" type="button" title="Отметить тачку на карте" aria-label="К тачке">Тачка</button>
+        <button id="btn-trail-prev" class="pixel-btn pixel-btn-light trail-prev-btn" type="button" title="Сесть в нашу Audi RS" aria-label="К машине">Машина</button>
         <button id="btn-trail-next" class="pixel-btn pixel-btn-gold trail-next-btn" type="button">
-          <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" /> <span id="trail-next-label">Цель: гимназия</span>
+          <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" /> <span id="trail-next-label">Дневник 2026</span>
         </button>
       </div>
 
@@ -130,7 +139,7 @@
 
       <!-- Трекер текущей цели -->
       <div id="quest-pill" class="quest-pill" aria-live="polite">
-        <span id="quest-text">Зайди в Медведевскую гимназию</span>
+        <span id="quest-text">Подними на тропинке «Дневник 2026»</span>
       </div>
 
       <!-- Мини-карта открытого города -->
@@ -343,31 +352,7 @@
       </div>
     </div>
 
-    <!-- Модалка мини-игры на тренажёре -->
-    <div id="gym-game-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Тренажёр в Астроне">
-      <div class="gym-game-card">
-        <header class="gym-game-header">
-          <div class="gym-game-head-text">
-            <h3 id="gym-game-title">Жим лёжа</h3>
-            <p id="gym-game-sub">Нажимай кнопку в ритм, чтобы поднять штангу</p>
-          </div>
-          <button id="btn-gym-game-close" class="mem-close-btn" type="button" aria-label="Закрыть"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" /></button>
-        </header>
-
-        <div class="gym-game-stage">
-          <canvas id="gym-game-canvas" width="460" height="230"></canvas>
-          <div class="gym-game-hud-row">
-            <span id="gym-game-stat" class="gym-game-stat">Повторения: 0 / 5</span>
-            <span id="gym-game-feedback" class="gym-game-feedback">Жми кнопку ниже</span>
-          </div>
-          <div class="gym-progress-track">
-            <div id="gym-progress-fill" class="gym-progress-fill" style="width: 0%"></div>
-          </div>
-        </div>
-
-        <div id="gym-game-controls" class="gym-game-controls"></div>
-      </div>
-    </div>
+    <!-- Все 5 тренажёров зала «Астрон» (включая Бит-шейкер) работают бесшовно прямо на канвасе зала без модальных окон -->
 
     <!-- Кнопка редактора -->
     <button id="btn-open-editor" class="editor-fab hidden" type="button" title="Редактор контента" aria-label="Открыть редактор"><img class="px-ui-icon" src="media/sprites/ui/edit.png" alt="" /></button>
@@ -494,14 +479,14 @@
     <div id="scene-transition" class="scene-transition" aria-hidden="true"></div>
   </div>
 
-  <script src="pixelkit.js?v=69"></script>
-  <script src="sprites.js?v=69"></script>
-  <script src="interiors.js?v=69"></script>
-  <script src="minigames.js?v=69"></script>
-  <script src="trail.js?v=69"></script>
-  <script src="data.js?v=69"></script>
-  <script src="media/sfx/sfx-data.js?v=69"></script>
-  <script src="epilogue.js?v=69"></script>
-  <script src="app.js?v=69"></script>
+  <script src="pixelkit.js?v=71"></script>
+  <script src="sprites.js?v=71"></script>
+  <script src="interiors.js?v=71"></script>
+  <script src="minigames.js?v=71"></script>
+  <script src="trail.js?v=71"></script>
+  <script src="data.js?v=71"></script>
+  <script src="media/sfx/sfx-data.js?v=71"></script>
+  <script src="epilogue.js?v=71"></script>
+  <script src="app.js?v=71"></script>
 </body>
 </html>

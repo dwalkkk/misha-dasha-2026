@@ -20,6 +20,34 @@ def check_trip(page, url):
             page.keyboard.press("Space")
     assert page.evaluate("JSON.parse(localStorage.md2026_story_v1).prologue")
     assert page.evaluate("__mdState().dir") == "down"
+    assert page.evaluate("__mdState().diaryFound") is False
+    page.wait_for_timeout(120)
+    page.screenshot(path=OUT / "diary_start.png")
+
+    # 1. Pick up the shining 2026 Diary right near Start and close its warm intro dialogue
+    page.click("#diary-guide-note")
+    page.evaluate("() => {for(let n=0;n<120;n++) __mdState().stepTrail(1/60)}")
+    page.wait_for_function("__mdState().diaryFound === true")
+    for _ in range(8):
+        if page.evaluate("__mdState().dialogueOpen()"):
+            page.keyboard.press("Space")
+            page.wait_for_timeout(35)
+    assert page.evaluate("JSON.parse(localStorage.md2026_story_v1).diaryFound") is True
+
+    # 2. Make animated winter Snow Angels and verify persistent snow-angel imprints stay after standing up!
+    page.click("#btn-lawn")
+    page.wait_for_function("__mdState().worldPose === 'snow_angels'")
+    page.evaluate("() => {for(let n=0;n<130;n++) __mdState().stepTrail(1/60)}")
+    page.wait_for_timeout(120)
+    page.screenshot(path=OUT / "snow_angels_active.png")
+    page.keyboard.down("ArrowRight")
+    page.wait_for_timeout(420)
+    page.keyboard.up("ArrowRight")
+    assert page.evaluate("__mdState().worldPose") is None
+    assert page.evaluate("__mdState().snowAngels >= 1")
+    page.screenshot(path=OUT / "snow_angels_imprint.png")
+    page.evaluate("() => __mdState().teleport(1160, 640)")
+    page.wait_for_timeout(80)
 
     # Observe the render calls for each actual frame, including entering
     # and leaving. Neither character may be outside and inside at once.
@@ -62,10 +90,27 @@ def check_trip(page, url):
     assert progress["bonya"] and progress["pond"] and progress["sep"], progress
     page.reload()
     assert page.evaluate("JSON.parse(localStorage.md2026_story_v1)") == progress
-    print("Intro, car transitions, selected routes and saves passed")
+    assert len(progress["snowAngels"]) >= 1, progress
+
+    # 3. Verify Title Screen Progress Reset ("Начать заново" with inline confirmation)
+    page.goto(url)
+    page.wait_for_selector("#btn-reset-progress:visible")
+    assert "Продолжить" in page.inner_text("#btn-start")
+    page.click("#btn-reset-progress")
+    page.wait_for_selector("#reset-confirm-box:visible")
+    page.screenshot(path=OUT / "title_reset_confirm.png")
+    page.click("#btn-reset-confirm")
+    page.wait_for_selector("#btn-reset-progress", state="hidden")
+    reset_st = page.evaluate("JSON.parse(localStorage.md2026_story_v1)")
+    assert not reset_st["prologue"] and not reset_st["diaryFound"] and not reset_st["snowAngels"], reset_st
+    assert "Начать" in page.inner_text("#btn-start")
+    print("Intro, diary pickup, snow angels, car transitions, routes, saves and reset passed")
 
 
 def check_gym(page, url):
+    # Assert zero gym modals exist in DOM!
+    page.goto(url + "?interior=gym")
+    assert page.locator("#gym-game-modal").count() == 0, "Legacy #gym-game-modal must be removed!"
     for x, y, game in [(265, 446, "bar"), (695, 218, "kettlebell"), (648, 486, "true_machine"),
                        (706, 530, "treadmill"), (1096, 500, "bench")]:
         page.goto(url + f"?interior=gym&ix={x}&iy={y}")
@@ -73,6 +118,14 @@ def check_gym(page, url):
         page.wait_for_function("__mdState().near && __mdState().near!=='gym_exit'")
         page.keyboard.press("KeyE")
         assert page.evaluate("window.__gymActive") == game
+        assert page.locator("#gym-game-modal").count() == 0
+        if game == "bar":
+            page.keyboard.press("Space")
+            page.wait_for_timeout(120)
+            page.screenshot(path=OUT / "gym_bar_seamless.png")
+        elif game == "kettlebell":
+            page.wait_for_timeout(120)
+            page.screenshot(path=OUT / "gym_kettlebell_seamless.png")
         for _ in range(60):
             page.wait_for_timeout(85)
             if not page.evaluate("window.__gymActive"):
@@ -81,7 +134,7 @@ def check_gym(page, url):
         assert game in page.evaluate("JSON.parse(localStorage.md2026_story_v1).completed")
     page.goto(url + "?interior=gym")
     page.wait_for_function("document.querySelector('#hud-city').textContent.includes('5/5')")
-    print("All five gym activities persisted")
+    print("All five seamless canvas gym activities persisted (0 modals)")
 
 
 def check_album(page, url):

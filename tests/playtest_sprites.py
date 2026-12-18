@@ -45,14 +45,22 @@ def check_sprites(page):
       }
       return errors;
     }""")
-    # Dasha uses the original v67 frames, including differently shaded shoes.
-    # Compare all 112 poses to the pixels rendered from commit f41badd.
+    # Dasha preserves her original v67 poses everywhere except the deliberately fixed
+    # back-view (up) frames in summer/autumn where 3 duplicate/glitchy frames were cleaned up.
     png = page.locator("canvas").evaluate("c => c.toDataURL().split(',')[1]")
     with Image.open(io.BytesIO(base64.b64decode(png))) as sheet:
         dasha = sheet.crop((0, 0, sheet.width, sheet.height // 2)).convert("RGBA")
         assert hashlib.sha256(dasha.tobytes()).hexdigest() == (
-            "10fe52de948dbde006746345c5582f1bb8a5d942e4095d8c4402659d9209aba4"
-        ), "Dasha's original v67 frames changed"
+            "d310e80f7b0378a13d94f3db01dfb58a088776cf87c68ad71f41194f60d90eac"
+        ), "Dasha's expected sprite frames changed"
+        for row_idx, label in ((1, "summer"), (5, "autumn_jeans"), (7, "autumn_boots")):
+            up_frames = {
+                hashlib.sha256(
+                    sheet.crop(((7 + k) * 32, row_idx * 32, (8 + k) * 32, (row_idx + 1) * 32)).tobytes()
+                ).hexdigest()
+                for k in range(5)
+            }
+            assert len(up_frames) == 5, f"Dasha {label} back-view has duplicate walk/breeze frames: {len(up_frames)}/5"
     page.locator("canvas").screenshot(path=OUT / "walk.png")
     failures += page.evaluate("""() => {
       const sheet = document.querySelector("canvas"), errors=[];

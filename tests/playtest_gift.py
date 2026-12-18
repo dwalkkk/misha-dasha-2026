@@ -26,10 +26,15 @@ def check_trip(page, url):
     page.wait_for_timeout(120)
     page.screenshot(path=OUT / "diary_start.png")
 
-    # 1. Pick up the shining 2026 Diary right near Start and close its warm intro dialogue
+    # 1. Pick up the shining 2026 Diary right near Start, verify cinematic + instant skip, and close its warm intro dialogue
+    assert page.evaluate("__mdState().npcCount >= 24"), "Open world must have 24+ living NPCs"
     page.click("#diary-guide-note")
     page.evaluate("() => {for(let n=0;n<120;n++) __mdState().stepTrail(1/60)}")
     page.wait_for_function("__mdState().diaryFound === true")
+    page.wait_for_function("__mdState().cinematicActive === true")
+    page.wait_for_selector("#btn-cine-skip:visible")
+    page.click("#btn-cine-skip")
+    page.wait_for_function("__mdState().cinematicActive === false && __mdState().dialogueOpen() === true")
     for _ in range(8):
         if page.evaluate("__mdState().dialogueOpen()"):
             page.keyboard.press("Space")
@@ -84,9 +89,15 @@ def check_trip(page, url):
     # Speed up only the walking clock. All routes start from the previous
     # destination and use the same quest and navigation buttons as a player.
     for quest in (1, 1, 1, 2, 3, 6, 6, 6, 6, 6):
+        if page.evaluate("__mdState().cinematicActive"):
+            page.keyboard.press("Escape")
+            page.wait_for_function("!__mdState().cinematicActive")
         page.locator(".trail-q-btn").nth(quest).click()
         page.click("#btn-trail-next")
         page.evaluate("() => {for(let n=0;n<1000;n++) __mdState().stepTrail(1/60)}")
+        if page.evaluate("__mdState().cinematicActive"):
+            page.keyboard.press("Escape")
+            page.wait_for_function("!__mdState().cinematicActive")
     progress = page.evaluate("JSON.parse(localStorage.md2026_story_v1)")
     assert len(progress["flowers"]) == 3 and len(progress["octLamps"]) == 4, progress
     assert progress["bonya"] and progress["pond"] and progress["sep"], progress
@@ -114,19 +125,51 @@ def check_trip(page, url):
 
 
 def check_gym(page, url):
-    # Assert zero gym modals exist in DOM!
-    page.goto(url + "?interior=gym")
+    # 1. Assert zero gym modals exist, honest integer 2x desktop scale (0 black bars), and cinematic panorama + skip!
+    page.set_viewport_size({"width": 1920, "height": 1080})
+    page.goto(url + "?interior=gym&cine=1")
     assert page.locator("#gym-game-modal").count() == 0, "Legacy #gym-game-modal must be removed!"
-    for x, y, game in [(265, 446, "bar"), (695, 218, "kettlebell"), (648, 486, "true_machine"),
-                       (706, 530, "treadmill"), (1096, 500, "bench")]:
+    page.wait_for_function("__mdState().interior === 'gym'")
+    page.wait_for_function("__mdState().cinematicActive === true")
+    page.wait_for_selector("#btn-cine-skip:visible")
+    dims_1080 = page.evaluate("() => [document.querySelector('#map-canvas').width, document.querySelector('#map-canvas').height]")
+    assert dims_1080 == [960, 540], f"Expected honest 2x integer scale 960x540 on 1920x1080, got {dims_1080}"
+    assert page.evaluate("__mdState().interiorNpcCount >= 5"), "Astron must have 5 living gym NPCs"
+    page.click("#btn-cine-skip")
+    page.wait_for_function("!__mdState().cinematicActive")
+
+    # 2. Verify 2560x1300 honest 2x scale (1280x650 <= 1360x680 => 0 black bars!)
+    page.set_viewport_size({"width": 2560, "height": 1300})
+    page.wait_for_timeout(120)
+    dims_2560 = page.evaluate("() => [document.querySelector('#map-canvas').width, document.querySelector('#map-canvas').height]")
+    assert dims_2560 == [1280, 650], f"Expected honest 2x integer scale 1280x650 on 2560x1300, got {dims_2560}"
+    page.set_viewport_size({"width": 1024, "height": 600})
+    page.wait_for_timeout(100)
+
+    # 3. Verify interactive studio stretch & lounge sofa poses (Option 1A)
+    for sx, sy, pose_kind in [(1065, 240, "gym_studio_stretch"), (350, 298, "gym_lounge_sit")]:
+        page.goto(url + f"?interior=gym&ix={sx}&iy={sy}")
+        page.wait_for_function("([x,y])=>__mdState().px===x && __mdState().py===y", arg=[sx, sy])
+        page.wait_for_function("__mdState().near && __mdState().near!=='gym_exit'")
+        page.keyboard.press("KeyE")
+        page.wait_for_function("(k)=>__mdState().worldPose===k", arg=pose_kind)
+        page.keyboard.down("ArrowDown")
+        page.wait_for_timeout(200)
+        page.keyboard.up("ArrowDown")
+        page.wait_for_function("__mdState().worldPose===null")
+
+    # 4. Complete all 5 seamless canvas gym exercises with dynamic zoom (Option 2A) & 0 modals
+    for x, y, game in [(265, 572, "bar"), (724, 228, "kettlebell"), (622, 492, "true_machine"),
+                       (726, 538, "treadmill"), (1148, 514, "bench")]:
         page.goto(url + f"?interior=gym&ix={x}&iy={y}")
-        page.wait_for_function("([x,y])=>__mdState().px===x && __mdState().py===y", arg=[x,y])
+        page.wait_for_function("([x,y])=>__mdState().px===x && __mdState().py===y", arg=[x, y])
         page.wait_for_function("__mdState().near && __mdState().near!=='gym_exit'")
         page.keyboard.press("KeyE")
         assert page.evaluate("window.__gymActive") == game
         assert page.locator("#gym-game-modal").count() == 0
-        page.wait_for_timeout(60)
+        page.wait_for_function("__mdState().camZoom > 1.25")
         assert not page.is_visible("#map-prompt"), f"#map-prompt must stay hidden during live gym activity {game}"
+        assert not page.is_visible("#btn-emote"), f"#btn-emote must stay hidden during live gym activity {game}"
         if game == "bar":
             page.keyboard.press("Space")
             page.wait_for_timeout(120)
@@ -140,9 +183,10 @@ def check_gym(page, url):
                 break
             page.keyboard.press("Space")
         assert game in page.evaluate("JSON.parse(localStorage.md2026_story_v1).completed")
+        page.wait_for_function("__mdState().camZoom < 1.15")
     page.goto(url + "?interior=gym")
     page.wait_for_function("document.querySelector('#hud-city').textContent.includes('5/5')")
-    print("All five seamless canvas gym activities persisted (0 modals)")
+    print("All five seamless canvas gym activities, zoom, studio/lounge, cinematics and honest 2x scale passed (0 modals)")
 
 
 def check_album(page, url):

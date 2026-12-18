@@ -19,7 +19,7 @@
   }
 
   const WIDGET_ANCHORS = {
-    bar: { wx: 265, wy: 456, tagDy: -94 },
+    bar: { wx: 265, wy: 576, tagDy: -94 },
     true_machine: { wx: 636, wy: 472, tagDy: -94 },
     treadmill: { wx: 724, wy: 590, tagDy: -92 },
     bench: { wx: 1196, wy: 556, tagDy: -94 },

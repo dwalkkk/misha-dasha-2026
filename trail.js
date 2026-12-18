@@ -2057,6 +2057,31 @@
       o.actors.forEach((act) => renderList.push(act));
     }
 
+    // Живые жители города и парка (27 NPC, Y-сортировка + фрустум-отсечение, 0 жёстких коллайдеров!)
+    if (!o.hideNpcs && S && S.drawNpcCharacter && worldNpcs.length) {
+      const nMinX = snapCamX - 72;
+      const nMaxX = snapCamX + vw + 72;
+      const nMinY = snapCamY - 72;
+      const nMaxY = snapCamY + vh + 96;
+      for (let i = 0; i < worldNpcs.length; i++) {
+        const n = worldNpcs[i];
+        const nx = n.cx + n.dodgeX;
+        const ny = n.cy + n.dodgeY;
+        if (nx < nMinX || nx > nMaxX || ny < nMinY || ny > nMaxY) continue;
+        const mode = n.mode || seasonAt(nx, ny);
+        renderList.push({
+          x: nx,
+          y: Math.round(ny),
+          draw: (c) => {
+            S.drawNpcCharacter(c, n.preset, nx, ny, 2, n.frame, mode, n.dir);
+            if (n.bubble && Math.sin(t * 1.05 + i * 1.7) > 0.38 && S.drawNpcBubble) {
+              S.drawNpcBubble(c, nx, ny - 54, n.bubble, t + i * 0.4);
+            }
+          },
+        });
+      }
+    }
+
     renderList.sort((a, b) => a.y - b.y);
     for (let i = 0; i < renderList.length; i++) {
       renderList[i].draw(pctx);
@@ -2340,6 +2365,139 @@
     }
   }
 
+  /* -------------------- Живые жители открытого города (Вариант 4А, 27 NPC) -------------------- */
+  let worldNpcs = [];
+
+  function buildWorldNpcs() {
+    const specs = [
+      // Зимнее Медведево (NW, 7 NPC)
+      { id: "w1", preset: "babushka", pts: [[780, northRoadY(780) - 48], [1020, northRoadY(1020) - 48]], speed: 24, quote: "Снежок в Медведево сегодня такой пушистый! Гуляйте, родные" },
+      { id: "w2", preset: "school_f1", mode: "winter", x: 516, y: 594, dir: "right", bubble: "chat", quote: "У гимназии всегда так уютно зимой, правда?" },
+      { id: "w3", preset: "school_m1", mode: "winter", x: 548, y: 594, dir: "left", quote: "Скоро снова к урокам, а вы уже успели погулять!" },
+      { id: "w4", preset: "egor", pts: [[westRoadX(780) + 46, 780], [westRoadX(1040) + 46, 1040]], speed: 34, quote: "Хороший морозный денёк — самое то пройтись по району" },
+      { id: "w5", preset: "ded", pts: [[1240, midRoadY(1240) - 48], [1500, midRoadY(1500) - 48]], speed: 24, quote: "Берегите друг друга, ребята! Красивая вы пара" },
+      { id: "w6", preset: "sonya", pts: [[1440, northRoadY(1440) + 48], [1740, northRoadY(1740) + 48]], speed: 34, quote: "Говорят, дальше на восток уже настоящая весна наступила!" },
+      { id: "w7", preset: "mama", x: 676, y: 1216, dir: "left", quote: "У вашего дома на Мира, 18 всегда светло в окошках" },
+
+      // Центральная площадь 2026 (2 NPC)
+      { id: "cp1", preset: "alina", mode: "spring", x: HALF_X - 104, y: HALF_Y + 62, dir: "right", bubble: "heart", quote: "Какие красивые ворота-сердце на площади в этом году!" },
+      { id: "cp2", preset: "sasha", mode: "spring", x: HALF_X - 72, y: HALF_Y + 62, dir: "left", quote: "Здесь сходятся все четыре времени года — настоящее чудо" },
+
+      // Весенний луг и ручей (NE, 6 NPC)
+      { id: "sp1", preset: "olya", pts: [[2080, northRoadY(2080) + 48], [2360, northRoadY(2360) + 48]], speed: 32, quote: "Из цветочной лавки на всю улицу пахнет свежими пионами!" },
+      { id: "sp2", preset: "max", pts: [[2740, northRoadY(2740) - 48], [2970, northRoadY(2970) - 48]], speed: 36, quote: "Весенний ручеёк за мостиком сегодня так весело журчит" },
+      { id: "sp3", preset: "katya", pts: [[eastRoadX(760) - 48, 760], [eastRoadX(1040) - 48, 1040]], speed: 34, quote: "На лугу за ручьём видела милого щенка в фиолетовой шапочке!" },
+      { id: "sp4", preset: "ilya", x: 3202, y: 1064, dir: "right", bubble: "chat", quote: "У весенней беседки так тихо — слышно, как птички поют" },
+      { id: "sp5", preset: "vika", x: 3236, y: 1064, dir: "left", quote: "Обожаю май за такие тёплые прогулки вдвоём!" },
+      { id: "sp6", preset: "polina", mode: "gym", pts: [[2240, midRoadY(2240) - 48], [2620, midRoadY(2620) - 48]], speed: 50, quote: "Утренняя пробежка заряжает на весь день!" },
+
+      // Летний Бульвар «Ясная поляна» и Астрон (SE, 7 NPC)
+      { id: "su1", preset: "artem", mode: "gym", pts: [[2260, blvdY(2260) - 52], [2540, blvdY(2540) - 52], [2860, blvdY(2860) - 52]], speed: 52, quote: "Разминка перед залом «Астрон»! Увидимся на тренировке!" },
+      { id: "su2", preset: "denis", pts: [[2760, blvdY(2760) + 56], [3060, blvdY(3060) + 56], [3320, blvdY(3320) + 56]], speed: 34, quote: "Летний бульвар 75-летия Победы — лучшее место на закате" },
+      { id: "su3", preset: "alina", x: 2892, y: 2068, dir: "right", bubble: "chat", quote: "У сухого фонтана летом такая приятная прохлада!" },
+      { id: "su4", preset: "egor", x: 2924, y: 2068, dir: "left", quote: "В «К&Б» напротив всегда есть холодная газява и хрумки" },
+      { id: "su5", preset: "sonya", pts: [[2140, 1790], [2330, 1812]], speed: 30, quote: "В пекарне только что вынули свежие круассаны с корицей!" },
+      { id: "su6", preset: "vika", mode: "gym", x: 3528, y: 1776, dir: "left", bubble: "music", quote: "Бегу в «Астрон» на растяжку — там новая уютная студия!" },
+      { id: "su7", preset: "mama", pts: [[2540, 2170], [2720, 2116]], speed: 28, quote: "Как хорошо гулять в тени пергол в тёплый июльский вечер" },
+
+      // Осенний квартал (SW, 5 NPC)
+      { id: "au1", preset: "babushka", pts: [[940, southRoadY(940) - 48], [1260, southRoadY(1260) - 48]], speed: 24, quote: "Осенью под золотыми фонарями здесь прямо как в кино" },
+      { id: "au2", preset: "sasha", pts: [[westRoadX(1480) - 48, 1480], [westRoadX(1780) - 48, 1780]], speed: 34, quote: "Шуршать осенними листьями вдвоём — особое удовольствие" },
+      { id: "au3", preset: "olya", x: 1018, y: 1656, dir: "right", bubble: "chat", quote: "Заходите в кофейню за горячим какао и рафом!" },
+      { id: "au4", preset: "max", x: 1052, y: 1656, dir: "left", quote: "Тёплый кофе в осенний вечер согревает лучше всего" },
+      { id: "au5", preset: "ded", pts: [[1380, midRoadY(1380) + 48], [1660, midRoadY(1660) + 48]], speed: 25, quote: "Красивый у вас получился год, ребята — столько света!" },
+    ];
+    worldNpcs = specs.map((sp, i) => ({
+      ...sp,
+      cx: sp.pts ? sp.pts[0][0] : sp.x,
+      cy: sp.pts ? sp.pts[0][1] : sp.y,
+      wp: 1,
+      pause: (i % 4) * 0.7,
+      dir: sp.dir || "down",
+      frame: 0,
+      animT: i * 0.5,
+      dodgeX: 0,
+      dodgeY: 0,
+    }));
+  }
+
+  function updateNpcs(dt, player, car) {
+    if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
+    if (!worldNpcs.length) buildWorldNpcs();
+    const stepDt = Math.min(0.1, Math.max(0, dt || 0));
+    const carActive = Boolean(car && car.driving);
+    for (let i = 0; i < worldNpcs.length; i++) {
+      const n = worldNpcs[i];
+      // 1. Базовый маршрут / пауза
+      if (n.pts && n.pts.length >= 2) {
+        if (n.pause > 0) {
+          n.pause -= stepDt;
+          n.frame = 0;
+        } else {
+          const target = n.pts[n.wp % n.pts.length];
+          const dx = target[0] - n.cx;
+          const dy = target[1] - n.cy;
+          const d = Math.hypot(dx, dy);
+          if (d < 4) {
+            n.wp = (n.wp + 1) % n.pts.length;
+            n.pause = 1.4 + (i % 3) * 0.9;
+            n.frame = 0;
+          } else {
+            const mv = Math.min(d, (n.speed || 32) * stepDt);
+            n.cx += (dx / d) * mv;
+            n.cy += (dy / d) * mv;
+            n.dir = Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? "down" : "up") : (dx > 0 ? "right" : "left");
+            n.animT += stepDt * ((n.speed || 32) > 44 ? 8.5 : 5.8);
+            n.frame = (Math.floor(n.animT) % 2) + 1;
+          }
+        }
+      } else {
+        n.frame = 0;
+      }
+
+      // 2. Вежливый шаг в сторону от приближающейся Audi RS (0 жёстких коллайдеров!)
+      let tgtDx = 0;
+      let tgtDy = 0;
+      if (carActive) {
+        const vx = (n.cx + n.dodgeX) - car.x;
+        const vy = (n.cy + n.dodgeY) - car.y;
+        const dist = Math.hypot(vx, vy);
+        if (dist < 135 && dist > 1) {
+          const ang = car.angle || 0;
+          const perpX = -Math.sin(ang);
+          const perpY = Math.cos(ang);
+          const side = (vx * perpX + vy * perpY) >= 0 ? 1 : -1;
+          const push = (1 - dist / 135) * 40;
+          tgtDx = perpX * side * push;
+          tgtDy = perpY * side * push;
+        }
+      }
+      const ease = Math.min(1, stepDt * 6.5);
+      n.dodgeX += (tgtDx - n.dodgeX) * ease;
+      n.dodgeY += (tgtDy - n.dodgeY) * ease;
+    }
+  }
+
+  function findNearNpc(wx, wy) {
+    if (!worldNpcs.length) return null;
+    let best = null;
+    let bestD = 50;
+    for (let i = 0; i < worldNpcs.length; i++) {
+      const n = worldNpcs[i];
+      const d = Math.hypot(wx - (n.cx + n.dodgeX), wy - (n.cy + n.dodgeY));
+      if (d < bestD) {
+        bestD = d;
+        best = n;
+      }
+    }
+    return best;
+  }
+
+  function getNpcCount() {
+    if (!worldNpcs.length) buildWorldNpcs();
+    return worldNpcs.length;
+  }
+
   /* -------------------- Поиск спотов и совместимые методы -------------------- */
   function findSpotAt(wx, wy) {
     if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
@@ -2419,6 +2577,7 @@
       for (let i = 0; i < chunkCache.length; i++) chunkCache[i] = null;
       minimapBaseCanvas = null;
       buildSpotsAndDecor(data || window.LOVE_DATA);
+      buildWorldNpcs();
     },
     yAtX,
     blvdY,
@@ -2444,5 +2603,8 @@
     draw,
     drawOverlay,
     drawMinimap,
+    updateNpcs,
+    findNearNpc,
+    getNpcCount,
   };
 })();

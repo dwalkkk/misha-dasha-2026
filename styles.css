@@ -3023,3 +3023,100 @@ html.force-touch .action-cluster {
   align-items: flex-end;
   gap: 10px;
 }
+
+/* ==================== РЕЖИМ ТРЕНИРОВКИ В «АСТРОНЕ» И КИНЕМАТОГРАФИЧНЫЕ КАТ-СЦЕНЫ (2А + 3А) ==================== */
+body.gym-live-open #btn-emote,
+body.gym-live-open #btn-lawn,
+body.gym-live-open #gamepad-hint {
+  display: none !important;
+}
+
+.cine-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #121018;
+  z-index: 38;
+  overflow: hidden;
+  transition: height 260ms ease;
+  pointer-events: none;
+}
+
+.cine-bar-top {
+  top: 0;
+  border-bottom: 0 solid #e8b858;
+}
+
+.cine-bar-bot {
+  bottom: 0;
+  border-top: 0 solid #e8b858;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 112px;
+}
+
+body.cinematic-open .cine-bar {
+  height: 36px;
+}
+
+body.cinematic-open .cine-bar-top {
+  border-bottom-width: 2px;
+}
+
+body.cinematic-open .cine-bar-bot {
+  border-top-width: 2px;
+  pointer-events: auto;
+}
+
+.cine-caption {
+  font-family: var(--font-pixel);
+  font-size: 16px;
+  font-weight: 400;
+  color: #fff4d6;
+  text-shadow: 2px 2px 0 #121018;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.cine-skip-btn {
+  position: absolute;
+  right: calc(env(safe-area-inset-right) + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: auto;
+  z-index: 39;
+  font-size: 8px;
+  padding: 4px 10px;
+  border-color: #e8b858;
+}
+
+body.cinematic-open #btn-emote,
+body.cinematic-open #btn-lawn,
+body.cinematic-open #map-prompt,
+body.cinematic-open #trail-bottom-nav,
+body.cinematic-open #trail-chapters-panel,
+body.cinematic-open #trail-top-right,
+body.cinematic-open #minimap-wrap,
+body.cinematic-open #quest-pill,
+body.cinematic-open .map-hud-top,
+body.cinematic-open .gamepad-controls {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+@media (max-height: 500px) {
+  body.cinematic-open .cine-bar {
+    height: 28px;
+  }
+  .cine-bar-bot {
+    padding: 0 96px 0 14px;
+    justify-content: flex-start;
+  }
+  .cine-caption {
+    font-size: 8px;
+  }
+}

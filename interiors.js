@@ -33,6 +33,22 @@
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
+  // Единая пиксельная SE-тень в интерьере через PixelSprites.drawUnifiedShadowWorld (0 px зазора!)
+  function drawRoomShadow(ctx, cx, yBase, rx, ry, castY) {
+    const S = window.PixelSprites;
+    if (S && S.drawUnifiedShadowWorld) {
+      S.drawUnifiedShadowWorld(ctx, Math.round(cx), Math.round(yBase), 2, {
+        kind: "oval",
+        rx: Math.max(2, Math.round((rx || 16) / 2)),
+        ry: Math.max(1, Math.round((ry || 5) / 2)),
+        castY: castY != null ? castY : 3,
+        yBase: 0,
+      });
+    } else {
+      pixelDisc(ctx, cx + 2, yBase + 1, rx || 16, ry || 5, "rgba(18, 24, 42, 0.26)", 2);
+    }
+  }
+
   // Ступенчатый пиксельный эллипс / диск без антиалиасинга
   function pixelDisc(ctx, cx, cy, rx, ry, col, step) {
     const st = step || 2;
@@ -606,18 +622,7 @@
       px(ctx, 1308, my, 12, 2, "#d8ebfa");
     }
 
-    // Тёплые дубовые перегородки студии групповых программ
-    px(ctx, 910, 136, 20, 76, "#472e1a");
-    px(ctx, 910, 294, 20, 40, "#472e1a");
-    px(ctx, 910, 314, 410, 20, "#472e1a");
-    px(ctx, 912, 136, 16, 74, "#ad7e4e");
-    px(ctx, 912, 296, 16, 36, "#ad7e4e");
-    px(ctx, 912, 316, 406, 16, "#ad7e4e");
-    px(ctx, 914, 136, 4, 72, "#d9ab76");
-    px(ctx, 914, 298, 4, 32, "#d9ab76");
-    px(ctx, 914, 318, 402, 4, "#d9ab76");
-    px(ctx, 914, 328, 402, 3, "#7d5630");
-    // Латунно-дубовый порог входа в студию
+    // Латунно-дубовый порог входа в студию на полу (сама дубовая перегородка рисуется в Y-сортировке!)
     px(ctx, 913, 210, 14, 86, "#cfa572");
     px(ctx, 916, 210, 8, 86, "#ebd0a7");
     px(ctx, 909, 210, 4, 86, "rgba(38, 24, 14, 0.24)");
@@ -648,10 +653,12 @@
       { x: 1320, y: 0, w: 40, h: 680 },
       { x: 0, y: 640, w: 1360, h: 40 },
       { x: 40, y: 215, w: 30, h: 150 },
-      { x: 162, y: 212, w: 52, h: 42 },
-      { x: 162, y: 318, w: 52, h: 48 },
+      // Две тумбы-разделители слева: покрывают и верхнюю деревянную раму, и алую банкетку!
+      { x: 160, y: 198, w: 56, h: 56 },
+      { x: 160, y: 316, w: 56, h: 54 },
       { x: 300, y: 224, w: 168, h: 86 },
-      { x: 96, y: 472, w: 324, h: 98 },
+      // Фитнес-бар сдвинут чуть севернее (y=446), чтобы перед каменным фасадом (y=546..640) был просторный подход!
+      { x: 94, y: 432, w: 328, h: 114 },
       { x: 642, y: 142, w: 106, h: 52 },
       { x: 602, y: 304, w: 120, h: 66 },
       { x: 758, y: 304, w: 120, h: 66 },
@@ -660,12 +667,14 @@
       { x: 560, y: 556, w: 295, h: 68 },
       { x: 952, y: 402, w: 52, h: 72 },
       { x: 1020, y: 364, w: 34, h: 42 },
-      { x: 1148, y: 374, w: 150, h: 82 },
+      // Силовая рама с учётом выступающих цветных блинов штанги (x=1135..1311)!
+      { x: 1134, y: 374, w: 178, h: 82 },
       { x: 1132, y: 526, w: 158, h: 76 },
       { x: 912, y: 136, w: 16, h: 74 },
       { x: 912, y: 296, w: 16, h: 36 },
       { x: 912, y: 316, w: 408, h: 16 },
-      { x: 1188, y: 142, w: 126, h: 48 },
+      { x: 1188, y: 140, w: 128, h: 52 },
+      { x: 1292, y: 202, w: 28, h: 98 },
     ],
 
     interactables: [
@@ -685,22 +694,22 @@
         gameId: "bar",
         shortLabel: "БИТ-ШЕЙКЕР",
         x: 265,
-        y: 446,
-        radius: 66,
+        y: 572,
+        radius: 70,
         badge: "ФИТНЕС-БАР · БИТ-ШЕЙКЕР",
         title: "Смешать вкусные коктейли вдвоём",
         actionText: "СМЕШАТЬ",
       },
       {
         id: "gym_lounge",
-        kind: "flavor",
+        kind: "gym_lounge",
+        shortLabel: "ДИВАНЫ",
         x: 384,
-        y: 336,
-        radius: 56,
+        y: 332,
+        radius: 60,
         badge: "ЛАУНЖ-ЗОНА",
-        title: "Красные диваны у колонны",
+        title: "Присесть вдвоём на красные диваны со смузи",
         actionText: "ПРИСЕСТЬ",
-        bubble: "Уютные красные диваны — можно передохнуть после тренировки вдвоём",
       },
       {
         id: "gym_mirror_calendar",
@@ -730,8 +739,8 @@
         kind: "minigame",
         gameId: "true_machine",
         shortLabel: "ЖИМ НОГАМИ",
-        x: 648,
-        y: 486,
+        x: 622,
+        y: 492,
         radius: 64,
         badge: "ЖИМ НОГАМИ 45°",
         title: "Сделать подход на жиме ногами",
@@ -742,8 +751,8 @@
         kind: "minigame",
         gameId: "treadmill",
         shortLabel: "БЕГ",
-        x: 706,
-        y: 530,
+        x: 726,
+        y: 538,
         radius: 66,
         badge: "БЕГОВАЯ ДОРОЖКА",
         title: "Пробежать 100 м на кардио",
@@ -754,31 +763,48 @@
         kind: "minigame",
         gameId: "bench",
         shortLabel: "ЖИМ",
-        x: 1096,
-        y: 500,
-        radius: 72,
+        x: 1148,
+        y: 514,
+        radius: 74,
         badge: "ЖИМ ЛЁЖА",
         title: "Выжать штангу 5 раз под твоим присмотром",
         actionText: "ЖАТЬ",
       },
       {
         id: "gym_studio",
-        kind: "flavor",
-        x: 1075,
-        y: 245,
-        radius: 64,
+        kind: "gym_studio",
+        shortLabel: "СТУДИЯ",
+        x: 1068,
+        y: 238,
+        radius: 66,
         badge: "ЗАЛ ГРУППОВЫХ ПРОГРАММ",
-        title: "Тёплый пол, диски и большое зеркало",
-        actionText: "ОСМОТРЕТЬ",
-        bubble: "Деревянный пол, цветные блины и огромное зеркало - кайф! ",
+        title: "Потянуться и потанцевать вдвоём у зеркала",
+        actionText: "РАСТЯЖКА",
       },
     ],
 
-    drawBackground(ctx, t, player, drawCoupleReflection) {
+    drawBackground(ctx, t, player, drawMirrorScene) {
       if (!gymStaticCanvas) gymStaticCanvas = buildGymStaticLayer(this);
 
       px(ctx, -260, -260, this.w + 520, this.h + 520, this.bgColor);
       ctx.drawImage(gymStaticCanvas, 0, 0);
+
+      // Мягкие световые пятна на полу СТРОГО в нижнем слое (под мебелью, тренажёрами и героями!)
+      const floorPools = [
+        { x: 268, y: 224, rx: 86, ry: 46 },
+        { x: 468, y: 218, rx: 84, ry: 46 },
+        { x: 760, y: 232, rx: 94, ry: 52 },
+        { x: 1090, y: 468, rx: 98, ry: 54 },
+        { x: 1036, y: 204, rx: 60, ry: 34 },
+        { x: 1176, y: 204, rx: 60, ry: 34 },
+      ];
+      floorPools.forEach((fp, idx) => {
+        const pulse = 0.9 + 0.1 * Math.sin(t * 2.2 + idx);
+        pixelLightPool(ctx, fp.x, fp.y, fp.rx, fp.ry, "255, 246, 214", 0.11 * pulse);
+      });
+
+      // Разложенные мягкие коврики для йоги и растяжки на паркете студии (под ногами!)
+      this.drawStudioMats(ctx);
 
       // Жёлтые петли TRX с анкерным креплением и рукоятками
       const trxSway = Math.round(Math.sin(t * 2.1) * 2);
@@ -793,9 +819,9 @@
       px(ctx, 613 + trxSway, 98, 5, 2, "#58637a");
       px(ctx, 622 - trxSway, 98, 5, 2, "#58637a");
 
-      // Большие настенные зеркала с живым отражением Миши и Даши
-      this.drawMirrorPanel(ctx, 640, 36, 260, 98, t, player, drawCoupleReflection);
-      this.drawMirrorPanel(ctx, 944, 38, 232, 94, t + 1.5, player, drawCoupleReflection);
+      // Большие настенные зеркала с честным живым отражением Миши, Даши (включая gymLive/студию!) и NPC
+      this.drawMirrorPanel(ctx, 640, 36, 260, 98, t, player, drawMirrorScene);
+      this.drawMirrorPanel(ctx, 944, 38, 232, 94, t + 1.5, player, drawMirrorScene);
 
       // Тикающие пиксельные настенные часы над проходом в студию
       pixelDisc(ctx, 932, 64, 11, 11, "#262c3b", 1);
@@ -807,122 +833,295 @@
       px(ctx, 931, 63, 2, 2, "#262c3b");
       px(ctx, 931 + Math.round(Math.cos(t * 2.4) * 5), 63 + Math.round(Math.sin(t * 2.4) * 5), 2, 2, "#d93b4b");
       px(ctx, 931 + Math.round(Math.cos(t * 0.4) * 4), 63 + Math.round(Math.sin(t * 0.4) * 4), 2, 2, "#262c3b");
+    },
 
-      // --- ЗОНА 1: Вестибюль ---
-      this.drawCoatRack(ctx, 42, 218);
-      this.drawMirrorBenchDivider(ctx, 162, 200, t);
-      this.drawMirrorBenchDivider(ctx, 162, 318, t + 1);
+    getDepthObjects(t, player, opts) {
+      const o = opts || {};
+      const list = [];
+      const self = this;
 
-      // --- ЗОНА 2: Лаунж с красными диванами и каменная стойка бара ---
-      this.drawLoungeSofas(ctx, 300, 224, t);
-      this.drawAstronReception(ctx, 96, 472, t, player);
+      // Зона 1: Вестибюль
+      list.push({ y: 360, draw: (c) => self.drawCoatRack(c, 42, 218) });
+      list.push({ y: 252, draw: (c) => self.drawMirrorBenchDivider(c, 162, 200, t) });
+      list.push({ y: 368, draw: (c) => self.drawMirrorBenchDivider(c, 162, 318, t + 1) });
 
-      // --- ЗОНА 3: Центральный зал (5 разных тренажёров + Кардио + Стойка с гирей) ---
-      this.drawKettlebellRack(ctx, 642, 134, t);
-      this.drawLatPulldown(ctx, 606, 306, t);
-      this.drawPecDeck(ctx, 668, 306, t + 0.8);
-      this.drawSeatedRow(ctx, 762, 306, t + 1.6);
-      this.drawHackSquat(ctx, 824, 306, t + 2.4);
-      this.drawLegPress(ctx, 606, 418, t + 0.4);
+      // Зона 2: Лаунж с красными диванами и каменная стойка бара (фасад смотрит на юг y=544!)
+      list.push({
+        y: 300,
+        draw: (c) => {
+          const sitting = Boolean(o.worldPose && o.worldPose.kind === "gym_lounge_sit");
+          self.drawLoungeSofas(c, 300, 224, t, sitting);
+        },
+      });
+      list.push({ y: 544, draw: (c) => self.drawAstronReception(c, 96, 446, t, player) });
 
-      // Уютная дубовая тумба Stardew с полотенцем и бутылкой воды
-      pixelDisc(ctx, 695, 469, 20, 5, "rgba(25, 18, 34, 0.28)", 2);
-      px(ctx, 676, 432, 38, 38, "#3d2415");
-      px(ctx, 678, 434, 34, 12, "#cc965e");
-      px(ctx, 680, 435, 30, 3, "#ebbf8a");
-      px(ctx, 678, 446, 34, 22, "#965e38");
-      px(ctx, 680, 449, 30, 8, "#7d4c2a");
-      px(ctx, 693, 452, 4, 2, "#f2c94c");
-      // Свёрнутое белое полотенце и спортивная бутылка
-      px(ctx, 681, 437, 11, 6, "#dfe7f2");
-      px(ctx, 682, 438, 9, 3, "#ffffff");
-      px(ctx, 696, 434, 8, 12, "#1f3e6e");
-      px(ctx, 697, 436, 6, 9, "#4696eb");
-      px(ctx, 698, 437, 2, 7, "#bfe5ff");
-      px(ctx, 697, 433, 6, 3, "#e3641e");
+      // Зона 3: Центральный зал — пустые тренажёры НЕ двигаются сами по себе, а оживают только под NPC!
+      const hasNpcs = !o.hideNpcs;
+      list.push({ y: 196, draw: (c) => self.drawKettlebellRack(c, 642, 134, t) });
+      list.push({ y: 364, draw: (c) => self.drawLatPulldown(c, 606, 306, t, hasNpcs) });
+      list.push({ y: 364, draw: (c) => self.drawPecDeck(c, 668, 306, t + 0.8, hasNpcs) });
+      list.push({ y: 364, draw: (c) => self.drawSeatedRow(c, 762, 306, t + 1.6, hasNpcs) });
+      list.push({ y: 364, draw: (c) => self.drawHackSquat(c, 824, 306, t + 2.4, false) });
+      list.push({ y: 476, draw: (c) => self.drawLegPress(c, 606, 418, t + 0.4) });
 
-      // 5 анимированных беговых дорожек
+      // Дубовая тумба с полотенцем и бутылкой воды
+      list.push({
+        y: 470,
+        draw: (c) => {
+          drawRoomShadow(c, 695, 469, 20, 5);
+          px(c, 676, 432, 38, 38, "#3d2415");
+          px(c, 678, 434, 34, 12, "#cc965e");
+          px(c, 680, 435, 30, 3, "#ebbf8a");
+          px(c, 678, 446, 34, 22, "#965e38");
+          px(c, 680, 449, 30, 8, "#7d4c2a");
+          px(c, 693, 452, 4, 2, "#f2c94c");
+          px(c, 681, 437, 11, 6, "#dfe7f2");
+          px(c, 682, 438, 9, 3, "#ffffff");
+          px(c, 696, 434, 8, 12, "#1f3e6e");
+          px(c, 697, 436, 6, 9, "#4696eb");
+          px(c, 698, 437, 2, 7, "#bfe5ff");
+          px(c, 697, 433, 6, 3, "#e3641e");
+        },
+      });
+
+      // 5 беговых дорожек: бежит №1 (под NPC) и №3 (когда бежит Даша), остальные спокойно выключены!
       for (let i = 0; i < 5; i++) {
-        this.drawTreadmill(ctx, 566 + i * 56, 558, t + i * 0.7);
+        const idx = i;
+        const tmActive = (idx === 0 && hasNpcs) || (idx === 2 && window.__gymActive === "treadmill");
+        list.push({ y: 618, draw: (c) => self.drawTreadmill(c, 566 + idx * 56, 558, t + idx * 0.7, tmActive) });
       }
 
-      // --- ЗОНА 4: Свободные веса (X-стойка, стальные фермы, силовая рама, жим) ---
-      this.drawFixedBarbellRack(ctx, 954, 404);
+      // Зона 4: Свободные веса
+      list.push({ y: 472, draw: (c) => self.drawFixedBarbellRack(c, 954, 404) });
+      list.push({
+        y: 405,
+        draw: (c) => {
+          drawRoomShadow(c, 1039, 403, 24, 6);
+          px(c, 1021, 361, 24, 44, "#1c202c");
+          px(c, 1023, 363, 20, 40, "#2f3647");
+          px(c, 1025, 363, 6, 40, "#49536b");
+          px(c, 1026, 363, 2, 40, "#7582a1");
+          for (let step = 0; step < 38; step += 3) {
+            px(c, 1029 - step, 372 - step, 8, 6, "#1c202c");
+            px(c, 1030 - step, 373 - step, 6, 4, "#3b4357");
+            px(c, 1031 - step, 373 - step, 3, 2, "#6a7694");
+          }
+          px(c, 1042, 377, 16, 27, "#202533");
+          px(c, 1044, 383, 12, 19, "#9aa6ba");
+          px(c, 1045, 384, 5, 17, "#dce5f2");
+          px(c, 1047, 384, 2, 17, "#ffffff");
+          px(c, 1044, 379, 12, 4, "#353c4d");
+          px(c, 1047, 380, 6, 2, "#1a1e28");
+        },
+      });
+      list.push({ y: 456, draw: (c) => self.drawPowerRack(c, 1152, 374) });
+      list.push({ y: 586, draw: (c) => self.drawBenchPress(c, 1138, 528) });
 
-      // Несущая стальная колонна с клёпаной диагональной фермой + хромированная урна
-      pixelDisc(ctx, 1039, 403, 24, 7, "rgba(16, 18, 28, 0.38)", 2);
-      px(ctx, 1021, 361, 24, 44, "#1c202c");
-      px(ctx, 1023, 363, 20, 40, "#2f3647");
-      px(ctx, 1025, 363, 6, 40, "#49536b");
-      px(ctx, 1026, 363, 2, 40, "#7582a1");
-      for (let step = 0; step < 38; step += 3) {
-        px(ctx, 1029 - step, 372 - step, 8, 6, "#1c202c");
-        px(ctx, 1030 - step, 373 - step, 6, 4, "#3b4357");
-        px(ctx, 1031 - step, 373 - step, 3, 2, "#6a7694");
+      // Зона 5: Обжитая деревянная студия (стойка дисков, шведская стенка, фитболы, музыкальная колонка, дубовая перегородка!)
+      list.push({ y: 186, draw: (c) => self.drawStudioRacks(c, 1190, 140) });
+      list.push({ y: 300, draw: (c) => self.drawStudioWallBars(c, 1294, 200) });
+      list.push({ y: 292, draw: (c) => self.drawStudioFitballsAndSpeaker(c, t) });
+      // Дубовые стены-перегородки студии в честной Y-сортировке!
+      list.push({
+        y: 210,
+        draw: (c) => {
+          px(c, 910, 136, 20, 76, "#472e1a");
+          px(c, 912, 136, 16, 74, "#ad7e4e");
+          px(c, 914, 136, 4, 72, "#d9ab76");
+        },
+      });
+      list.push({
+        y: 332,
+        draw: (c) => {
+          px(c, 910, 294, 20, 40, "#472e1a");
+          px(c, 910, 314, 410, 20, "#472e1a");
+          px(c, 912, 296, 16, 36, "#ad7e4e");
+          px(c, 912, 316, 406, 16, "#ad7e4e");
+          px(c, 914, 298, 4, 32, "#d9ab76");
+          px(c, 914, 318, 402, 4, "#d9ab76");
+          px(c, 914, 328, 402, 3, "#7d5630");
+        },
+      });
+
+      // 5 живых NPC-спортсменов «Астрона» (3 на свободных тренажёрах, 1 на беговой дорожке №1, 1 в студии!)
+      if (!o.hideNpcs) {
+        this.pushGymNpcObjects(list, t);
       }
-      // Хромированная урна с дозатором антисептика
-      px(ctx, 1042, 377, 16, 27, "#202533");
-      px(ctx, 1044, 383, 12, 19, "#9aa6ba");
-      px(ctx, 1045, 384, 5, 17, "#dce5f2");
-      px(ctx, 1047, 384, 2, 17, "#ffffff");
-      px(ctx, 1044, 379, 12, 4, "#353c4d");
-      px(ctx, 1047, 380, 6, 2, "#1a1e28");
 
-      this.drawPowerRack(ctx, 1152, 374);
-      this.drawBenchPress(ctx, 1138, 528);
+      return list;
+    },
 
-      // --- ЗОНА 5: Зал групповых программ ---
-      this.drawStudioRacks(ctx, 1190, 140);
+    drawStudioMats(ctx) {
+      // Три уютных коврика для йоги и парной растяжки на паркете студии
+      const mats = [
+        { x: 992, y: 214, w: 62, h: 34, out: "#5c2038", fill: "#db5a86", hi: "#ff99ba" },
+        { x: 1068, y: 214, w: 62, h: 34, out: "#1a4a44", fill: "#38a898", hi: "#78e0cf" },
+        { x: 1134, y: 212, w: 52, h: 32, out: "#33285c", fill: "#6f59bd", hi: "#a894f0" },
+      ];
+      mats.forEach((m) => {
+        px(ctx, m.x - 1, m.y - 1, m.w + 2, m.h + 2, m.out);
+        px(ctx, m.x, m.y, m.w, m.h, m.fill);
+        px(ctx, m.x + 2, m.y + 2, m.w - 4, 3, m.hi);
+        for (let rx = m.x + 8; rx < m.x + m.w - 6; rx += 10) {
+          px(ctx, rx, m.y + 6, 2, m.h - 10, "rgba(255,255,255,0.16)");
+        }
+      });
+    },
+
+    drawStudioWallBars(ctx, x, y) {
+      // Шведская стенка у восточной стены студии
+      drawRoomShadow(ctx, x + 10, y + 98, 12, 4);
+      px(ctx, x, y, 22, 98, "#452916");
+      px(ctx, x + 2, y + 2, 5, 94, "#b8824f");
+      px(ctx, x + 15, y + 2, 5, 94, "#b8824f");
+      px(ctx, x + 3, y + 2, 2, 94, "#e0b07b");
+      px(ctx, x + 16, y + 2, 2, 94, "#e0b07b");
+      for (let ry = y + 8; ry <= y + 88; ry += 12) {
+        px(ctx, x + 5, ry, 12, 4, "#3b2314");
+        px(ctx, x + 6, ry + 1, 10, 2, "#d9a46c");
+      }
+    },
+
+    drawStudioFitballsAndSpeaker(ctx, t) {
+      // Два ярких гимнастических мяча (фитболы) и портативная Bluetooth-колонка с нотками
+      drawRoomShadow(ctx, 1252, 294, 14, 5);
+      pixelDisc(ctx, 1252, 280, 14, 13, "#6b1f3b", 2);
+      pixelDisc(ctx, 1252, 280, 12, 11, "#e85486", 2);
+      pixelDisc(ctx, 1248, 276, 6, 5, "#ff99bc", 2);
+      px(ctx, 1245, 273, 4, 3, "#fff0f6");
+
+      drawRoomShadow(ctx, 1216, 294, 12, 4);
+      pixelDisc(ctx, 1216, 283, 11, 10, "#194a59", 2);
+      pixelDisc(ctx, 1216, 283, 9, 8, "#38b2cc", 2);
+      pixelDisc(ctx, 1213, 280, 4, 3, "#9ce8f7", 2);
+
+      // Портативная колонка у стены студии (954, 152) с пульсирующим LED-эквалайзером
+      drawRoomShadow(ctx, 966, 174, 14, 4);
+      px(ctx, 954, 144, 24, 30, "#1d2230");
+      px(ctx, 956, 146, 20, 26, "#31384a");
+      px(ctx, 958, 148, 16, 10, "#1a1e29");
+      const eq = Math.round((Math.sin(t * 7) * 0.5 + 0.5) * 4);
+      px(ctx, 960, 154 - eq, 3, 3 + eq, "#38d9a9");
+      px(ctx, 965, 152 - (4 - eq), 3, 5 + (4 - eq), "#ffe066");
+      px(ctx, 970, 154 - Math.round(eq * 0.6), 3, 3 + Math.round(eq * 0.6), "#ff6b9d");
+      pixelDisc(ctx, 966, 165, 5, 5, "#1a1e29", 1);
+      pixelDisc(ctx, 966, 165, 3, 3, "#58637a", 1);
+    },
+
+    drawGymLoungeSit(ctx, t) {
+      const S = window.PixelSprites;
+      if (!S || !S.drawSitLieCharacter) return;
+      // Даша и Миша уютно сидят на красном диване лаунжа за мраморным столиком с кофе!
+      S.drawSitLieCharacter(ctx, "dasha", "sit", 320, 260, 2.1, "summer", t);
+      S.drawSitLieCharacter(ctx, "misha", "sit", 348, 260, 2.1, "summer", t);
+      if (S.drawPixelHeart) {
+        S.drawPixelHeart(ctx, 328, 206 + Math.round(Math.sin(t * 4.2) * 2), 2, "#ff4d6d", "#ffd0d9");
+      }
+    },
+
+    drawGymStudioStretch(ctx, t) {
+      const S = window.PixelSprites;
+      if (!S || !S.drawCharacter) return;
+      const sway = Math.round(Math.sin(t * 3.1) * 3);
+      const lift = Math.round(Math.abs(Math.sin(t * 3.1)) * 2);
+      drawRoomShadow(ctx, 1036 + sway, 238, 12, 4);
+      drawRoomShadow(ctx, 1094 - sway, 238, 12, 4);
+      S.drawCharacter(ctx, "dasha", 1036 + sway - 18, 238 - 54 - lift, 2.4, 0, "summer", false, "right", { t });
+      S.drawCharacter(ctx, "misha", 1094 - sway - 18, 238 - 54 - lift, 2.4, 0, "summer", false, "left", { t });
+      if (S.drawPixelHeart) {
+        S.drawPixelHeart(ctx, 1059, 172 + Math.round(Math.sin(t * 4.5) * 2), 2, "#ff4d6d", "#ffe07d");
+      }
+    },
+
+    pushGymNpcObjects(list, t) {
+      const S = window.PixelSprites;
+      if (!S || !S.drawNpcCharacter) return;
+      // 1. Артём на вертикальной тяге (606, 306)
+      list.push({
+        y: 365,
+        draw: (c) => {
+          const bob = Math.round((Math.sin(t * 1.6) * 0.5 + 0.5) * 2);
+          S.drawNpcCharacter(c, "artem", 630, 360 + bob, 2, 0, "gym", "down", { sit: true, noShadow: true });
+          if (Math.sin(t * 0.8) > 0.72) S.drawNpcBubble(c, 630, 304, "sweat", t);
+        },
+      });
+      // 2. Вика на «Бабочке» PecDeck (668, 306)
+      list.push({
+        y: 365,
+        draw: (c) => {
+          const bob = Math.round(Math.sin(t * 1.8) * 1);
+          S.drawNpcCharacter(c, "vika", 692, 358 + bob, 2, 0, "gym", "down", { sit: true, noShadow: true });
+        },
+      });
+      // 3. Денис на горизонтальной тяге сидя (762, 306)
+      list.push({
+        y: 365,
+        draw: (c) => {
+          const pull = Math.round((Math.sin(t * 1.7) * 0.5 + 0.5) * 2);
+          S.drawNpcCharacter(c, "denis", 776 - pull, 358, 2, 0, "gym", "right", { sit: true, noShadow: true });
+        },
+      });
+      // 4. Полина бежит на беговой дорожке №1 (566, 558)
+      list.push({
+        y: 620,
+        draw: (c) => {
+          const runF = (Math.floor(t * 8) % 2) + 1;
+          const hop = Math.floor(t * 16) % 2;
+          S.drawNpcCharacter(c, "polina", 588, 594 - hop, 2, runF, "gym", "down", { noShadow: true });
+        },
+      });
+      // 5. Катя занимается растяжкой на коврике в студии (1154, 232) — целиком отражается в зеркале студии!
+      list.push({
+        y: 232,
+        draw: (c) => {
+          const sway = Math.round(Math.sin(t * 2.2) * 2);
+          const dir = Math.sin(t * 0.45) > 0 ? "up" : "left";
+          S.drawNpcCharacter(c, "katya", 1154 + sway, 232, 2, 0, "gym", dir);
+          if (Math.sin(t * 0.7 + 1.2) > 0.65) S.drawNpcBubble(c, 1154 + sway, 174, "music", t);
+        },
+      });
     },
 
     drawOverlay(ctx, t) {
-      // 16-битные ступенчатые кольцевые LED-светильники на подвесах
+      // Потолочные LED-кольца подняты строго в верхнюю потолочную полосу / чистые проходы (НЕ режут зеркала, двери и шкалы!)
       const rings = [
-        { x: 260, y: 112, rx: 46, ry: 14 },
-        { x: 460, y: 108, rx: 46, ry: 14 },
-        { x: 700, y: 108, rx: 52, ry: 16 },
-        { x: 840, y: 270, rx: 50, ry: 14 },
-        { x: 1110, y: 392, rx: 54, ry: 16 },
+        { x: 268, y: 22, rx: 40, ry: 8 },
+        { x: 468, y: 22, rx: 40, ry: 8 },
+        { x: 760, y: 22, rx: 46, ry: 9 },
+        { x: 1090, y: 344, rx: 42, ry: 10 },
       ];
       rings.forEach((r, idx) => {
         const pulse = 0.9 + 0.1 * Math.sin(t * 2.2 + idx);
-        // Мягкое пиксельное световое пятно на полу под кольцом
-        pixelLightPool(ctx, r.x, r.y + 116, r.rx + 46, 56, "255, 246, 214", 0.14 * pulse);
-
-        // Тонкие стальные тросики подвеса к потолку
-        const topY = Math.max(12, r.y - 78);
-        px(ctx, r.x - r.rx + 8, topY, 2, r.y - topY - 2, "rgba(160, 174, 198, 0.36)");
-        px(ctx, r.x + r.rx - 10, topY, 2, r.y - topY - 2, "rgba(160, 174, 198, 0.36)");
-        px(ctx, r.x, topY, 2, Math.max(8, r.y - r.ry - topY), "rgba(160, 174, 198, 0.28)");
-
-        // Тёплый ореол вокруг LED-кольца
-        pixelRing(ctx, r.x, r.y, r.rx + 4, r.ry + 4, 12, 8, `rgba(255, 244, 206, ${(0.22 * pulse).toFixed(3)})`, 2);
-        // Корпус кольца (графитовый верхний обод + ярко-белая светящаяся LED-полоса)
-        pixelRing(ctx, r.x, r.y - 2, r.rx, r.ry, 6, 4, "#3a4154", 2);
-        pixelRing(ctx, r.x, r.y, r.rx, r.ry, 6, 4, "#ffeeb8", 2);
-        pixelRing(ctx, r.x, r.y, r.rx - 2, r.ry - 1, 4, 2, "#fffef7", 2);
+        if (r.y > 40) {
+          const topY = Math.max(12, r.y - 54);
+          px(ctx, r.x - r.rx + 8, topY, 2, r.y - topY - 2, "rgba(160, 174, 198, 0.28)");
+          px(ctx, r.x + r.rx - 10, topY, 2, r.y - topY - 2, "rgba(160, 174, 198, 0.28)");
+        }
+        pixelRing(ctx, r.x, r.y, r.rx + 3, r.ry + 3, 10, 6, `rgba(255, 244, 206, ${(0.20 * pulse).toFixed(3)})`, 2);
+        pixelRing(ctx, r.x, r.y - 2, r.rx, r.ry, 5, 3, "#3a4154", 2);
+        pixelRing(ctx, r.x, r.y, r.rx, r.ry, 5, 3, "#ffeeb8", 2);
+        pixelRing(ctx, r.x, r.y, r.rx - 2, r.ry - 1, 3, 2, "#fffef7", 2);
       });
 
-      // Круглые пиксельные LED-плафоны в студии групповых программ
+      // Потолочные LED-плафоны студии (строго над зеркалом студии y=20, не перекрывают отражение!)
       [1036, 1176].forEach((dx, i) => {
         const p = 0.88 + 0.12 * Math.sin(t * 2 + i);
-        pixelLightPool(ctx, dx, 202, 58, 34, "255, 244, 206", 0.13 * p);
-        pixelDisc(ctx, dx, 92, 28, 10, `rgba(255, 245, 210, ${(0.24 * p).toFixed(3)})`, 2);
-        pixelDisc(ctx, dx, 90, 22, 8, "#3e4659", 2);
-        pixelDisc(ctx, dx, 92, 20, 7, "#ffefb8", 2);
-        pixelDisc(ctx, dx, 92, 16, 5, "#fffef7", 2);
+        pixelDisc(ctx, dx, 20, 22, 6, `rgba(255, 245, 210, ${(0.22 * p).toFixed(3)})`, 2);
+        pixelDisc(ctx, dx, 19, 18, 5, "#3e4659", 2);
+        pixelDisc(ctx, dx, 20, 16, 4, "#ffefb8", 2);
+        pixelDisc(ctx, dx, 20, 12, 3, "#fffef7", 2);
       });
 
       // Тёплые золотистые пылинки в лучах ламп
       DUST_MOTES.forEach((m) => {
         const mx = Math.round((m.x + Math.sin(t * 0.7 + m.phase) * 14) / 2) * 2;
         const my = Math.round((((m.y - t * m.speed) % 480 + 480) % 480 + 120) / 2) * 2;
-        const alpha = 0.15 + 0.15 * Math.sin(t * 2.5 + m.phase);
+        const alpha = 0.14 + 0.14 * Math.sin(t * 2.5 + m.phase);
         px(ctx, mx, my, m.r * 2, m.r * 2, `rgba(255, 246, 214, ${alpha.toFixed(2)})`);
       });
     },
 
-    drawMirrorPanel(ctx, x, y, w, h, t, player, drawCoupleReflection) {
+    drawMirrorPanel(ctx, x, y, w, h, t, player, drawMirrorScene) {
       // Металлическая рама зеркала с угловыми кронштейнами и заклёпками
       px(ctx, x - 4, y - 4, w + 8, h + 8, "#1f2430");
       px(ctx, x - 2, y - 2, w + 4, h + 4, "#4b556b");
@@ -933,13 +1132,11 @@
       px(ctx, x, y + 10, w, h - 22, "#738ca6");
       px(ctx, x, y + 22, w, 28, "#8ba6c2");
       px(ctx, x, y + h - 12, w, 12, "#4c5d70");
-      // Отражённые огни потолка в верхней части зеркала
       for (let lx = x + 28; lx < x + w - 36; lx += 74) {
         px(ctx, lx, y + 5, 28, 3, "#d9ecff");
         px(ctx, lx + 4, y + 6, 20, 2, "#ffffff");
       }
 
-      // Ступенчатый пиксельный диагональный блик + живое отражение Миши и Даши
       const sweepX = Math.round((x + ((t * 40) % (w + 90)) - 45) / 2) * 2;
       ctx.save();
       ctx.beginPath();
@@ -951,10 +1148,24 @@
         px(ctx, bx + 22, y + sy, 6, 4, "rgba(255, 255, 255, 0.10)");
       }
 
-      if (player && drawCoupleReflection && player.x > x - 12 && player.x < x + w + 12 && player.y < 330) {
+      // Честный заземлённый расчёт высоты отражения (ноги никогда не улетают в потолок и макушка не режется рамой!)
+      const calcReflY = (worldY) => {
+        const distNorm = Math.max(0, Math.min(1, (worldY - 155) / 185));
+        return Math.round(y + h - 4 - distNorm * 12);
+      };
+
+      // 1. Отражаем NPC студии в зеркале студии (если это правое зеркало!)
+      const S = window.PixelSprites;
+      if (S && S.drawNpcCharacter && x > 900) {
+        ctx.globalAlpha = 0.56;
+        const sway = Math.round(Math.sin(t * 2.2) * 2);
+        S.drawNpcCharacter(ctx, "katya", 1154 + sway, calcReflY(232), 2, 0, "gym", "down", { noShadow: true });
+      }
+
+      // 2. Отражаем Мишу и Дашу (включая живую позу тренировки gymLive у гири и растяжку в студии!)
+      if (player && drawMirrorScene && player.x > x - 18 && player.x < x + w + 18 && player.y < 330) {
         ctx.globalAlpha = 0.64;
-        const reflY = y + h - 8 - Math.max(0, (player.y - 160) * 0.24);
-        drawCoupleReflection(ctx, player.x, reflY);
+        drawMirrorScene(ctx, player.x, calcReflY(player.y), x, y, w, h, t);
       }
       ctx.restore();
 
@@ -993,7 +1204,7 @@
     },
 
     drawMirrorBenchDivider(ctx, x, y, t) {
-      pixelDisc(ctx, x + 26, y + 49, 28, 6, "rgba(25, 18, 34, 0.30)", 2);
+      drawRoomShadow(ctx, x + 26, y + 49, 26, 5);
       // Деревянно-зеркальная стойка-разделитель
       px(ctx, x - 2, y - 2, 56, 20, "#382419");
       px(ctx, x, y, 52, 16, "#8c623b");
@@ -1023,10 +1234,10 @@
       });
     },
 
-    drawLoungeSofas(ctx, x, y, t) {
-      // Эллиптические пиксельные тени под диванами и столиками
-      pixelDisc(ctx, x + 33, y + 52, 36, 9, "rgba(25, 18, 34, 0.30)", 2);
-      pixelDisc(ctx, x + 131, y + 52, 38, 9, "rgba(25, 18, 34, 0.30)", 2);
+    drawLoungeSofas(ctx, x, y, t, sitting) {
+      // Единые пиксельные SE-тени под диванами и столиками
+      drawRoomShadow(ctx, x + 33, y + 52, 34, 7);
+      drawRoomShadow(ctx, x + 131, y + 52, 36, 7);
 
       [[x, 66], [x + 96, 70]].forEach(([sx, sw]) => {
         // Корпус дивана с тёплым бордово-сливовым контуром
@@ -1062,9 +1273,14 @@
         px(ctx, sx + 8, y + 25, 5, 2, "#ff8590");
       });
 
+      // Если пара присела на диван — рисуем их ПОЗАДИ мраморного столика и монстеры!
+      if (sitting) {
+        this.drawGymLoungeSit(ctx, t);
+      }
+
       // Белые мраморные круглые кофейные столики с чашечками кофе и смузи!
       [x + 28, x + 132].forEach((tx, idx) => {
-        pixelDisc(ctx, tx, y + 72, 16, 5, "rgba(22, 18, 30, 0.30)", 2);
+        drawRoomShadow(ctx, tx, y + 72, 16, 5);
         pixelDisc(ctx, tx, y + 70, 10, 3, "#4a5263", 1);
         pixelDisc(ctx, tx, y + 70, 8, 2, "#aeb8c9", 1);
         px(ctx, tx - 3, y + 55, 6, 16, "#586175");
@@ -1119,7 +1335,7 @@
       px(ctx, x + 6, y + 18, 194, 2, "#875c3c");
 
       // 3. Администратор «Астрона» за стойкой (16-bit Stardew NPC с причёской, глазами-бликами и поло!)
-      const nearBar = player && Math.hypot(player.x - 265, player.y - 446) < 120;
+      const nearBar = player && Math.hypot(player.x - 265, player.y - 572) < 130;
       const bob = Math.sin(t * 3) > 0.35 ? 1 : 0;
       const waveY = nearBar ? Math.round(Math.sin(t * 10) * 3) : 0;
       const rx = x + 214;
@@ -1286,12 +1502,12 @@
       });
     },
 
-    drawLatPulldown(ctx, x, y, t) {
-      // Вертикальная тяга верхнего блока (48×60): 3-тоновая сталь, хромированные направляющие, стёганое сиденье
+    drawLatPulldown(ctx, x, y, t, active) {
+      // Вертикальная тяга верхнего блока (48×60): двигается только под спортсменом!
       const OUT = "#1d2230";
-      const shift = Math.round((Math.sin(t * 1.6) * 0.5 + 0.5) * 3);
+      const shift = active ? Math.round((Math.sin(t * 1.6) * 0.5 + 0.5) * 3) : 0;
 
-      pixelDisc(ctx, x + 24, y + 57, 25, 6, "rgba(25, 18, 34, 0.28)", 2);
+      drawRoomShadow(ctx, x + 24, y + 57, 24, 5);
       // Станина с резиновыми опорами
       px(ctx, x + 1, y + 52, 8, 7, OUT);
       px(ctx, x + 39, y + 52, 8, 7, OUT);
@@ -1352,12 +1568,12 @@
       px(ctx, x + 15, y + 50, 18, 2, "#e3641e");
     },
 
-    drawPecDeck(ctx, x, y, t) {
-      // «Бабочка» / Пек-дек (48×60)
+    drawPecDeck(ctx, x, y, t, active) {
+      // «Бабочка» / Пек-дек (48×60): двигается только под спортсменом!
       const OUT = "#1d2230";
-      const spread = Math.round(Math.sin(t * 1.8) * 3);
+      const spread = active ? Math.round(Math.sin(t * 1.8) * 3) : 0;
 
-      pixelDisc(ctx, x + 24, y + 57, 25, 6, "rgba(25, 18, 34, 0.28)", 2);
+      drawRoomShadow(ctx, x + 24, y + 57, 24, 5);
       px(ctx, x + 2, y + 48, 44, 9, OUT);
       px(ctx, x + 4, y + 50, 40, 5, "#363e52");
       px(ctx, x + 4, y + 50, 40, 2, "#6a7694");
@@ -1410,12 +1626,12 @@
       });
     },
 
-    drawSeatedRow(ctx, x, y, t) {
-      // Горизонтальная тяга сидя (48×60)
+    drawSeatedRow(ctx, x, y, t, active) {
+      // Горизонтальная тяга сидя (48×60): двигается только под спортсменом!
       const OUT = "#1d2230";
-      const shift = Math.round((Math.sin(t * 1.7) * 0.5 + 0.5) * 3);
+      const shift = active ? Math.round((Math.sin(t * 1.7) * 0.5 + 0.5) * 3) : 0;
 
-      pixelDisc(ctx, x + 24, y + 57, 26, 6, "rgba(25, 18, 34, 0.28)", 2);
+      drawRoomShadow(ctx, x + 24, y + 57, 24, 5);
       px(ctx, x, y + 48, 48, 9, OUT);
       px(ctx, x + 2, y + 50, 44, 5, "#363e52");
       px(ctx, x + 2, y + 50, 44, 2, "#6a7694");
@@ -1464,12 +1680,12 @@
       px(ctx, gx - 1, y + 30, 3, 4, "#2d3345");
     },
 
-    drawHackSquat(ctx, x, y, t) {
-      // Линейный гакк-присед (48×60)
+    drawHackSquat(ctx, x, y, t, active) {
+      // Линейный гакк-присед (48×60): стоит неподвижно, пока пустой!
       const OUT = "#1d2230";
-      const dy = Math.round(Math.sin(t * 1.5) * 2);
+      const dy = active ? Math.round(Math.sin(t * 1.5) * 2) : 0;
 
-      pixelDisc(ctx, x + 24, y + 57, 25, 6, "rgba(25, 18, 34, 0.28)", 2);
+      drawRoomShadow(ctx, x + 24, y + 57, 24, 5);
       // Рифлёная стальная платформа для ног
       px(ctx, x + 3, y + 43, 42, 15, OUT);
       px(ctx, x + 5, y + 45, 38, 11, "#4c566e");
@@ -1529,10 +1745,10 @@
       const L = Math.max(0, Math.min(1, window.__gymLift || 0));
       const s = active
         ? 0.18 + L * 0.72
-        : 0.52 + Math.round(Math.sin(t * 1.6) * 2) / 40;
+        : 0.45;
 
-      // Эллиптическая пиксельная тень и нижняя стальная рама
-      pixelDisc(ctx, x + 25, y + 57, 29, 6, "rgba(25, 18, 34, 0.28)", 2);
+      // Единая SE-тень и нижняя стальная рама
+      drawRoomShadow(ctx, x + 25, y + 57, 28, 5);
       px(ctx, x - 3, y + 50, 55, 9, OUT);
       px(ctx, x - 1, y + 52, 51, 5, "#363e52");
       px(ctx, x - 1, y + 52, 51, 2, "#6c7896");
@@ -1595,9 +1811,9 @@
       }
     },
 
-    drawTreadmill(ctx, x, y, t) {
+    drawTreadmill(ctx, x, y, t, active) {
       const OUT = "#1c202d";
-      pixelDisc(ctx, x + 21, y + 60, 24, 6, "rgba(14, 16, 24, 0.36)", 2);
+      drawRoomShadow(ctx, x + 21, y + 60, 22, 5);
       px(ctx, x - 2, y - 2, 46, 65, OUT);
       px(ctx, x, y, 42, 61, "#2a3040");
       // Боковые подножки с противоскользящими полосами
@@ -1605,10 +1821,10 @@
       px(ctx, x + 36, y + 4, 5, 42, "#465066");
       px(ctx, x + 2, y + 6, 2, 38, "#75829e");
       px(ctx, x + 38, y + 6, 2, 38, "#75829e");
-      // Беговое полотно с пиксельными метками движения
+      // Беговое полотно (крутится только если на дорожке кто-то бежит!)
       px(ctx, x + 6, y + 5, 30, 41, "#32384a");
       px(ctx, x + 7, y + 5, 4, 41, "#3d4459");
-      const off = Math.floor((t * 24) % 10);
+      const off = active ? Math.floor((t * 28) % 10) : 2;
       for (let py = y + 6 + off; py < y + 45; py += 10) {
         px(ctx, x + 8, py, 26, 2, "rgba(230, 238, 252, 0.20)");
       }
@@ -1629,7 +1845,7 @@
 
     drawKettlebellRack(ctx, x, y, t) {
       const OUT = "#1d2230";
-      pixelDisc(ctx, x + 51, y + 61, 56, 7, "rgba(25, 18, 34, 0.30)", 2);
+      drawRoomShadow(ctx, x + 51, y + 61, 52, 6);
       // Трёхъярусный стальной стеллаж с бликами на полках
       px(ctx, x - 2, y - 2, 106, 66, OUT);
       px(ctx, x + 1, y + 1, 100, 60, "#2b3142");
@@ -1699,7 +1915,7 @@
     drawFixedBarbellRack(ctx, x, y) {
       // Фирменная X-стойка с фиксированными хромированными штангами
       const OUT = "#1d2230";
-      pixelDisc(ctx, x + 26, y + 67, 28, 7, "rgba(12, 14, 22, 0.40)", 2);
+      drawRoomShadow(ctx, x + 26, y + 67, 26, 6);
       px(ctx, x + 10, y - 2, 30, 72, OUT);
       px(ctx, x + 12, y, 26, 68, "#2a3040");
       for (let k = 0; k < 22; k += 3) {
@@ -1722,7 +1938,7 @@
 
     drawPowerRack(ctx, x, y) {
       const OUT = "#1d2230";
-      pixelDisc(ctx, x + 70, y + 81, 82, 8, "rgba(12, 14, 22, 0.40)", 2);
+      drawRoomShadow(ctx, x + 70, y + 81, 80, 7);
       // 4 массивные стойки силовой рамы с перфорацией под J-крюки
       [x, x + 130].forEach((px0) => {
         px(ctx, px0, y, 12, 82, OUT);
@@ -1770,7 +1986,7 @@
 
     drawBenchPress(ctx, x, y) {
       const OUT = "#1d2230";
-      pixelDisc(ctx, x + 64, y + 61, 60, 9, "rgba(12, 14, 22, 0.40)", 2);
+      drawRoomShadow(ctx, x + 64, y + 61, 58, 7);
       // Опорная стальная рама скамьи
       px(ctx, x + 12, y + 48, 12, 10, OUT);
       px(ctx, x + 14, y + 49, 8, 7, "#465069");
@@ -2178,18 +2394,18 @@
       }
 
       if (gameId === "bar") {
-        // 5. Фитнес-бар «Астрона» (265, 452, sc=2.4): Даша и Миша взбивают шейкеры
+        // 5. Фитнес-бар «Астрона» (265, 578, sc=2.4): Даша и Миша лицом к стойке и администратору взбивают шейкеры!
         const shakePx = Math.round(L * 10);
         const dBob = Math.round(L * 2);
         const mBob = Math.round((1 - L) * 2);
 
-        pixelDisc(ctx, 246, 460, 12, 4, "rgba(25, 18, 34, 0.28)", 2);
-        pixelDisc(ctx, 284, 460, 12, 4, "rgba(25, 18, 34, 0.28)", 2);
-        S.drawCharacter(ctx, "dasha", Math.round(246 - 8 * sc), Math.round(458 - 23 * sc) - dBob, sc, 0, false, false, "up");
-        S.drawCharacter(ctx, "misha", Math.round(284 - 8 * sc), Math.round(458 - 23 * sc) - mBob, sc, 0, false, false, "up");
+        drawRoomShadow(ctx, 246, 584, 12, 4);
+        drawRoomShadow(ctx, 284, 584, 12, 4);
+        S.drawCharacter(ctx, "dasha", Math.round(246 - 8 * sc), Math.round(582 - 23 * sc) - dBob, sc, 0, false, false, "up");
+        S.drawCharacter(ctx, "misha", Math.round(284 - 8 * sc), Math.round(582 - 23 * sc) - mBob, sc, 0, false, false, "up");
 
         const dSx = 224;
-        const dSy = 426 - shakePx;
+        const dSy = 550 - shakePx;
         px(ctx, dSx - 1, dSy - 1, 12, 18, "#2b1924");
         px(ctx, dSx, dSy + 4, 10, 12, "#ff5c8a");
         px(ctx, dSx + 1, dSy + 5, 4, 10, "#ff99b8");
@@ -2199,7 +2415,7 @@
         drawHand(dSx + 4, dSy + 7, "#f8d6bf", true);
 
         const mSx = 297;
-        const mSy = 426 - shakePx;
+        const mSy = 550 - shakePx;
         px(ctx, mSx - 1, mSy - 1, 12, 18, "#2b1d16");
         px(ctx, mSx, mSy + 4, 10, 12, "#e3641e");
         px(ctx, mSx + 1, mSy + 5, 4, 10, "#ff9c47");
@@ -2214,13 +2430,13 @@
         px(ctx, mSx + 10, mSy - 6 - spOff, 4, 4, "#ffe07d");
         px(ctx, mSx - 2, mSy - 9 + spOff, 2, 4, "#fff5cc");
         if (L > 0.5 && S.drawPixelHeart) {
-          S.drawPixelHeart(ctx, 259, 396 + Math.round(Math.sin(t * 8) * 3), 2, "#ff4d6d", "#ffd0d9");
+          S.drawPixelHeart(ctx, 259, 520 + Math.round(Math.sin(t * 8) * 3), 2, "#ff4d6d", "#ffd0d9");
         }
       }
     },
 
     drawStudioRacks(ctx, x, y) {
-      pixelDisc(ctx, x + 60, y + 45, 62, 6, "rgba(45, 28, 12, 0.25)", 2);
+      drawRoomShadow(ctx, x + 60, y + 45, 58, 5);
       px(ctx, x - 2, y - 2, 124, 48, "#382417");
       px(ctx, x, y, 120, 44, "#363d4f");
       px(ctx, x, y, 120, 3, "#5d6882");
@@ -4273,6 +4489,124 @@
     },
   };
 
+  /* ==================== ЖИВЫЕ NPC ВНУТРИ ПОМЕЩЕНИЙ (Вариант 4А) ==================== */
+  const INTERIOR_NPC_SPECS = {
+    gym: [
+      { id: "g_artem", preset: "artem", mode: "gym", x: 630, y: 360, fixed: true, quote: "Вертикальная тяга — огонь! Хорошей тренировки вам двоим" },
+      { id: "g_vika", preset: "vika", mode: "gym", x: 692, y: 358, fixed: true, quote: "В «Астроне» сегодня отличная атмосфера, правда?" },
+      { id: "g_denis", preset: "denis", mode: "gym", x: 776, y: 358, fixed: true, quote: "Ещё один подход — и за коктейлем на бар!" },
+      { id: "g_polina", preset: "polina", mode: "gym", x: 588, y: 594, fixed: true, quote: "Бежим к лету! Вы вдвоём такие заряженные" },
+      { id: "g_katya", preset: "katya", mode: "gym", x: 1154, y: 232, fixed: true, quote: "Обожаю эту студию — тёплый паркет и огромное зеркало" },
+    ],
+    school: [
+      { id: "s_1", preset: "school_f1", mode: "school", pts: [[124, 240], [124, 382], [268, 382], [268, 240]], speed: 34, quote: "Скоро звонок! Говорят, Королёва сегодня в боевом настроении" },
+      { id: "s_2", preset: "school_m1", mode: "school", x: 242, y: 186, dir: "right", bubble: "chat", quote: "Вы снова на камчатке вдвоём сидите? Классика!" },
+      { id: "s_3", preset: "school_f2", mode: "school", x: 274, y: 186, dir: "left", quote: "На переменке в коридоре так шумно, зато весело" },
+      { id: "s_4", preset: "school_m2", mode: "school", pts: [[212, 412], [296, 412]], speed: 28, quote: "После уроков на 30-ю маршрутку в город?" },
+    ],
+    dasha_house: [
+      { id: "d_1", preset: "babushka", mode: "winter", pts: [[266, 260], [344, 260], [344, 446], [266, 446]], speed: 24, quote: "Какие вы хорошие, ребята! Заходите греться домой" },
+      { id: "d_2", preset: "ded", mode: "winter", x: 740, y: 262, dir: "down", quote: "Снежок сегодня мягкий — самое то для прогулки по Медведево" },
+    ],
+    kb_shop: [
+      { id: "k_1", preset: "max", mode: "summer", pts: [[286, 198], [286, 356]], speed: 30, quote: "Газява в холодильнике слева, а хрумки прямо на полке!" },
+      { id: "k_2", preset: "olya", mode: "summer", x: 526, y: 344, dir: "up", quote: "На закате на бульваре с холодным напитком — кайф" },
+    ],
+    coffee_shop: [
+      { id: "c_1", preset: "sonya", mode: "autumn", x: 146, y: 318, dir: "right", bubble: "chat", quote: "Ванильный раф здесь самый вкусный в районе!" },
+      { id: "c_2", preset: "sasha", mode: "autumn", x: 184, y: 318, dir: "left", quote: "В осенний день нет ничего лучше горячего какао" },
+    ],
+    bakery_shop: [
+      { id: "b_1", preset: "mama", mode: "summer", x: 446, y: 286, dir: "up", quote: "Свежие круассаны только вынули из печи — аромат на всю улицу!" },
+    ],
+    flower_shop: [
+      { id: "f_1", preset: "alina", mode: "spring", x: 256, y: 312, dir: "up", bubble: "heart", quote: "Пионы сегодня раскрылись просто волшебно!" },
+    ],
+  };
+
+  const interiorNpcState = {};
+
+  function getInteriorNpcList(roomId) {
+    if (interiorNpcState[roomId]) return interiorNpcState[roomId];
+    const specs = INTERIOR_NPC_SPECS[roomId] || [];
+    const list = specs.map((sp, i) => ({
+      ...sp,
+      cx: sp.pts ? sp.pts[0][0] : sp.x,
+      cy: sp.pts ? sp.pts[0][1] : sp.y,
+      wp: 1,
+      pause: (i % 3) * 0.9,
+      dir: sp.dir || "down",
+      frame: 0,
+      animT: i * 0.6,
+    }));
+    interiorNpcState[roomId] = list;
+    return list;
+  }
+
+  function updateRoomNpcs(roomId, dt) {
+    const list = getInteriorNpcList(roomId);
+    for (let i = 0; i < list.length; i++) {
+      const n = list[i];
+      if (n.fixed || !n.pts || n.pts.length < 2) {
+        n.frame = 0;
+        continue;
+      }
+      if (n.pause > 0) {
+        n.pause -= dt;
+        n.frame = 0;
+        continue;
+      }
+      const target = n.pts[n.wp % n.pts.length];
+      const dx = target[0] - n.cx;
+      const dy = target[1] - n.cy;
+      const d = Math.hypot(dx, dy);
+      if (d < 4) {
+        n.wp = (n.wp + 1) % n.pts.length;
+        n.pause = 1.6 + (i % 3) * 0.8;
+        n.frame = 0;
+      } else {
+        const step = Math.min(d, (n.speed || 30) * dt);
+        n.cx += (dx / d) * step;
+        n.cy += (dy / d) * step;
+        n.dir = Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? "down" : "up") : (dx > 0 ? "right" : "left");
+        n.animT += dt * 6;
+        n.frame = (Math.floor(n.animT) % 2) + 1;
+      }
+    }
+  }
+
+  function getRoomNpcDepthObjects(roomId, t, hideNpcs) {
+    if (hideNpcs || roomId === "gym") return []; // gym NPCs отрисованы внутри GYM_ROOM.getDepthObjects
+    const S = window.PixelSprites;
+    if (!S || !S.drawNpcCharacter) return [];
+    const list = getInteriorNpcList(roomId);
+    return list.map((n) => ({
+      y: Math.round(n.cy),
+      draw: (c) => {
+        S.drawNpcCharacter(c, n.preset, n.cx, n.cy, 2, n.frame, n.mode, n.dir);
+        if (n.bubble && Math.sin(t * 1.1 + n.cx * 0.03) > 0.35 && S.drawNpcBubble) {
+          S.drawNpcBubble(c, n.cx, n.cy - 54, n.bubble, t);
+        }
+      },
+    }));
+  }
+
+  function findNearRoomNpc(roomId, px0, py0, hideNpcs) {
+    if (hideNpcs) return null;
+    const list = getInteriorNpcList(roomId);
+    let best = null;
+    let bestD = 54;
+    for (let i = 0; i < list.length; i++) {
+      const n = list[i];
+      const d = Math.hypot(px0 - n.cx, py0 - n.cy);
+      if (d < bestD) {
+        bestD = d;
+        best = n;
+      }
+    }
+    return best;
+  }
+
   const INTERIORS = {
     gym: GYM_ROOM,
     school: SCHOOL_ROOM,
@@ -4289,6 +4623,12 @@
     },
     get(landmark) {
       return INTERIORS[landmark] || null;
+    },
+    updateRoomNpcs,
+    getRoomNpcDepthObjects,
+    findNearRoomNpc,
+    getRoomNpcCount(roomId) {
+      return (INTERIOR_NPC_SPECS[roomId] || []).length;
     },
   };
 })();

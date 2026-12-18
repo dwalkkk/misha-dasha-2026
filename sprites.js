@@ -5467,8 +5467,324 @@
     px(-10, -18, 20, 3, winter ? "#e8f2fc" : "#7a4427");
   }
 
+  /* ==================== КЭШИРОВАННЫЙ ГЕНЕРАТОР ЖИВЫХ 32×32 NPC (Stardew Valley) ==================== */
+  const NPC_PRESETS = {
+    alina: { g: "f", skin: "#fbd2bc", hair: "#b87a3d", hairHi: "#e0a563", hairStyle: "long", top: "#d95b7a", coat: "#3b5e7a", scarf: "#f7e3b5", pants: "#2d3548", shoe: "#f0f2f7", gymTop: "#ff6b9d", gymPants: "#262b38" },
+    artem: { g: "m", skin: "#f4c4a2", hair: "#4a3222", hairHi: "#78533b", hairStyle: "short", top: "#3b75b8", coat: "#2f4f42", scarf: "#d98236", pants: "#384154", shoe: "#2a2e3b", gymTop: "#2b8a6b", gymPants: "#242836" },
+    vika: { g: "f", skin: "#fce0cc", hair: "#d9a752", hairHi: "#f5d489", hairStyle: "ponytail", top: "#5ca86e", coat: "#9c4654", scarf: "#fff2d6", pants: "#33394a", shoe: "#6b3e28", gymTop: "#38b89a", gymPants: "#252936" },
+    denis: { g: "m", skin: "#ecc09d", hair: "#2b211c", hairHi: "#524139", hairStyle: "curly", top: "#d47c37", coat: "#3f4a63", scarf: "#c7d4e8", pants: "#2d303d", shoe: "#e8ecf2", gymTop: "#e3641e", gymPants: "#232633" },
+    katya: { g: "f", skin: "#fad0b8", hair: "#7a3b26", hairHi: "#b05c3e", hairStyle: "bob", top: "#8c61bd", coat: "#c98b44", scarf: "#f5e9d3", pants: "#384763", shoe: "#4a2c20", gymTop: "#9b6be0", gymPants: "#2a2e3d" },
+    max: { g: "m", skin: "#f5c7a6", hair: "#8a623c", hairHi: "#b8895a", hairStyle: "short", top: "#428a7a", coat: "#523a2c", scarf: "#e8b856", pants: "#343a4a", shoe: "#303440", gymTop: "#3f87d9", gymPants: "#222633" },
+    olya: { g: "f", skin: "#fde1ce", hair: "#36251f", hairHi: "#5e433a", hairStyle: "bun", top: "#e69c47", coat: "#476e54", scarf: "#ffd4dc", pants: "#2e3545", shoe: "#f2efe8", gymTop: "#f0a63b", gymPants: "#2c3140" },
+    ilya: { g: "m", skin: "#f0be9b", hair: "#5c402c", hairHi: "#876146", hairStyle: "beanie", top: "#63728c", coat: "#2c374f", scarf: "#c9444e", pants: "#2d313d", shoe: "#403835", gymTop: "#5a6b8a", gymPants: "#252836" },
+    polina: { g: "f", skin: "#fbd4be", hair: "#c78f4a", hairHi: "#ebd08f", hairStyle: "long", top: "#4f94c4", coat: "#b55d6e", scarf: "#f7f3eb", pants: "#3d4a66", shoe: "#eef2f7", gymTop: "#4aa6eb", gymPants: "#292e3d" },
+    egor: { g: "m", skin: "#f2c19e", hair: "#3b2c24", hairHi: "#664d3f", hairStyle: "curly", top: "#a64545", coat: "#3b473a", scarf: "#d6ceb8", pants: "#333945", shoe: "#282c38", gymTop: "#d9454f", gymPants: "#222530" },
+    sonya: { g: "f", skin: "#fce0cc", hair: "#543326", hairHi: "#85533e", hairStyle: "bob", top: "#e0725c", coat: "#564a78", scarf: "#ffe6a3", pants: "#2c3240", shoe: "#593424", gymTop: "#ff8566", gymPants: "#252936" },
+    sasha: { g: "m", skin: "#f7caa9", hair: "#a67b46", hairHi: "#cfa46b", hairStyle: "short", top: "#5c8c4a", coat: "#754d34", scarf: "#dce8f5", pants: "#3b4559", shoe: "#e8ebf0", gymTop: "#63b848", gymPants: "#242834" },
+    mama: { g: "f", skin: "#f8cfb8", hair: "#6b4832", hairHi: "#9c6d4f", hairStyle: "bun", top: "#b55b6c", coat: "#6e3d4b", scarf: "#f5dfb5", pants: "#2c303d", shoe: "#3d251d", gymTop: "#b55b6c", gymPants: "#2c303d" },
+    babushka: { g: "f", skin: "#f5ccb4", hair: "#b8bec9", hairHi: "#e2e7f0", hairStyle: "bun", top: "#6e8a6b", coat: "#526658", scarf: "#d9756c", pants: "#383d4a", shoe: "#382c28", gymTop: "#6e8a6b", gymPants: "#383d4a" },
+    ded: { g: "m", skin: "#ecc0a2", hair: "#aeb5c2", hairHi: "#dce2eb", hairStyle: "beanie", top: "#786652", coat: "#4d453d", scarf: "#963b3b", pants: "#303542", shoe: "#2c2826", gymTop: "#786652", gymPants: "#303542" },
+    school_f1: { g: "f", skin: "#fbd5bf", hair: "#523322", hairHi: "#82543b", hairStyle: "ponytail", top: "#f2f5fa", coat: "#243554", scarf: "#d94558", pants: "#232e47", shoe: "#262833", gymTop: "#f2f5fa", gymPants: "#232e47" },
+    school_f2: { g: "f", skin: "#fce1ce", hair: "#cfa057", hairHi: "#f2cf8a", hairStyle: "long", top: "#f5f7fc", coat: "#2b3b5c", scarf: "#4f8cd4", pants: "#26314a", shoe: "#262833", gymTop: "#f5f7fc", gymPants: "#26314a" },
+    school_m1: { g: "m", skin: "#f5c5a3", hair: "#3d2a1f", hairHi: "#6b4c39", hairStyle: "short", top: "#eef2f8", coat: "#253147", scarf: "#3b6eb5", pants: "#242b3b", shoe: "#23252e", gymTop: "#eef2f8", gymPants: "#242b3b" },
+    school_m2: { g: "m", skin: "#f0be9b", hair: "#8a5c34", hairHi: "#ba8350", hairStyle: "curly", top: "#f2f5fa", coat: "#2e3952", scarf: "#8a3644", pants: "#232a38", shoe: "#23252e", gymTop: "#f2f5fa", gymPants: "#232a38" },
+  };
+  const NPC_PRESET_KEYS = Object.keys(NPC_PRESETS);
+  const npcSheetCache = new Map();
+
+  function buildNpcSheetCanvas(presetKey, mode) {
+    const p = NPC_PRESETS[presetKey] || NPC_PRESETS.alina;
+    const isWin = mode === "winter";
+    const isGym = mode === "gym";
+    const isSchool = mode === "school";
+    const isSum = mode === "summer";
+    const c = document.createElement("canvas");
+    c.width = 128; // 4 cols (idle, stepL, stepR, sit/action) × 32
+    c.height = 128; // 4 rows (down, left, right, up) × 32
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+
+    const O = "#1f1826";
+    const skin = p.skin;
+    const skinSh = shadeHex(skin, 0.87);
+    const bodyBase = isGym ? p.gymTop : (isSchool ? p.coat : (isWin || mode === "autumn" || mode === "spring" ? p.coat : p.top));
+    const bodyHi = shadeHex(bodyBase, 1.2);
+    const bodySh = shadeHex(bodyBase, 0.78);
+    const pantsCol = isGym ? p.gymPants : p.pants;
+    const pantsHi = shadeHex(pantsCol, 1.24);
+    const pantsSh = shadeHex(pantsCol, 0.78);
+    const sleeveCol = isSum || isGym ? skin : bodyBase;
+    const isGirl = p.g === "f";
+
+    const r = (ox, oy, x, y, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(ox + x, oy + y, w, h);
+    };
+
+    for (let row = 0; row < 4; row++) {
+      const dir = row === 0 ? "down" : row === 1 ? "left" : row === 2 ? "right" : "up";
+      for (let col = 0; col < 4; col++) {
+        const ox = col * 32;
+        const oy = row * 32;
+        const bob = (col === 1 || col === 2) ? -1 : 0;
+        const stepL = col === 1 ? -2 : (col === 2 ? 1 : 0);
+        const stepR = col === 2 ? -2 : (col === 1 ? 1 : 0);
+        const isSit = col === 3;
+        const armSwing = col === 1 ? -1 : (col === 2 ? 1 : 0);
+
+        // --- НОГИ ---
+        if (dir === "left" || dir === "right") {
+          const fl = dir === "right" ? 1 : -1;
+          const legOff = col === 1 ? 2 : (col === 2 ? -2 : 0);
+          if (isSit) {
+            r(ox, oy, 13, 21, 6, 4, O);
+            r(ox, oy, 14, 22, 4, 2, pantsCol);
+            r(ox, oy, 13 + fl * 2, 24, 6, 3, O);
+            r(ox, oy, 14 + fl * 2, 25, 4, 2, p.shoe);
+          } else {
+            // Задняя нога
+            r(ox, oy, 13 - legOff, 22, 5, 7, O);
+            r(ox, oy, 14 - legOff, 22, 3, 5, pantsSh);
+            r(ox, oy, 14 - legOff, 27, 3, 1, p.shoe);
+            // Передняя нога
+            r(ox, oy, 14 + legOff, 22, 5, 7, O);
+            r(ox, oy, 15 + legOff, 22, 3, 5, pantsCol);
+            r(ox, oy, 15 + legOff, 23, 1, 3, pantsHi);
+            r(ox, oy, 15 + legOff, 27, 3, 1, p.shoe);
+          }
+        } else {
+          if (isSit) {
+            r(ox, oy, 11, 22, 10, 4, O);
+            r(ox, oy, 12, 22, 8, 3, pantsCol);
+            r(ox, oy, 11, 25, 4, 3, O); r(ox, oy, 12, 26, 2, 1, p.shoe);
+            r(ox, oy, 17, 25, 4, 3, O); r(ox, oy, 18, 26, 2, 1, p.shoe);
+          } else {
+            // Левая нога
+            r(ox, oy, 11, 22, 5, 7 + stepL, O);
+            r(ox, oy, 12, 22, 3, 5 + stepL, pantsCol);
+            r(ox, oy, 12, 23, 1, 3 + Math.min(0, stepL), pantsHi);
+            r(ox, oy, 12, 27 + stepL, 3, 1, p.shoe);
+            // Правая нога
+            r(ox, oy, 16, 22, 5, 7 + stepR, O);
+            r(ox, oy, 17, 22, 3, 5 + stepR, pantsCol);
+            r(ox, oy, 18, 23, 1, 3 + Math.min(0, stepR), pantsSh);
+            r(ox, oy, 17, 27 + stepR, 3, 1, p.shoe);
+          }
+        }
+
+        // --- ТОРС И РУКИ ---
+        const ty = 14 + bob;
+        if (dir === "left" || dir === "right") {
+          const fl = dir === "right" ? 1 : -1;
+          r(ox, oy, 11, ty, 10, 9, O);
+          r(ox, oy, 12, ty + 1, 8, 7, bodyBase);
+          r(ox, oy, 12 + (fl > 0 ? 1 : 4), ty + 1, 3, 5, bodyHi);
+          if (isSchool) {
+            r(ox, oy, 14 + fl, ty + 1, 2, 4, "#f2f5fa");
+          } else if (isWin) {
+            r(ox, oy, 11, ty, 10, 3, O);
+            r(ox, oy, 12, ty + 1, 8, 2, p.scarf);
+          }
+          // Боковая рука
+          const ay = ty + 2 + (isSit ? -1 : armSwing);
+          r(ox, oy, 14 - fl, ay, 4, 6, O);
+          r(ox, oy, 15 - fl, ay + 1, 2, 3, sleeveCol);
+          r(ox, oy, 15 - fl, ay + 4, 2, 1, skin);
+        } else {
+          const tw = isGirl ? 10 : 12;
+          const tx = 16 - Math.floor(tw / 2);
+          r(ox, oy, tx, ty, tw, 9, O);
+          r(ox, oy, tx + 1, ty + 1, tw - 2, 7, bodyBase);
+          r(ox, oy, tx + 2, ty + 1, tw - 4, 2, bodyHi);
+          r(ox, oy, tx + 1, ty + 6, tw - 2, 2, bodySh);
+          if (dir === "down") {
+            if (isSchool) {
+              r(ox, oy, 14, ty + 1, 4, 4, "#f5f7fc");
+              r(ox, oy, 15, ty + 2, 2, 3, p.scarf);
+            } else if (isWin) {
+              r(ox, oy, 11, ty, 10, 3, O);
+              r(ox, oy, 12, ty + 1, 8, 2, p.scarf);
+              r(ox, oy, 17, ty + 3, 2, 3, p.scarf);
+            } else {
+              r(ox, oy, 14, ty + 1, 4, 1, skin);
+            }
+          } else if (isWin) {
+            r(ox, oy, 11, ty, 10, 3, O);
+            r(ox, oy, 12, ty + 1, 8, 2, p.scarf);
+          }
+          // Левая и правая руки
+          const aLY = ty + 1 + (isSit ? -2 : armSwing);
+          const aRY = ty + 1 + (isSit ? -2 : -armSwing);
+          r(ox, oy, tx - 2, aLY, 3, 7, O);
+          r(ox, oy, tx - 1, aLY + 1, 1, 4, sleeveCol);
+          r(ox, oy, tx - 1, aLY + 5, 1, 1, skin);
+          r(ox, oy, tx + tw - 1, aRY, 3, 7, O);
+          r(ox, oy, tx + tw, aRY + 1, 1, 4, sleeveCol);
+          r(ox, oy, tx + tw, aRY + 5, 1, 1, skin);
+        }
+
+        // --- ГОЛОВА И ВОЛОСЫ (соразмерно Мише и Даше!) ---
+        const hy = 4 + bob;
+        // Задняя масса длинных волос
+        if (p.hairStyle === "long" && dir !== "up") {
+          r(ox, oy, 10, hy + 2, 12, 12, O);
+          r(ox, oy, 11, hy + 3, 10, 10, p.hair);
+        }
+        // Лицо / затылок
+        r(ox, oy, 10, hy, 12, 11, O);
+        if (dir === "up") {
+          r(ox, oy, 11, hy + 1, 10, 9, p.hair);
+          r(ox, oy, 12, hy + 2, 8, 2, p.hairHi);
+          if (p.hairStyle === "long") {
+            r(ox, oy, 10, hy + 8, 12, 7, O);
+            r(ox, oy, 11, hy + 8, 10, 6, p.hair);
+          } else if (p.hairStyle === "ponytail") {
+            r(ox, oy, 14, hy + 7, 4, 7, O);
+            r(ox, oy, 15, hy + 8, 2, 5, p.hair);
+            r(ox, oy, 15, hy + 7, 2, 1, p.top);
+          } else if (p.hairStyle === "bun") {
+            r(ox, oy, 13, hy - 2, 6, 4, O);
+            r(ox, oy, 14, hy - 1, 4, 2, p.hairHi);
+          }
+        } else if (dir === "down") {
+          r(ox, oy, 11, hy + 3, 10, 7, skin);
+          r(ox, oy, 11, hy + 9, 10, 1, skinSh);
+          // Выразительные глазки с бликом и румянцем
+          r(ox, oy, 12, hy + 5, 2, 2, "#1c1824");
+          r(ox, oy, 12, hy + 5, 1, 1, "#ffffff");
+          r(ox, oy, 18, hy + 5, 2, 2, "#1c1824");
+          r(ox, oy, 18, hy + 5, 1, 1, "#ffffff");
+          r(ox, oy, 11, hy + 7, 2, 1, "#f29ca6");
+          r(ox, oy, 19, hy + 7, 2, 1, "#f29ca6");
+          r(ox, oy, 15, hy + 8, 2, 1, "#c7786b");
+          // Чёлка и причёска
+          r(ox, oy, 11, hy + 1, 10, 3, p.hair);
+          r(ox, oy, 12, hy + 1, 6, 1, p.hairHi);
+          r(ox, oy, 11, hy + 3, 2, 2, p.hair);
+          r(ox, oy, 19, hy + 3, 2, 2, p.hair);
+          if (p.hairStyle === "bun") {
+            r(ox, oy, 13, hy - 2, 6, 3, O);
+            r(ox, oy, 14, hy - 1, 4, 2, p.hairHi);
+          } else if (p.hairStyle === "curly") {
+            r(ox, oy, 10, hy, 12, 3, p.hair);
+            r(ox, oy, 12, hy - 1, 8, 2, p.hairHi);
+          }
+        } else {
+          // Профиль left / right
+          const fl = dir === "right" ? 1 : -1;
+          r(ox, oy, 11, hy + 3, 10, 7, skin);
+          r(ox, oy, 11, hy + 9, 10, 1, skinSh);
+          const eyeX = fl > 0 ? 18 : 12;
+          r(ox, oy, eyeX, hy + 5, 2, 2, "#1c1824");
+          r(ox, oy, eyeX, hy + 5, 1, 1, "#ffffff");
+          r(ox, oy, fl > 0 ? 17 : 13, hy + 7, 2, 1, "#f29ca6");
+          // Волосы сзади головы в профиль
+          const backX = fl > 0 ? 11 : 16;
+          r(ox, oy, 11, hy + 1, 10, 3, p.hair);
+          r(ox, oy, backX, hy + 2, 5, 7, p.hair);
+          r(ox, oy, 12, hy + 1, 6, 1, p.hairHi);
+          if (p.hairStyle === "ponytail") {
+            r(ox, oy, fl > 0 ? 8 : 20, hy + 4, 4, 6, O);
+            r(ox, oy, fl > 0 ? 9 : 21, hy + 5, 2, 4, p.hair);
+          } else if (p.hairStyle === "bun") {
+            r(ox, oy, fl > 0 ? 9 : 19, hy + 1, 4, 4, O);
+            r(ox, oy, fl > 0 ? 10 : 20, hy + 2, 2, 2, p.hairHi);
+          }
+        }
+
+        // Зимняя шапка или спортивная повязка в «Астроне»
+        if (isWin && (p.hairStyle === "beanie" || p.g === "m")) {
+          const hatCol = p.scarf;
+          r(ox, oy, 10, hy - 1, 12, 4, O);
+          r(ox, oy, 11, hy, 10, 3, hatCol);
+          r(ox, oy, 12, hy, 6, 1, shadeHex(hatCol, 1.25));
+          r(ox, oy, 14, hy - 3, 4, 2, O);
+          r(ox, oy, 15, hy - 2, 2, 1, "#f5f7fc");
+        } else if (isGym && isGirl) {
+          r(ox, oy, 11, hy + 2, 10, 1, p.gymTop);
+        }
+      }
+    }
+    return c;
+  }
+
+  function getNpcSheetCanvas(presetKey, mode) {
+    const k = `${presetKey || "alina"}_${mode || "summer"}`;
+    if (npcSheetCache.has(k)) return npcSheetCache.get(k);
+    const sheet = buildNpcSheetCanvas(presetKey, mode);
+    npcSheetCache.set(k, sheet);
+    return sheet;
+  }
+
+  function drawNpcCharacter(ctx, presetKey, x, y, scale, frame, seasonMode, dir, opts) {
+    const o = opts || {};
+    const sc = scale || 2;
+    const unit = sc >= 1.95 ? 2 : 1;
+    const mode = seasonMode === "winter" || seasonMode === true
+      ? "winter"
+      : (seasonMode === "gym" || seasonMode === "school" ? seasonMode : (seasonMode || "summer"));
+    const sheet = getNpcSheetCanvas(presetKey, mode);
+    const d = dir || "down";
+    const row = d === "down" ? 0 : d === "left" ? 1 : d === "right" ? 2 : 3;
+    let col = 0;
+    if (o.sit) col = 3;
+    else if (frame) col = (frame % 2 === 1) ? 1 : 2;
+    const cx = Math.round(x);
+    const footY = Math.round(y);
+    if (!o.noShadow) {
+      drawUnifiedShadowWorld(ctx, cx, footY, unit, { kind: "oval", rx: 6, ry: 2, castY: 3, yBase: 0 });
+    }
+    const drawW = 32 * unit;
+    const drawH = 32 * unit;
+    const dx = Math.round((cx - 16 * unit) / unit) * unit;
+    const dy = Math.round((footY - 28 * unit) / unit) * unit;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sheet, col * 32, row * 32, 32, 32, dx, dy, drawW, drawH);
+    ctx.restore();
+  }
+
+  function drawNpcBubble(ctx, x, y, kind, t) {
+    const bob = Math.round(Math.sin((t || 0) * 4.2) * 2);
+    const bx = Math.round(x / 2) * 2;
+    const by = Math.round((y + bob) / 2) * 2;
+    const px = pxHelper(ctx, bx, by, 2);
+    // Маленькое 16-битное облачко без эмодзи и шрифта
+    px(-7, -9, 14, 9, "#262030");
+    px(-6, -8, 12, 7, "#fffaf0");
+    px(-5, -8, 10, 1, "#ffffff");
+    px(-1, 0, 3, 2, "#262030");
+    px(0, 0, 1, 1, "#fffaf0");
+    if (kind === "heart") {
+      px(-2, -6, 2, 2, "#ff4d6d");
+      px(1, -6, 2, 2, "#ff4d6d");
+      px(-2, -5, 5, 2, "#ff4d6d");
+      px(-1, -3, 3, 1, "#ff4d6d");
+      px(0, -2, 1, 1, "#ff4d6d");
+    } else if (kind === "music") {
+      px(-2, -7, 4, 1, "#3b75b8");
+      px(-2, -6, 1, 3, "#3b75b8");
+      px(1, -6, 1, 3, "#3b75b8");
+      px(-3, -4, 2, 2, "#3b75b8");
+      px(0, -4, 2, 2, "#3b75b8");
+    } else if (kind === "sweat") {
+      px(0, -7, 1, 2, "#4aa6eb");
+      px(-1, -5, 3, 2, "#4aa6eb");
+      px(0, -5, 1, 1, "#dff4ff");
+    } else {
+      // Три анимированные точки беседы
+      const phase = Math.floor((t || 0) * 3.5) % 3;
+      [-4, 0, 4].forEach((dx0, i) => {
+        px(dx0 - 1, -5 - (i === phase ? 1 : 0), 2, 2, i === phase ? "#e06c38" : "#6c6478");
+      });
+    }
+  }
+
   window.PixelSprites = {
     drawCharacter,
+    drawNpcCharacter,
+    drawNpcBubble,
+    NPC_PRESET_KEYS,
     getCoupleDataURL,
     getCharRes,
     setCharRes,

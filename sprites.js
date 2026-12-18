@@ -5575,46 +5575,67 @@
     // 1. Тёмно-сливовые контуры и зрачки глаз + чистые белые блики/подошвы/майки никогда не трогаем!
     if (v < 0.27) return null;
     if (s < 0.13 && v > 0.78 && baseKey !== "npc_grandma") return null;
-    // 2. Тёплая кожа лица, шеи и ладоней + окно глаз/бровей строго защищены от перекраса волос!
-    if (v >= 0.78 && s >= 0.20 && s <= 0.57 && h >= 6 && h <= 34) return null;
-    if (ly <= 15 && v >= 0.72 && s >= 0.22 && s <= 0.56 && (h <= 34 || h >= 348)) return null;
     const sitOff = col === 3 ? 2 : 0;
-    const inEyeBox = (row === 0 && lx >= 11 && lx <= 20 && ly >= 8 + sitOff && ly <= 14 + sitOff)
-      || (row === 1 && lx >= 10 && lx <= 16 && ly >= 8 + sitOff && ly <= 14 + sitOff)
-      || (row === 2 && lx >= 15 && lx <= 21 && ly >= 8 + sitOff && ly <= 14 + sitOff);
+    // 2. Персиковая кожа лица, шеи и ладоней + кремовая майка строго защищены, но без захвата блонда (h >= 28) и седины бабушки!
+    if ((baseKey !== "npc_grandma" || ly >= 14 + sitOff) && v >= 0.86 && s >= 0.14 && s <= 0.33 && h >= 8 && h <= 36) return null;
+    if (v >= 0.76 && s >= 0.22 && s <= 0.51 && h >= 7 && h <= 27) return null;
+    if (ly >= 12 + sitOff && ly <= 15 + sitOff && v >= 0.80 && s >= 0.24 && s <= 0.56 && (h <= 25 || h >= 350)) return null;
 
     if (baseKey === "npc_girl_long") {
-      if (ly >= 13 && ly <= 24 && (h >= 332 || h <= 15) && s >= 0.34) return ["top", 0.74];
+      const inLongEye = (row === 0 && ly >= 11 + sitOff && ly <= 12 + sitOff && ((lx >= 12 && lx <= 14) || (lx >= 17 && lx <= 19)))
+        || (row === 1 && ly >= 10 + sitOff && ly <= 12 + sitOff && lx >= 12 && lx <= 14)
+        || (row === 2 && ly >= 10 + sitOff && ly <= 12 + sitOff && lx >= 17 && lx <= 19);
+      const inLongHairZone = row === 0
+        ? (ly <= 15 + sitOff || (ly <= 19 + sitOff && (lx <= 10 || lx >= 21)))
+        : (row === 1
+          ? (ly <= 14 + sitOff || (ly <= 19 + sitOff && lx >= 19))
+          : (row === 2
+            ? (ly <= 14 + sitOff || (ly <= 19 + sitOff && lx <= 12))
+            : (ly <= 16 + sitOff || (ly <= 19 + sitOff && lx >= 12 && lx <= 19 && (h >= 14 || v <= 0.50)))));
+      if (!inLongEye && ((ly <= 19 + sitOff && h >= 14 && h <= 44 && s >= 0.55) || (inLongHairZone && (h >= 345 || h <= 44) && s >= 0.34))) {
+        return ["hair", 0.68];
+      }
+      if (ly >= 14 + sitOff && ly <= 24 && (h >= 335 || h <= 11) && s >= 0.34) return ["top", 0.74];
       if (ly >= 21 && ly <= 29 && h >= 185 && h <= 258 && s >= 0.20) return ["pants", 0.54];
-      if (!inEyeBox && ly <= 19 && h >= 15 && h <= 44 && (s >= 0.48 || v < 0.78)) return ["hair", 0.68];
       return null;
     }
     if (baseKey === "npc_girl_ponytail") {
-      if (ly >= 13 && ly <= 23 && h >= 82 && h <= 178 && s >= 0.12) return ["top", 0.68];
+      if (ly >= 15 + sitOff && ly <= 23 && h >= 82 && h <= 178 && s >= 0.12) return ["top", 0.68];
       if (ly >= 21 && ly <= 29 && v >= 0.24 && v <= 0.52 && s <= 0.30) return ["pants", 0.34];
-      if (!inEyeBox && ly <= 18 && h >= 16 && h <= 54 && (s >= 0.44 || v < 0.76)) return ["hair", 0.80];
+      if (ly <= 18 + sitOff && ((h >= 27.5 && h <= 55 && s >= 0.38) || (h >= 11 && h <= 28 && s >= 0.64 && v <= 0.64) || (ly <= 11 + sitOff && h <= 10 && s >= 0.45))) {
+        return ["hair", 0.82];
+      }
       return null;
     }
     if (baseKey === "npc_guy_hoodie") {
-      if (ly >= 13 && ly <= 23 && h >= 185 && h <= 224 && s >= 0.22) return ["top", 0.58];
+      const inGuyEye = (row === 0 && ly >= 11 + sitOff && ly <= 13 + sitOff && ((lx >= 12 && lx <= 13) || (lx >= 17 && lx <= 18)))
+        || (row === 1 && ly >= 10 + sitOff && ly <= 12 + sitOff && lx >= 11 && lx <= 13)
+        || (row === 2 && ly >= 10 + sitOff && ly <= 12 + sitOff && lx >= 18 && lx <= 20);
+      if (ly >= 14 + sitOff && ly <= 23 && h >= 185 && h <= 228 && s >= 0.22) return ["top", 0.58];
       if (ly >= 22 && ly <= 29 && h >= 214 && h <= 258 && v <= 0.54) return ["pants", 0.38];
-      if (!inEyeBox && ly <= 15 && h >= 16 && h <= 44 && (s >= 0.42 || v < 0.77)) return ["hair", 0.68];
+      if (!inGuyEye && ly <= 15 + sitOff && (h >= 9 && h <= 44 || h >= 344) && s >= 0.48 && v <= 0.78) return ["hair", 0.68];
       return null;
     }
     if (baseKey === "npc_guy_sport") {
-      if (ly >= 13 && ly <= 23 && h >= 4 && h <= 28 && s >= 0.58) return ["top", 0.76];
+      if (ly >= 14 + sitOff && ly <= 23 && (h >= 2 && h <= 28 || h >= 350) && s >= 0.52 && v >= 0.45) return ["top", 0.76];
       if (ly >= 21 && ly <= 29 && v >= 0.24 && v <= 0.50 && s <= 0.28) return ["pants", 0.34];
-      if (!inEyeBox && ly <= 15 && h >= 6 && h <= 38 && v < 0.58) return ["hair", 0.34];
+      if (ly <= 14 + sitOff && (h <= 38 || h >= 350) && v < 0.46) return ["hair", 0.34];
       return null;
     }
     if (baseKey === "npc_grandma") {
-      if (ly >= 13 && ly <= 23 && h >= 72 && h <= 155 && s >= 0.12) return ["top", 0.58];
+      const inGrandmaEye = (row === 0 && ly >= 10 + sitOff && ly <= 11 + sitOff && ((lx >= 12 && lx <= 13) || (lx >= 17 && lx <= 18)))
+        || (row === 1 && ly >= 8 + sitOff && ly <= 9 + sitOff && lx >= 12 && lx <= 13)
+        || (row === 2 && ly >= 8 + sitOff && ly <= 9 + sitOff && lx >= 18 && lx <= 19);
+      const inGrandmaHair = row === 3
+        ? (ly <= 13 + sitOff)
+        : (ly <= 11 + sitOff || (ly <= 12 + sitOff && (lx <= 10 || lx >= 21)));
+      if (ly >= 14 + sitOff && ly <= 23 && h >= 72 && h <= 165 && s >= 0.12) return ["top", 0.58];
       if (ly >= 21 && ly <= 29 && h >= 205 && h <= 258 && s >= 0.22) return ["pants", 0.42];
-      if (!inEyeBox && ly <= 16 && s <= 0.24 && v >= 0.32 && v <= 0.86) return ["hair", 0.56];
+      if (!inGrandmaEye && inGrandmaHair && s <= 0.25 && v >= 0.32 && v <= 0.99) return ["hair", 0.66];
       return null;
     }
     if (baseKey === "npc_grandpa") {
-      if (ly >= 14 && ly <= 23 && h >= 22 && h <= 56 && s >= 0.35 && v <= 0.64) return ["top", 0.46];
+      if (ly >= 14 + sitOff && ly <= 23 && h >= 22 && h <= 56 && s >= 0.35 && v <= 0.64) return ["top", 0.46];
       return null;
     }
     return null;
@@ -5685,20 +5706,21 @@
         for (let col = 0; col < 4; col++) {
           const ox = col * 32;
           const oy = row * 32;
-          const sy = oy + 14 + (col === 3 ? 2 : 0);
+          // Шарфик строго на шее/воротнике (oy + 16), ниже подбородка — лицо полностью открыто!
+          const sy = oy + 16 + (col === 3 ? 2 : 0);
           if (row === 0) {
             ctx.fillStyle = scOut; ctx.fillRect(ox + 12, sy + 2, 8, 1);
             ctx.fillStyle = scMain; ctx.fillRect(ox + 12, sy, 8, 2);
             ctx.fillStyle = scHi; ctx.fillRect(ox + 13, sy, 4, 1);
             ctx.fillStyle = scSh; ctx.fillRect(ox + 17, sy + 2, 2, 2);
           } else if (row === 1) {
-            ctx.fillStyle = scOut; ctx.fillRect(ox + 12, sy + 2, 6, 1);
-            ctx.fillStyle = scMain; ctx.fillRect(ox + 12, sy, 6, 2);
-            ctx.fillStyle = scHi; ctx.fillRect(ox + 12, sy, 3, 1);
+            ctx.fillStyle = scOut; ctx.fillRect(ox + 13, sy + 2, 5, 1);
+            ctx.fillStyle = scMain; ctx.fillRect(ox + 13, sy, 5, 2);
+            ctx.fillStyle = scHi; ctx.fillRect(ox + 13, sy, 3, 1);
           } else if (row === 2) {
-            ctx.fillStyle = scOut; ctx.fillRect(ox + 14, sy + 2, 6, 1);
-            ctx.fillStyle = scMain; ctx.fillRect(ox + 14, sy, 6, 2);
-            ctx.fillStyle = scHi; ctx.fillRect(ox + 17, sy, 3, 1);
+            ctx.fillStyle = scOut; ctx.fillRect(ox + 14, sy + 2, 5, 1);
+            ctx.fillStyle = scMain; ctx.fillRect(ox + 14, sy, 5, 2);
+            ctx.fillStyle = scHi; ctx.fillRect(ox + 16, sy, 3, 1);
           } else {
             ctx.fillStyle = scMain; ctx.fillRect(ox + 12, sy, 8, 2);
             ctx.fillStyle = scSh; ctx.fillRect(ox + 12, sy + 1, 8, 1);

@@ -115,6 +115,24 @@ def check_sprites(page):
           if(opaque<180 || pink>0) errors.push(["npc",key,mode,opaque,pink]);
         }
       }
+      // Regression guards for v79 NPC HSV hair & neck-scarf accuracy (1x scale, footY=31 => sheet y=ly)
+      function sampleNpc1x(key, mode, dir="down") {
+        const c1=document.createElement("canvas");
+        c1.width=32; c1.height=32;
+        const x1=c1.getContext("2d", {willReadFrequently:true});
+        PixelSprites.drawNpcCharacter(x1,key,16,31,1,0,mode,dir,{noShadow:true});
+        return x1.getImageData(0,0,32,32).data;
+      }
+      const pxAt=(buf,x,y)=>[buf[(y*32+x)*4],buf[(y*32+x)*4+1],buf[(y*32+x)*4+2],buf[(y*32+x)*4+3]];
+      const olyaSum=sampleNpc1x("olya","summer");
+      if(pxAt(olyaSum,14,9)[0]>120 || pxAt(olyaSum,18,9)[0]>120) errors.push(["olya_bangs_not_dark",pxAt(olyaSum,14,9),pxAt(olyaSum,18,9)]);
+      const polinaSum=sampleNpc1x("polina","summer");
+      if(pxAt(polinaSum,9,17)[2]>=pxAt(polinaSum,9,17)[0]) errors.push(["polina_hair_tip_blue",pxAt(polinaSum,9,17)]);
+      const mamaSum=sampleNpc1x("mama","summer");
+      if(pxAt(mamaSum,13,5)[2]>160 || pxAt(mamaSum,19,6)[2]>160) errors.push(["mama_hair_white_speckle",pxAt(mamaSum,13,5),pxAt(mamaSum,19,6)]);
+      const vikaSum=sampleNpc1x("vika","summer"), vikaWin=sampleNpc1x("vika","winter");
+      if(pxAt(vikaSum,15,14).join(",")!==pxAt(vikaWin,15,14).join(",")) errors.push(["vika_scarf_covers_mouth",pxAt(vikaSum,15,14),pxAt(vikaWin,15,14)]);
+      if(pxAt(vikaSum,15,16).join(",")===pxAt(vikaWin,15,16).join(",")) errors.push(["vika_scarf_missing_on_neck",pxAt(vikaWin,15,16)]);
       return errors;
     }""")
     page.locator("canvas").screenshot(path=OUT / "audi.png")

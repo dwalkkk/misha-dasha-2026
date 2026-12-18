@@ -1,4 +1,5 @@
 """Player journeys and media checks in an isolated browser profile."""
+import re
 import threading
 from pathlib import Path
 
@@ -87,6 +88,21 @@ def check_trip(page, url):
         "closed/dasha/misha", "pass_open/dasha/misha", "dasha_in/misha",
         "driver_open_dasha_in/misha", "both_in",
     }
+    # Also verify left-facing (sideDir === 4) LHD boarding & exit: Misha uses near driver door, Dasha uses far passenger door!
+    page.evaluate("window.carFrames.clear()")
+    page.keyboard.press("KeyE")
+    page.wait_for_function("__mdState().driving")
+    page.keyboard.down("ArrowLeft")
+    page.wait_for_function("__mdState().px<1220")
+    page.keyboard.up("ArrowLeft")
+    page.keyboard.press("KeyE")
+    page.wait_for_function("!__mdState().driving && __mdState().near==='trail-car'")
+    left_frames = set(page.evaluate("[...carFrames]"))
+    assert {"far_open/dasha/misha", "dasha_in/misha", "near_open_dasha_in/misha", "both_in"}.issubset(left_frames), left_frames
+    assert left_frames.issubset({
+        "closed/dasha/misha", "pass_open/dasha/misha", "far_open/dasha/misha",
+        "dasha_in/misha", "driver_open_dasha_in/misha", "near_open_dasha_in/misha", "both_in",
+    }), f"Illegal inside+outside duplicate character frame detected: {left_frames}"
 
     # Verify click/tap-to-walk on #map-canvas is completely disabled on the open-world map (Variant 3A)
     pos_before = page.evaluate("[__mdState().px, __mdState().py]")
@@ -230,11 +246,31 @@ def check_gym(page, url):
         elif game == "kettlebell":
             page.wait_for_timeout(120)
             page.screenshot(path=OUT / "gym_kettlebell_seamless.png")
-        for _ in range(60):
-            page.wait_for_timeout(85)
-            if not page.evaluate("window.__gymActive"):
-                break
-            page.keyboard.press("Space")
+        if game == "treadmill":
+            # 1) Build initial ~18m distance at steady rhythm, then overspam to verify -8m stumble penalty!
+            for _ in range(5):
+                page.keyboard.press("Space")
+                page.wait_for_timeout(240)
+            dist_before_spam = int(re.search(r"(\d+)М", page.inner_text("#action-label")).group(1))
+            assert dist_before_spam >= 10, f"Expected initial distance >= 10m, got {dist_before_spam}"
+            for _ in range(8):
+                page.keyboard.press("Space")
+                page.wait_for_timeout(30)
+            dist_after_spam = int(re.search(r"(\d+)М", page.inner_text("#action-label")).group(1))
+            assert dist_after_spam <= max(0, dist_before_spam - 5), f"Expected -8m overspam rollback: {dist_before_spam} -> {dist_after_spam}"
+            page.wait_for_timeout(320)
+            # 2) Hold steady green/gold rhythm (~3.6 presses/sec) to complete 100m cleanly!
+            for _ in range(36):
+                if not page.evaluate("window.__gymActive"):
+                    break
+                page.keyboard.press("Space")
+                page.wait_for_timeout(265)
+        else:
+            for _ in range(60):
+                page.wait_for_timeout(85)
+                if not page.evaluate("window.__gymActive"):
+                    break
+                page.keyboard.press("Space")
         assert game in page.evaluate("JSON.parse(localStorage.md2026_story_v1).completed")
         page.wait_for_function("__mdState().camZoom < 1.15")
     page.goto(url + "?interior=gym")

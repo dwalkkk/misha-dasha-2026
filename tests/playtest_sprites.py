@@ -65,25 +65,55 @@ def check_sprites(page):
     page.locator("canvas").screenshot(path=OUT / "walk.png")
     failures += page.evaluate("""() => {
       const sheet = document.querySelector("canvas"), errors=[];
-      sheet.width=400; sheet.height=240; sheet.style.width="1600px";
+      sheet.width=400; sheet.height=320; sheet.style.width="1600px";
       const ctx=sheet.getContext("2d");
-      for (let i=0;i<12;i++){
+      const cases=[
+        [0,"both_in",true],[1,"both_in",true],[2,"both_in",true],[3,"both_in",true],
+        [4,"both_in",true],[5,"both_in",true],[6,"both_in",true],[7,"both_in",true],
+        [0,"closed",false],[0,"pass_open",false],[0,"driver_open_dasha_in",false],[0,"both_in",true],
+        [4,"far_open",false],[4,"near_open_dasha_in",false],
+      ];
+      for (let i=0;i<cases.length;i++){
+        const [dir8,doorState,people]=cases[i];
         const x=i%4*100+50, y=Math.floor(i/4)*80+64;
         ctx.save(); ctx.translate(x,y); ctx.scale(.5,.5);
-        const doorState=["closed","pass_open","driver_open_dasha_in","both_in"][i-8];
-        PixelSprites.drawCar8(ctx,0,0,2,null,i<8?i:0,{people:i<8||i===11,doorState});
+        PixelSprites.drawCar8(ctx,0,0,2,null,dir8,{people,doorState});
         ctx.restore();
-        // Each portrait has a single highlight on the hair. Count the two
-        // separately so that two copies of the same passenger fail too.
-        const data=ctx.getImageData(x-44,y-54,88,60).data;
+        const img=ctx.getImageData(x-44,y-54,88,60);
+        const data=img.data;
         const counts=[0,0];
+        let xDasha=-1, xMisha=-1;
         for(let a=0;a<data.length;a+=4) {
+          const pxIdx=a>>2, pxX=pxIdx%88;
           const rgb=data[a]*65536+data[a+1]*256+data[a+2];
-          if(rgb===0x514761) counts[0]++;
-          if(rgb===0x986047) counts[1]++;
+          if(rgb===0x514761) { counts[0]++; xDasha=pxX; }
+          if(rgb===0x986047) { counts[1]++; xMisha=pxX; }
         }
-        const both=i<8||i===11;
-        if(counts[0]!==Number(both||i===10)||counts[1]!==Number(both)) errors.push([i,counts]);
+        const isRear=(dir8===5||dir8===6||dir8===7);
+        const wantDasha=isRear?0:Number(people||doorState==="driver_open_dasha_in"||doorState==="near_open_dasha_in");
+        const wantMisha=isRear?0:Number(people);
+        if(counts[0]!==wantDasha||counts[1]!==wantMisha) errors.push(["audi_counts",i,dir8,doorState,counts,[wantDasha,wantMisha]]);
+        // In front & 3/4 approach views (dir8 = 1, 2, 3), LHD driver Misha must always sit on screen-right of Dasha
+        if(people && (dir8===1||dir8===2||dir8===3) && !(xMisha>xDasha)) errors.push(["audi_lhd_front",dir8,xDasha,xMisha]);
+      }
+      // Verify all 19 Nano Banana NPC presets render crisp opaque pixels with 0 magenta bleed
+      const npcCanvas=document.createElement("canvas");
+      npcCanvas.width=64; npcCanvas.height=64;
+      const nctx=npcCanvas.getContext("2d", {willReadFrequently:true});
+      for (const key of (PixelSprites.NPC_PRESET_KEYS||[])) {
+        for (const mode of ["summer","winter","gym"]) {
+          nctx.clearRect(0,0,64,64);
+          PixelSprites.drawNpcCharacter(nctx,key,32,58,2,0,mode,"down",{noShadow:true});
+          const nd=nctx.getImageData(0,0,64,64).data;
+          let opaque=0, pink=0;
+          for(let a=0;a<nd.length;a+=4){
+            if(nd[a+3]>128){
+              opaque++;
+              if(nd[a]>185 && nd[a+2]>175 && nd[a+1]<95) pink++;
+            }
+          }
+          if(opaque<180 || pink>0) errors.push(["npc",key,mode,opaque,pink]);
+        }
       }
       return errors;
     }""")

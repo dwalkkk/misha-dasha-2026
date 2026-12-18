@@ -1,7 +1,7 @@
 /* ==========================================================================
    minigames.js — Бесшовные активности фитнес-клуба «Астрон» прямо на канвасе
-   (0 модальных окон! 5 уникальных живых упражнений: Бит-шейкер в баре,
-   Жим лёжа, Беговая дорожка, Жим ногами 45° и Зелёная гиря)
+   (0 модальных окон! Единая гладкая 3-проходная Stardew-дуга на всех 5 упражнениях:
+   Бит-шейкер в баре, Жим лёжа, Бег 100м с удержанием темпа, Жим ногами 45° и Зелёная гиря)
    Все подписи выводятся через window.CrispText (0 fillText в буфере зала).
    ========================================================================== */
 (function () {
@@ -19,11 +19,11 @@
   }
 
   const WIDGET_ANCHORS = {
-    bar: { wx: 265, wy: 576, tagDy: -104 },
-    true_machine: { wx: 636, wy: 468, tagDy: -102 },
-    treadmill: { wx: 724, wy: 590, tagDy: -102 },
-    bench: { wx: 1196, wy: 556, tagDy: -102 },
-    kettlebell: { wx: 708, wy: 234, tagDy: -110 },
+    bar:          { wx: 265,  wy: 576, tagDy: -110 },
+    true_machine: { wx: 636,  wy: 468, tagDy: -110 },
+    treadmill:    { wx: 724,  wy: 590, tagDy: -110 },
+    bench:        { wx: 1196, wy: 556, tagDy: -110 },
+    kettlebell:   { wx: 708,  wy: 234, tagDy: -110 },
   };
 
   function create(spot) {
@@ -35,7 +35,7 @@
       y: spot ? spot.y : 0,
       wx: anch ? anch.wx : (spot ? spot.x : 0),
       wy: anch ? anch.wy : (spot ? spot.y : 0),
-      tagDy: anch ? anch.tagDy : -102,
+      tagDy: anch ? anch.tagDy : -110,
       title: (spot && spot.shortLabel) || "ПОДХОД",
       reps: 0,
       goal: id === "bar" ? 6 : (id === "treadmill" ? 100 : 5),
@@ -44,8 +44,11 @@
       speed: id === "kettlebell" ? 1.18 : 1.24,
       lift: 0,
       flash: 0,
-      pace: 0,
-      beatPhase: 0,
+      pace: id === "treadmill" ? 0.22 : 0,
+      stumbleCd: 0,
+      stumbleVisual: 0,
+      beatPhase: 0.2,
+      beatDir: 1,
       lastFeedback: "",
       feedbackTimer: 0,
       flyers: [],
@@ -65,6 +68,17 @@
     return base;
   }
 
+  function triggerTreadmillStumble(g) {
+    g.reps = Math.max(0, g.reps - 8);
+    g.stumbleCd = 0.68;
+    g.stumbleVisual = 0.36;
+    g.pace = 0.58;
+    g.lift = 0.20;
+    g.flash = -1;
+    g.lastFeedback = "СБИЛА ШАГ! -8М · НЕ СПЕШИ!";
+    g.feedbackTimer = 1.15;
+  }
+
   function update(g, dt) {
     if (!g) return;
     g.t += dt;
@@ -75,7 +89,9 @@
     }
 
     if (g.gameId === "bar") {
-      g.beatPhase = (g.beatPhase + dt * 2.4) % 1;
+      g.beatPhase += (g.beatDir || 1) * dt * 1.48;
+      if (g.beatPhase >= 1) { g.beatPhase = 1; g.beatDir = -1; }
+      if (g.beatPhase <= 0) { g.beatPhase = 0; g.beatDir = 1; }
       g.lift = Math.max(0, g.lift - dt * 2.8);
       for (let i = g.flyers.length - 1; i >= 0; i--) {
         const fl = g.flyers[i];
@@ -83,11 +99,29 @@
         if (fl.p >= 1) g.flyers.splice(i, 1);
       }
     } else if (g.gameId === "treadmill") {
-      g.pace = Math.max(0, g.pace - dt * 0.72);
-      g.lift = Math.max(0.18, Math.min(1, g.pace));
-      if (g.pace > 0.15) {
-        g.reps = Math.min(g.goal, g.reps + g.pace * 14 * dt);
+      if (g.stumbleCd > 0) g.stumbleCd = Math.max(0, g.stumbleCd - dt);
+      if (g.stumbleVisual > 0) g.stumbleVisual = Math.max(0, g.stumbleVisual - dt);
+
+      // Честная механика удержания темпа (2Б): плавный спад -0.56/сек -> оптимальный ритм ~3.3-3.8 нажатия/сек
+      g.pace = Math.max(0, g.pace - dt * 0.56);
+      if (g.pace > 0.82 && g.stumbleCd <= 0) {
+        triggerTreadmillStumble(g);
       }
+
+      let speedMps = 0;
+      if (g.stumbleVisual > 0) {
+        speedMps = 0;
+      } else if (g.pace >= 0.48 && g.pace <= 0.68) {
+        speedMps = 24.0; // Золотой идеальный ритм (~4.5 сек на 100м)
+      } else if (g.pace >= 0.36 && g.pace <= 0.78) {
+        speedMps = 20.5; // Уверенный зелёный темп
+      } else if (g.pace > 0.78 && g.pace <= 0.82) {
+        speedMps = 13.0; // На грани срыва шага
+      } else if (g.pace >= 0.10) {
+        speedMps = g.pace * 4.2; // Сине-серая медленная зона: дистанция почти не растёт
+      }
+      g.reps = Math.min(g.goal, g.reps + speedMps * dt);
+      g.lift = g.stumbleVisual > 0 ? 0.15 : Math.max(0.16, Math.min(1, g.pace * 1.18));
     } else {
       g.cursor += g.dir * g.speed * dt;
       if (g.cursor >= 1) { g.cursor = 1; g.dir = -1; }
@@ -100,6 +134,8 @@
     if (!g) return { ok: false, done: false };
 
     if (g.gameId === "bar") {
+      const inBeat = g.beatPhase >= 0.22 && g.beatPhase <= 0.78;
+      const isCore = g.beatPhase >= 0.40 && g.beatPhase <= 0.60;
       if (g.reps < 3) {
         const ing = BAR_INGREDIENTS[g.reps];
         g.flyers.push({
@@ -112,22 +148,21 @@
         g.reps += 1;
         g.lift = 0.85;
         g.flash = 1;
-        g.lastFeedback = `+ ${ing.name}!`;
+        g.lastFeedback = isCore ? `+ ${ing.name.toUpperCase()} · В РИТМ!` : `+ ${ing.name}!`;
         g.feedbackTimer = 0.75;
         return {
           ok: true,
-          perfect: true,
+          perfect: inBeat,
           done: false,
           tone: 460 + g.reps * 70,
           colors: [ing.col, "#ffe07d", "#ffffff"],
         };
       }
-      const inBeat = Math.abs(g.beatPhase - 0.5) < 0.24;
       g.reps += 1;
       g.lift = 1;
       g.flash = 1;
-      g.lastFeedback = inBeat ? "В РИТМ!" : "ТРЯСЁМ!";
-      g.feedbackTimer = 0.65;
+      g.lastFeedback = isCore ? "ИДЕАЛЬНЫЙ ШЕЙК!" : (inBeat ? "В РИТМ!" : "ТРЯСЁМ!");
+      g.feedbackTimer = 0.68;
       return {
         ok: true,
         perfect: inBeat,
@@ -138,22 +173,58 @@
     }
 
     if (g.gameId === "treadmill") {
-      g.pace = Math.min(1, g.pace + 0.42);
-      g.reps = Math.min(g.goal, g.reps + 17);
-      g.lift = Math.max(0.55, g.pace);
-      g.flash = 1;
-      g.lastFeedback = g.reps >= 70 ? "ФИНИШНЫЙ РЫВОК!" : "ОТЛИЧНЫЙ ТЕМП!";
-      g.feedbackTimer = 0.6;
+      if (g.stumbleVisual > 0) {
+        g.feedbackTimer = Math.max(g.feedbackTimer, 0.85);
+        return {
+          ok: false,
+          stumble: false,
+          perfect: false,
+          done: false,
+          tone: 170,
+          colors: ["#ff4d4d"],
+        };
+      }
+      g.pace = Math.min(1, g.pace + (g.pace < 0.42 ? 0.22 : 0.17));
+      if (g.pace > 0.82) {
+        if (g.stumbleCd <= 0) {
+          triggerTreadmillStumble(g);
+        }
+        return {
+          ok: false,
+          stumble: true,
+          perfect: false,
+          done: false,
+          tone: 170,
+          colors: ["#ff4d4d", "#ffa8a8"],
+        };
+      }
+      const inGold = g.pace >= 0.48 && g.pace <= 0.68;
+      const inGreen = g.pace >= 0.36 && g.pace <= 0.78;
+      g.lift = Math.max(0.45, Math.min(1, g.pace * 1.2));
+      g.flash = inGreen ? 1 : 0;
+      if (inGold) {
+        g.lastFeedback = "ИДЕАЛЬНЫЙ РИТМ!";
+        g.feedbackTimer = 0.55;
+      } else if (inGreen) {
+        g.lastFeedback = g.reps >= 78 ? "ФИНИШНЫЙ РЫВОК!" : "ОТЛИЧНЫЙ ТЕМП!";
+        g.feedbackTimer = 0.55;
+      } else if (g.pace > 0.78) {
+        g.lastFeedback = "ОСТОРОЖНО, НЕ СПЕШИ!";
+        g.feedbackTimer = 0.50;
+      } else {
+        g.lastFeedback = "УСКОРЬСЯ!";
+        g.feedbackTimer = 0.45;
+      }
       return {
         ok: true,
-        perfect: g.pace > 0.75,
+        perfect: inGold,
         done: g.reps >= g.goal,
-        tone: 440 + Math.round(g.reps * 2.2),
-        colors: ["#38d9a9", "#74c0fc", "#ffe07d"],
+        tone: (inGold ? 510 : 430) + Math.round(g.reps * 1.8),
+        colors: inGold ? ["#ffe066", "#38d9a9", "#ffffff"] : ["#38d9a9", "#74c0fc", "#ffe07d"],
       };
     }
 
-    // Жим лёжа, Жим ногами 45°, Зелёная гиря — точный ритм в зелёно-золотой зоне
+    // Жим лёжа, Жим ногами 45°, Зелёная гиря — точный ритм в цветной и золотой зоне дуги
     const inZone = g.cursor >= 0.22 && g.cursor <= 0.78;
     const isPerfect = g.cursor >= 0.40 && g.cursor <= 0.60;
     if (inZone) {
@@ -170,12 +241,12 @@
         tone: (isPerfect ? 520 : 440) + g.reps * 52,
         colors: g.gameId === "kettlebell"
           ? ["#98eb49", "#ffe07d", "#ffffff"]
-          : (g.gameId === "true_machine" ? ["#38d9a9", "#ffe07d", "#ff6b8b"] : ["#ffe07d", "#7be088", "#ff6b8b"]),
+          : (g.gameId === "true_machine" ? ["#38d9a9", "#ffe07d", "#74f2ce"] : ["#ff922b", "#ffe07d", "#ffffff"]),
       };
     }
     g.lift = 0.3;
     g.flash = -1;
-    g.lastFeedback = "ЛОВИ ЗЕЛЁНУЮ ЗОНУ";
+    g.lastFeedback = "ЛОВИ ЦЕНТР ДУГИ";
     g.feedbackTimer = 0.65;
     return {
       ok: false,
@@ -198,11 +269,106 @@
     }
   }
 
+  // Единый переиспользуемый 3-проходный рендерер гладкой Stardew-дуги (Вариант 3А: 0 чёрных швов!)
+  function drawStardewArc(ctx, opts) {
+    const cx = opts.cx;
+    const ay = opts.ay;
+    const rx = opts.rx || 40;
+    const ry = opts.ry || 14;
+    const outCol = "#161926";
+
+    // Проход 1: сплошной тёмный силуэт-основание дуги со скруглёнными торцами
+    px(ctx, cx - rx - 2, ay - 2, 1, 5, outCol);
+    px(ctx, cx - rx - 1, ay - 3, 1, 7, outCol);
+    px(ctx, cx + rx + 1, ay - 3, 1, 7, outCol);
+    px(ctx, cx + rx + 2, ay - 2, 1, 5, outCol);
+    for (let dx = -rx; dx <= rx; dx++) {
+      const nx = dx / rx;
+      const dy = -Math.round(Math.sqrt(Math.max(0, 1 - nx * nx)) * ry);
+      px(ctx, cx + dx, ay + dy - 4, 1, 9, outCol);
+    }
+
+    // Проход 2: непрерывная пиксельная цветная полоса зон с верхним 1px-бликом, нижним скосом и засечками
+    const zoneFn = opts.zoneColor;
+    for (let dx = -rx; dx <= rx; dx++) {
+      const nx = dx / rx;
+      const dy = -Math.round(Math.sqrt(Math.max(0, 1 - nx * nx)) * ry);
+      const py = ay + dy;
+      const u = Math.acos(Math.max(-1, Math.min(1, -nx))) / Math.PI;
+      const pal = zoneFn(u);
+      px(ctx, cx + dx, py - 2, 1, 1, pal[0]);
+      px(ctx, cx + dx, py - 1, 1, 3, pal[1]);
+      px(ctx, cx + dx, py + 2, 1, 1, pal[2]);
+    }
+    const ticks = opts.ticks || [];
+    for (let ti = 0; ti < ticks.length; ti++) {
+      const tk = ticks[ti];
+      const tNx = -Math.cos(tk.u * Math.PI);
+      const tx = cx + Math.round(tNx * rx);
+      const ty = ay - Math.round(Math.sqrt(Math.max(0, 1 - tNx * tNx)) * ry);
+      px(ctx, tx, ty - 2, 1, 5, "#1b2030");
+      px(ctx, tx, ty - 3, 1, 1, tk.col || "#ffe875");
+    }
+
+    // Проход 3: выразительный пиксельный курсор-указатель с контуром и живой искрой
+    const cur = Math.max(0, Math.min(1, opts.cursor || 0));
+    const cNx = -Math.cos(cur * Math.PI);
+    const mx = cx + Math.round(cNx * rx);
+    const my = ay - Math.round(Math.sqrt(Math.max(0, 1 - cNx * cNx)) * ry);
+    const cs = opts.cursorStyle || { fill: "#ffd43b", inner: "#fff3a1", spark: "#fff7b8" };
+    px(ctx, mx - 3, my - 4, 7, 9, outCol);
+    px(ctx, mx - 2, my - 5, 5, 11, outCol);
+    px(ctx, mx - 2, my - 3, 5, 7, cs.fill);
+    px(ctx, mx - 1, my - 4, 3, 9, cs.inner);
+    px(ctx, mx - 1, my - 2, 2, 3, "#ffffff");
+    if (cs.spark) {
+      const spY = my - 7 - (Math.floor((opts.t || 0) * 10) % 2);
+      px(ctx, mx - 1, spY, 2, 2, cs.spark);
+    }
+  }
+
+  const ARC_THEMES = {
+    kettlebell:   { hi: "#9ef26d", body: "#4ec23a", sh: "#2c8a24", tick: "#7be058", curFill: "#7be838", curIn: "#b8ff66", spark: "#c8ff85", pip: "#8be640" },
+    true_machine: { hi: "#8cf7dc", body: "#25b896", sh: "#177a63", tick: "#63e6be", curFill: "#28d1a8", curIn: "#96f7df", spark: "#b2ffe9", pip: "#38d9a9" },
+    bench:        { hi: "#ffc078", body: "#e86a1c", sh: "#9e3f0c", tick: "#ffa94d", curFill: "#ff8533", curIn: "#ffd099", spark: "#ffe3bf", pip: "#ff922b" },
+    bar:          { hi: "#ffb3c6", body: "#eb4678", sh: "#9e2249", tick: "#ff85a8", curFill: "#ff5c8a", curIn: "#ffc2d4", spark: "#ffd9e4", pip: "#ff6b9d" },
+  };
+
+  function drawStandardZoneArc(ctx, cx, ay, cursorVal, flashVal, theme, t) {
+    const missFlash = flashVal < -0.15;
+    const inZone = cursorVal >= 0.22 && cursorVal <= 0.78;
+    const isCore = cursorVal >= 0.40 && cursorVal <= 0.60;
+    drawStardewArc(ctx, {
+      cx,
+      ay,
+      cursor: cursorVal,
+      t,
+      ticks: [
+        { u: 0.22, col: theme.tick },
+        { u: 0.40, col: "#ffe875" },
+        { u: 0.60, col: "#ffe875" },
+        { u: 0.78, col: theme.tick },
+      ],
+      zoneColor(u) {
+        if (u >= 0.40 && u <= 0.60) return ["#fff8bd", "#f5c236", "#c48818"];
+        if (u >= 0.22 && u <= 0.78) return [theme.hi, theme.body, theme.sh];
+        if (missFlash) return ["#b84b5a", "#7a2837", "#4d1722"];
+        return ["#48536e", "#31394d", "#222838"];
+      },
+      cursorStyle: isCore
+        ? { fill: "#ffd43b", inner: "#fff3a1", spark: "#fff7b8" }
+        : (inZone
+          ? { fill: theme.curFill, inner: theme.curIn, spark: theme.spark }
+          : { fill: "#c7d2eb", inner: "#eef3ff", spark: null }),
+    });
+  }
+
   function drawWidget(ctx, g, t) {
     if (!g) return;
     const cx = Math.round(g.wx != null ? g.wx : g.x);
     const cy = Math.round(g.wy != null ? g.wy : g.y);
     const topY = Math.round(cy - 78);
+    const ay = topY + 2;
 
     if (g.gameId === "bar") {
       // Летящие пиксельные ингредиенты прямо в шейкеры Миши и Даши!
@@ -210,187 +376,98 @@
         const fl = g.flyers[i];
         const p = Math.min(1, fl.p);
         const fx = Math.round(cx + (fl.idx - 1) * 18 * (1 - p));
-        const fy = Math.round(cy - 16 - Math.sin(p * Math.PI) * 44 - p * 12);
+        const fy = Math.round(cy - 16 - Math.sin(p * Math.PI) * 34 - p * 8);
         px(ctx, fx - 4, fy - 4, 8, 8, "#1b1420");
         px(ctx, fx - 3, fy - 3, 6, 6, fl.col);
         px(ctx, fx - 2, fy - 2, 2, 2, fl.hi);
         px(ctx, fx - 1, fy - 5, 3, 2, fl.leaf);
       }
 
-      // Компактная пиксельная плашка «Бит-шейкер» прямо над барной стойкой (0 модалок!)
-      const bw = 92;
-      const bx = Math.round(cx - bw / 2);
-      const by = topY - 4;
-      px(ctx, bx - 2, by - 2, bw + 4, 24, "#12151e");
-      px(ctx, bx, by, bw, 20, "#232133");
-      px(ctx, bx, by, bw, 2, "#3c3754");
-
-      // 3 слота ингредиентов слева
+      // Клубнично-розовая/золотая Stardew-дуга ритма + 3 компактных слота ингредиентов под сводом дуги!
+      drawStandardZoneArc(ctx, cx, ay, g.beatPhase, g.flash, ARC_THEMES.bar, t);
+      const shakesDone = Math.max(0, g.reps - 3);
+      const slotGap = 12;
+      const sx0 = cx - slotGap - 4;
+      const sy0 = ay + 4;
       for (let i = 0; i < 3; i++) {
-        const ix = bx + 5 + i * 13;
-        const iy = by + 5;
+        const ix = sx0 + i * slotGap;
         const filled = g.reps > i;
-        px(ctx, ix - 1, iy - 1, 11, 11, "#12151e");
-        px(ctx, ix, iy, 9, 9, filled ? "#342d47" : "#181a26");
+        const shaken = shakesDone > i;
+        px(ctx, ix - 1, sy0 - 1, 11, 11, shaken ? "#ffe066" : "#12151e");
+        px(ctx, ix, sy0, 9, 9, shaken ? "#4d2338" : (filled ? "#2f2742" : "#1b1e2c"));
         if (filled) {
           const ing = BAR_INGREDIENTS[i];
-          px(ctx, ix + 2, iy + 2, 5, 5, ing.col);
-          px(ctx, ix + 2, iy + 2, 2, 2, ing.hi);
-          px(ctx, ix + 3, iy + 1, 3, 1, ing.leaf);
+          px(ctx, ix + 2, sy0 + 2, 5, 5, ing.col);
+          px(ctx, ix + 2, sy0 + 2, 2, 2, ing.hi);
+          px(ctx, ix + 3, sy0 + 1, 3, 1, ing.leaf);
         }
-      }
-
-      // Справа — ритм-шкала взбивания шейкера
-      const mx = bx + 46;
-      const mw = 42;
-      const my = by + 5;
-      px(ctx, mx - 1, my - 1, mw + 2, 11, "#12151e");
-      px(ctx, mx, my, mw, 9, "#171a26");
-      const shakesDone = Math.max(0, g.reps - 3);
-      const fillW = Math.round((shakesDone / 3) * mw);
-      if (fillW > 0) {
-        px(ctx, mx, my, fillW, 9, "#ff6b9d");
-        px(ctx, mx, my + 1, fillW, 3, "#ffb3d1");
-      }
-      if (g.reps >= 3) {
-        const pulseX = mx + Math.round(g.beatPhase * (mw - 4));
-        const inBeat = Math.abs(g.beatPhase - 0.5) < 0.24;
-        px(ctx, mx + Math.round(mw * 0.26), my, Math.round(mw * 0.48), 9, "rgba(255, 224, 102, 0.26)");
-        px(ctx, pulseX, my - 1, 4, 11, inBeat ? "#ffe066" : "#ffffff");
       }
       return;
     }
 
     if (g.gameId === "treadmill") {
-      // Живая панель пробежки 0..100 м прямо над дорожкой
-      const bw = 88;
-      const bh = 12;
-      const bx = Math.round(cx - bw / 2);
-      const by = topY;
-      px(ctx, bx - 2, by - 2, bw + 4, bh + 4, "#12151e");
-      px(ctx, bx, by, bw, bh, "#1a2233");
-      const ratio = Math.min(1, g.reps / g.goal);
-      const fw = Math.round(ratio * bw);
-      if (fw > 0) {
-        px(ctx, bx, by, fw, bh, "#28b88a");
-        px(ctx, bx, by + 1, fw, 4, "#74f2c4");
-      }
-      // Анимированные бегущие полоски темпа
-      const shift = Math.floor((t * (18 + g.pace * 38)) % 10);
-      for (let sx = bx + shift; sx < bx + bw - 2; sx += 10) {
-        px(ctx, sx, by + bh - 3, 4, 2, "rgba(255, 255, 255, 0.42)");
-      }
-      // Маркер финиша справа
-      px(ctx, bx + bw - 4, by, 4, bh, "#ffe066");
-      return;
-    }
-
-    if (g.gameId === "kettlebell") {
-      // Гладкая 16-битная Stardew-дуга маха лаймовой гири в 3 чистых прохода (0 внутренних чёрных швов!)
-      const rx = 40;
-      const ry = 14;
-      const ay = topY + 2;
-      const outCol = "#161926";
-
-      // Проход 1: сплошной тёмный силуэт-основание дуги со скруглёнными торцами
-      px(ctx, cx - rx - 2, ay - 2, 1, 5, outCol);
-      px(ctx, cx - rx - 1, ay - 3, 1, 7, outCol);
-      px(ctx, cx + rx + 1, ay - 3, 1, 7, outCol);
-      px(ctx, cx + rx + 2, ay - 2, 1, 5, outCol);
-      for (let dx = -rx; dx <= rx; dx++) {
-        const nx = dx / rx;
-        const dy = -Math.round(Math.sqrt(Math.max(0, 1 - nx * nx)) * ry);
-        px(ctx, cx + dx, ay + dy - 4, 1, 9, outCol);
-      }
-
-      // Проход 2: непрерывная пиксельная цветная полоса зон с верхним 1px-бликом, нижним скосом и засечками
+      // Дуга удержания темпа: сине-серый старт (0..0.36), зелёно-золотой темп (0.36..0.78), красная зона переспама (>0.82)!
+      const dispPace = g.stumbleVisual > 0 ? 0.91 : g.pace;
+      const isDanger = dispPace > 0.82 || g.stumbleVisual > 0;
+      const isWarn = !isDanger && dispPace > 0.78;
+      const isGold = !isDanger && dispPace >= 0.48 && dispPace <= 0.68;
+      const isGreen = !isDanger && dispPace >= 0.36 && dispPace <= 0.78;
       const missFlash = g.flash < -0.15;
-      for (let dx = -rx; dx <= rx; dx++) {
-        const nx = dx / rx;
-        const dy = -Math.round(Math.sqrt(Math.max(0, 1 - nx * nx)) * ry);
-        const py = ay + dy;
-        const u = Math.acos(Math.max(-1, Math.min(1, -nx))) / Math.PI;
-        let topHi;
-        let bodyCol;
-        let botShade;
-        if (u >= 0.40 && u <= 0.60) {
-          topHi = "#fff8bd";
-          bodyCol = "#f5c236";
-          botShade = "#c48818";
-        } else if (u >= 0.22 && u <= 0.78) {
-          topHi = "#9ef26d";
-          bodyCol = "#4ec23a";
-          botShade = "#2c8a24";
-        } else if (missFlash) {
-          topHi = "#b84b5a";
-          bodyCol = "#7a2837";
-          botShade = "#4d1722";
-        } else {
-          topHi = "#48536e";
-          bodyCol = "#31394d";
-          botShade = "#222838";
-        }
-        px(ctx, cx + dx, py - 2, 1, 1, topHi);
-        px(ctx, cx + dx, py - 1, 1, 3, bodyCol);
-        px(ctx, cx + dx, py + 2, 1, 1, botShade);
-      }
-      const tickMarks = [0.22, 0.40, 0.60, 0.78];
-      for (let ti = 0; ti < tickMarks.length; ti++) {
-        const uTick = tickMarks[ti];
-        const tNx = -Math.cos(uTick * Math.PI);
-        const tx = cx + Math.round(tNx * rx);
-        const ty = ay - Math.round(Math.sqrt(Math.max(0, 1 - tNx * tNx)) * ry);
-        px(ctx, tx, ty - 2, 1, 5, "#1b2030");
-        px(ctx, tx, ty - 3, 1, 1, (ti === 1 || ti === 2) ? "#ffe875" : "#7be058");
-      }
 
-      // Проход 3: выразительный пиксельный курсор-указатель с контуром и живой искрой
-      const cNx = -Math.cos(g.cursor * Math.PI);
-      const mx = cx + Math.round(cNx * rx);
-      const my = ay - Math.round(Math.sqrt(Math.max(0, 1 - cNx * cNx)) * ry);
-      const inZone = g.cursor >= 0.22 && g.cursor <= 0.78;
-      const isCore = g.cursor >= 0.40 && g.cursor <= 0.60;
-      px(ctx, mx - 3, my - 4, 7, 9, outCol);
-      px(ctx, mx - 2, my - 5, 5, 11, outCol);
-      px(ctx, mx - 2, my - 3, 5, 7, isCore ? "#ffd43b" : (inZone ? "#7be838" : "#c7d2eb"));
-      px(ctx, mx - 1, my - 4, 3, 9, isCore ? "#fff3a1" : (inZone ? "#b8ff66" : "#eef3ff"));
-      px(ctx, mx - 1, my - 2, 2, 3, "#ffffff");
-      if (inZone) {
-        const spY = my - 7 - (Math.floor(t * 10) % 2);
-        px(ctx, mx - 1, spY, 2, 2, isCore ? "#fff7b8" : "#c8ff85");
-      }
+      drawStardewArc(ctx, {
+        cx,
+        ay,
+        cursor: dispPace,
+        t,
+        ticks: [
+          { u: 0.36, col: "#69db7c" },
+          { u: 0.48, col: "#ffe875" },
+          { u: 0.68, col: "#ffe875" },
+          { u: 0.82, col: "#ff6b6b" },
+        ],
+        zoneColor(u) {
+          if (u > 0.82) return missFlash ? ["#ffc9c9", "#fa5252", "#a61e1e"] : ["#ff9aa2", "#e03131", "#961b1b"];
+          if (u > 0.78) return ["#ffd891", "#e88a25", "#9e5410"];
+          if (u >= 0.48 && u <= 0.68) return ["#fff8bd", "#f5c236", "#c48818"];
+          if (u >= 0.36) return ["#8cf7b4", "#32c26b", "#1e8546"];
+          return ["#6882a8", "#415370", "#2b384d"];
+        },
+        cursorStyle: isDanger
+          ? { fill: "#ff4d4d", inner: "#ffc9c9", spark: "#ff8787" }
+          : (isGold
+            ? { fill: "#ffd43b", inner: "#fff3a1", spark: "#fff7b8" }
+            : (isGreen
+              ? { fill: "#38d989", inner: "#b2f2bb", spark: "#d3f9d8" }
+              : (isWarn
+                ? { fill: "#ff922b", inner: "#ffd8a8", spark: "#ffe8cc" }
+                : { fill: "#a5b8d4", inner: "#e7f0ff", spark: null }))),
+      });
 
-      // 5 индикаторов повторений уютно внутри свода дуги строго между головами Миши и Даши
-      drawPipRow(ctx, cx, ay + 5, g.reps, g.goal, "#8be640");
+      // Компактная тонкая полоска дистанции 0..100м прямо под сводом дуги (0 наложений на головы!)
+      const bw = 52;
+      const bh = 5;
+      const bx = Math.round(cx - bw / 2);
+      const by = ay + 5;
+      px(ctx, bx - 1, by - 1, bw + 2, bh + 2, "#12151e");
+      px(ctx, bx, by, bw, bh, missFlash ? "#4d1a24" : "#1c2436");
+      const fw = Math.round(Math.min(1, g.reps / g.goal) * bw);
+      if (fw > 0) {
+        px(ctx, bx, by, fw, bh, missFlash ? "#ff6b6b" : "#28c794");
+        px(ctx, bx, by, fw, 1, missFlash ? "#ffc9c9" : "#8cf7d2");
+      }
+      px(ctx, bx + bw - 2, by, 2, bh, "#ffe066");
       return;
     }
 
-    // Жим лёжа и Жим ногами 45° — точная шкала усилия + индикатор повторений
-    const bw = 84;
-    const bh = 11;
-    const bx = Math.round(cx - bw / 2);
-    const by = topY;
-    px(ctx, bx - 2, by - 2, bw + 4, bh + 4, "#12151e");
-    px(ctx, bx, by, bw, bh, g.flash > 0 ? "#244d32" : (g.flash < 0 ? "#5c202a" : "#242938"));
-    const zx = bx + Math.round(bw * 0.22);
-    const zw = Math.round(bw * 0.56);
-    px(ctx, zx, by + 1, zw, bh - 2, "#2db854");
-    px(ctx, zx + 2, by + 2, zw - 4, 2, "#7cf09a");
-    // Золотой идеальный центр
-    const gx = bx + Math.round(bw * 0.40);
-    const gw = Math.round(bw * 0.20);
-    px(ctx, gx, by + 1, gw, bh - 2, "#f0b92b");
-    px(ctx, gx + 1, by + 2, gw - 2, 2, "#fff099");
-    // Бегающий маркер
-    const mx = bx + Math.round(g.cursor * (bw - 4));
-    px(ctx, mx - 1, by - 2, 6, bh + 4, "#12151e");
-    px(ctx, mx, by - 1, 4, bh + 2, "#fff8cf");
-    drawPipRow(ctx, cx, by + bh + 5, g.reps, g.goal, g.gameId === "true_machine" ? "#38d9a9" : "#ffe066");
+    // Зелёная гиря, Жим ногами 45° и Жим лёжа — единая 3-проходная Stardew-дуга + 5 пипсов внутри свода
+    const theme = ARC_THEMES[g.gameId] || ARC_THEMES.bench;
+    drawStandardZoneArc(ctx, cx, ay, g.cursor, g.flash, theme, t);
+    drawPipRow(ctx, cx, ay + 5, g.reps, g.goal, theme.pip);
   }
 
   function getTagText(g) {
     if (!g) return "";
-    if (g.feedbackTimer > 0.2 && g.lastFeedback) {
+    if (g.feedbackTimer > 0.15 && g.lastFeedback) {
       return `${g.title} · ${g.lastFeedback}`;
     }
     if (g.gameId === "bar") {
@@ -398,10 +475,12 @@
         const nextIng = BAR_INGREDIENTS[g.reps].name;
         return `БИТ-ШЕЙКЕР · ДОБАВЬ: ${nextIng.toUpperCase()} (${g.reps}/3)`;
       }
-      return `БИТ-ШЕЙКЕР · ВЗБОЛТАЙ ${g.reps - 3}/3`;
+      return `БИТ-ШЕЙКЕР · ВЗБОЛТАЙ В РИТМ ${g.reps - 3}/3`;
     }
     if (g.gameId === "treadmill") {
-      return `БЕГ · ${Math.min(g.goal, Math.floor(g.reps))}/${g.goal} М (ЖМИ БЫСТРЕЕ!)`;
+      const m = Math.min(g.goal, Math.floor(g.reps));
+      const hint = g.pace < 0.36 ? "УСКОРЬСЯ!" : (g.pace <= 0.78 ? "ДЕРЖИ РИТМ!" : "НЕ ПЕРЕЖМИ!");
+      return `БЕГ · ${m}/${g.goal} М (${hint})`;
     }
     return `${g.title} · ${g.reps}/${g.goal}`;
   }
@@ -410,7 +489,7 @@
     if (!g) return { x: 0, y: 0 };
     const cx = Math.round(g.wx != null ? g.wx : g.x);
     const cy = Math.round(g.wy != null ? g.wy : g.y);
-    return { x: cx, y: cy + (g.tagDy || -102) };
+    return { x: cx, y: cy + (g.tagDy || -110) };
   }
 
   function getPromptInfo(g, isTouch) {
@@ -420,19 +499,19 @@
       return {
         badge: shaking ? `БИТ-ШЕЙКЕР · ВЗБИВАЕМ ${g.reps - 3}/3` : `БИТ-ШЕЙКЕР · ИНГРЕДИЕНТЫ ${g.reps}/3`,
         title: isTouch
-          ? (shaking ? "Жми кнопку справа, чтобы взболтать коктейль!" : "Жми кнопку справа, чтобы добавить ингредиент")
-          : (shaking ? "Жми Пробел или кнопку, чтобы взболтать коктейль!" : "Жми Пробел или кнопку, чтобы добавить ингредиент"),
+          ? (shaking ? "Жми кнопку в золотой дуге — взбиваем!" : "Жми кнопку, чтобы добавить ингредиент")
+          : (shaking ? "Жми Пробел в золотой дуге — взбиваем!" : "Жми Пробел, чтобы добавить ингредиент"),
         actionText: shaking ? `ТРЯСТИ ${g.reps - 3}/3` : `ДОБАВИТЬ ${g.reps}/3`,
       };
     }
     if (g.gameId === "treadmill") {
       const m = Math.min(g.goal, Math.floor(g.reps));
       return {
-        badge: `БЕГОВАЯ ДОРОЖКА · ${m}/${g.goal} М`,
+        badge: `БЕГ 100М · ${m}/${g.goal} М`,
         title: isTouch
-          ? "Жми кнопку справа чаще — бежим к финишу!"
-          : "Чаще жми Пробел или кнопку — бежим к финишу!",
-        actionText: `БЕЖАТЬ ${m}М`,
+          ? "Держи стрелку в зелёной зоне, не загоняй в красную (-8м)!"
+          : "Жми ритмично: держи зелёную зону, не загоняй в красную (-8м)!",
+        actionText: `ТЕМП ${m}М`,
       };
     }
     if (g.gameId === "kettlebell") {
@@ -446,7 +525,7 @@
     }
     return {
       badge: `${g.title} · ${g.reps}/${g.goal}`,
-      title: "Лови зелёную зону. Чтобы закончить, просто отойди",
+      title: "Лови золотой центр дуги. Чтобы закончить, просто отойди",
       actionText: `ЖАТЬ ${g.reps}/${g.goal}`,
     };
   }

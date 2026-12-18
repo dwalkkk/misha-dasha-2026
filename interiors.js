@@ -2347,7 +2347,7 @@
         const mHop = L > 0.65 ? Math.round(Math.abs(Math.sin(t * 9)) * 3) : 0;
         S.drawCharacter(ctx, "misha", Math.round(748 - 8 * sc), Math.round(598 - 23 * sc) - mHop, sc, L > 0.5 ? 1 : 0, false, false, "left");
         if (L > 0.6 && S.drawPixelHeart) {
-          S.drawPixelHeart(ctx, 742, 534 + Math.round(Math.sin(t * 8) * 3), 2, "#ff4d6d", "#ffd0d9");
+          S.drawPixelHeart(ctx, 760, 536 + Math.round(Math.sin(t * 8) * 3), 2, "#ff4d6d", "#ffd0d9");
         }
         return;
       }
@@ -2436,7 +2436,7 @@
         px(ctx, mSx + 10, mSy - 6 - spOff, 4, 4, "#ffe07d");
         px(ctx, mSx - 2, mSy - 9 + spOff, 2, 4, "#fff5cc");
         if (L > 0.5 && S.drawPixelHeart) {
-          S.drawPixelHeart(ctx, 259, 520 + Math.round(Math.sin(t * 8) * 3), 2, "#ff4d6d", "#ffd0d9");
+          S.drawPixelHeart(ctx, 259, 522 + Math.round(Math.sin(t * 8) * 2), 2, "#ff4d6d", "#ffd0d9");
         }
       }
     },

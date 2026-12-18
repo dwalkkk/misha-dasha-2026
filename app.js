@@ -3302,13 +3302,14 @@
     return { x: curX, y: curY };
   }
 
-  function pickCarExitSpot(carX, carY) {
+  function pickCarExitSpot(carX, carY, sideDir) {
     const TW = window.TrailWorld;
     const minX = 115, maxX = (TW ? TW.W : 3840) - 115;
     const minY = 125, maxY = (TW ? TW.H : 2560) - 115;
-    const candidates = [
-      [0, 38], [0, -48], [-76, 12], [76, 12], [-56, 36], [56, 36], [0, 54], [0, -64],
-    ];
+    // Для леворульной машины при взгляде влево (sideDir === 4) пассажирская сторона Даши — сверху (cy - 48)
+    const candidates = sideDir === 4
+      ? [[0, -48], [-76, 12], [0, 38], [76, 12], [-56, -42], [-56, 36], [56, 36], [0, -64], [0, 54]]
+      : [[0, 38], [0, -48], [-76, 12], [76, 12], [-56, 36], [56, 36], [0, 54], [0, -64]];
     for (let i = 0; i < candidates.length; i++) {
       const tx = Math.max(minX, Math.min(maxX, carX + candidates[i][0]));
       const ty = Math.max(minY, Math.min(maxY, carY + candidates[i][1]));
@@ -3921,7 +3922,7 @@
       car.angle = sideAng;
       car.x = state.player.x;
       car.y = state.player.y;
-      const exitPos = pickCarExitSpot(car.x, car.y);
+      const exitPos = pickCarExitSpot(car.x, car.y, sideDir);
       if (!exitPos) {
         car.angle = oldAngle;
         car.driving = true;
@@ -5157,44 +5158,49 @@
     }
 
     if (isCarCutscene) {
-      // РЕАЛИСТИЧНАЯ КАТ-СЦЕНА AUDI RS: Миша открывает пассажирскую дверь Даше -> Даша садится -> Миша обходит капот -> садится за руль!
+      // РЕАЛИСТИЧНАЯ ЛЕВОРУЛЬНАЯ КАТ-СЦЕНА AUDI RS:
+      // - sideDir === 0 (вправо, sgn=+1): ближняя дверь (cy+22) пассажирская (Даша), дальняя (cy-22) водительская (Миша).
+      // - sideDir === 4 (влево, sgn=-1): дальняя дверь (cy-22) пассажирская (Даша), ближняя (cy+22) водительская (Миша).
       const cx = Math.round(tcar.x / 2) * 2;
       const cy = Math.round(tcar.y / 2) * 2;
       const season = TW.seasonAt(cx, cy);
-      const sgn = ac.sideDir === 4 ? -1 : 1; // +1 = смотрит вправо (капот справа, пасс. дверь спереди-снизу!)
+      const sgn = ac.sideDir === 4 ? -1 : 1;
       const wf = (Math.floor(ac.t * 10) % 4) + 1;
       let doorState = "closed";
       let suspBounce = 0;
       let drawMishaBeforeCar = false;
+      let drawDashaBeforeCar = false;
       let mDraw = null;
       let dDraw = null;
 
       if (ac.kind === "car_board") {
         if (ac.t < ac.pullDur) {
-          // Машина плавно подъезжает к паре, Миша и Даша ждут у обочины
           doorState = "closed";
-          dDraw = (c) => S.drawCharacter(c, "dasha", ac.startPX - 32, ac.startPY - 46, 2, 0, season, false, "up", { t });
-          mDraw = (c) => S.drawCharacter(c, "misha", ac.startPX, ac.startPY - 46, 2, 0, season, false, "up", { t });
-        } else {
+          drawDashaBeforeCar = ac.startPY <= cy + 2;
+          drawMishaBeforeCar = ac.startPY <= cy + 2;
+          const waitDir = ac.startPY <= cy ? "down" : "up";
+          dDraw = (c) => S.drawCharacter(c, "dasha", ac.startPX - 32, ac.startPY - 46, 2, 0, season, false, waitDir, { t });
+          mDraw = (c) => S.drawCharacter(c, "misha", ac.startPX, ac.startPY - 46, 2, 0, season, false, waitDir, { t });
+        } else if (sgn > 0) {
+          // Машина смотрит ВПРАВО: ближняя дверь = пассажирская (Даша), дальняя = водительская (Миша)
           const bt = ac.t - ac.pullDur;
-          const passDoorX = cx + sgn * 8;
+          const passDoorX = cx + 8;
           const passDoorY = cy + 22;
           if (bt < 0.52) {
-            // Шаг 1: Подходят к пассажирской двери
             const k = bt / 0.52;
             const dx = ac.startPX - 16 + (passDoorX - 18 - (ac.startPX - 16)) * k;
             const dy = ac.startPY + (passDoorY - ac.startPY) * k;
             const mx = ac.startPX + 16 + (passDoorX + 18 - (ac.startPX + 16)) * k;
             const my = ac.startPY + (passDoorY - 2 - ac.startPY) * k;
+            drawDashaBeforeCar = dy <= cy + 2;
+            drawMishaBeforeCar = my <= cy + 2;
             dDraw = (c) => S.drawCharacter(c, "dasha", dx - 16, dy - 46, 2, wf, season, false, "up", { t });
             mDraw = (c) => S.drawCharacter(c, "misha", mx - 16, my - 46, 2, wf, season, false, "up", { t });
           } else if (bt < 1.05) {
-            // Шаг 2: Миша открывает переднюю дверь Даше!
             doorState = "pass_open";
             dDraw = (c) => S.drawCharacter(c, "dasha", passDoorX - 18 - 16, passDoorY - 46, 2, 0, season, false, "right", { t });
             mDraw = (c) => S.drawCharacter(c, "misha", passDoorX + 18 - 16, passDoorY - 2 - 46, 2, 0, season, false, "left", { t });
           } else if (bt < 1.52) {
-            // Шаг 3: Даша садится в открытый кожаный салон, Миша придерживает и закрывает дверь!
             const k = (bt - 1.05) / 0.47;
             doorState = k < 0.82 ? "pass_open" : "dasha_in";
             if (k >= 0.82) suspBounce = 1;
@@ -5204,16 +5210,15 @@
             }
             mDraw = (c) => S.drawCharacter(c, "misha", passDoorX + 16 - 16, passDoorY - 4 - 46, 2, 0, season, false, "left", { t });
           } else if (bt < 2.18) {
-            // Шаг 4: Даша уже сидит внутри в окошке, а Миша реалистично обходит капот Audi на водительскую сторону!
             const k = (bt - 1.52) / 0.66;
             doorState = bt >= 2.12 ? "driver_open_dasha_in" : "dasha_in";
             let mx, my, mDir;
-            const hoodX = cx + sgn * 76;
+            const hoodX = cx + 76;
             if (k < 0.42) {
               const sk = k / 0.42;
               mx = (passDoorX + 16) + (hoodX - (passDoorX + 16)) * sk;
               my = (passDoorY - 4) + ((cy + 2) - (passDoorY - 4)) * sk;
-              mDir = sgn > 0 ? "right" : "left";
+              mDir = "right";
             } else if (k < 0.72) {
               const sk = (k - 0.42) / 0.30;
               mx = hoodX;
@@ -5222,41 +5227,126 @@
               drawMishaBeforeCar = sk > 0.4;
             } else {
               const sk = (k - 0.72) / 0.28;
-              mx = hoodX + ((cx + sgn * 8) - hoodX) * sk;
+              mx = hoodX + ((cx + 8) - hoodX) * sk;
               my = cy - 22;
-              mDir = sgn > 0 ? "left" : "right";
+              mDir = "left";
               drawMishaBeforeCar = true;
             }
             mDraw = (c) => S.drawCharacter(c, "misha", mx - 16, my - 46, 2, wf, season, false, mDir, { t });
           } else {
-            // Шаг 5: Водительская дверь с дальней стороны открыта, Миша садится за руль, фары загораются!
             const k = (bt - 2.18) / 0.37;
             doorState = k < 0.75 ? "driver_open_dasha_in" : "both_in";
             suspBounce = k >= 0.75 ? 1 : 0;
             if (k < 0.75) {
               drawMishaBeforeCar = true;
-              mDraw = (c) => S.drawCharacter(c, "misha", cx + sgn * 8 - 16, (cy - 20 + k * 8) - 46, 2, 0, season, false, "down", { t });
+              mDraw = (c) => S.drawCharacter(c, "misha", cx + 8 - 16, (cy - 20 + k * 8) - 46, 2, 0, season, false, "down", { t });
+            }
+          }
+        } else {
+          // Машина смотрит ВЛЕВО (леворульная!): дальняя дверь (cy-22) = пассажирская (Даша), ближняя (cy+22) = водительская (Миша)
+          const bt = ac.t - ac.pullDur;
+          const farDoorX = cx - 8;
+          const farDoorY = cy - 22;
+          const nearDoorX = cx - 8;
+          const nearDoorY = cy + 22;
+          const hoodX = cx - 76;
+          if (bt < 0.52) {
+            const k = bt / 0.52;
+            let dx, dy, mx, my, wDir;
+            if (ac.startPY > cy - 6) {
+              if (k < 0.56) {
+                const sk = k / 0.56;
+                dx = (ac.startPX - 16) + ((hoodX - 6) - (ac.startPX - 16)) * sk;
+                dy = ac.startPY + ((cy - 4) - ac.startPY) * sk;
+                mx = (ac.startPX + 16) + ((hoodX + 12) - (ac.startPX + 16)) * sk;
+                my = ac.startPY + ((cy + 2) - ac.startPY) * sk;
+                wDir = "left";
+              } else {
+                const sk = (k - 0.56) / 0.44;
+                dx = (hoodX - 6) + ((farDoorX - 14) - (hoodX - 6)) * sk;
+                dy = (cy - 4) + (farDoorY - (cy - 4)) * sk;
+                mx = (hoodX + 12) + ((farDoorX + 16) - (hoodX + 12)) * sk;
+                my = (cy + 2) + (farDoorY - (cy + 2)) * sk;
+                wDir = "right";
+              }
+            } else {
+              dx = (ac.startPX - 16) + ((farDoorX - 14) - (ac.startPX - 16)) * k;
+              dy = ac.startPY + (farDoorY - ac.startPY) * k;
+              mx = (ac.startPX + 16) + ((farDoorX + 16) - (ac.startPX + 16)) * k;
+              my = ac.startPY + (farDoorY - ac.startPY) * k;
+              wDir = "down";
+            }
+            drawDashaBeforeCar = dy <= cy + 2;
+            drawMishaBeforeCar = my <= cy + 2;
+            dDraw = (c) => S.drawCharacter(c, "dasha", dx - 16, dy - 46, 2, wf, season, false, wDir, { t });
+            mDraw = (c) => S.drawCharacter(c, "misha", mx - 16, my - 46, 2, wf, season, false, wDir, { t });
+          } else if (bt < 1.05) {
+            doorState = "far_open";
+            drawDashaBeforeCar = true;
+            drawMishaBeforeCar = true;
+            dDraw = (c) => S.drawCharacter(c, "dasha", farDoorX - 14 - 16, farDoorY - 46, 2, 0, season, false, "right", { t });
+            mDraw = (c) => S.drawCharacter(c, "misha", farDoorX + 16 - 16, farDoorY - 46, 2, 0, season, false, "left", { t });
+          } else if (bt < 1.52) {
+            const k = (bt - 1.05) / 0.47;
+            doorState = k < 0.82 ? "far_open" : "dasha_in";
+            if (k >= 0.82) suspBounce = 1;
+            if (k < 0.82) {
+              drawDashaBeforeCar = true;
+              const dy = farDoorY + k * 8;
+              dDraw = (c) => S.drawCharacter(c, "dasha", farDoorX - 14 + 12 * k - 16, dy - 46, 2, wf, season, false, "down", { t });
+            }
+            drawMishaBeforeCar = true;
+            mDraw = (c) => S.drawCharacter(c, "misha", farDoorX + 14 - 16, farDoorY - 46, 2, 0, season, false, "left", { t });
+          } else if (bt < 2.18) {
+            const k = (bt - 1.52) / 0.66;
+            doorState = bt >= 2.12 ? "near_open_dasha_in" : "dasha_in";
+            let mx, my, mDir;
+            if (k < 0.38) {
+              const sk = k / 0.38;
+              mx = (farDoorX + 14) + (hoodX - (farDoorX + 14)) * sk;
+              my = farDoorY + ((cy - 16) - farDoorY) * sk;
+              mDir = "left";
+            } else if (k < 0.68) {
+              const sk = (k - 0.38) / 0.30;
+              mx = hoodX;
+              my = (cy - 16) + ((cy + 16) - (cy - 16)) * sk;
+              mDir = "down";
+            } else {
+              const sk = (k - 0.68) / 0.32;
+              mx = hoodX + ((nearDoorX + 10) - hoodX) * sk;
+              my = (cy + 16) + (nearDoorY - (cy + 16)) * sk;
+              mDir = "right";
+            }
+            drawMishaBeforeCar = my <= cy + 2;
+            mDraw = (c) => S.drawCharacter(c, "misha", mx - 16, my - 46, 2, wf, season, false, mDir, { t });
+          } else {
+            const k = (bt - 2.18) / 0.37;
+            doorState = k < 0.75 ? "near_open_dasha_in" : "both_in";
+            suspBounce = k >= 0.75 ? 1 : 0;
+            if (k < 0.75) {
+              mDraw = (c) => S.drawCharacter(c, "misha", nearDoorX + 8 * (1 - k) - 16, (nearDoorY - k * 14) - 46, 2, wf, season, false, "up", { t });
             }
           }
         }
-      } else {
-        // Кат-сцена высадки: Миша выходит, обходит капот и подаёт руку Даше у пассажирской двери!
+      } else if (sgn > 0) {
+        // Кат-сцена высадки ВПРАВО: Миша выходит из дальней водительской двери, обходит капот и подаёт руку Даше у ближней пассажирской двери!
         const k = ac.t / Math.max(0.01, ac.dur);
-        const passDoorX = cx + sgn * 8;
+        const passDoorX = cx + 8;
         const passDoorY = cy + 24;
-        const hoodX = cx + sgn * 76;
+        const hoodX = cx + 76;
         if (k < 0.35) {
           doorState = k < 0.16 ? "driver_open_dasha_in" : "dasha_in";
           drawMishaBeforeCar = true;
           const sk = k / 0.35;
-          const mx = (cx + sgn * 8) + (hoodX - (cx + sgn * 8)) * sk;
-          mDraw = (c) => S.drawCharacter(c, "misha", mx - 16, cy - 22 - 46, 2, wf, season, false, sgn > 0 ? "right" : "left", { t });
+          const mx = (cx + 8) + (hoodX - (cx + 8)) * sk;
+          mDraw = (c) => S.drawCharacter(c, "misha", mx - 16, cy - 22 - 46, 2, wf, season, false, "right", { t });
         } else if (k < 0.65) {
           doorState = "dasha_in";
           const sk = (k - 0.35) / 0.30;
           const mx = hoodX + ((passDoorX + 18) - hoodX) * sk;
           const my = (cy - 10) + (passDoorY - (cy - 10)) * sk;
-          mDraw = (c) => S.drawCharacter(c, "misha", mx - 16, my - 46, 2, wf, season, false, sgn > 0 ? "left" : "right", { t });
+          drawMishaBeforeCar = my <= cy;
+          mDraw = (c) => S.drawCharacter(c, "misha", mx - 16, my - 46, 2, wf, season, false, "left", { t });
         } else {
           doorState = k < 0.90 ? "pass_open" : "closed";
           const sk = Math.min(1, (k - 0.65) / 0.30);
@@ -5264,11 +5354,81 @@
           const dx = passDoorX - 8 + (ac.endX - 16 - (passDoorX - 8)) * sk;
           const mx = passDoorX + 18 + (ac.endX + 16 - (passDoorX + 18)) * sk;
           const my = passDoorY + (ac.endY - passDoorY) * sk;
+          drawDashaBeforeCar = dy <= cy + 2;
+          drawMishaBeforeCar = my <= cy + 2;
           dDraw = (c) => S.drawCharacter(c, "dasha", dx - 16, dy - 46, 2, sk < 0.85 ? wf : 0, season, false, "down", { t });
           mDraw = (c) => S.drawCharacter(c, "misha", mx - 16, my - 46, 2, sk < 0.85 ? wf : 0, season, false, "down", { t });
         }
+      } else {
+        // Кат-сцена высадки ВЛЕВО (леворульная!): Миша первым выходит из ближней водительской двери (cy+22),
+        // обходит капот к дальней пассажирской двери (cy-22), открывает её Даше, и они вдвоём выходят!
+        const k = ac.t / Math.max(0.01, ac.dur);
+        const nearDoorX = cx - 8;
+        const nearDoorY = cy + 24;
+        const farDoorX = cx - 8;
+        const farDoorY = cy - 22;
+        const hoodX = cx - 76;
+        if (k < 0.35) {
+          doorState = k < 0.16 ? "near_open_dasha_in" : "dasha_in";
+          const sk = k / 0.35;
+          const mx = nearDoorX + (hoodX - nearDoorX) * sk;
+          const my = nearDoorY + ((cy + 10) - nearDoorY) * sk;
+          drawMishaBeforeCar = false;
+          mDraw = (c) => S.drawCharacter(c, "misha", mx - 16, my - 46, 2, wf, season, false, "left", { t });
+        } else if (k < 0.65) {
+          doorState = "dasha_in";
+          const sk = (k - 0.35) / 0.30;
+          let mx, my, mDir;
+          if (sk < 0.45) {
+            const uk = sk / 0.45;
+            mx = hoodX;
+            my = (cy + 10) + (farDoorY - (cy + 10)) * uk;
+            mDir = "up";
+          } else {
+            const uk = (sk - 0.45) / 0.55;
+            mx = hoodX + ((farDoorX + 18) - hoodX) * uk;
+            my = farDoorY;
+            mDir = "right";
+          }
+          drawMishaBeforeCar = my <= cy + 2;
+          mDraw = (c) => S.drawCharacter(c, "misha", mx - 16, my - 46, 2, wf, season, false, mDir, { t });
+        } else {
+          doorState = k < 0.88 ? "far_open" : "closed";
+          const sk = Math.min(1, (k - 0.65) / 0.32);
+          let dx, dy, mx, my, outDir;
+          if (ac.endY > cy) {
+            if (sk < 0.52) {
+              const uk = sk / 0.52;
+              dx = (farDoorX - 8) + ((hoodX - 6) - (farDoorX - 8)) * uk;
+              dy = farDoorY + ((cy + 4) - farDoorY) * uk;
+              mx = (farDoorX + 18) + ((hoodX + 12) - (farDoorX + 18)) * uk;
+              my = farDoorY + ((cy + 10) - farDoorY) * uk;
+              outDir = "left";
+            } else {
+              const uk = (sk - 0.52) / 0.48;
+              dx = (hoodX - 6) + ((ac.endX - 16) - (hoodX - 6)) * uk;
+              dy = (cy + 4) + (ac.endY - (cy + 4)) * uk;
+              mx = (hoodX + 12) + ((ac.endX + 16) - (hoodX + 12)) * uk;
+              my = (cy + 10) + (ac.endY - (cy + 10)) * uk;
+              outDir = "down";
+            }
+          } else {
+            dx = (farDoorX - 8) + ((ac.endX - 16) - (farDoorX - 8)) * sk;
+            dy = (farDoorY + 4) + (ac.endY - (farDoorY + 4)) * sk;
+            mx = (farDoorX + 18) + ((ac.endX + 16) - (farDoorX + 18)) * sk;
+            my = farDoorY + (ac.endY - farDoorY) * sk;
+            outDir = sk < 0.85 ? "up" : "down";
+          }
+          drawDashaBeforeCar = dy <= cy + 2;
+          drawMishaBeforeCar = my <= cy + 2;
+          dDraw = (c) => S.drawCharacter(c, "dasha", dx - 16, dy - 46, 2, sk < 0.85 ? wf : 0, season, false, outDir, { t });
+          mDraw = (c) => S.drawCharacter(c, "misha", mx - 16, my - 46, 2, sk < 0.85 ? wf : 0, season, false, outDir, { t });
+        }
       }
 
+      if (drawDashaBeforeCar && dDraw) {
+        actors.push({ x: cx, y: cy - 7, draw: dDraw });
+      }
       if (drawMishaBeforeCar && mDraw) {
         actors.push({ x: cx, y: cy - 6, draw: mDraw });
       }
@@ -5288,7 +5448,7 @@
       if (!drawMishaBeforeCar && mDraw) {
         actors.push({ x: cx, y: cy + 26, draw: mDraw });
       }
-      if (dDraw) {
+      if (!drawDashaBeforeCar && dDraw) {
         actors.push({ x: cx, y: cy + 28, draw: dDraw });
       }
     } else if (ac && ac.kind === "door_enter") {
@@ -8564,7 +8724,23 @@
         finishGymLive(g);
       }
     } else {
-      sqTone(res.tone || 180, 0.06, "triangle", 0.01, 130);
+      sqTone(res.tone || 180, 0.07, "triangle", 0.012, 120);
+      if (res.stumble) {
+        state.camShake = Math.max(state.camShake || 0, 4);
+        const cols = res.colors || ["#ff4d4d", "#ffa8a8"];
+        for (let i = 0; i < 8; i++) {
+          const a = (Math.PI * 2 * i) / 8;
+          state.mapSparks.push({
+            x: g.x,
+            y: g.y - 30,
+            vx: Math.cos(a) * (34 + Math.random() * 28),
+            vy: Math.sin(a) * 24 - 28,
+            col: cols[i % cols.length],
+            life: 0.45 + Math.random() * 0.2,
+            heart: false,
+          });
+        }
+      }
     }
   }
 

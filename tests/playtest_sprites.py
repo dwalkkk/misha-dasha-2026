@@ -45,15 +45,16 @@ def check_sprites(page):
       }
       return errors;
     }""")
-    # Dasha preserves her original v67 poses everywhere except the deliberately fixed
-    # back-view (up) frames in summer/autumn where 3 duplicate/glitchy frames were cleaned up.
+    # Dasha preserves her original v67 poses and playful hip-sway walk everywhere,
+    # with clean hands and 5/5 distinct back-view (up) frames across all 4 seasons.
     png = page.locator("canvas").evaluate("c => c.toDataURL().split(',')[1]")
     with Image.open(io.BytesIO(base64.b64decode(png))) as sheet:
         dasha = sheet.crop((0, 0, sheet.width, sheet.height // 2)).convert("RGBA")
-        assert hashlib.sha256(dasha.tobytes()).hexdigest() == (
-            "d310e80f7b0378a13d94f3db01dfb58a088776cf87c68ad71f41194f60d90eac"
-        ), "Dasha's expected sprite frames changed"
-        for row_idx, label in ((1, "summer"), (5, "autumn_jeans"), (7, "autumn_boots")):
+        actual_hash = hashlib.sha256(dasha.tobytes()).hexdigest()
+        assert actual_hash == (
+            "f8a760abd77a90aec4d2967c4eb02dd6f92e7d9e7f6676b37b0ca2797d78937d"
+        ), f"Dasha's expected sprite frames changed: {actual_hash}"
+        for row_idx, label in ((1, "summer"), (3, "winter"), (5, "autumn_jeans"), (7, "autumn_boots")):
             up_frames = {
                 hashlib.sha256(
                     sheet.crop(((7 + k) * 32, row_idx * 32, (8 + k) * 32, (row_idx + 1) * 32)).tobytes()

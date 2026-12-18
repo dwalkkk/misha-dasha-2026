@@ -18,12 +18,24 @@
     ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
   }
 
+  const WIDGET_ANCHORS = {
+    bar: { wx: 265, wy: 456, tagDy: -94 },
+    true_machine: { wx: 636, wy: 472, tagDy: -94 },
+    treadmill: { wx: 724, wy: 590, tagDy: -92 },
+    bench: { wx: 1196, wy: 556, tagDy: -94 },
+    kettlebell: { wx: 708, wy: 234, tagDy: -86 },
+  };
+
   function create(spot) {
     const id = (spot && spot.gameId) || "bench";
+    const anch = WIDGET_ANCHORS[id] || null;
     const base = {
       gameId: id,
       x: spot ? spot.x : 0,
       y: spot ? spot.y : 0,
+      wx: anch ? anch.wx : (spot ? spot.x : 0),
+      wy: anch ? anch.wy : (spot ? spot.y : 0),
+      tagDy: anch ? anch.tagDy : -94,
       title: (spot && spot.shortLabel) || "ПОДХОД",
       reps: 0,
       goal: id === "bar" ? 6 : (id === "treadmill" ? 100 : 5),
@@ -188,8 +200,9 @@
 
   function drawWidget(ctx, g, t) {
     if (!g) return;
-    const cx = Math.round(g.x);
-    const topY = Math.round(g.y - 78);
+    const cx = Math.round(g.wx != null ? g.wx : g.x);
+    const cy = Math.round(g.wy != null ? g.wy : g.y);
+    const topY = Math.round(cy - 78);
 
     if (g.gameId === "bar") {
       // Летящие пиксельные ингредиенты прямо в шейкеры Миши и Даши!
@@ -197,7 +210,7 @@
         const fl = g.flyers[i];
         const p = Math.min(1, fl.p);
         const fx = Math.round(cx + (fl.idx - 1) * 18 * (1 - p));
-        const fy = Math.round(g.y - 16 - Math.sin(p * Math.PI) * 44 - p * 12);
+        const fy = Math.round(cy - 16 - Math.sin(p * Math.PI) * 44 - p * 12);
         px(ctx, fx - 4, fy - 4, 8, 8, "#1b1420");
         px(ctx, fx - 3, fy - 3, 6, 6, fl.col);
         px(ctx, fx - 2, fy - 2, 2, 2, fl.hi);
@@ -338,13 +351,22 @@
     return `${g.title} · ${g.reps}/${g.goal}`;
   }
 
-  function getPromptInfo(g) {
+  function getTagPos(g) {
+    if (!g) return { x: 0, y: 0 };
+    const cx = Math.round(g.wx != null ? g.wx : g.x);
+    const cy = Math.round(g.wy != null ? g.wy : g.y);
+    return { x: cx, y: cy + (g.tagDy || -94) };
+  }
+
+  function getPromptInfo(g, isTouch) {
     if (!g) return null;
     if (g.gameId === "bar") {
       const shaking = g.reps >= 3;
       return {
         badge: shaking ? `БИТ-ШЕЙКЕР · ВЗБИВАЕМ ${g.reps - 3}/3` : `БИТ-ШЕЙКЕР · ИНГРЕДИЕНТЫ ${g.reps}/3`,
-        title: shaking ? "Жми Пробел или кнопку, чтобы взболтать коктейль!" : "Жми Пробел или кнопку, чтобы добавить ингредиент",
+        title: isTouch
+          ? (shaking ? "Жми кнопку справа, чтобы взболтать коктейль!" : "Жми кнопку справа, чтобы добавить ингредиент")
+          : (shaking ? "Жми Пробел или кнопку, чтобы взболтать коктейль!" : "Жми Пробел или кнопку, чтобы добавить ингредиент"),
         actionText: shaking ? `ТРЯСТИ ${g.reps - 3}/3` : `ДОБАВИТЬ ${g.reps}/3`,
       };
     }
@@ -352,15 +374,19 @@
       const m = Math.min(g.goal, Math.floor(g.reps));
       return {
         badge: `БЕГОВАЯ ДОРОЖКА · ${m}/${g.goal} М`,
-        title: "Чаще жми Пробел или кнопку — бежим к финишу!",
+        title: isTouch
+          ? "Жми кнопку справа чаще — бежим к финишу!"
+          : "Чаще жми Пробел или кнопку — бежим к финишу!",
         actionText: `БЕЖАТЬ ${m}М`,
       };
     }
     if (g.gameId === "kettlebell") {
       return {
         badge: `ЗЕЛЁНАЯ ГИРЯ · ${g.reps}/${g.goal}`,
-        title: "Лови гирю в золотой дуге. Отойти — стрелки",
-        actionText: `МАХ ${g.reps}/${g.goal}`,
+        title: isTouch
+          ? "Лови гирю в золотой дуге. Чтобы отойти, сделай шаг"
+          : "Лови гирю в золотой дуге. Чтобы отойти — стрелки",
+        actionText: `МАХИ ${g.reps}/${g.goal}`,
       };
     }
     return {
@@ -375,6 +401,7 @@
     update,
     hit,
     drawWidget,
+    getTagPos,
     getTagText,
     getPromptInfo,
   };

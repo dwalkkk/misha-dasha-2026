@@ -15,6 +15,8 @@ def check_trip(page, url):
     assert not page.is_visible("#btn-open-editor")
     page.click("#btn-start")
     page.wait_for_function("__mdState().dialogueOpen()")
+    page.wait_for_timeout(80)
+    assert not page.is_visible("#map-prompt"), "#map-prompt must stay hidden during prologue dialogue"
     for _ in range(8):
         if page.evaluate("__mdState().dialogueOpen()"):
             page.keyboard.press("Space")
@@ -91,8 +93,12 @@ def check_trip(page, url):
     page.reload()
     assert page.evaluate("JSON.parse(localStorage.md2026_story_v1)") == progress
     assert len(progress["snowAngels"]) >= 1, progress
+    assert "OK" not in page.inner_text("#trail-quests-list"), "Diary quest tags must be Russian (no Latin OK)"
 
-    # 3. Verify Title Screen Progress Reset ("Начать заново" with inline confirmation)
+    # 3. Verify Title Screen Progress Reset ("Начать заново" with inline confirmation) + ?story=all deep-link sync
+    page.goto(url + "?story=all")
+    page.wait_for_selector("#btn-reset-progress:visible")
+    assert "Продолжить" in page.inner_text("#btn-start")
     page.goto(url)
     page.wait_for_selector("#btn-reset-progress:visible")
     assert "Продолжить" in page.inner_text("#btn-start")
@@ -119,6 +125,8 @@ def check_gym(page, url):
         page.keyboard.press("KeyE")
         assert page.evaluate("window.__gymActive") == game
         assert page.locator("#gym-game-modal").count() == 0
+        page.wait_for_timeout(60)
+        assert not page.is_visible("#map-prompt"), f"#map-prompt must stay hidden during live gym activity {game}"
         if game == "bar":
             page.keyboard.press("Space")
             page.wait_for_timeout(120)

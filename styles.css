@@ -1168,6 +1168,11 @@ html.force-touch .lawn-btn {
   font-size: 8px;
 }
 
+/* При открытом сюжетном RPG-диалоге (пролог/кат-сцены) скрываем всплывающую карточку #map-prompt */
+body.dialogue-seq-open #map-prompt {
+  display: none !important;
+}
+
 /* 16-битный RPG-диалог с портретом */
 .rpg-dialogue {
   position: absolute;
@@ -2788,6 +2793,12 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
     width: min(460px, calc(100% - 210px));
     padding: 6px 9px;
     gap: 9px;
+  }
+  body.dialogue-seq-open #trail-bottom-nav {
+    display: none !important;
+  }
+  body.dialogue-seq-open .rpg-dialogue {
+    bottom: max(12px, env(safe-area-inset-bottom));
   }
   .rpg-speaker { font-size: 8px; }
   .rpg-text { font-size: 8px; }

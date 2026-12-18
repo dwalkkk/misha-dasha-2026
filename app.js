@@ -1972,6 +1972,7 @@
     state.speechBubble = null;
     const box = $("rpg-dialogue");
     if (box) box.classList.add("hidden");
+    if (!state.dialogueSeq) document.body.classList.remove("dialogue-seq-open");
   }
 
   function playDialogueSeq(lines, onDone) {
@@ -1980,6 +1981,7 @@
       return;
     }
     state.dialogueSeq = { lines, i: 0, onDone: onDone || null };
+    document.body.classList.add("dialogue-seq-open");
     const first = lines[0];
     showDialogue(first.who || "misha", first.text || "", {
       expr: first.expr || "happy",
@@ -2009,6 +2011,7 @@
     } else {
       const cb = seq.onDone;
       state.dialogueSeq = null;
+      document.body.classList.remove("dialogue-seq-open");
       hideDialogue();
       if (cb) cb();
     }
@@ -2119,7 +2122,7 @@
       return { hint: "Потренируйся в «Астроне» ", quest: "Потренируйся в «Астроне» " };
     }
     if (idx === 8 && !s.sep) {
-      return { hint: "Зайди в гости к Даше ", quest: "Зайди в гости к Даше " };
+      return { hint: "Заглянем к тебе домой в сентябре", quest: "Заглянем к тебе домой в сентябре" };
     }
     if (idx === 9 && s.octLamps.length < 4) {
       return {
@@ -2128,7 +2131,7 @@
       };
     }
     if (idx === 10 && !s.nov) {
-      return { hint: "Проводи Дашу до подъезда №2 ", quest: "Проводи Дашу до подъезда №2 " };
+      return { hint: "Дойти вместе до твоего подъезда №2", quest: "Дойти вместе до твоего подъезда №2" };
     }
     return null;
   }
@@ -2323,7 +2326,7 @@
       state.bus.dashaWaiting = true;
       state.bus.dashaRunX = WORLD.stopDashaX;
       state.bus.dashaRunY = 532;
-      setSpeech("Сажусь в 30-ю в Медведево! Сейчас заедем за Дашей ", 3.2, "misha", "happy");
+      setSpeech("Сажусь в 30-ю в Медведево! Сейчас за тобой заеду!", 3.2, "misha", "happy");
     } else {
       state.bus.phase = "to_medvedevo";
       state.bus.x = WORLD.stopAstronX;
@@ -2443,6 +2446,7 @@
         doorY: th.y,
         returnS: state.trail.s,
       };
+      state.nearSpot = null;
       $("app").classList.remove("on-trail");
       if (window._mapResize) window._mapResize();
       state.player.x = room.spawnX;
@@ -3241,7 +3245,7 @@
       id: "trail-car",
       kind: "trail_car",
       label: car.driving ? "НАША AUDI RS" : "AUDI RS SPORTBACK",
-      place: car.driving ? "Припарковаться и выйти вдвоём" : "Открыть дверь Даше и поехать",
+      place: car.driving ? "Припарковаться и выйти вдвоём" : "Открыть тебе дверь и поехать",
       actionText: car.driving ? "Выйти" : "Сесть",
       x: pos.x,
       y: pos.y,
@@ -3853,7 +3857,7 @@
         btn.type = "button";
         const isPinned = Boolean(state.trail.waypoint && state.trail.waypoint.id === q.id);
         btn.className = `trail-q-btn${q.done ? " is-done" : ""}${isPinned ? " is-pinned" : ""}`;
-        btn.innerHTML = `<span>${q.stepNum}. ${q.label}</span><span class="trail-q-tag">${q.done ? "OK" : q.tag}</span>`;
+        btn.innerHTML = `<span>${q.stepNum}. ${q.label}</span><span class="trail-q-tag">${q.done ? "Есть" : q.tag}</span>`;
         btn.addEventListener("click", () => {
           playSfx("click");
           pinWaypoint(q.x, q.y, q.label, q.id);
@@ -4170,7 +4174,7 @@
           // Мелкие пиксельные снежинки летят от взмахов рук и ног Миши и Даши!
           for (let s = 0; s < 3; s++) {
             const side = Math.random() < 0.5 ? -1 : 1;
-            const whoOff = Math.random() < 0.5 ? -24 : 24;
+            const whoOff = Math.random() < 0.5 ? -34 : 34;
             state.mapSparks.push({
               x: wp.x + whoOff + side * (12 + Math.random() * 16),
               y: wp.y + (Math.random() - 0.5) * 24,
@@ -4642,15 +4646,20 @@
       setSpeech(`Альбом «${mName}» открыт! Можно смотреть в любой момент`, 3.4, "dasha", "love");
     }
 
-    // Плавный живой бег малышки Бони за парой (4 направления + анимация лапок!)
+    // Плавный живой бег малышки Бони за парой (4 направления + анимация лапок, строго по сухому берегу!)
     if (state.story.bonya && !driving) {
       const bf = state.bonyaFollow;
+      const inWater = (x0, y0, pad) => Boolean(TW.isWaterAt && TW.isWaterAt(x0, y0, pad || 6));
       if (bf.x == null || bf.y == null || Math.hypot(bf.x - p.x, bf.y - p.y) > 420) {
-        bf.x = p.x - 36;
+        bf.x = inWater(p.x - 36, p.y + 8, 8) ? p.x + 28 : p.x - 36;
         bf.y = p.y + 8;
       }
-      const offX = p.dir === "left" ? 36 : (p.dir === "right" ? -36 : -26);
+      let offX = p.dir === "left" ? 36 : (p.dir === "right" ? -36 : -26);
       const offY = p.dir === "up" ? 28 : (p.dir === "down" ? -18 : 8);
+      if (inWater(p.x + offX, p.y + offY, 10)) {
+        if (!inWater(p.x - offX, p.y + offY, 10)) offX = -offX;
+        else offX = 0;
+      }
       const tx = p.x + offX;
       const ty = p.y + offY;
       const bdx = tx - bf.x;
@@ -4659,8 +4668,18 @@
       if (bdist > 6) {
         const bSpd = Math.min(265, Math.max(90, bdist * 4.2));
         const step = Math.min(bdist, bSpd * dt);
-        bf.x += (bdx / bdist) * step;
-        bf.y += (bdy / bdist) * step;
+        const nx = bf.x + (bdx / bdist) * step;
+        const ny = bf.y + (bdy / bdist) * step;
+        if (!inWater(nx, ny, 6)) {
+          bf.x = nx;
+          bf.y = ny;
+        } else if (!inWater(p.x, ny, 6)) {
+          bf.x += (p.x - bf.x) * Math.min(1, dt * 8);
+          bf.y = ny;
+        } else {
+          bf.x += (p.x - bf.x) * Math.min(1, dt * 10);
+          bf.y += (p.y - bf.y) * Math.min(1, dt * 10);
+        }
         bf.moving = true;
         bf.phase += dt * (10 + Math.min(8, bSpd * 0.03));
         bf.dir = Math.abs(bdy) > Math.abs(bdx) * 1.15
@@ -4967,8 +4986,8 @@
         draw: (c) => {
           if (wp.kind === "snow_angels") {
             if (S.drawSnowAngelCharacter) {
-              S.drawSnowAngelCharacter(c, "dasha", bx - 24, by, 2, t);
-              S.drawSnowAngelCharacter(c, "misha", bx + 24, by, 2, t);
+              S.drawSnowAngelCharacter(c, "dasha", bx - 34, by, 2, t);
+              S.drawSnowAngelCharacter(c, "misha", bx + 34, by, 2, t);
             }
             S.drawPixelHeart(c, bx - 6, by - 46 + Math.round(Math.sin(t * 4.5) * 2), 2, "#ff4d6d", "#ffd0d9");
           } else if (wp.kind === "lawn_sit" || wp.kind === "lawn_lie") {
@@ -5164,12 +5183,13 @@
       if (wp && !state.interior) {
         const wx = Math.round(wp.x / 2) * 2;
         const wy = Math.round(wp.y / 2) * 2 - (wp.kind === "lawn_lie" || wp.kind === "snow_angels" ? 42 : 54);
-        const dxLbl = wp.kind === "snow_angels" ? 24 : 20;
+        const dxLbl = wp.kind === "snow_angels" ? 34 : 20;
         CrispText.label(wx - dxLbl, wy, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
         CrispText.label(wx + dxLbl, wy, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
       } else {
         const dir = p.dir || "down";
-        const wx = Math.round(p.x / 2) * 2;
+        const bShift = getCoupleBankShift(p.x, p.y, dir);
+        const wx = Math.round((p.x + bShift) / 2) * 2;
         const wy = Math.round(p.y / 2) * 2 - 56;
         if (dir === "left" || dir === "right") {
           const lead = dir === "right" ? 1 : -1;
@@ -5384,7 +5404,7 @@
       {
         kind: "bus_to_astron",
         label: "МАРШРУТКА №30 ",
-        place: "Остановка «Медведево» → к Даше → в «Астрон»",
+        place: "Остановка «Медведево» → к тебе → в «Астрон»",
         x: WORLD.stopMedvedevoX,
         y: 540,
         doorX: WORLD.stopMedvedevoX,
@@ -5833,7 +5853,15 @@
         if (state.car) {
           best = carSpot;
         } else if (state.swing) {
-          best = { id: "yard_swing", kind: "swing", x: 182, y: 346, badge: " КАЧЕЛИ", title: "Жми, чтобы раскачать выше! (стрелки - слезть)", actionText: "РАСКАЧАТЬ" };
+          best = {
+            id: "yard_swing",
+            kind: "swing",
+            x: 182,
+            y: 346,
+            badge: "КАЧЕЛИ",
+            title: touchControls() ? "Жми кнопку справа, чтобы раскачать выше!" : "Жми, чтобы раскачать выше! (стрелки — слезть)",
+            actionText: "РАСКАЧАТЬ",
+          };
         } else {
           const dCar = Math.hypot(state.player.x - carSpot.x, state.player.y - carSpot.y);
           if (dCar < 62 && dCar < bestDist) {
@@ -5844,9 +5872,10 @@
       }
       if (state.gymLive) {
         const g = state.gymLive;
-        const info = (window.GymCanvasGames && window.GymCanvasGames.getPromptInfo(g)) || {
+        const isTouch = touchControls();
+        const info = (window.GymCanvasGames && window.GymCanvasGames.getPromptInfo(g, isTouch)) || {
           badge: `${g.title} · ${g.reps}/${g.goal}`,
-          title: "Жми Пробел или кнопку. Чтобы закончить, просто отойди",
+          title: isTouch ? "Жми кнопку справа! Чтобы закончить, просто отойди" : "Жми Пробел или кнопку. Чтобы закончить, просто отойди",
           actionText: `ЖАТЬ ${g.reps}/${g.goal}`,
         };
         best = {
@@ -5861,11 +5890,17 @@
       }
       state.nearSpot = best;
       if (best) {
-        prompt.classList.remove("hidden");
-        $("prompt-month").textContent = best.badge || "МЕСТО";
-        $("prompt-place").textContent = best.title || "";
-        const cta = prompt.querySelector(".prompt-cta");
-        if (cta) cta.textContent = actionHint(best.actionText || "Открыть");
+        // Во время живого упражнения в «Астроне» скрываем громоздкую карточку #map-prompt:
+        // прогресс-бар и подсказка уже нарисованы прямо над тренажёром, а справа горит кнопка действия!
+        if (state.gymLive || state.dialogueSeq) {
+          prompt.classList.add("hidden");
+        } else {
+          prompt.classList.remove("hidden");
+          $("prompt-month").textContent = best.badge || "МЕСТО";
+          $("prompt-place").textContent = best.title || "";
+          const cta = prompt.querySelector(".prompt-cta");
+          if (cta) cta.textContent = actionHint(best.actionText || "Открыть");
+        }
         actionBtn.classList.add("is-ready");
         actionLabel.textContent = best.actionText || "ДЕЙСТВИЕ";
         $("gamepad-hint").classList.add("hidden");
@@ -5889,7 +5924,7 @@
     if (window.TrailWorld) {
       const season = window.TrailWorld.seasonAt(state.player.x, state.player.y);
       $("btn-dasha-pants").classList.toggle("hidden", state.trailCar.driving || (season !== "spring" && season !== "autumn"));
-      if (state.trail.bannerActive || state.overlayActive || state.storyCutscene || state.actionCutscene) {
+      if (state.trail.bannerActive || state.overlayActive || state.storyCutscene || state.actionCutscene || state.dialogueSeq) {
         state.nearSpot = null;
         prompt.classList.add("hidden");
         if (actionBtn) actionBtn.classList.remove("is-ready");
@@ -6122,7 +6157,7 @@
           });
         }
         if (trKind === "macaron") {
-          setSpeech("Угостил Дашу малиновым макаруном с витрины - вкуснотища!", 3.6, "dasha", "love");
+          setSpeech("Угостил тебя малиновым макаруном с витрины — вкуснотища!", 3.6, "misha", "love");
         } else if (trKind === "oven") {
           setSpeech("Так тепло у кирпичной печи… пахнет прямо как в детстве!", 3.6, "misha", "happy");
         } else {
@@ -6859,6 +6894,17 @@
     ctx.restore();
   }
 
+  function getCoupleBankShift(x, y, dir) {
+    const TW = window.TrailWorld;
+    if (!TW || !TW.isWaterAt) return 0;
+    const span = (dir === "left" || dir === "right") ? 14 : 20;
+    const wetL = TW.isWaterAt(x - span, y, 6);
+    const wetR = TW.isWaterAt(x + span, y, 6);
+    if (wetL && !wetR && !TW.isWaterAt(x + span + 18, y, 4)) return 18;
+    if (wetR && !wetL && !TW.isWaterAt(x - span - 18, y, 4)) return -18;
+    return 0;
+  }
+
   function drawCoupleOnMap(ctx, t, forceIndoor) {
     const p = state.player;
     const sc = forceIndoor ? 2.4 : 2;
@@ -6869,7 +6915,8 @@
     const winter = season === "winter";
     const celebrateHop = state.celebrateTimer > 0 ? Math.round(Math.abs(Math.sin(t * 14)) * 5) * 2 : 0;
     const bob = celebrateHop;
-    const px = Math.round(p.x / 2) * 2;
+    const bankShift = forceIndoor ? 0 : getCoupleBankShift(p.x, p.y, dir);
+    const px = Math.round((p.x + bankShift) / 2) * 2;
     const py = Math.round(p.y / 2) * 2;
 
     // Во время драки с гопниками во дворе Даша стоит в безопасности у подъезда, а Миша дерётся спереди!
@@ -8759,7 +8806,7 @@
     pctx.fillRect(0, 0, pw, ph);
     pctx.translate(-camX, -camY);
 
-    room.drawBackground(pctx, t, state.player, drawCoupleReflection);
+    room.drawBackground(pctx, t, state.player, state.gymLive ? null : drawCoupleReflection);
 
     // Следы ботинок на снегу во дворе Даши
     if (state.interior.landmark === "dasha_house" && state.footprints.length) {
@@ -8899,7 +8946,10 @@
       const tagTxt = window.GymCanvasGames
         ? window.GymCanvasGames.getTagText(g)
         : `${g.title} · ${g.reps}/${g.goal}`;
-      CrispText.tag(g.x, g.y - 94, tagTxt, "#ffe07d", "#ffffff");
+      const tagPos = window.GymCanvasGames && window.GymCanvasGames.getTagPos
+        ? window.GymCanvasGames.getTagPos(g)
+        : { x: g.x, y: g.y - 94 };
+      CrispText.tag(tagPos.x, tagPos.y, tagTxt, "#ffe07d", "#ffffff");
     }
 
     if (Array.isArray(room.labels)) {
@@ -9364,7 +9414,7 @@
       {
         tag: " МАРШРУТ №30",
         name: "Сесть в 30-ю в Медведево",
-        sub: "Миша садится → подбираем Дашу → Астрон!",
+        sub: "Едем на 30-й за тобой и дальше в «Астрон»!",
         onClick: () => {
           state.player.x = WORLD.stopMedvedevoX;
           state.player.y = 530;
@@ -9374,7 +9424,7 @@
       {
         tag: " ДОМ ДАШИ ",
         name: "ул. Мира, 18 (Двор)",
-        sub: "Проводить Дашу до подъезда (бой с гопниками!)",
+        sub: "Проводить тебя до подъезда (отбиваемся от гопников!)",
         onClick: () => {
           state.player.x = 1140;
           state.player.y = 452;
@@ -11005,6 +11055,9 @@
       saveStory();
       saveTrailState();
     }
+    if (storyParam === "reset" || storyParam === "all") {
+      applyMetaUI();
+    }
     const scr = q.get("screen") || (q.get("interior") ? "map" : null);
     const mStr = q.get("month");
     const sStr = q.get("s");
@@ -11047,6 +11100,7 @@
               state.player.target = null;
               if (Number.isFinite(ix)) state.player.x = ix;
               if (Number.isFinite(iy)) state.player.y = iy;
+              updateProximitySpot();
               const canvas = $("map-canvas");
               const room = state.interior.room;
               const vw = canvas ? canvas.width : window.innerWidth;

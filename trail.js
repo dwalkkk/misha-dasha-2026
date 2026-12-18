@@ -26,7 +26,7 @@
 
   const START_POS = { x: 1160, y: 640 };
   const CAR_START = { x: 1295, y: 622 };
-  const DIARY_POS = { x: 1160, y: 706 };
+  const DIARY_POS = { x: 1160, y: 696 };
 
   const MONTH_SEASONS = [
     "winter", "winter",
@@ -125,7 +125,11 @@
 
   function midRoadY(wx) {
     const dx = wx - HALF_X;
-    return HALF_Y + 34 * Math.sin(dx / 380) + 18 * Math.sin(dx / 215) * (1 - Math.exp(-((dx / 320) * (dx / 320))));
+    if (dx >= 0) {
+      const t = 1 - Math.exp(-((dx / 240) * (dx / 240)));
+      return HALF_Y - 62 * t + 16 * Math.sin(dx / 260) * t;
+    }
+    return HALF_Y + 26 * Math.sin(dx / 380) + 14 * Math.sin(dx / 220) * (1 - Math.exp(-((dx / 320) * (dx / 320))));
   }
 
   function southRoadY(wx) {
@@ -142,10 +146,11 @@
   }
 
   function eastRoadX(wy) {
-    return 2945 + 38 * Math.sin((wy - HALF_Y) / 310) - 16 * Math.cos((wy - 640) / 340);
+    const southPull = 54 * clamp((wy - 860) / 720, 0, 1);
+    return 2955 + southPull + 24 * Math.sin((wy - HALF_Y) / 310) - 12 * Math.cos((wy - 640) / 340);
   }
 
-  // Весенний ручеёк в NE и природная заводь с кувшинками (3095, 1125)
+  // Весенний ручеёк в NE и природная заводь с кувшинками (3095, 1075)
   function brookX(wy) {
     return 3108 + 52 * Math.sin((wy - 160) / 172) - 18 * Math.cos((wy - 520) / 285);
   }
@@ -157,12 +162,12 @@
     halfH: 38,
   };
   const FOOT_BRIDGE = {
-    x: Math.round(brookX(922)),
-    y: 922,
+    x: Math.round(brookX(905)),
+    y: 905,
     halfW: 40,
     halfH: 22,
   };
-  const SPRING_POOL = { x: Math.round(brookX(1110)), y: 1125, rx: 58, ry: 34 };
+  const SPRING_POOL = { x: Math.round(brookX(1068)), y: 1075, rx: 56, ry: 32 };
 
   function bridgeAt(wx, wy) {
     if (Math.abs(wx - MAIN_BRIDGE.x) <= MAIN_BRIDGE.halfW && Math.abs(wy - MAIN_BRIDGE.y) <= MAIN_BRIDGE.halfH) {
@@ -177,7 +182,7 @@
   function waterDepthAt(wx, wy) {
     // 0 = суша, (0..1] = глубина ручья/заводи
     if (bridgeAt(wx, wy)) return 0;
-    if (wy >= 70 && wy <= 1120) {
+    if (wy >= 70 && wy <= 1072) {
       const bx = brookX(wy);
       const halfW = 19 + 5 * Math.sin(wy / 115) + (smoothNoise(wy / 65, 3.7) - 0.5) * 8;
       const dist = Math.abs(wx - bx);
@@ -225,28 +230,29 @@
 
   // Живописные изогнутые парковые и дворовые тропинки (без прямых отрезков под линейку!)
   const PARK_FOOTPATHS = [
-    // Подъезд к гимназии и уютная дорожка к зимней беседке
-    { hw: 24, pts: [[640, 560], [636, 598], [648, northRoadY(648)]] },
-    { hw: 18, pts: [[740, 892], [805, 908], [888, 895], [westRoadX(885), 885]] },
+    // Аккуратный подход точно к главным дверям гимназии (x=577) и плавный выезд к двору западной пятиэтажки
+    { hw: 20, pts: [[577, 544], [577, 588], [584, northRoadY(584)]] },
+    { hw: 22, pts: [[480, northRoadY(480)], [406, 594], [344, 542], [330, 498]] },
+    { hw: 18, pts: [[760, 842], [824, 844], [892, 840], [westRoadX(840), 840]] },
     // Подъезд к дому Даши (ул. Мира, 18) и кофейням
     { hw: 24, pts: [[580, 1176], [576, 1222], [592, midRoadY(592)]] },
     { hw: 18, pts: [[1098, 1178], [1106, 1224], [1124, midRoadY(1124)]] },
     { hw: 18, pts: [[1053, 1618], [1006, 1614], [westRoadX(1605), 1605]] },
     // Осенняя дорожка к дому Даши в сентябре и осенней беседке
     { hw: 22, pts: [[620, 1796], [608, 1885], [632, southRoadY(632)]] },
-    { hw: 18, pts: [[825, 2232], [858, 2140], [902, 2060], [928, southRoadY(928)]] },
-    // Весенняя садовая тропинка через деревянный мостик к беседке и Боне
-    { hw: 18, pts: [[eastRoadX(922), 922], [3010, 926], [FOOT_BRIDGE.x, FOOT_BRIDGE.y], [3185, 932], [3220, 992]] },
-    { hw: 17, pts: [[3220, 992], [3305, 940], [3340, 886], [3320, 760], [3268, northRoadY(3268)]] },
+    { hw: 18, pts: [[825, 2260], [898, 2248], [918, 2145], [928, southRoadY(928)]] },
+    // Весенняя садовая тропинка через деревянный мостик перед входом в беседку и дальше к Боне
+    { hw: 17, pts: [[eastRoadX(905), 905], [3010, 908], [FOOT_BRIDGE.x, FOOT_BRIDGE.y], [3156, 926], [3154, 1026], [3225, 1038]] },
+    { hw: 17, pts: [[3225, 1038], [3310, 1026], [3348, 950], [3346, 882], [3322, 760], [3268, northRoadY(3268)]] },
     { hw: 18, pts: [[2100, 548], [2138, 608], [2160, northRoadY(2160)]] },
-    // Летний парковый променад вокруг июньского пруда, пергол и сухого фонтана
+    // Летний парковый променад вокруг июньского пруда, пергол и сухого фонтана (строго севернее крыши таунхауса!)
     { hw: 20, pts: [[2250, blvdY(2250)], [2224, 2095], [2254, 2175], [2340, 2225], [2445, 2245]] },
-    { hw: 19, pts: [[2445, 2245], [2540, 2185], [2670, 2135], [2830, 2075], [3010, 2110], [3180, 2130], [3325, 2045], [3365, blvdY(3365)]] },
+    { hw: 19, pts: [[2445, 2245], [2540, 2175], [2670, 2125], [2830, 2075], [3010, 2088], [3180, 2100], [3325, 2035], [3365, blvdY(3365)]] },
     // Изогнутые входные аллеи к К&Б и Астрону
     { hw: 28, pts: [[2510, 1742], [2512, 1810], [2516, blvdY(2516)]] },
-    { hw: 28, pts: [[3360, 1700], [3364, 1785], [3362, blvdY(3362)]] },
+    { hw: 28, pts: [[3390, 1720], [3392, 1790], [3390, blvdY(3390)]] },
     // Короткая дорожка к пекарне
-    { hw: 20, pts: [[2095, 1718], [2110, 1825], [2155, blvdY(2155)]] },
+    { hw: 20, pts: [[2095, 1742], [2110, 1830], [2155, blvdY(2155)]] },
   ];
 
   // Возвращает тип дорожного покрытия в мировых координатах:
@@ -282,9 +288,9 @@
     const wob = (smoothNoise(wx / 58, wy / 58) - 0.5) * 6;
     let dRoad = 1e6;
 
-    // Северная извилистая улица (от школы через старт, цветочный и мост к Боне)
+    // Северная извилистая улица (от двора школы через старт, цветочный и мост к Боне)
     {
-      const cx = clamp(wx, 380, 3450);
+      const cx = clamp(wx, 480, 3450);
       const d = Math.hypot(wx - cx, wy - northRoadY(cx)) - 35;
       dRoad = Math.min(dRoad, d);
     }
@@ -321,7 +327,7 @@
     }
     // Уютные скруглённые разворотные пятачки в концах проспектов (чтобы нигде не было тупых «обрубков»!)
     const loops = [
-      [380, northRoadY(380), 46],
+      [330, 502, 36],
       [3450, northRoadY(3450), 46],
       [midRoadX(330), 330, 44],
       [midRoadX(2220), 2220, 44],
@@ -536,26 +542,59 @@
         const sy = (ay % T);
         if (rt === "bridge") {
           const br = bridgeAt(wx, wy) === "main" ? MAIN_BRIDGE : FOOT_BRIDGE;
-          const dyFromEdge = br.halfH - Math.abs(wy - br.y);
-          if (dyFromEdge <= 5) {
-            // Деревянные перила мостика (тёплый дуб Stardew)
-            const post = Math.abs((wx - br.x) % 24) < 5;
-            ctx.fillStyle = post ? "#472b18" : "#6e4324";
+          const isMain = br === MAIN_BRIDGE;
+          const relX = wx - br.x;
+          const relY = wy - br.y;
+          const dyFromEdge = br.halfH - Math.abs(relY);
+          const dxFromEdge = br.halfW - Math.abs(relX);
+          if (dxFromEdge <= 5) {
+            // Каменные устои моста, плавно соединяющие настил с берегом
+            const st = ((wx + wy) & 8) ? "#9c9487" : "#877f73";
+            ctx.fillStyle = dxFromEdge <= 2 ? "#595249" : st;
             ctx.fillRect(ax, ay, 2, 2);
-            if (!post && dyFromEdge <= 3) {
+          } else if (dyFromEdge <= 7) {
+            // Деревянные перила и столбики мостика (тёплый дуб Stardew с 3D-бликом)
+            const post = Math.abs(relX) >= br.halfW - 10 || Math.abs((relX + br.halfW) % 24) < 5;
+            if (post) {
+              ctx.fillStyle = dyFromEdge <= 3 ? "#8c5732" : "#4a2c18";
+              ctx.fillRect(ax, ay, 2, 2);
+            } else if (dyFromEdge <= 2) {
+              ctx.fillStyle = "#52321b";
+              ctx.fillRect(ax, ay, 2, 2);
+            } else if (dyFromEdge <= 5) {
               ctx.fillStyle = "#c98f5b";
-              ctx.fillRect(ax, ay, 2, 1);
+              ctx.fillRect(ax, ay, 2, 2);
+            } else {
+              ctx.fillStyle = "#6e4324";
+              ctx.fillRect(ax, ay, 2, 2);
             }
           } else {
-            // Дощатый настил моста с мягкой текстурой досок и гвоздиками
-            const plank = Math.floor(wx / 10);
-            const seam = (wx % 10) < 2;
-            const tones = ["#a87043", "#b87e4e", "#9c653a", "#c48a58"];
-            ctx.fillStyle = seam ? "#59351c" : tones[Math.abs(plank) % tones.length];
-            ctx.fillRect(ax, ay, 2, 2);
-            if (!seam && Math.abs(wy - br.y) > br.halfH - 9 && (wx % 10) === 4) {
-              ctx.fillStyle = "#4a2c17";
-              ctx.fillRect(ax, ay, 1, 1);
+            // Продольный дощатый настил с перевязкой досок и поперечными балками (без эффекта «штрих-кода»!)
+            const rowIdx = Math.floor((relY + br.halfH) / 8);
+            const rowSeam = ((relY + br.halfH) % 8) < 2;
+            const stagger = (rowIdx % 2) * 16;
+            const boardLen = 32;
+            const joint = ((Math.abs(relX + br.halfW + stagger)) % boardLen) < 2;
+            const isRunner = isMain && (Math.abs(Math.abs(relY) - 13) <= 5);
+            const tones = isRunner
+              ? ["#966139", "#a36b40", "#8c5832", "#ab7346"]
+              : ["#b57d4d", "#c28857", "#a87043", "#cc9362"];
+            const centerGlow = Math.abs(relX) < br.halfW * 0.42;
+            if (rowSeam || joint) {
+              ctx.fillStyle = "#59351c";
+              ctx.fillRect(ax, ay, 2, 2);
+            } else {
+              const bIdx = Math.abs(rowIdx * 3 + Math.floor((relX + br.halfW + stagger) / boardLen));
+              ctx.fillStyle = tones[bIdx % tones.length];
+              ctx.fillRect(ax, ay, 2, 2);
+              if (centerGlow && ((relY + br.halfH) % 8) === 2) {
+                ctx.fillStyle = "rgba(255, 232, 194, 0.16)";
+                ctx.fillRect(ax, ay, 2, 1);
+              }
+              if (Math.abs(relX) % 24 < 2 && Math.abs(relY) > br.halfH - 11) {
+                ctx.fillStyle = "#472916";
+                ctx.fillRect(ax, ay, 1, 1);
+              }
             }
           }
         } else if (rt === "plaza" || rt === "blvd") {
@@ -605,13 +644,12 @@
       }
     }
 
-    // 3. Аккуратные пешеходные переходы на главных скруглённых перекрёстках (строго по осям кривых улиц!)
+    // 3. Аккуратные пешеходные переходы на главных перекрёстках (каждая полоска строго внутри полотна дороги!)
     const intersections = [
       { ix: Math.round(westRoadX(640)), iy: Math.round(northRoadY(westRoadX(640))), hFn: northRoadY, vFn: westRoadX, hasN: false, hasS: true },
       { ix: Math.round(midRoadX(640)), iy: Math.round(northRoadY(midRoadX(640))), hFn: northRoadY, vFn: midRoadX, hasN: true, hasS: true },
-      { ix: Math.round(eastRoadX(640)), iy: Math.round(northRoadY(eastRoadX(640))), hFn: northRoadY, vFn: eastRoadX, hasN: false, hasS: true },
       { ix: Math.round(westRoadX(1280)), iy: Math.round(midRoadY(westRoadX(1280))), hFn: midRoadY, vFn: westRoadX, hasN: true, hasS: true },
-      { ix: Math.round(eastRoadX(1280)), iy: Math.round(midRoadY(eastRoadX(1280))), hFn: midRoadY, vFn: eastRoadX, hasN: true, hasS: true },
+      { ix: Math.round(eastRoadX(1240)), iy: Math.round(midRoadY(eastRoadX(1240))), hFn: midRoadY, vFn: eastRoadX, hasN: true, hasS: true },
       { ix: Math.round(westRoadX(1980)), iy: Math.round(southRoadY(westRoadX(1980))), hFn: southRoadY, vFn: westRoadX, hasN: true, hasS: false },
       { ix: Math.round(midRoadX(1980)), iy: Math.round(southRoadY(midRoadX(1980))), hFn: southRoadY, vFn: midRoadX, hasN: true, hasS: true },
     ];
@@ -619,13 +657,20 @@
       const { ix, iy, hFn, vFn, hasN, hasS } = it;
       if (ix + 84 < x0 || ix - 84 > x0 + cw || iy + 84 < y0 || iy - 84 > y0 + ch) return;
       const drawZebra = (zx, zy, horiz) => {
-        if (!roadTypeAt(zx, zy)) return;
+        if (roadTypeAt(zx, zy) !== "avenue") return;
         const ax = Math.round((zx - x0) / 2);
         const ay = Math.round((zy - y0) / 2);
         ctx.fillStyle = "rgba(244, 246, 250, 0.52)";
         for (let k = -10; k <= 8; k += 5) {
-          if (horiz) ctx.fillRect(ax + k, ay - 3, 3, 6);
-          else ctx.fillRect(ax - 3, ay + k, 6, 3);
+          if (horiz) {
+            const sxW = zx + k * 2;
+            if (roadTypeAt(sxW, zy - 6) !== "avenue" || roadTypeAt(sxW + 6, zy + 6) !== "avenue") continue;
+            ctx.fillRect(ax + k, ay - 3, 3, 6);
+          } else {
+            const syW = zy + k * 2;
+            if (roadTypeAt(zx - 6, syW) !== "avenue" || roadTypeAt(zx + 6, syW + 6) !== "avenue") continue;
+            ctx.fillRect(ax - 3, ay + k, 6, 3);
+          }
         }
       };
       drawZebra(ix - 56, Math.round(hFn(ix - 56)), false);
@@ -821,8 +866,8 @@
         actionText: "Войти",
         x: 640,
         y: 525,
-        doorX: 640,
-        doorY: 575,
+        doorX: 577,
+        doorY: 568,
       },
       {
         id: "b-dasha",
@@ -856,10 +901,10 @@
         label: "Наш зал",
         place: "Фитнес-клуб «Астрон»",
         actionText: "Войти",
-        x: 3360,
-        y: 1655,
-        doorX: 3360,
-        doorY: 1712,
+        x: 3390,
+        y: 1685,
+        doorX: 3390,
+        doorY: 1742,
       },
     ];
 
@@ -883,9 +928,9 @@
     });
 
     // Автобусная остановка и Маршрутка №30 рядом с залом «Астрон» (на обочине, не на проезжей части!)
-    decorItems.push({ kind: "bus_stop", x: 3605, y: 1734, s: 2.3 });
-    decorItems.push({ kind: "bus30", x: 3590, y: 1760, s: 2.3 });
-    reservedZones.push({ x: 3595, y: 1744, r: 95 });
+    decorItems.push({ kind: "bus_stop", x: 3645, y: 1742, s: 2.3 });
+    decorItems.push({ kind: "bus30", x: 3630, y: 1768, s: 2.3 });
+    reservedZones.push({ x: 3635, y: 1752, r: 95 });
 
     // 3. Сюжетные точки и живые события (проходятся в ЛЮБОМ порядке!)
     // 3a. Март (весна NE): 3 цветочка вдоль весеннего проспекта
@@ -943,15 +988,15 @@
     });
     reservedZones.push({ x: junePondX, y: junePondY, r: 155 });
 
-    // 3d. Июль (лето SE): Бульвар 75-летия Победы и ЖК «Ясная поляна» (реалистичный масштаб s=3, без наезда на дороги и К&Б!)
-    // 3 башни «Ясной поляны» позади бульвара (y ≈ 1485..1505, стоят ровно на газоне!)
+    // 3d. Июль (лето SE): Бульвар 75-летия Победы и ЖК «Ясная поляна» (полностью южнее центральной дороги, 0 перекрытий!)
     [
-      { x: 2230, y: 1500, variant: 1 },
-      { x: 2715, y: 1495, variant: 0 },
-      { x: 3175, y: 1505, variant: 2 },
+      { x: 2185, y: 1550, variant: 0 },
+      { x: 2815, y: 1570, variant: 1 },
+      { x: 3185, y: 1500, variant: 2 },
     ].forEach((tw) => {
       decorItems.push({ kind: "yasnaya_tower", x: tw.x, y: tw.y, s: 3, variant: tw.variant });
       reservedZones.push({ x: tw.x, y: tw.y - 45, r: 165 });
+      reservedZones.push({ x: tw.x + 12, y: tw.y + 32, r: 95 });
     });
 
     // Сухой пешеходный фонтан южнее бульвара
@@ -996,12 +1041,14 @@
       const by = blvdY(bx) + side;
       if (!isRoadAt(bx, by, 18) && Math.hypot(bx - 2520, by - 1705) > 190 && Math.hypot(bx - fountX, by - fountY) > 105) {
         decorItems.push({ kind: "bench", variant: bi % 2 === 0 ? "boulevard" : "stone", x: bx, y: by, s: 2.1 });
+        reservedZones.push({ x: bx, y: by, r: 46 });
       }
     });
     [2240, 2400, 2760, 3040, 3260, 3490].forEach((lx, li) => {
       const ly = blvdY(lx) + (li % 2 === 0 ? -82 : 82);
       if (!isRoadAt(lx, ly, 12) && Math.hypot(lx - 2520, ly - 1705) > 155) {
         decorItems.push({ kind: "lamp", variant: li % 3 === 0 ? "bollard" : "l_lamp", x: lx, y: ly, s: 2.1 });
+        reservedZones.push({ x: lx, y: ly, r: 36 });
       }
     });
 
@@ -1052,22 +1099,22 @@
     });
 
     // Оформление Центральной площади (4 каменных вазона, двойные фонари, мраморные скамьи)
-    [[-118, -108], [118, -108], [-118, 108], [118, 108]].forEach(([dx, dy]) => {
+    [[-126, -114], [126, -114], [-126, 114], [126, 114]].forEach(([dx, dy]) => {
       decorItems.push({ kind: "planter", x: HALF_X + dx, y: HALF_Y + dy, s: 2.2, season: seasonAt(HALF_X + dx, HALF_Y + dy) });
     });
     decorItems.push({ kind: "lamp", variant: "double", x: HALF_X - 134, y: HALF_Y - 46, s: 2.2 });
     decorItems.push({ kind: "lamp", variant: "double", x: HALF_X + 134, y: HALF_Y - 46, s: 2.2 });
-    decorItems.push({ kind: "bench", variant: "stone", x: HALF_X - 96, y: HALF_Y + 98, s: 2, withHeart: true });
-    decorItems.push({ kind: "bench", variant: "stone", x: HALF_X + 96, y: HALF_Y + 98, s: 2, withHeart: true });
+    decorItems.push({ kind: "bench", variant: "stone", x: HALF_X - 80, y: HALF_Y + 102, s: 2, withHeart: true });
+    decorItems.push({ kind: "bench", variant: "stone", x: HALF_X + 80, y: HALF_Y + 102, s: 2, withHeart: true });
 
     // 5. РАЗНООБРАЗНАЯ ГОРОДСКАЯ ЗАСТРОЙКА (реалистичный масштаб s=3: 1-й этаж выше персонажей, крупные пекарня, дома и 5-этажки!)
     const townBuildings = [
       // Зимнее Медведево (NW)
-      { kind: "midrise5", x: 350, y: 465, s: 3, style: "panel", winter: true },
+      { kind: "midrise5", x: 330, y: 465, s: 3, style: "panel", winter: true },
       { kind: "townhouse2", x: 1520, y: 485, s: 3, style: "sage", winter: true },
-      { kind: "house", x: 1410, y: 885, s: 3, roof: "blue", winter: true },
-      { kind: "midrise5", x: 1710, y: 870, s: 3, style: "slate", winter: true },
-      { kind: "gazebo", x: 740, y: 885, s: 2.6, winter: true },
+      { kind: "house", x: 1390, y: 925, s: 3, roof: "blue", winter: true },
+      { kind: "midrise5", x: 1710, y: 1050, s: 3, style: "slate", winter: true },
+      { kind: "gazebo", x: 760, y: 816, s: 2.6, winter: true },
       { kind: "kiosk", x: 1140, y: 1155, s: 3, kioskKind: "coffee" },
       { kind: "notice_board", x: 1240, y: 558, s: 2.2, winter: true },
       { kind: "year_sign", x: 1090, y: 562, s: 2.2, text: String((data && data.meta && data.meta.year) || 2026) },
@@ -1078,28 +1125,32 @@
       { kind: "midrise5", x: 3480, y: 480, s: 3, style: "brick", winter: false },
       { kind: "house", x: 2320, y: 975, s: 3, roof: "orange", winter: false },
       { kind: "gazebo", x: 3225, y: 990, s: 2.6, winter: false },
-      { kind: "townhouse2", x: 3540, y: 1115, s: 3, style: "sage", winter: false },
+      { kind: "townhouse2", x: 3540, y: 1085, s: 3, style: "sage", winter: false },
       { kind: "notice_board", x: 2050, y: 745, s: 2.2, winter: false },
 
       // Летний Бульвар (SE)
-      { kind: "kiosk", x: 2135, y: 1695, s: 3, kioskKind: "bakery" },
-      { kind: "house", x: 2090, y: 2165, s: 3, roof: "green", winter: false },
-      { kind: "townhouse2", x: 3060, y: 2305, s: 3, style: "ochre", winter: false },
+      { kind: "kiosk", x: 2135, y: 1715, s: 3, kioskKind: "bakery" },
+      { kind: "house", x: 2070, y: 2225, s: 3, roof: "green", winter: false },
+      { kind: "townhouse2", x: 3050, y: 2375, s: 3, style: "ochre", winter: false },
 
       // Осенний квартал (SW)
-      { kind: "midrise5", x: 1340, y: 1565, s: 3, style: "brick", winter: false },
+      { kind: "midrise5", x: 1355, y: 1655, s: 3, style: "brick", winter: false },
       { kind: "kiosk", x: 1095, y: 1595, s: 3, kioskKind: "coffee" },
       { kind: "townhouse2", x: 470, y: 2245, s: 3, style: "terracotta", winter: false },
       { kind: "townhouse2", x: 1560, y: 2255, s: 3, style: "ochre", winter: false },
       { kind: "gazebo", x: 825, y: 2235, s: 2.6, winter: false },
       { kind: "house", x: 1755, y: 2245, s: 3, roof: "red", winter: false },
-      { kind: "midrise5", x: 360, y: 1565, s: 3, style: "slate", winter: false },
+      { kind: "midrise5", x: 370, y: 1655, s: 3, style: "slate", winter: false },
     ];
 
     townBuildings.forEach((tb) => {
       decorItems.push(tb);
-      const r = tb.kind === "midrise5" ? 155 : (tb.kind === "townhouse2" ? 125 : 100);
+      const r = tb.kind === "midrise5" ? 160 : (tb.kind === "townhouse2" ? 130 : (tb.kind === "kiosk" ? 120 : 100));
       reservedZones.push({ x: tb.x, y: tb.y - 24, r });
+      if (tb.kind === "kiosk" || tb.kind === "house" || tb.kind === "townhouse2" || tb.kind === "midrise5") {
+        // Свободная площадка перед витриной/входом, чтобы случайные деревья не закрывали фасад!
+        reservedZones.push({ x: tb.x + 14, y: tb.y + 42, r: tb.kind === "kiosk" ? 115 : 88 });
+      }
     });
 
     // 6. Живые уличные скамейки, вазоны и фонари вдоль изгибов улиц и у деревянных мостиков
@@ -1117,19 +1168,19 @@
       { kind: "lamp", variant: "double", x: Math.round(eastRoadX(1580) + 58), y: 1580, s: 2.1 },
       { kind: "bench", variant: "classic", x: 1435, y: Math.round(northRoadY(1435) + 66), s: 2.0, withHeart: true },
       { kind: "bench", variant: "iron", x: 2660, y: Math.round(northRoadY(2660) + 68), s: 2.0, withHeart: false },
-      { kind: "bench", variant: "classic", x: 3005, y: 1090, s: 2.0, withHeart: true },
+      { kind: "bench", variant: "classic", x: SPRING_POOL.x + 86, y: SPRING_POOL.y + 34, s: 2.0, withHeart: true },
       { kind: "bench", variant: "stone", x: Math.round(westRoadX(1165) + 62), y: 1165, s: 2.0, withHeart: false },
       { kind: "bench", variant: "iron", x: 1515, y: Math.round(midRoadY(1515) + 68), s: 2.0, withHeart: true },
-      { kind: "bench", variant: "classic", x: 2445, y: Math.round(midRoadY(2445) + 68), s: 2.0, withHeart: false },
+      { kind: "bench", variant: "classic", x: 2360, y: Math.round(midRoadY(2360) + 66), s: 2.0, withHeart: false },
       { kind: "bench", variant: "classic", x: 1320, y: Math.round(southRoadY(1320) + 68), s: 2.0, withHeart: true },
       { kind: "planter", x: 878, y: Math.round(northRoadY(878) - 58), s: 2.0, season: "winter" },
       { kind: "planter", x: 2210, y: Math.round(northRoadY(2210) + 62), s: 2.0, season: "spring" },
       { kind: "planter", x: 1020, y: Math.round(southRoadY(1020) - 62), s: 2.0, season: "autumn" },
       { kind: "planter", x: 2045, y: Math.round(southRoadY(2045) - 62), s: 2.0, season: "summer" },
-      { kind: "flower_bed", x: SPRING_POOL.x - 66, y: SPRING_POOL.y + 34, s: 2.0, season: "spring" },
-      { kind: "flower_bed", x: SPRING_POOL.x + 68, y: SPRING_POOL.y - 16, s: 2.0, season: "spring" },
-      { kind: "birch", x: SPRING_POOL.x + 66, y: SPRING_POOL.y - 44, s: 3, season: "spring" },
-      { kind: "round_tree", x: SPRING_POOL.x - 74, y: SPRING_POOL.y - 36, s: 3, season: "spring" },
+      { kind: "flower_bed", x: SPRING_POOL.x - 68, y: SPRING_POOL.y + 34, s: 2.0, season: "spring" },
+      { kind: "flower_bed", x: SPRING_POOL.x + 74, y: SPRING_POOL.y - 10, s: 2.0, season: "spring" },
+      { kind: "birch", x: SPRING_POOL.x + 76, y: SPRING_POOL.y - 52, s: 3, season: "spring" },
+      { kind: "round_tree", x: SPRING_POOL.x - 76, y: SPRING_POOL.y - 38, s: 3, season: "spring" },
       // Уютная смотровая площадка на северном развороте (граница зимы и весны!)
       { kind: "bench", variant: "iron", x: Math.round(midRoadX(330) - 66), y: 316, s: 2.0, withHeart: true },
       { kind: "lamp", variant: "vintage", x: Math.round(midRoadX(330) + 64), y: 314, s: 2.0 },
@@ -1392,14 +1443,20 @@
       }
     });
 
-    // 9б. Честные коллайдеры берегов весеннего ручья и заводи (кроме проезжих деревянных мостиков!)
-    for (let wy = 135; wy <= 1075; wy += 44) {
-      if (Math.abs(wy - MAIN_BRIDGE.y) < MAIN_BRIDGE.halfH + 14) continue;
-      if (Math.abs(wy - FOOT_BRIDGE.y) < FOOT_BRIDGE.halfH + 12) continue;
-      const bx = brookX(wy);
-      addObs(bx - 16, wy - 20, bx + 16, wy + 20, "brook");
-    }
-    addObs(SPRING_POOL.x - 42, SPRING_POOL.y - 22, SPRING_POOL.x + 42, SPRING_POOL.y + 22, "pond");
+    // 9б. Честные сплошные коллайдеры берегов весеннего ручья и заводи вплотную к перилам мостиков (0 щелей воды!)
+    const addBrookSpan = (yStart, yEnd) => {
+      for (let wy = yStart; wy < yEnd; wy += 24) {
+        const y0 = wy;
+        const y1 = Math.min(yEnd, wy + 26);
+        const ym = (y0 + y1) * 0.5;
+        const bx = brookX(ym);
+        addObs(bx - 27, y0, bx + 27, y1, "brook");
+      }
+    };
+    addBrookSpan(110, MAIN_BRIDGE.y - MAIN_BRIDGE.halfH);
+    addBrookSpan(MAIN_BRIDGE.y + MAIN_BRIDGE.halfH, FOOT_BRIDGE.y - FOOT_BRIDGE.halfH);
+    addBrookSpan(FOOT_BRIDGE.y + FOOT_BRIDGE.halfH, SPRING_POOL.y - 20);
+    addObs(SPRING_POOL.x - 54, SPRING_POOL.y - 30, SPRING_POOL.x + 54, SPRING_POOL.y + 30, "pond");
 
     // 10. ДЕЛАЕМ ВЕСЬ МИР ЖИВЫМ И ИНТЕРАКТИВНЫМ: вход в «Кофе с собой», «Пекарню», «Цветы» + взаимодействие со всеми объектами!
     let wiSeq = 0;
@@ -1411,7 +1468,7 @@
         const lbl = kType === "bakery" ? "Пекарня" : (kType === "flowers" ? "Цветы" : "Кофе с собой");
         const plc = kType === "bakery"
           ? "Тёплые круассаны, синнабоны и чай"
-          : (kType === "flowers" ? "Оранжерея пионов и роз для Даши" : "Горячий раф, какао и столик у окна");
+          : (kType === "flowers" ? "Оранжерея пионов и роз для тебя" : "Горячий раф, какао и столик у окна");
         spots.push({
           id: `b-pavilion-${wiSeq}`,
           kind: "building",
@@ -1546,7 +1603,7 @@
           kind: "world_interact",
           interactKind: "flower_bed",
           label: "Клумба цветов",
-          place: "Сорвать цветочек Даше в волосы",
+          place: "Сорвать цветочек тебе в волосы",
           x: it.x,
           y: it.y,
           doorX: it.x,
@@ -1594,7 +1651,7 @@
           kind: "world_interact",
           interactKind: "bus30",
           label: "Маршрутка №30",
-          place: "Доехать до Медведево или дома Даши",
+          place: "Доехать до Медведево или к тебе домой",
           x: it.x,
           y: it.y,
           doorX: it.x - 10,

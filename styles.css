@@ -3432,6 +3432,54 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   text-shadow: 0 4px 0 #4d1924, 0 0 24px rgba(255, 224, 102, 0.55);
 }
 
+.story-overlay.is-romance {
+  background: radial-gradient(circle at 50% 44%, rgba(112, 36, 62, 0.96) 0%, rgba(36, 16, 34, 0.97) 64%, rgba(12, 8, 20, 0.99) 100%);
+  cursor: pointer;
+}
+
+.story-overlay.is-romance .story-overlay-inner {
+  padding: 28px 32px;
+  border: 4px solid #ffe082;
+  background: rgba(28, 14, 28, 0.88);
+  box-shadow: 0 8px 0 #140814, 0 0 42px rgba(255, 118, 156, 0.36);
+  animation: cozyDoorBounce 1.15s ease-in-out infinite;
+}
+
+.story-overlay-hearts {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.story-overlay-hearts .px-ui-icon {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+  animation: cozyHeartFloat 1.2s ease-in-out infinite;
+}
+
+.story-overlay-hearts .px-ui-icon:nth-child(2) {
+  width: 32px;
+  height: 32px;
+  animation-delay: 0.22s;
+}
+
+.story-overlay-hearts .px-ui-icon:nth-child(3) {
+  animation-delay: 0.44s;
+}
+
+@keyframes cozyDoorBounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes cozyHeartFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-6px) scale(1.08); }
+}
+
 .story-overlay-sub {
   margin: 14px 0 0;
   font-family: var(--font-pixel);

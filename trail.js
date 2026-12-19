@@ -756,7 +756,7 @@
   let spots = [];
   let decorItems = [];
   let obstacles = [];
-  let storyPoints = { flowers: [], octLamps: [], juneBench: null, julyBench: null, bonya: null, sepHome: null };
+  let storyPoints = { flowers: [], octLamps: [], julyBench: null, bonya: null, sepHome: null };
   let initialized = false;
 
   // Координаты 12 сундуков-месяцев по 4 открытым сезонным районам
@@ -766,7 +766,7 @@
     { x: 2420, y: 500 },  // 2 Март (Весна NE)
     { x: 2740, y: 940 },  // 3 Апрель (Весна NE)
     { x: 3340, y: 880 },  // 4 Май (Весна NE)
-    { x: 2480, y: 2240 }, // 5 Июнь (Лето SE — у пруда)
+    { x: 2480, y: 2240 }, // 5 Июнь (Лето SE — на лугу)
     { x: 2980, y: 1995 }, // 6 Июль (Лето SE — на бульваре)
     { x: 3420, y: 2010 }, // 7 Август (Лето SE — у Астрона)
     { x: 430, y: 1850 },  // 8 Сентябрь (Осень SW)
@@ -798,7 +798,7 @@
     spots = [];
     decorItems = [];
     obstacles = [];
-    storyPoints = { flowers: [], octLamps: [], juneBench: null, julyBench: null, bonya: null, sepHome: null };
+    storyPoints = { flowers: [], octLamps: [], julyBench: null, bonya: null, sepHome: null };
     const months = (data && data.months) || [];
     const reservedZones = [
       { x: START_POS.x, y: START_POS.y, r: 95 },
@@ -959,34 +959,6 @@
       radius: 66,
     });
     reservedZones.push({ x: bonyaX, y: bonyaY, r: 85 });
-
-    // 3c. Июнь (лето SE): луговой пруд 2-летия с берёзами и романтичной лавочкой
-    const junePondX = 2240;
-    const junePondY = 2245;
-    const juneBenchX = junePondX + 12;
-    const juneBenchY = junePondY + 66;
-    decorItems.push({ kind: "pond", x: junePondX, y: junePondY, s: 2.4, season: "summer" });
-    decorItems.push({ kind: "birch", x: junePondX - 108, y: junePondY + 14, s: 3, season: "summer" });
-    decorItems.push({ kind: "birch", x: junePondX + 110, y: junePondY + 12, s: 3, season: "summer" });
-    decorItems.push({ kind: "bench", variant: "iron", x: juneBenchX, y: juneBenchY, s: 2, withHeart: true });
-    decorItems.push({ kind: "flower_bed", x: junePondX - 58, y: junePondY + 64, s: 2, season: "summer" });
-    storyPoints.juneBench = { x: juneBenchX, y: juneBenchY };
-    spots.push({
-      id: "story-pond",
-      kind: "story",
-      storyId: "pond",
-      monthIdx: 5,
-      label: "Наш пруд",
-      place: "25 июня, 2 года вместе",
-      x: juneBenchX,
-      y: juneBenchY,
-      doorX: juneBenchX,
-      doorY: juneBenchY + 22,
-      s: 5000,
-      actionText: "Присесть",
-      radius: 68,
-    });
-    reservedZones.push({ x: junePondX, y: junePondY, r: 155 });
 
     // 3d. Июль (лето SE): Бульвар 75-летия Победы и ЖК «Ясная поляна» (полностью южнее центральной дороги, 0 перекрытий!)
     [
@@ -2028,7 +2000,7 @@
             y: by,
             draw: (c) => S.drawPuppy(c, bx, by, 2.8, t, { dir: bDir, moving: true, phase: t * 12 }),
           });
-        } else if (sp.storyId === "july_bench" && story && story.july === 2) {
+        } else if (sp.storyId === "july_bench" && story && story.july === 2 && (o.activeQuestId === undefined || o.activeQuestId === "q-kb")) {
           renderList.push({
             x: sp.x,
             y: sp.y - 1,
@@ -2037,16 +2009,7 @@
               S.drawPixelHeart(c, sp.x - 8, sp.y - 42 + bob, 2, "#ff4d6d", "#ffe07d");
             },
           });
-        } else if (sp.storyId === "pond" && !(story && story.pond)) {
-          renderList.push({
-            x: sp.x,
-            y: sp.y + 1,
-            draw: (c) => {
-              const bob = Math.round(Math.sin(t * 4.5) * 2);
-              S.drawPixelHeart(c, sp.x - 6, sp.y - 36 + bob, 2, "#ff5c8a", "#fff0f3");
-            },
-          });
-        } else if (sp.storyId === "sep_home" && !(story && story.sep)) {
+        } else if (sp.storyId === "sep_home" && !(story && story.sep) && (o.activeQuestId === undefined || o.activeQuestId === "q-autumn")) {
           renderList.push({
             x: sp.x,
             y: sp.y + 1,
@@ -2102,7 +2065,124 @@
     pctx.restore();
   }
 
-  /* -------------------- Подписи 1:1 (CrispText) и сезонные частицы -------------------- */
+  /* -------------------- Подписи 1:1 (CrispText), 8-направленный пиксельный компас и сезонные частицы -------------------- */
+  const COMPASS_CARD_E = [
+    "......OO.....",
+    "......OGO....",
+    "......OGGO...",
+    ".OOOOOOGGGO..",
+    ".OGGGGGGGGGO.",
+    ".OGGGGGGGGGGO",
+    ".OGGGGGGGGGO.",
+    ".OOOOOOGGGO..",
+    "......OGGO...",
+    "......OGO....",
+    "......OO.....",
+  ];
+  const COMPASS_DIAG_SE = [
+    ".OOO........",
+    "OOGO........",
+    "OGGGO.......",
+    "OOGGGO..OOOO",
+    ".OOGGGOOGGGO",
+    "..OOGGGOGGGO",
+    "...OOGGGGGGO",
+    "....OOGGGGGO",
+    "...OGGGGGGGO",
+    "...OGGGGGGGO",
+    "...OGGGGGGGO",
+    "...OOOOOOOOO",
+  ];
+  const TARGET_ARROW_DOWN = [
+    "...OOOOOO...",
+    "...OHHHGO...",
+    "...OHGGGO...",
+    ".OOOHGGGOOO.",
+    "OHHHGGGGGHGO",
+    ".OGGGGGGGGO.",
+    "..OGGGGGGO..",
+    "...OGGGGO...",
+    "....OGGO....",
+    ".....OO.....",
+  ];
+  const COMPASS_DIR8_VEC = [
+    [1, 0], [1, 1], [0, 1], [-1, 1],
+    [-1, 0], [-1, -1], [0, -1], [1, -1],
+  ];
+
+  function drawCompassArrow8(ctx, cx, cy, dir8) {
+    const u = 2;
+    const d = ((dir8 % 8) + 8) % 8;
+    const isDiag = (d & 1) === 1;
+    let gh = 0;
+    let gw = 0;
+    let sample = null;
+    if (!isDiag) {
+      // 0: E (13x11), 2: S (11x13), 4: W (13x11), 6: N (11x13)
+      const bh = COMPASS_CARD_E.length;
+      const bw = COMPASS_CARD_E[0].length;
+      if (d === 0) {
+        gw = bw; gh = bh;
+        sample = (x, y) => COMPASS_CARD_E[y][x];
+      } else if (d === 4) {
+        gw = bw; gh = bh;
+        sample = (x, y) => COMPASS_CARD_E[y][bw - 1 - x];
+      } else if (d === 2) {
+        gw = bh; gh = bw;
+        sample = (x, y) => COMPASS_CARD_E[bh - 1 - x][y];
+      } else {
+        gw = bh; gh = bw;
+        sample = (x, y) => COMPASS_CARD_E[x][bw - 1 - y];
+      }
+    } else {
+      // 1: SE, 3: SW, 5: NW, 7: NE (12x12)
+      const bs = COMPASS_DIAG_SE.length;
+      gw = bs; gh = bs;
+      if (d === 1) {
+        sample = (x, y) => COMPASS_DIAG_SE[y][x];
+      } else if (d === 3) {
+        sample = (x, y) => COMPASS_DIAG_SE[y][bs - 1 - x];
+      } else if (d === 5) {
+        sample = (x, y) => COMPASS_DIAG_SE[bs - 1 - y][bs - 1 - x];
+      } else {
+        sample = (x, y) => COMPASS_DIAG_SE[bs - 1 - y][x];
+      }
+    }
+    const ox = Math.round((cx - (gw * u) * 0.5) / u) * u;
+    const oy = Math.round((cy - (gh * u) * 0.5) / u) * u;
+    for (let y = 0; y < gh; y++) {
+      for (let x = 0; x < gw; x++) {
+        const ch = sample(x, y);
+        if (ch === ".") continue;
+        if (ch === "O") {
+          ctx.fillStyle = "#261a14";
+        } else {
+          const topCh = y > 0 ? sample(x, y - 1) : ".";
+          const leftCh = x > 0 ? sample(x - 1, y) : ".";
+          ctx.fillStyle = (topCh === "O" || leftCh === "O") ? "#fff7c2" : "#ffe066";
+        }
+        ctx.fillRect(ox + x * u, oy + y * u, u, u);
+      }
+    }
+  }
+
+  function drawTargetDownArrow(ctx, cx, bottomY) {
+    const u = 2;
+    const gh = TARGET_ARROW_DOWN.length;
+    const gw = TARGET_ARROW_DOWN[0].length;
+    const ox = Math.round((cx - (gw * u) * 0.5) / u) * u;
+    const oy = Math.round((bottomY - gh * u) / u) * u;
+    for (let y = 0; y < gh; y++) {
+      const row = TARGET_ARROW_DOWN[y];
+      for (let x = 0; x < gw; x++) {
+        const ch = row[x];
+        if (ch === ".") continue;
+        ctx.fillStyle = ch === "O" ? "#261a14" : (ch === "H" ? "#fff7c2" : "#ffe066");
+        ctx.fillRect(ox + x * u, oy + y * u, u, u);
+      }
+    }
+  }
+
   function drawOverlay(ctx, camX, camY, vw, vh, t, opts) {
     if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
     const o = opts || {};
@@ -2162,12 +2242,12 @@
           CT.box(boxX, by, sp.label, sp.place, isNear);
         }
       } else if (sp.kind === "story") {
+        const aq = o.activeQuestId;
         const showLbl =
           (sp.storyId === "diary" && !(story && story.diaryFound))
-          || (sp.storyId === "bonya" && !(story && story.bonya))
-          || (sp.storyId === "pond" && !(story && story.pond))
-          || (sp.storyId === "july_bench" && story && story.july === 2)
-          || (sp.storyId === "sep_home" && !(story && story.sep));
+          || (sp.storyId === "bonya" && !(story && story.bonya) && (aq === undefined || aq === "q-bonya"))
+          || (sp.storyId === "july_bench" && story && story.july === 2 && (aq === undefined || aq === "q-kb"))
+          || (sp.storyId === "sep_home" && !(story && story.sep) && (aq === undefined || aq === "q-autumn"));
         if (showLbl) {
           const ly = sp.storyId === "sep_home" ? sp.y - 164 : (sp.storyId === "diary" ? sp.y - 34 : sp.y - 44);
           putLabel(sp.x, ly, sp.label, (isNear || sp.storyId === "diary") ? "#ffe066" : "#fff5db", 12);
@@ -2177,7 +2257,7 @@
       }
     }
 
-    // Экранный компас-указатель на выбранную в Дневнике цель, если она за пределами экрана!
+    // Пиксельный 8-направленный компас за экраном (БЕЗ ctx.rotate!) + золотая прыгающая стрелка 12x10 прямо над целью на экране!
     if (o.waypoint && typeof o.waypoint.x === "number" && typeof o.waypoint.y === "number") {
       const wx = o.waypoint.x;
       const wy = o.waypoint.y;
@@ -2190,20 +2270,20 @@
         const scale = Math.min(rx / Math.max(0.001, Math.abs(Math.cos(ang))), ry / Math.max(0.001, Math.abs(Math.sin(ang))));
         const ax = Math.round((vw / 2 + Math.cos(ang) * scale) / 2) * 2;
         const ay = Math.round((vh / 2 + Math.sin(ang) * scale) / 2) * 2;
-        ctx.save();
-        ctx.translate(ax, ay);
-        ctx.rotate(ang);
-        ctx.fillStyle = "#261a14";
-        ctx.fillRect(-10, -8, 20, 16);
-        ctx.fillStyle = "#ffe066";
-        ctx.fillRect(-8, -6, 12, 12);
-        ctx.fillRect(4, -4, 4, 8);
-        ctx.fillRect(8, -2, 4, 4);
-        ctx.restore();
+        const dir8 = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8;
+        const bob = Math.round(Math.sin(t * 6.2)) * 2;
+        const bx = ax + COMPASS_DIR8_VEC[dir8][0] * bob;
+        const by = ay + COMPASS_DIR8_VEC[dir8][1] * bob;
+        drawCompassArrow8(ctx, bx, by, dir8);
         if (CT && o.waypoint.label) {
           const distM = Math.round(Math.hypot(wx - (snapCamX + vw / 2), wy - (snapCamY + vh / 2)) / 10);
-          CT.label(snapCamX + ax, snapCamY + ay + 20, `${o.waypoint.label} (${distM}м)`, { color: "#ffe066", size: 12, outline: "#261a14" });
+          CT.label(snapCamX + ax, snapCamY + ay + 22, `${o.waypoint.label} (${distM}м)`, { color: "#ffe066", size: 12, outline: "#261a14" });
         }
+      } else {
+        const tx = Math.round(sx / 2) * 2;
+        const bobY = Math.round(Math.sin(t * 6.4) * 2) * 2;
+        const ty = Math.round((wy - 36 - snapCamY) / 2) * 2 + bobY;
+        drawTargetDownArrow(ctx, tx, ty);
       }
     }
 

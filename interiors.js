@@ -3409,13 +3409,13 @@
       {
         id: "dasha_door",
         kind: "calendar",
-        shortLabel: "ПОДЪЕЗД 2 ",
+        shortLabel: "ПОДЪЕЗД №2",
         x: 463,
         y: 228,
         radius: 64,
-        badge: "ПОДЪЕЗД ДАШИ • №2 ",
-        title: "Проводил до подъезда №2! Открыть альбом 2026",
-        actionText: "АЛЬБОМ",
+        badge: "ПОДЪЕЗД ДАШИ • №2",
+        title: "Зайти с Дашей в подъезд №2 на минутку",
+        actionText: "В ПОДЪЕЗД",
       },
       {
         id: "yard_swing",

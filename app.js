@@ -246,7 +246,6 @@
       febLesson: false,
       flowers: [],
       bonya: false,
-      pond: false,
       july: 0,
       bag: [],
       aug: false,
@@ -266,7 +265,6 @@
         base.febLesson = Boolean(raw.febLesson);
         base.flowers = Array.isArray(raw.flowers) ? [...new Set(raw.flowers.filter((x) => /^fl-[123]$/.test(x)))] : [];
         base.bonya = Boolean(raw.bonya);
-        base.pond = Boolean(raw.pond);
         base.july = Number.isInteger(raw.july) && raw.july >= 0 && raw.july <= 3 ? raw.july : 0;
         base.bag = Array.isArray(raw.bag) ? raw.bag.filter((x) => typeof x === "string") : [];
         base.aug = Boolean(raw.aug);
@@ -280,13 +278,26 @@
           base.snowAngels = raw.snowAngels
             .filter((a) => a && Number.isFinite(a.x) && Number.isFinite(a.y))
             .slice(-24)
-            .map((a) => ({ x: Math.round(a.x), y: Math.round(a.y), progress: Math.max(0.2, Math.min(1, Number(a.progress) || 1)) }));
+            .map((a) => {
+              const rx = Math.round(a.x);
+              const ry = Math.round(a.y);
+              const hash = Math.abs((rx * 73856093) ^ (ry * 19349663));
+              const variant = Number.isInteger(a.variant) && a.variant >= 0 && a.variant < 5 ? a.variant : (hash % 5);
+              const mirror = (a.mirror === 0 || a.mirror === 1) ? a.mirror : ((hash >> 3) & 1);
+              return {
+                x: rx,
+                y: ry,
+                progress: Math.max(0.2, Math.min(1, Number(a.progress) || 1)),
+                variant,
+                mirror,
+              };
+            });
         }
         if (Array.isArray(raw.seenIntro)) {
           base.seenIntro = [...new Set(raw.seenIntro.filter((x) => typeof x === "string"))];
         }
         // Обратная совместимость со старыми сохранениями: если уже были открыты задания — дневник уже найден!
-        const hasLegacyProgress = base.febLesson || base.flowers.length > 0 || base.bonya || base.pond || base.july > 0 || base.aug || base.sep || base.octLamps.length > 0 || base.nov || (base.completed && base.completed.length > 0);
+        const hasLegacyProgress = base.febLesson || base.flowers.length > 0 || base.bonya || base.july > 0 || base.aug || base.sep || base.octLamps.length > 0 || base.nov || (base.completed && base.completed.length > 0);
         base.diaryFound = typeof raw.diaryFound === "boolean" ? raw.diaryFound : hasLegacyProgress;
       }
     } catch {}
@@ -393,7 +404,6 @@
       || st.febLesson
       || (Array.isArray(st.flowers) && st.flowers.length > 0)
       || st.bonya
-      || st.pond
       || st.july > 0
       || st.aug
       || st.sep
@@ -1738,12 +1748,7 @@
     }
     const season = TW.seasonAt(state.player.x, state.player.y);
     const mode = season === "winter" ? "winter" : season === "autumn" ? "autumn" : "summer";
-    let pondW = 0;
-    if (TW.storyPoints && TW.storyPoints.juneBench) {
-      const d = Math.hypot(state.player.x - TW.storyPoints.juneBench.x, state.player.y - TW.storyPoints.juneBench.y);
-      if (d < 380) pondW = Math.max(0, 1 - d / 380);
-    }
-    Sfx.updateNature(mode, 0.34, pondW, 1.0);
+    Sfx.updateNature(mode, 0.34, 0, 1.0);
   }
 
   function pxHeartsHtml(hp, maxHp) {
@@ -2698,17 +2703,65 @@
   }
 
   let storyOverlayTimer = null;
+  let storyOverlayBeatTimer = null;
   function stopStoryOverlay() {
     if (storyOverlayTimer) {
       clearTimeout(storyOverlayTimer);
       storyOverlayTimer = null;
     }
+    if (storyOverlayBeatTimer) {
+      clearTimeout(storyOverlayBeatTimer);
+      storyOverlayBeatTimer = null;
+    }
     state.overlayActive = false;
+    state.overlaySkipFn = null;
     const ov = $("story-overlay");
     if (ov) {
       ov.classList.add("hidden");
-      ov.classList.remove("is-countdown");
+      ov.classList.remove("is-countdown", "is-romance");
+      const heartsRow = ov.querySelector(".story-overlay-hearts");
+      if (heartsRow) heartsRow.remove();
     }
+  }
+
+  function playRomanceClosedDoorOverlay(onDone) {
+    stopStoryOverlay();
+    const ov = $("story-overlay");
+    const txtEl = $("story-overlay-text");
+    const subEl = $("story-overlay-sub");
+    if (!ov || !txtEl) {
+      if (onDone) onDone();
+      return;
+    }
+    let finished = false;
+    const finishNow = () => {
+      if (finished) return;
+      finished = true;
+      stopStoryOverlay();
+      if (onDone) onDone();
+    };
+    state.overlayActive = true;
+    state.overlaySkipFn = finishNow;
+    clearInputs();
+    ov.classList.remove("hidden", "is-countdown");
+    ov.classList.add("is-romance");
+    const inner = ov.querySelector(".story-overlay-inner");
+    if (inner) {
+      const heartsDiv = document.createElement("div");
+      heartsDiv.className = "story-overlay-hearts";
+      heartsDiv.innerHTML = pxIconHtml("heart") + pxIconHtml("heart") + pxIconHtml("heart");
+      inner.insertBefore(heartsDiv, inner.firstChild);
+    }
+    txtEl.textContent = "Сентябрьский вечер вдвоём · Не подглядывать!";
+    if (subEl) subEl.textContent = "... · Пробел или тап — далее";
+    Sfx.foley("whoosh", 0.10);
+    storyOverlayBeatTimer = setTimeout(() => {
+      if (finished) return;
+      txtEl.textContent = "Сентябрьский вечер вдвоём · Не подглядывать! ...";
+      state.camShake = Math.max(state.camShake, 2);
+      playSfx("blip");
+    }, 1450);
+    storyOverlayTimer = setTimeout(finishNow, 3600);
   }
 
   function playOverlayLines(lines, onDone) {
@@ -2788,9 +2841,6 @@
     if (idx === 4 && !s.bonya) {
       return { hint: "Погладь Боню ", quest: "Погладь Боню " };
     }
-    if (idx === 5 && !s.pond) {
-      return { hint: "Посиди у пруда на лавочке ", quest: "Посиди у пруда на лавочке " };
-    }
     if (idx === 6 && s.july < 3) {
       if (s.july === 2) {
         return { hint: "Сядь на нашу лавочку с газявой и хрумками ", quest: "Сядь на нашу лавочку " };
@@ -2821,9 +2871,7 @@
     state.storyCutscene = { kind, x, y, t: 0, dur: dur || 3.2, sparkTimer: 0 };
     const capEl = $("cine-caption");
     if (capEl) {
-      capEl.textContent = kind === "june_pond"
-        ? "Наш пруд — 25 июня, 2 года вместе"
-        : (kind === "july_bench" ? "Газява, хрумки и тёплый закат на нашей лавочке" : "");
+      capEl.textContent = kind === "july_bench" ? "Газява, хрумки и тёплый закат на нашей лавочке" : "";
     }
     document.body.classList.add("cinematic-open");
     $("map-prompt").classList.add("hidden");
@@ -2841,9 +2889,7 @@
     state.camZoom.focusX = null;
     state.camZoom.focusY = null;
     clearInputs();
-    if (doneKind === "june_pond") {
-      setSpeech("2 года вместе у нашего пруда…", 3.6, "dasha", "love");
-    } else if (doneKind === "july_bench") {
+    if (doneKind === "july_bench") {
       setSpeech("Газява, хрумки и закат на нашей лавочке!", 3.6, "dasha", "love");
     }
   }
@@ -2954,10 +3000,10 @@
     if (state.interior && state.interior.landmark === "dasha_house") {
       if (!state.gymDone.has("yard_gopniks") && !state.story.nov) {
         txt.textContent = "Провожу тебя до подъезда №2 — я рядом!";
-      } else if (viewed < total) {
-        txt.textContent = `Подъезд №2 открыт · Альбом (${viewed}/${total})`;
+      } else if (!state.story.nov) {
+        txt.textContent = "Подойди к подъезду №2 (E — зайти на минутку)";
       } else {
-        txt.textContent = "Ты дома в безопасности · Можно открыть Финал";
+        txt.textContent = "Подъезд №2 · Можно зайти ещё раз (E) или идти к Финалу";
       }
       return;
     }
@@ -3006,16 +3052,20 @@
       txt.textContent = touchControls() ? `${distInfo.name} · За рулём Audi RS` : `${distInfo.name} · За рулём · H — сигнал`;
       return;
     }
+    const qs = getOpenWorldQuests();
+    const nextQ = qs.find((q) => !q.done);
     if (state.trail.waypoint && state.trail.waypoint.label) {
       const distM = Math.round(Math.hypot(state.trail.waypoint.x - state.player.x, state.trail.waypoint.y - state.player.y) / 10);
-      txt.textContent = `${distInfo.name} · К цели: ${state.trail.waypoint.label} (${distM}м)`;
+      const matchedQ = qs.find((q) => q.id === state.trail.waypoint.id && !q.done);
+      if (matchedQ) {
+        txt.textContent = `${distInfo.name} · Шаг ${matchedQ.stepNum}/${qs.length}: ${matchedQ.navLabel || matchedQ.label} (${distM}м)`;
+      } else {
+        txt.textContent = `${distInfo.name} · К цели: ${state.trail.waypoint.label} (${distM}м)`;
+      }
       return;
     }
-    const qs = getOpenWorldQuests();
-    const doneQ = qs.filter((q) => q.done).length;
-    const nextQ = qs.find((q) => !q.done);
     txt.textContent = nextQ
-      ? `${distInfo.name} · Шаг ${nextQ.stepNum}/${qs.length}: ${nextQ.label}`
+      ? `${distInfo.name} · Шаг ${nextQ.stepNum}/${qs.length}: ${nextQ.navLabel || nextQ.label}`
       : `${distInfo.name} · Все ${qs.length} страниц пройдены — идём к сердцу 2026!`;
   }
 
@@ -3207,6 +3257,16 @@
   }
 
   function skipCinematic() {
+    if (state.overlayActive && typeof state.overlaySkipFn === "function") {
+      playSfx("click");
+      state.overlaySkipFn();
+      return;
+    }
+    if (state.porchScene) {
+      playSfx("click");
+      finishPorchMakeoutScene();
+      return;
+    }
     if (state.cinematic) {
       playSfx("click");
       finishCinematic();
@@ -3309,6 +3369,10 @@
           : { target: 1.38, fx: 1066, fy: 204, speed: 4.2 };
       }
     }
+    if (state.interior && state.porchScene) {
+      const isTouch = touchControls();
+      return { target: isTouch ? 1.28 : 1.36, fx: state.porchScene.x, fy: state.porchScene.y - 16, speed: 3.4 };
+    }
     if (state.interior && state.swing) {
       return { target: 1.18, fx: 182, fy: 318, speed: 3.6 };
     }
@@ -3318,7 +3382,7 @@
     if (!state.interior && state.actionCutscene && state.actionCutscene.kind === "car_board") {
       return { target: 1.16, fx: state.actionCutscene.carX, fy: state.actionCutscene.carY, speed: 3.2 };
     }
-    if (!state.interior && state.storyCutscene && (state.storyCutscene.kind === "june_pond" || state.storyCutscene.kind === "july_bench")) {
+    if (!state.interior && state.storyCutscene && state.storyCutscene.kind === "july_bench") {
       return { target: 1.24, fx: state.storyCutscene.x, fy: state.storyCutscene.y, speed: 3.2 };
     }
     if (state.dialogueSeq) {
@@ -3530,6 +3594,7 @@
       stopSchoolScenario();
       stopYardScenario();
       stopGymLive();
+      state.porchScene = null;
       state.cinematic = null;
       state.camZoom = { cur: 1, target: 1, focusX: null, focusY: null, speed: 5.5 };
       document.body.classList.remove("gym-live-open", "cinematic-open", "world-pose-open");
@@ -3563,9 +3628,8 @@
           dur: 0.68,
         };
       }
-      if (state.story.diaryFound && state.trail.waypoint && state.trail.waypoint.id !== "custom") {
-        const curQ = getOpenWorldQuests().find((q) => q.id === state.trail.waypoint.id);
-        if (!curQ || curQ.done) advanceChronologyHint(false);
+      if (state.story.diaryFound && (!state.trail.waypoint || state.trail.waypoint.id !== "custom")) {
+        advanceChronologyHint(true);
       }
       renderTrailChaptersUI(true);
       updateTrailNextButton();
@@ -4245,7 +4309,7 @@
     if (!lbl) return;
     const isWin = window.TrailWorld && window.TrailWorld.seasonAt(state.player.x, state.player.y) === "winter";
     if (!state.worldPose) {
-      lbl.textContent = isWin ? "В сугроб" : "На травку";
+      lbl.textContent = isWin ? "Ангелы" : "На травку";
     } else if (state.worldPose.kind === "snow_angels") {
       lbl.textContent = "Встать";
     } else if (state.worldPose.kind === "lawn_sit") {
@@ -4260,9 +4324,9 @@
     if (!tw) return { x: px, y: py };
     const obs = tw.getObstacles ? tw.getObstacles() : [];
     const dec = tw.getDecorItems ? tw.getDecorItems() : [];
-    const isClear = (cx, cy, avoidRoad) => {
+    const isClear = (cx, cy, roadPad) => {
       if (cx < 90 || cy < 90 || cx > tw.W - 90 || cy > tw.H - 90) return false;
-      if (avoidRoad && tw.isRoadAt && tw.isRoadAt(cx, cy)) return false;
+      if (roadPad >= 0 && tw.isRoadAt && tw.isRoadAt(cx, cy, roadPad)) return false;
       for (let i = 0; i < obs.length; i++) {
         const o = obs[i];
         if (cx + 46 > o.x0 && cx - 46 < o.x1 && cy + 72 > o.y0 && cy - 26 < o.y1) {
@@ -4277,17 +4341,19 @@
       }
       return true;
     };
-    if (isClear(px, py, true)) return { x: px, y: py };
+    if (isClear(px, py, 38)) return { x: px, y: py };
     const radii = [36, 58, 82, 108, 134];
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
-    for (let pass = 0; pass < 2; pass++) {
-      const avoidRoad = pass === 0;
+    const roadPads = [38, 0, -1];
+    for (let pass = 0; pass < roadPads.length; pass++) {
+      const rPad = roadPads[pass];
+      if (pass > 0 && isClear(px, py, rPad)) return { x: px, y: py };
       for (let r = 0; r < radii.length; r++) {
         const rad = radii[r];
         for (let d = 0; d < dirs.length; d++) {
           const nx = Math.round(px + dirs[d][0] * rad);
           const ny = Math.round(py + dirs[d][1] * rad);
-          if (isClear(nx, ny, avoidRoad)) return { x: nx, y: ny };
+          if (isClear(nx, ny, rPad)) return { x: nx, y: ny };
         }
       }
     }
@@ -4313,7 +4379,14 @@
         if (!Array.isArray(state.story.snowAngels)) state.story.snowAngels = [];
         let imprint = state.story.snowAngels.find((a) => Math.hypot(a.x - clearPt.x, a.y - clearPt.y) < 34);
         if (!imprint) {
-          imprint = { x: Math.round(clearPt.x), y: Math.round(clearPt.y), progress: 0.22 };
+          const nextVar = (state.story.snowAngels.length + Math.floor(Math.random() * 2)) % 5;
+          imprint = {
+            x: Math.round(clearPt.x),
+            y: Math.round(clearPt.y),
+            progress: 0.22,
+            variant: nextVar,
+            mirror: state.story.snowAngels.length % 2,
+          };
           state.story.snowAngels.push(imprint);
           if (state.story.snowAngels.length > 24) state.story.snowAngels.shift();
         }
@@ -4674,7 +4747,7 @@
     return { kind: "chest", monthIdx: nextIdx, spot: TW.getChestSpot(nextIdx) };
   }
 
-  /* ==================== ДНЕВНИК НАШЕГО 2026 (ХРОНОЛОГИЯ + СВОБОДА МИРА) ==================== */
+  /* ==================== ДНЕВНИК НАШЕГО 2026 (7 СТРАНИЦ · СТРОГИЙ ПОРЯДОК СЮЖЕТА) ==================== */
   function getOpenWorldQuests() {
     const TW = window.TrailWorld;
     const st = state.story;
@@ -4685,7 +4758,6 @@
     const gym = byId("b-gym");
     const dasha = byId("b-dasha");
     const bonya = byId("story-bonya");
-    const pond = byId("story-pond");
     const sep = byId("story-sep-home");
     const jBench = byId("story-july-bench");
     const flowers = TW?.storyPoints?.flowers || [];
@@ -4693,26 +4765,100 @@
     const fl = flowers.find((f) => !st.flowers.includes(f.id)) || flowers[0] || { x: 2290, y: 560 };
     const octL = lamps.find((l) => !st.octLamps.includes(l.idx)) || lamps[0] || { x: 780, y: 1915 };
     const gymCount = GYM_GAMES.filter((g) => state.gymDone.has(g)).length;
+    const nextFlowerNum = Math.min(3, st.flowers.length + 1);
+    const nextLampNum = Math.min(4, st.octLamps.length + 1);
     return [
-      { id: "q-school", stepNum: 1, label: "Гимназия", tag: "Зима", note: "Страница 1: загляни со мной в нашу гимназию", done: Boolean(st.febLesson), x: sch ? sch.doorX : 640, y: sch ? sch.doorY : 580, spot: sch },
-      { id: "q-flowers", stepNum: 2, label: `Цветы ${st.flowers.length}/3`, tag: "Весна", note: "Страница 2: соберём 3 цветка на весенней аллее", done: st.flowers.length >= 3, x: fl.x, y: fl.y },
-      { id: "q-bonya", stepNum: 3, label: "Малышка Боня", tag: "Весна", note: "Страница 3: за мостиком тебя ждёт малышка Боня", done: Boolean(st.bonya), x: bonya ? bonya.doorX : 3270, y: bonya ? bonya.doorY : 560, spot: bonya },
-      { id: "q-pond", stepNum: 4, label: "Пруд 2-летия", tag: "Лето", note: "Страница 4: 25 июня — присядем у нашего пруда?", done: Boolean(st.pond), x: pond ? pond.doorX : 2252, y: pond ? pond.doorY : 2330, spot: pond },
+      {
+        id: "q-school",
+        stepNum: 1,
+        label: "Гимназия",
+        navLabel: "Гимназия",
+        tag: "Зима",
+        note: "Страница 1: загляни со мной в нашу гимназию",
+        done: Boolean(st.febLesson),
+        x: sch ? sch.doorX : 640,
+        y: sch ? sch.doorY : 580,
+        spot: sch,
+      },
+      {
+        id: "q-flowers",
+        stepNum: 2,
+        label: `Цветы ${st.flowers.length}/3`,
+        navLabel: `Цветок ${nextFlowerNum}/3`,
+        tag: "Весна",
+        note: "Страница 2: соберём 3 цветка на весенней аллее",
+        done: st.flowers.length >= 3,
+        x: fl.x,
+        y: fl.y,
+      },
+      {
+        id: "q-bonya",
+        stepNum: 3,
+        label: "Малышка Боня",
+        navLabel: "Малышка Боня",
+        tag: "Весна",
+        note: "Страница 3: за мостиком тебя ждёт малышка Боня",
+        done: Boolean(st.bonya),
+        x: bonya ? bonya.doorX : 3270,
+        y: bonya ? bonya.doorY : 560,
+        spot: bonya,
+      },
       {
         id: "q-kb",
-        stepNum: 5,
+        stepNum: 4,
         label: st.july >= 2 ? "Лавка заката" : "9-эт. К&Б",
+        navLabel: st.july >= 2 ? "Лавка заката" : "9-эт. К&Б",
         tag: "Лето",
-        note: st.july >= 2 ? "Страница 5: газява и хрумки с собой — на нашу лавочку!" : "Страница 5: зайдём в «К&Б» за газявой и хрумками",
+        note: st.july >= 2 ? "Страница 4: газява и хрумки с собой — на нашу лавочку!" : "Страница 4: зайдём в «К&Б» за газявой и хрумками",
         done: st.july >= 3,
         x: (st.july === 2 && jBench) ? jBench.doorX : (kb ? kb.doorX : 2510),
         y: (st.july === 2 && jBench) ? jBench.doorY : (kb ? kb.doorY : 1760),
         spot: st.july === 2 ? jBench : kb,
       },
-      { id: "q-gym", stepNum: 6, label: "Зал «Астрон»", tag: "Лето", note: "Страница 6: потренируемся вместе в «Астроне»", done: Boolean(st.aug || gymCount >= 5), x: gym ? gym.doorX : 3360, y: gym ? gym.doorY : 1712, spot: gym },
-      { id: "q-autumn", stepNum: 7, label: st.sep ? `Огни ${st.octLamps.length}/4` : "Осень и огни", tag: "Осень", note: st.sep ? "Страница 7: зажжём все 4 осенних фонаря" : "Страница 7: осенний чай у тебя дома и фонари", done: Boolean(st.sep && st.octLamps.length >= 4), x: (!st.sep && sep) ? sep.doorX : octL.x, y: (!st.sep && sep) ? sep.doorY : octL.y, spot: !st.sep ? sep : null },
-      { id: "q-dasha", stepNum: 8, label: "Двор Даши", tag: "Зима", note: "Страница 8: провожу тебя домой на ул. Мира, 18", done: Boolean(st.nov || state.gymDone.has("yard_gopniks")), x: dasha ? dasha.doorX : 580, y: dasha ? dasha.doorY : 1188, spot: dasha },
+      {
+        id: "q-gym",
+        stepNum: 5,
+        label: "Зал «Астрон»",
+        navLabel: "Зал «Астрон»",
+        tag: "Лето",
+        note: "Страница 5: потренируемся вместе в «Астроне»",
+        done: Boolean(st.aug || gymCount >= 5),
+        x: gym ? gym.doorX : 3360,
+        y: gym ? gym.doorY : 1712,
+        spot: gym,
+      },
+      {
+        id: "q-autumn",
+        stepNum: 6,
+        label: st.sep ? `Огни ${st.octLamps.length}/4` : "Осень и огни",
+        navLabel: st.sep ? `Фонарь ${nextLampNum}/4` : "В гости к Даше",
+        tag: "Осень",
+        note: st.sep ? "Страница 6: зажжём все 4 осенних фонаря" : "Страница 6: заглянем к Даше домой и зажжём фонари",
+        done: Boolean(st.sep && st.octLamps.length >= 4),
+        x: (!st.sep && sep) ? sep.doorX : octL.x,
+        y: (!st.sep && sep) ? sep.doorY : octL.y,
+        spot: !st.sep ? sep : null,
+      },
+      {
+        id: "q-dasha",
+        stepNum: 7,
+        label: "Двор Даши",
+        navLabel: "Двор Даши",
+        tag: "Зима",
+        note: "Страница 7: провожу тебя до подъезда №2 на ул. Мира, 18",
+        done: Boolean(st.nov),
+        x: dasha ? dasha.doorX : 580,
+        y: dasha ? dasha.doorY : 1188,
+        spot: dasha,
+      },
     ];
+  }
+
+  function getActiveQuestId() {
+    if (!state.story.diaryFound) return null;
+    const qs = getOpenWorldQuests();
+    const active = qs.find((q) => !q.done);
+    return active ? active.id : "finale";
   }
 
   function advanceChronologyHint(forcePin) {
@@ -4721,7 +4867,7 @@
     const qs = getOpenWorldQuests();
     const nextQ = qs.find((q) => !q.done);
     if (nextQ) {
-      pinWaypoint(nextQ.x, nextQ.y, nextQ.label, nextQ.id);
+      pinWaypoint(nextQ.x, nextQ.y, nextQ.navLabel || nextQ.label, nextQ.id);
     } else {
       const gate = window.TrailWorld.spots.find((sp) => sp.kind === "finale");
       if (gate) pinWaypoint(gate.doorX, gate.doorY, "Финал 2026", "finale-gate");
@@ -4801,9 +4947,12 @@
     const qs = getOpenWorldQuests();
     const nextQ = qs.find((q) => !q.done);
     if (state.trail.waypoint && state.trail.waypoint.label) {
-      lbl.textContent = `К цели: ${state.trail.waypoint.label}`;
+      const matchedQ = qs.find((q) => q.id === state.trail.waypoint.id && !q.done);
+      lbl.textContent = matchedQ
+        ? `Шаг ${matchedQ.stepNum}/${qs.length}: ${matchedQ.navLabel || matchedQ.label}`
+        : `К цели: ${state.trail.waypoint.label}`;
     } else if (nextQ) {
-      lbl.textContent = `Шаг ${nextQ.stepNum}: ${nextQ.label}`;
+      lbl.textContent = `Шаг ${nextQ.stepNum}/${qs.length}: ${nextQ.navLabel || nextQ.label}`;
     } else {
       lbl.textContent = "Финал 2026";
     }
@@ -4880,9 +5029,9 @@
         btn.innerHTML = `<span>${q.stepNum}. ${q.label}</span><span class="trail-q-tag">${q.done ? "Есть" : q.tag}</span>`;
         btn.addEventListener("click", () => {
           playSfx("click");
-          pinWaypoint(q.x, q.y, q.label, q.id);
+          pinWaypoint(q.x, q.y, q.navLabel || q.label, q.id);
           setDiaryMobileOpen(false);
-          setSpeech(`Отметил «${q.label}» (${q.tag}) на карте — пойдём туда!`, 2.8, "misha", "happy");
+          setSpeech(`Отметил «${q.navLabel || q.label}» (${q.tag}) на карте — пойдём туда!`, 2.8, "misha", "happy");
         });
         qList.appendChild(btn);
       });
@@ -4948,9 +5097,10 @@
       openMonthAlbum(idx);
     } else if (spot.kind === "story") {
       const s = state.story;
+      const activeId = getActiveQuestId();
       if (spot.storyId === "diary" && !s.diaryFound) {
         collectDiary();
-      } else if (spot.storyId === "bonya" && !s.bonya) {
+      } else if (spot.storyId === "bonya" && !s.bonya && activeId === "q-bonya") {
         s.bonya = true;
         saveStory();
         playSfx("ach");
@@ -4966,7 +5116,9 @@
             heart: true,
           });
         }
-        advanceChronologyHint(false);
+        advanceChronologyHint(true);
+        renderTrailChaptersUI(true);
+        updateTrailNextButton();
         updateQuestPill();
         startCinematic({
           id: "story_bonya",
@@ -4980,31 +5132,14 @@
           ],
           onDone: () => setSpeech("Малышка Боня! Пойдёшь гулять с нами?", 3.6, "dasha", "love"),
         });
-      } else if (spot.storyId === "pond" && !s.pond) {
-        const pt = (window.TrailWorld && window.TrailWorld.storyPoints && window.TrailWorld.storyPoints.juneBench) || spot;
-        if (Math.hypot(state.player.x - pt.x, state.player.y - pt.y) < 56) {
-          s.pond = true;
-          saveStory();
-          advanceChronologyHint(false);
-          for (let k = 0; k < 14; k++) {
-            const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
-            state.mapSparks.push({ x: pt.x, y: pt.y - 34, vx: Math.cos(ang) * 55, vy: Math.sin(ang) * 55 - 20, col: k % 2 ? "#ff4d6d" : "#ffe066", life: 1.0, heart: true, gravity: 45 });
-          }
-          renderTrailChaptersUI(true);
-          updateTrailNextButton();
-          updateQuestPill();
-          startCutscene("june_pond", pt.x, pt.y, 4.5);
-        } else {
-          walkToBenchThenSit("june_pond", pt.x, pt.y, 4.5);
-        }
-      } else if (spot.storyId === "july_bench") {
+      } else if (spot.storyId === "july_bench" && activeId === "q-kb") {
         if (s.july === 2) {
           const pt = (window.TrailWorld && window.TrailWorld.storyPoints && window.TrailWorld.storyPoints.julyBench) || spot;
           if (Math.hypot(state.player.x - pt.x, state.player.y - pt.y) < 56) {
             s.july = 3;
             s.bag = [];
             saveStory();
-            advanceChronologyHint(false);
+            advanceChronologyHint(true);
             for (let k = 0; k < 14; k++) {
               state.mapSparks.push({ x: pt.x + (Math.random() - 0.5) * 28, y: pt.y - 26, vx: (Math.random() - 0.5) * 45, vy: -35 - Math.random() * 25, col: k % 2 ? "#f5c242" : "#ff6b8b", life: 1.0, heart: k % 2 === 0, gravity: 40 });
             }
@@ -5015,35 +5150,43 @@
           } else {
             walkToBenchThenSit("july_bench", pt.x, pt.y, 5.0);
           }
-        } else if (s.july < 2) {
-          playSfx("blip");
-          setSpeech("Сначала заглянем в «К&Б» за газявой и хрумками", 3.5, "dasha", "happy");
-          updateQuestPill();
         }
-      } else if (spot.storyId === "sep_home" && !s.sep) {
-        s.sep = true;
-        saveStory();
-        playSfx("ach");
-        for (let k = 0; k < 16; k++) {
-          state.mapSparks.push({
-            x: spot.x + (Math.random() - 0.5) * 60,
-            y: spot.y - 60 - Math.random() * 40,
-            vx: (Math.random() - 0.5) * 30,
-            vy: -20 - Math.random() * 30,
-            col: k % 2 ? "#ffe066" : "#ff8fab",
-            life: 1.4,
-            heart: k % 3 === 0,
-            gravity: 10,
-          });
-        }
+      } else if (spot.storyId === "sep_home" && !s.sep && activeId === "q-autumn") {
+        playSfx("click");
         playDialogueSeq([
-          { who: "dasha", text: "Заходи ко мне на чай, я уже достала тёплый плед", expr: "love" },
-          { who: "misha", text: "А Боня с нами?", expr: "happy" },
-          { who: "dasha", text: "Боня уже сладко сопит на диване", expr: "happy" },
-          { who: "misha", text: "Самый уютный осенний вечер рядом с тобой", expr: "love" },
+          { who: "dasha", text: "Дома никого нет… пойдём ко мне в комнату?", expr: "love" },
+          { who: "misha", text: "Закрываю дверь на замок", expr: "love" },
         ], () => {
-          advanceChronologyHint(false);
-          updateQuestPill();
+          playRomanceClosedDoorOverlay(() => {
+            s.sep = true;
+            saveStory();
+            playSfx("ach");
+            for (let k = 0; k < 18; k++) {
+              state.mapSparks.push({
+                x: spot.x + (Math.random() - 0.5) * 64,
+                y: spot.y - 56 - Math.random() * 44,
+                vx: (Math.random() - 0.5) * 34,
+                vy: -24 - Math.random() * 32,
+                col: k % 2 ? "#ff4d6d" : "#ffe066",
+                life: 1.4,
+                heart: true,
+                gravity: 10,
+              });
+            }
+            advanceChronologyHint(true);
+            renderTrailChaptersUI(true);
+            updateTrailNextButton();
+            updateQuestPill();
+            playDialogueSeq([
+              { who: "misha", text: "Лучший вечер этого сентября", expr: "love" },
+              { who: "dasha", text: "Иди ещё обниму… а теперь пойдём зажжём осенние фонари", expr: "love" },
+            ], () => {
+              advanceChronologyHint(true);
+              renderTrailChaptersUI(true);
+              updateTrailNextButton();
+              updateQuestPill();
+            });
+          });
         });
       }
       renderTrailChaptersUI(false);
@@ -5269,23 +5412,7 @@
       const cs = state.storyCutscene;
       cs.t += dt;
       cs.sparkTimer += dt;
-      if (cs.kind === "june_pond" && cs.sparkTimer >= 0.16) {
-        cs.sparkTimer = 0;
-        for (let k = 0; k < 3; k++) {
-          const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
-          const spd = 45 + Math.random() * 65;
-          state.mapSparks.push({
-            x: cs.x + (Math.random() - 0.5) * 44,
-            y: cs.y - 42,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd - 20,
-            col: ["#ff4d6d", "#ffe066", "#ffafcc"][k % 3],
-            life: 0.95,
-            heart: true,
-            gravity: 55,
-          });
-        }
-      } else if (cs.kind === "july_bench" && cs.sparkTimer >= 0.2) {
+      if (cs.kind === "july_bench" && cs.sparkTimer >= 0.2) {
         cs.sparkTimer = 0;
         state.mapSparks.push({
           x: cs.x + (Math.random() - 0.5) * 26,
@@ -5301,13 +5428,7 @@
       if (cs.t >= cs.dur) {
         const doneKind = cs.kind;
         finishStoryCutscene();
-        if (doneKind === "__legacy_pond") {
-          state.story.pond = true;
-          saveStory();
-          playSfx("ach");
-          setSpeech("2 года вместе… ", 4, "dasha", "love");
-          updateQuestPill();
-        } else if (doneKind === "__legacy_july") {
+        if (doneKind === "__legacy_july") {
           state.story.july = 3;
           state.story.bag = [];
           saveStory();
@@ -5549,56 +5670,68 @@
       }
     }
 
-    // Снимаем GPS-метку, когда дошли до цели
+    // Снимаем GPS-метку при прибытии ТОЛЬКО для ручных меток мини-карты или сундуков (активную цель Дневника НЕ сбрасываем!)
     if (tr.waypoint && Math.hypot(p.x - tr.waypoint.x, p.y - tr.waypoint.y) < 78) {
-      tr.waypoint = null;
-      renderTrailChaptersUI(true);
-      updateTrailNextButton();
-      updateQuestPill();
+      const wpId = tr.waypoint.id || "";
+      if (wpId === "custom" || wpId.startsWith("chest-")) {
+        tr.waypoint = null;
+        if (state.story.diaryFound && wpId.startsWith("chest-")) {
+          advanceChronologyHint(false);
+        }
+        renderTrailChaptersUI(true);
+        updateTrailNextButton();
+        updateQuestPill();
+      }
     }
 
-    // Сюжетные авто-триггеры в открытом 2D-мире (включая находку «Дневника 2026» на тропинке!)
+    // Сюжетные авто-триггеры в открытом 2D-мире (строго по порядку текущей активной страницы Дневника!)
     const spPts = TW.storyPoints;
     if (spPts) {
       if (!state.story.diaryFound && spPts.diary && !driving && !state.dialogueSeq && Math.hypot(p.x - spPts.diary.x, p.y - spPts.diary.y) < 42) {
         collectDiary();
       }
-      if (Array.isArray(spPts.flowers) && state.story.flowers.length < 3) {
+      const activeId = getActiveQuestId();
+      if (activeId === "q-flowers" && Array.isArray(spPts.flowers) && state.story.flowers.length < 3) {
         for (let fi = 0; fi < spPts.flowers.length; fi++) {
           const fl = spPts.flowers[fi];
           if (!state.story.flowers.includes(fl.id) && Math.hypot(p.x - fl.x, p.y - fl.y) < 38) {
             state.story.flowers.push(fl.id);
             saveStory();
             playSfx("click");
+            advanceChronologyHint(true);
             if (state.story.flowers.length >= 3) {
               playDialogueSeq([
                 { who: "misha", text: "Этот букетик — тебе, Даш", expr: "love" },
                 { who: "dasha", text: "Миш, они такие нежные… спасибо!", expr: "love" },
               ], () => {
-                advanceChronologyHint(false);
+                advanceChronologyHint(true);
                 renderTrailChaptersUI(true);
+                updateTrailNextButton();
+                updateQuestPill();
               });
             } else {
               setSpeech(`Цветы для тебя: ${state.story.flowers.length}/3`, 2.4, "misha", "happy");
             }
             renderTrailChaptersUI(true);
+            updateTrailNextButton();
             updateQuestPill();
           }
         }
       }
-      if (state.story.july === 0 && TW.seasonAt(p.x, p.y) === "summer") {
+      if (activeId === "q-kb" && state.story.july === 0 && TW.seasonAt(p.x, p.y) === "summer") {
         state.story.july = 1;
         saveStory();
         setSpeech("Жарко… заглянем в 9-этажное К&Б за газявой?", 4, "dasha", "happy");
         updateQuestPill();
       }
-      if (Array.isArray(spPts.octLamps) && state.story.octLamps.length < 4) {
+      if (activeId === "q-autumn" && state.story.sep === true && Array.isArray(spPts.octLamps) && state.story.octLamps.length < 4) {
         for (let li = 0; li < spPts.octLamps.length; li++) {
           const lm = spPts.octLamps[li];
           if (!state.story.octLamps.includes(lm.idx) && Math.hypot(p.x - lm.x, p.y - lm.y) < 62) {
             state.story.octLamps.push(lm.idx);
             saveStory();
             playSfx("click");
+            advanceChronologyHint(true);
             if (state.story.octLamps.length === 4) {
               playSfx("ach");
               for (let k = 0; k < 30; k++) {
@@ -5612,7 +5745,6 @@
                   gravity: 22,
                 });
               }
-              advanceChronologyHint(false);
               startCinematic({
                 id: "story_oct_lamps",
                 dur: 2.4,
@@ -5625,33 +5757,16 @@
                 ],
                 onDone: () => setSpeech("Как красиво зажглись все осенние фонари…", 3.6, "dasha", "love"),
               });
+            } else {
+              setSpeech(`Зажгли осенний фонарь: ${state.story.octLamps.length}/4`, 2.4, "misha", "happy");
             }
             renderTrailChaptersUI(true);
+            updateTrailNextButton();
             updateQuestPill();
           }
         }
       }
-      if (!state.story.pond && !driving && spPts.juneBench && Math.hypot(p.x - spPts.juneBench.x, p.y - spPts.juneBench.y) < 52) {
-        tr.targetX = null;
-        tr.targetY = null;
-        tr.route = [];
-        tr.pendingSpot = null;
-        tr.pendingSit = null;
-        p.frame = 0;
-        state.story.pond = true;
-        saveStory();
-        advanceChronologyHint(false);
-        for (let k = 0; k < 14; k++) {
-          const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
-          state.mapSparks.push({ x: spPts.juneBench.x, y: spPts.juneBench.y - 34, vx: Math.cos(ang) * 55, vy: Math.sin(ang) * 55 - 20, col: k % 2 ? "#ff4d6d" : "#ffe066", life: 1.0, heart: true, gravity: 45 });
-        }
-        renderTrailChaptersUI(true);
-        updateTrailNextButton();
-        updateQuestPill();
-        startCutscene("june_pond", spPts.juneBench.x, spPts.juneBench.y, 4.5);
-        return;
-      }
-      if (state.story.july === 2 && !driving && spPts.julyBench && Math.hypot(p.x - spPts.julyBench.x, p.y - spPts.julyBench.y) < 52) {
+      if (activeId === "q-kb" && state.story.july === 2 && !driving && spPts.julyBench && Math.hypot(p.x - spPts.julyBench.x, p.y - spPts.julyBench.y) < 52) {
         tr.targetX = null;
         tr.targetY = null;
         tr.route = [];
@@ -5661,7 +5776,7 @@
         state.story.july = 3;
         state.story.bag = [];
         saveStory();
-        advanceChronologyHint(false);
+        advanceChronologyHint(true);
         for (let k = 0; k < 14; k++) {
           state.mapSparks.push({ x: spPts.julyBench.x + (Math.random() - 0.5) * 28, y: spPts.julyBench.y - 26, vx: (Math.random() - 0.5) * 45, vy: -35 - Math.random() * 25, col: k % 2 ? "#f5c242" : "#ff6b8b", life: 1.0, heart: k % 2 === 0, gravity: 40 });
         }
@@ -5830,10 +5945,21 @@
         y: -1e9,
         draw: (c) => {
           if (hasSnowAngels && S && S.drawSnowAngelImprint) {
+            const isSnowAt = (wx, wy) => {
+              const sx = Math.floor(wx / 8) * 8 + 4;
+              const sy = Math.floor(wy / 8) * 8 + 4;
+              if (TW.seasonAt(sx, sy) !== "winter") return false;
+              if (TW.isRoadAt) {
+                const rx = Math.floor(wx / 4) * 4 + 2;
+                const ry = Math.floor(wy / 4) * 4 + 2;
+                if (TW.isRoadAt(rx, ry)) return false;
+              }
+              return true;
+            };
             for (let i = 0; i < state.story.snowAngels.length; i++) {
               const sa = state.story.snowAngels[i];
               if (sa.x < camX - 140 || sa.x > camX + vw + 140 || sa.y < camY - 120 || sa.y > camY + vh + 120) continue;
-              S.drawSnowAngelImprint(c, sa.x, sa.y, 2, sa.progress);
+              S.drawSnowAngelImprint(c, sa.x, sa.y, 2, sa.progress, sa, isSnowAt);
             }
           }
           drawAllTireTracks(c);
@@ -6254,21 +6380,21 @@
           }
         },
       });
-    } else if (cs && (cs.kind === "june_pond" || cs.kind === "july_bench")) {
+    } else if (cs && cs.kind === "july_bench") {
       playerSortX = cs.x;
       playerSortY = cs.y + 6;
       const drawBenchScene = (c) => {
         const bx = Math.round(cs.x / 2) * 2;
         const by = Math.round(cs.y / 2) * 2;
         if (S.drawSitLieCharacter) {
-          S.drawSitLieCharacter(c, "dasha", "sit", bx - 14, by - 4, 2, "summer", t);
-          S.drawSitLieCharacter(c, "misha", "sit", bx + 14, by - 4, 2, "summer", t);
+          S.drawSitLieCharacter(c, "dasha", "sit", bx - 11, by - 4, 2, "summer", t, "right");
+          S.drawSitLieCharacter(c, "misha", "sit", bx + 11, by - 4, 2, "summer", t, "left");
         } else {
-          S.drawCharacter(c, "dasha", bx - 28, by - 38, 2, 0, "summer", false, "down");
+          S.drawCharacter(c, "dasha", bx - 24, by - 38, 2, 0, "summer", false, "down");
           S.drawCharacter(c, "misha", bx, by - 38, 2, 0, "summer", false, "down");
         }
         if (cs.kind === "july_bench" && S.drawSodaCan) {
-          S.drawSodaCan(c, bx - 2, by - 10, 2);
+          S.drawSodaCan(c, bx - 22, by - 10, 2);
         }
         S.drawPixelHeart(c, bx - 6, by - 60 + Math.round(Math.sin(t * 5) * 2), 2, "#ff4d6d", "#ffe07d");
       };
@@ -6292,33 +6418,34 @@
         y: by + 6,
         draw: (c) => {
           if (wp.kind === "snow_angels") {
+            const saOff = S.getSnowAngelOffsets ? S.getSnowAngelOffsets(wp.imprint || wp) : { dOx: -17, dOy: 0, mOx: 17, mOy: 0 };
             if (S.drawSnowAngelCharacter) {
-              S.drawSnowAngelCharacter(c, "dasha", bx - 34, by, 2, t);
-              S.drawSnowAngelCharacter(c, "misha", bx + 34, by, 2, t);
+              S.drawSnowAngelCharacter(c, "dasha", bx + saOff.dOx * 2, by + saOff.dOy * 2, 2, t);
+              S.drawSnowAngelCharacter(c, "misha", bx + saOff.mOx * 2, by + saOff.mOy * 2, 2, t);
             }
             S.drawPixelHeart(c, bx - 6, by - 46 + Math.round(Math.sin(t * 4.5) * 2), 2, "#ff4d6d", "#ffd0d9");
           } else if (wp.kind === "lawn_sit" || wp.kind === "lawn_lie") {
             const isLie = wp.kind === "lawn_lie";
             if (S.drawPicnicBlanket) S.drawPicnicBlanket(c, bx, by + 2, 2, season, isLie);
-            S.drawSitLieCharacter(c, "dasha", isLie ? "lie" : "sit", bx - (isLie ? 17 : 14), by + (isLie ? 6 : 2), 2, season, t);
-            S.drawSitLieCharacter(c, "misha", isLie ? "lie" : "sit", bx + (isLie ? 17 : 14), by + (isLie ? 6 : 2), 2, season, t);
+            S.drawSitLieCharacter(c, "dasha", isLie ? "lie" : "sit", bx - (isLie ? 17 : 12), by + (isLie ? 6 : 2), 2, season, t, isLie ? undefined : "right");
+            S.drawSitLieCharacter(c, "misha", isLie ? "lie" : "sit", bx + (isLie ? 17 : 12), by + (isLie ? 6 : 2), 2, season, t, isLie ? undefined : "left");
             if (!isLie && state.carryingTreat && S.drawHeldTreat) {
               S.drawHeldTreat(c, bx, by - 8, 2, state.carryingTreat, t);
             }
             S.drawPixelHeart(c, bx - 6, by - (isLie ? 52 : 58) + Math.round(Math.sin(t * 4.2) * 2), 2, "#ff4d6d", "#ffd0d9");
           } else if (wp.kind === "bench_sit") {
-            const lean = wp.stage === 1 ? 3 : 1;
-            S.drawSitLieCharacter(c, "dasha", "sit", bx - 14 + lean, by - 4, 2, season, t);
-            S.drawSitLieCharacter(c, "misha", "sit", bx + 14 - lean, by - 4, 2, season, t);
+            const sitOff = wp.stage === 1 ? 10 : 12;
+            S.drawSitLieCharacter(c, "dasha", "sit", bx - sitOff, by - 4, 2, season, t, "right");
+            S.drawSitLieCharacter(c, "misha", "sit", bx + sitOff, by - 4, 2, season, t, "left");
             if (state.carryingTreat && S.drawHeldTreat) {
-              S.drawHeldTreat(c, bx - 22, by - 16, 2, state.carryingTreat, t);
+              S.drawHeldTreat(c, bx - 24, by - 14, 2, state.carryingTreat, t);
             }
             S.drawPixelHeart(c, bx - 6, by - 62 + Math.round(Math.sin(t * 4.8) * 2), 2, "#ff4d6d", "#ffe07d");
           } else if (wp.kind === "swing_sit") {
             const sw = Math.round(Math.sin(t * 3.4) * 5);
             const lift = -Math.round(Math.abs(Math.sin(t * 3.4)) * 3);
-            S.drawSitLieCharacter(c, "dasha", "sit", bx - 13 + sw, by - 4 + lift, 2, season, t);
-            S.drawSitLieCharacter(c, "misha", "sit", bx + 13 + sw, by - 4 + lift, 2, season, t);
+            S.drawSitLieCharacter(c, "dasha", "sit", bx - 11 + sw, by - 4 + lift, 2, season, t, "right");
+            S.drawSitLieCharacter(c, "misha", "sit", bx + 11 + sw, by - 4 + lift, 2, season, t, "left");
             S.drawPixelHeart(c, bx - 6 + sw, by - 64 + lift, 2, "#ff4d6d", "#ffd0d9");
           } else if (wp.kind === "gazebo_dance") {
             const sway = Math.round(Math.sin(t * 2.6) * 4);
@@ -6389,6 +6516,7 @@
       });
     }
 
+    const curActiveQuestId = getActiveQuestId();
     // Прямой рендер открытого мира в видимый #map-canvas (без промежуточного off-DOM буфера mapPixCanvas!)
     TW.draw(ctx, camX, camY, viewW, viewH, t, {
       actors,
@@ -6398,6 +6526,7 @@
       walkFromS: state.trail.targetS != null ? state.trail.s : null,
       walkToS: state.trail.targetS,
       story: state.story,
+      activeQuestId: curActiveQuestId,
       isChestLocked: () => false,
       waypoint: state.trail.waypoint,
       openDoor: openDoorInfo,
@@ -6441,6 +6570,7 @@
       nearSpotId: state.nearSpot ? state.nearSpot.id : null,
       nextChest: nextChestIdx,
       story: state.story,
+      activeQuestId: curActiveQuestId,
       isChestLocked: () => false,
       waypoint: state.cinematic ? null : state.trail.waypoint,
       skipCrispText: Boolean(state.cinematic),
@@ -6465,22 +6595,38 @@
       }
     }
 
-    if (cs && cs.kind === "june_pond") {
-      CrispText.label(cs.x, cs.y - 70, "2 ГОДА ВМЕСТЕ", {
-        size: 36,
-        color: "#ffe066",
-        outline: "#4d1224",
-      });
-    } else if (!cs && !tcar.driving && !isCarCutscene) {
+    if (!cs && !tcar.driving && !isCarCutscene) {
       // Белые пиксельные имена «Миша» и «Даша» над парой через CrispText!
       const p = state.player;
       const wp = state.worldPose;
       if (wp && !state.interior) {
         const wx = Math.round(wp.x / 2) * 2;
         const wy = Math.round(wp.y / 2) * 2 - (wp.kind === "lawn_lie" || wp.kind === "snow_angels" ? 42 : 54);
-        const dxLbl = wp.kind === "snow_angels" ? 34 : 20;
-        CrispText.label(wx - dxLbl, wy, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
-        CrispText.label(wx + dxLbl, wy, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
+        if (wp.kind === "snow_angels" && S && S.getSnowAngelOffsets) {
+          const saOff = S.getSnowAngelOffsets(wp.imprint || wp);
+          CrispText.label(wx + saOff.dOx * 2, wy + saOff.dOy * 2, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
+          CrispText.label(wx + saOff.mOx * 2, wy + saOff.mOy * 2, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
+        } else {
+          const dxLbl = wp.kind === "snow_angels" ? 34 : 20;
+          CrispText.label(wx - dxLbl, wy, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
+          CrispText.label(wx + dxLbl, wy, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
+        }
+      } else if (state.emote && S && S.getEmoteCoupleLayout) {
+        const dir = p.dir || "down";
+        const bShift = getCoupleBankShift(p.x, p.y, dir);
+        const wx = Math.round((p.x + bShift) / 2) * 2;
+        const py = Math.round(p.y / 2) * 2;
+        const lay = S.getEmoteCoupleLayout(wx, py, 2, state.emote);
+        let dLx = lay.dCx;
+        let mLx = lay.mCx;
+        if (Math.abs(dLx - mLx) < 42) {
+          const midX = (dLx + mLx) * 0.5;
+          const dSign = dLx <= mLx ? -1 : 1;
+          dLx = midX + dSign * 21;
+          mLx = midX - dSign * 21;
+        }
+        CrispText.label(Math.round(dLx), Math.round(lay.dFootY) - 56, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
+        CrispText.label(Math.round(mLx), Math.round(lay.mFootY) - 56, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
       } else {
         const dir = p.dir || "down";
         const bShift = getCoupleBankShift(p.x, p.y, dir);
@@ -6956,10 +7102,18 @@
   }
 
   function updatePlayer(dt) {
-    if (state.dialogueSeq) {
+    if (state.dialogueSeq || state.porchScene || state.overlayActive) {
       state.player.vx = 0;
       state.player.vy = 0;
       state.player.frame = 0;
+      for (let i = state.mapSparks.length - 1; i >= 0; i--) {
+        const sp = state.mapSparks[i];
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.vy += (sp.gravity != null ? sp.gravity : 120) * dt;
+        sp.life -= dt;
+        if (sp.life <= 0) state.mapSparks.splice(i, 1);
+      }
       return;
     }
     if (state.bus.active) {
@@ -7295,6 +7449,7 @@
           || state.worldPose
           || state.dialogueSeq
           || state.cinematic
+          || state.porchScene
           || (state.dialogue && state.dialogue.active && (best.kind === "exit" || best.kind === "npc_chat"))
         );
         if (suppressPrompt) {
@@ -7351,13 +7506,13 @@
           bestDist = dCar;
         }
       }
+      const activeId = getActiveQuestId();
       for (const sp of (bestDist < 0 ? [] : spots)) {
         if (sp.kind === "story") {
           if (sp.storyId === "diary" && st.diaryFound) continue;
-          if (sp.storyId === "bonya" && st.bonya) continue;
-          if (sp.storyId === "pond" && st.pond) continue;
-          if (sp.storyId === "july_bench" && st.july !== 2) continue;
-          if (sp.storyId === "sep_home" && st.sep) continue;
+          if (sp.storyId === "bonya" && (st.bonya || activeId !== "q-bonya")) continue;
+          if (sp.storyId === "july_bench" && (st.july !== 2 || activeId !== "q-kb")) continue;
+          if (sp.storyId === "sep_home" && (st.sep || activeId !== "q-autumn")) continue;
         }
         const d = Math.hypot(state.player.x - sp.doorX, state.player.y - sp.doorY);
         if (d < bestDist) {
@@ -7396,7 +7551,7 @@
         if (actionBtn) actionBtn.classList.add("is-ready");
         if (actionLabel) {
           actionLabel.textContent = !state.worldPose
-            ? (isWin ? "В сугроб" : "На травку")
+            ? (isWin ? "Ангелы" : "На травку")
             : (state.worldPose.kind === "lawn_sit" ? (isWin ? "Ангелы" : "Поваляться") : "Встать");
         }
       }
@@ -7434,7 +7589,11 @@
 
   function triggerMapAction() {
     try { if (navigator.vibrate) navigator.vibrate(10); } catch {}
-    if (state.cinematic) {
+    if (state.overlayActive && typeof state.overlaySkipFn === "function") {
+      state.overlaySkipFn();
+      return;
+    }
+    if (state.cinematic || state.porchScene || state.storyCutscene) {
       skipCinematic();
       return;
     }
@@ -7521,6 +7680,9 @@
           state.story.july = 2;
           saveStory();
           playSfx("ach");
+          advanceChronologyHint(true);
+          renderTrailChaptersUI(true);
+          updateTrailNextButton();
           updateInteriorHud();
           updateQuestPill();
           setSpeech("Бежим на нашу лавочку на бульваре! ", 4, "dasha", "love");
@@ -7530,6 +7692,10 @@
       } else if (state.nearSpot.kind === "yard_scenario") {
         startYardScenario();
       } else if (state.nearSpot.kind === "calendar") {
+        if (state.nearSpot.id === "dasha_door") {
+          startPorchMakeoutScene();
+          return;
+        }
         state.currentMonthIdx = state.interior.monthIdx;
         state.cursorDay = 1;
         saveLastMonth(state.currentMonthIdx);
@@ -7750,13 +7916,13 @@
           bestDist = dCar;
         }
       }
+      const activeId = getActiveQuestId();
       for (const sp of (bestDist < 0 ? [] : spots)) {
         if (sp.kind === "story") {
           if (sp.storyId === "diary" && st.diaryFound) continue;
-          if (sp.storyId === "bonya" && st.bonya) continue;
-          if (sp.storyId === "pond" && st.pond) continue;
-          if (sp.storyId === "july_bench" && st.july !== 2) continue;
-          if (sp.storyId === "sep_home" && st.sep) continue;
+          if (sp.storyId === "bonya" && (st.bonya || activeId !== "q-bonya")) continue;
+          if (sp.storyId === "july_bench" && (st.july !== 2 || activeId !== "q-kb")) continue;
+          if (sp.storyId === "sep_home" && (st.sep || activeId !== "q-autumn")) continue;
         }
         const d = Math.hypot(state.player.x - sp.doorX, state.player.y - sp.doorY);
         if (d < bestDist) {
@@ -8102,20 +8268,23 @@
     if (!em) return;
     em.t += dt;
     em.sparkT += dt;
-    const p = state.player;
-    const every = em.kind === "hearts" ? 0.09 : 0.24;
+      const p = state.player;
+    const every = em.kind === "hearts" ? 0.09 : (em.kind === "makeout" ? 0.11 : 0.24);
     if (em.sparkT >= every) {
       em.sparkT = 0;
-      state.mapSparks.push({
-        x: p.x + (Math.random() - 0.5) * 24,
-        y: p.y - 52,
-        vx: (Math.random() - 0.5) * 40,
-        vy: -38 - Math.random() * 30,
-        col: Math.random() > 0.4 ? "#ff4d6d" : "#ffafcc",
-        life: 1.0,
-        heart: true,
-        gravity: 18,
-      });
+      const count = em.kind === "makeout" ? 2 : 1;
+      for (let c = 0; c < count; c++) {
+        state.mapSparks.push({
+          x: p.x + (Math.random() - 0.5) * (em.kind === "makeout" ? 28 : 24),
+          y: p.y - (em.kind === "makeout" ? 46 : 52) - Math.random() * 6,
+          vx: (Math.random() - 0.5) * (em.kind === "makeout" ? 48 : 40),
+          vy: -36 - Math.random() * 32,
+          col: Math.random() > 0.42 ? "#ff3b6b" : "#ff94b8",
+          life: 1.05,
+          heart: true,
+          gravity: 16,
+        });
+      }
     }
     if (em.kind === "bump" && !em.bumped && em.t > 0.45) {
       em.bumped = true;
@@ -8196,84 +8365,10 @@
   function drawEmotePose(ctx, px, py, sc, season, t) {
     const S = window.PixelSprites;
     const em = state.emote;
-    const isWinter = season === "winter" || season === true;
-    const snap = (v) => Math.round(v / 2) * 2;
-    const ease = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k));
-    const baseY = py - 23 * sc;
-    const inK = em.t / 0.3;
-    const outK = (em.t - (em.dur - 0.32)) / 0.32;
-    const armCol = isWinter ? "#242733" : (season === "spring" || season === "autumn" ? "#583824" : "#f0c4a4");
-
-    if (em.kind === "spin") {
-      const ang = em.t * 7.5;
-      const fade = 1 - Math.max(0, Math.min(1, outK));
-      const r = 10 * sc * fade;
-      const lift = 7 * sc * fade * Math.min(1, em.t / 0.25);
-      const dCx = px + Math.cos(ang) * r;
-      const dY = baseY - lift + Math.sin(ang) * 2 * sc;
-      const mDir = Math.cos(ang) >= 0 ? "right" : "left";
-      const dDir = Math.cos(ang) >= 0 ? "left" : "right";
-      const drawM = () => S.drawCharacter(ctx, "misha", snap(px - 8 * sc), snap(baseY), sc, 0, season, false, mDir);
-      const drawD = () => S.drawCharacter(ctx, "dasha", snap(dCx - 8 * sc), snap(dY), sc, 1, season, false, dDir);
-      if (Math.sin(ang) > 0) { drawM(); drawD(); } else { drawD(); drawM(); }
-      ctx.fillStyle = "#17141a";
-      ctx.fillRect(snap(Math.min(px, dCx)) - 2, snap(baseY + 13 * sc) - 2, snap(Math.abs(dCx - px)) + 4, snap(2 * sc) + 4);
-      ctx.fillStyle = armCol;
-      ctx.fillRect(snap(Math.min(px, dCx)), snap(baseY + 13 * sc), snap(Math.abs(dCx - px)), snap(2 * sc));
+    if (!em || !S) return;
+    if (S.drawCoupleEmote) {
+      S.drawCoupleEmote(ctx, px, py, sc, season, em, t);
       return;
-    }
-
-    let gap = 9;
-    let dLift = 0;
-    let mLift = 0;
-    let extra = null;
-    if (em.kind === "hug") {
-      gap = outK > 0 ? ease(3.4, 9, outK) : ease(9, 3.4, inK);
-    } else if (em.kind === "kiss") {
-      gap = outK > 0 ? ease(5, 9, outK) : ease(9, 5, inK);
-      if (em.t > 0.45 && em.t < em.dur - 0.45) { dLift = 2; extra = "kiss"; }
-    } else if (em.kind === "bump") {
-      const tt = em.t;
-      if (tt < 0.45) gap = ease(9, 3, tt / 0.45);
-      else if (tt < 0.75) gap = ease(3, 7, (tt - 0.45) / 0.3);
-      else gap = ease(7, 9, (tt - 0.75) / 0.6);
-      if (tt > 0.42 && tt < 0.85) extra = "bump";
-    } else if (em.kind === "hearts") {
-      gap = outK > 0 ? ease(6, 9, outK) : ease(9, 6, inK);
-      dLift = Math.sin(em.t * 9) > 0.3 ? 2 : 0;
-      mLift = Math.sin(em.t * 9 + 1.6) > 0.3 ? 2 : 0;
-    }
-
-    const dCx = px - gap * sc;
-    const mCx = px + gap * sc;
-    S.drawCharacter(ctx, "dasha", snap(dCx - 8 * sc), snap(baseY - dLift * sc), sc, 0, season, false, "right");
-    S.drawCharacter(ctx, "misha", snap(mCx - 8 * sc), snap(baseY - mLift * sc), sc, 0, season, false, "left");
-
-    if (em.kind === "hug" && gap < 6) {
-      const x0 = snap(dCx - 3 * sc);
-      const w = snap(mCx - dCx + 4 * sc);
-      ctx.fillStyle = "#17141a";
-      ctx.fillRect(x0 - 2, snap(baseY + 14 * sc) - 2, w + 4, snap(2 * sc) + 4);
-      ctx.fillStyle = armCol;
-      ctx.fillRect(x0, snap(baseY + 14 * sc), w, snap(2 * sc));
-      drawRoundHand(ctx, x0 - 4, snap(baseY + 13 * sc), isWinter);
-      ctx.fillStyle = "#17141a";
-      ctx.fillRect(x0 + 4, snap(baseY + 11 * sc) - 2, snap(w * 0.6) + 4, snap(1.5 * sc) + 4);
-      ctx.fillStyle = isWinter ? "#242733" : (season === "spring" || season === "autumn" ? "#222533" : "#ecbea0");
-      ctx.fillRect(x0 + 6, snap(baseY + 11 * sc), snap(w * 0.6), snap(1.5 * sc));
-    }
-    if (extra === "kiss") {
-      const rise = Math.round(((em.t - 0.45) * 26) % 14);
-      S.drawPixelHeart(ctx, snap(px - 6), snap(baseY - 2 - rise), 2, "#ff4d6d", "#fff0f3");
-    }
-    if (extra === "bump") {
-      const cx = snap(px);
-      const cy = snap(baseY + 4 * sc);
-      ctx.fillStyle = "#ffe066";
-      ctx.fillRect(cx - 2, cy - 10, 4, 20);
-      ctx.fillRect(cx - 10, cy - 2, 20, 4);
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(cx - 2, cy - 2, 4, 4);
     }
   }
 
@@ -8401,7 +8496,7 @@
     }
 
     // Единая пиксельная SE-тень вплотную от подошв обуви Даши и Миши (0px просвета, единый цвет и функция!)
-    if (window.PixelSprites && window.PixelSprites.drawUnifiedShadowWorld && !(forceIndoor && state.worldPose && state.worldPose.kind === "indoor_sit")) {
+    if (window.PixelSprites && window.PixelSprites.drawUnifiedShadowWorld && !state.emote && !(forceIndoor && state.worldPose && state.worldPose.kind === "indoor_sit")) {
       if (!state.dialogueSeq && (dir === "left" || dir === "right")) {
         window.PixelSprites.drawUnifiedShadowWorld(ctx, px, py, 2, { kind: "oval", rx: 10, ry: 2, castY: 4, yBase: -1 });
       } else {
@@ -8416,8 +8511,8 @@
     if (forceIndoor && state.worldPose && state.worldPose.kind === "indoor_sit" && window.PixelSprites.drawSitLieCharacter) {
       const sx = Math.round(state.worldPose.x / 2) * 2;
       const sy = Math.round(state.worldPose.y / 2) * 2;
-      window.PixelSprites.drawSitLieCharacter(ctx, "dasha", "sit", sx - 18, sy, sc, season, t);
-      window.PixelSprites.drawSitLieCharacter(ctx, "misha", "sit", sx + 18, sy, sc, season, t);
+      window.PixelSprites.drawSitLieCharacter(ctx, "dasha", "sit", sx - 12, sy, sc, season, t, "right");
+      window.PixelSprites.drawSitLieCharacter(ctx, "misha", "sit", sx + 12, sy, sc, season, t, "left");
       if (state.carryingTreat && window.PixelSprites.drawHeldTreat) {
         window.PixelSprites.drawHeldTreat(ctx, sx, sy - 16, 2, state.carryingTreat, t);
       }
@@ -8763,6 +8858,9 @@
           // Урок пройден - засчитываем сюжет февраля!
           state.story.febLesson = true;
           saveStory();
+          advanceChronologyHint(true);
+          renderTrailChaptersUI(true);
+          updateTrailNextButton();
           // БЕСШОВНЫЙ ПЕРЕХОД В АКТ 2: ПОЯВЛЕНИЕ БОССА КОРОЛЁВОЙ!
           sq.stage = "boss_intro";
           sq.timer = 2.2;
@@ -9121,6 +9219,9 @@
           state.gymDone.add("koroleva_boss");
           state.story.febLesson = true;
           saveStory();
+          advanceChronologyHint(true);
+          renderTrailChaptersUI(true);
+          updateTrailNextButton();
           state.celebrateTimer = 2.2;
           state.camShake = 9;
           state.hitstop = 0.08;
@@ -9431,6 +9532,9 @@
     state.gymDone.add(doneId);
     state.story.aug = true;
     saveStory();
+    advanceChronologyHint(true);
+    renderTrailChaptersUI(true);
+    updateTrailNextButton();
     state.celebrateTimer = 1.4;
     playSfx("ach");
     for (let i = 0; i < 18; i++) {
@@ -10106,25 +10210,96 @@
       return;
     }
 
-    // ПОБЕДА ВО ДВОРЕ ДАШИ!
+    // ПОБЕДА ВО ДВОРЕ ДАШИ -> РОМАНТИЧНАЯ СЦЕНА У ПОДЪЕЗДА №2!
     window.__yardGopniksDefeated = true;
     state.gymDone.add("yard_gopniks");
-    state.story.nov = true;
     saveStory();
-    state.celebrateTimer = 2.4;
+    state.celebrateTimer = 1.6;
     state.camShake = 7;
     stopYardScenario();
     updateInteriorHud();
     unlockAchievement("yard_hero", "Защитник Даши ");
-    updateQuestPill();
     for (let k = 0; k < 24; k++) {
       const ang = (Math.PI * 2 * k) / 24;
       state.mapSparks.push({ x: state.player.x, y: state.player.y - 24, vx: Math.cos(ang) * 120, vy: Math.sin(ang) * 90 - 50, col: k % 2 ? "#ff4d6d" : "#ffe066", life: 0.9, heart: k % 3 === 0 });
     }
-    setSpeech("Мой герой!!  Спасибо, что проводил меня до подъезда №2! Заходи смотреть альбом 2026!", 5.5, "dasha", "love");
+    updateQuestPill();
+    startPorchMakeoutScene();
+  }
+
+  function startPorchMakeoutScene() {
+    if (!state.interior || state.interior.landmark !== "dasha_house") return;
+    if (state.yardQuest || state.porchScene) return;
+    if (state.car) exitYardCar(true);
+    if (state.swing) stopSwing();
+    clearInputs();
+    const doorX = 463;
+    const doorY = 228;
+    state.player.x = doorX;
+    state.player.y = doorY;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.target = null;
+    state.player.path = [];
+    state.player.frame = 0;
+    state.player.dir = "down";
+    state.emote = null;
+    playDialogueSeq([
+      { who: "dasha", text: "Ну всё, я дома… спасибо что проводил", expr: "love" },
+      { who: "misha", text: "Подожди, зайдём на минутку в подъезд — просто так не отпущу", expr: "love" },
+    ], () => {
+      if (!state.interior || state.interior.landmark !== "dasha_house") return;
+      clearInputs();
+      hideDialogue();
+      state.porchScene = { x: doorX, y: doorY, t: 0, dur: 3.2 };
+      state.emote = { kind: "makeout", t: 0, dur: 3.35, sparkT: 0, bumped: false };
+      const capEl = $("cine-caption");
+      if (capEl) capEl.textContent = "В подъезде №2 — ещё минутку вдвоём";
+      document.body.classList.add("cinematic-open");
+      $("map-prompt").classList.add("hidden");
+      playSfx("ach");
+    }, { focus: { x: doorX, y: doorY - 14, z: 1.28, zTouch: 1.20 } });
+  }
+
+  function finishPorchMakeoutScene() {
+    if (!state.porchScene) return;
+    const doorX = state.porchScene.x;
+    const doorY = state.porchScene.y;
+    state.porchScene = null;
+    state.emote = null;
+    if (!state.cinematic && !state.storyCutscene) {
+      document.body.classList.remove("cinematic-open");
+    }
+    clearInputs();
+    state.story.nov = true;
+    saveStory();
+    advanceChronologyHint(true);
+    renderTrailChaptersUI(true);
+    updateTrailNextButton();
+    updateInteriorHud();
+    updateQuestPill();
+    playDialogueSeq([
+      { who: "dasha", text: "Как всегда, зависли в подъезде на полчаса… люблю тебя", expr: "love" },
+      { who: "misha", text: "Каждый раз, когда провожаю тебя — лучший момент дня", expr: "love" },
+    ], () => {
+      state.story.nov = true;
+      saveStory();
+      advanceChronologyHint(true);
+      renderTrailChaptersUI(true);
+      updateTrailNextButton();
+      updateInteriorHud();
+      updateQuestPill();
+    }, { focus: { x: doorX, y: doorY - 14, z: 1.26, zTouch: 1.18 } });
   }
 
   function updateYardScenario(dt) {
+    if (state.porchScene) {
+      state.porchScene.t += dt;
+      if (state.porchScene.t >= state.porchScene.dur) {
+        finishPorchMakeoutScene();
+      }
+      return;
+    }
     if (!state.yardQuest) {
       if (!state.yardQuestPlayed && !state.car && !state.swing && state.player.y < 410) {
         startYardScenario();
@@ -11002,6 +11177,16 @@
       mapActionBtn.addEventListener("selectstart", (e) => e.preventDefault());
     }
     $("map-prompt").addEventListener("click", triggerMapAction);
+    if ($("story-overlay")) {
+      $("story-overlay").addEventListener("pointerdown", (e) => {
+        if (state.overlayActive && typeof state.overlaySkipFn === "function") {
+          e.preventDefault();
+          e.stopPropagation();
+          playSfx("click");
+          state.overlaySkipFn();
+        }
+      });
+    }
     if ($("btn-cine-skip")) {
       $("btn-cine-skip").addEventListener("click", (e) => {
         e.preventDefault();
@@ -12500,7 +12685,15 @@
 
   window.addEventListener("keydown", (e) => {
     if (isIosInstallRequired()) return;
-    if (state.screen === "map" && (state.cinematic || state.storyCutscene)) {
+    if (state.overlayActive && typeof state.overlaySkipFn === "function") {
+      if (e.key === "Escape" || e.key === " " || e.key === "Enter" || e.key === "e" || e.key === "E" || e.key === "у" || e.key === "У") {
+        e.preventDefault();
+        playSfx("click");
+        state.overlaySkipFn();
+      }
+      return;
+    }
+    if (state.screen === "map" && (state.cinematic || state.storyCutscene || state.porchScene)) {
       if (e.key === "Escape" || e.key === " " || e.key === "Enter") {
         e.preventDefault();
         skipCinematic();
@@ -12887,7 +13080,6 @@
         febLesson: true,
         flowers: flIds,
         bonya: true,
-        pond: true,
         july: 3,
         bag: [],
         aug: true,

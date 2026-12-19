@@ -7,13 +7,16 @@
   <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Даша и Миша" />
   <meta name="theme-color" content="#24191e" />
   <title>Даша и Миша - Игра о нашем 2026</title>
 
+  <link rel="manifest" href="manifest.json?v=82" />
+  <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=81" />
+  <link rel="stylesheet" href="styles.css?v=82" />
 </head>
 <body>
   <!-- Оверлей поворота экрана -->
@@ -80,17 +83,29 @@
 
       <!-- HUD открытого мира: Дневник 2026 и Альбомы слева, кнопки и мини-карта справа, быстрые действия снизу -->
       <aside id="trail-chapters-panel" class="trail-chapters-panel" aria-label="Дневник 2026">
-        <div class="trail-chapters-head">
-          <span class="trail-ch-names">Дневник 2026</span>
-          <span class="trail-ch-count" id="trail-ch-count">0 / 8</span>
+        <button id="btn-diary-toggle" class="diary-mobile-toggle" type="button" aria-expanded="false" aria-controls="diary-panel-body">
+          <span class="diary-toggle-title">Дневник</span>
+          <span class="diary-toggle-count" id="diary-toggle-count">0/8</span>
+          <img id="diary-toggle-arrow" class="px-ui-icon diary-toggle-arrow" src="media/sprites/ui/arrow_down.png" alt="" />
+        </button>
+        <div id="diary-panel-body" class="diary-panel-body">
+          <div class="trail-chapters-head" id="trail-chapters-head">
+            <div class="trail-ch-head-main">
+              <span class="trail-ch-names">Дневник 2026</span>
+              <span class="trail-ch-count" id="trail-ch-count">0 / 8</span>
+            </div>
+            <button id="btn-diary-close" class="diary-close-btn" type="button" aria-label="Свернуть дневник" title="Свернуть дневник">
+              <img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" />
+            </button>
+          </div>
+          <button id="diary-guide-note" class="diary-guide-note" type="button" title="Отметить текущий шаг дневника на карте">Найди дневник на тропинке</button>
+          <div class="trail-panel-tabs" role="tablist">
+            <button id="tab-btn-quests" class="trail-tab-btn is-active" type="button" role="tab" aria-selected="true">Путь</button>
+            <button id="tab-btn-albums" class="trail-tab-btn" type="button" role="tab" aria-selected="false">Месяцы</button>
+          </div>
+          <div id="trail-quests-list" class="trail-quests-list"></div>
+          <div id="trail-chapters-list" class="trail-chapters-list hidden"></div>
         </div>
-        <button id="diary-guide-note" class="diary-guide-note" type="button" title="Отметить текущий шаг дневника на карте">Найди дневник на тропинке</button>
-        <div class="trail-panel-tabs" role="tablist">
-          <button id="tab-btn-quests" class="trail-tab-btn is-active" type="button" role="tab" aria-selected="true">Путь</button>
-          <button id="tab-btn-albums" class="trail-tab-btn" type="button" role="tab" aria-selected="false">Месяцы</button>
-        </div>
-        <div id="trail-quests-list" class="trail-quests-list"></div>
-        <div id="trail-chapters-list" class="trail-chapters-list hidden"></div>
       </aside>
 
       <div id="trail-top-right" class="trail-top-right">
@@ -107,14 +122,16 @@
         </button>
       </div>
 
-      <button id="btn-lawn" class="emote-btn lawn-btn" type="button" title="Посидеть или поваляться на лужайке (R)" aria-label="На лужайку">
-        <span class="emote-label" id="lawn-label">На травку</span>
-      </button>
+      <div id="trail-quick-poses" class="trail-quick-poses">
+        <button id="btn-lawn" class="emote-btn lawn-btn" type="button" title="Посидеть или поваляться на лужайке (R)" aria-label="На лужайку">
+          <span class="emote-label" id="lawn-label">На травку</span>
+        </button>
 
-      <button id="btn-emote" class="emote-btn" type="button" title="Обняться или поцеловаться (Q)" aria-label="Обнимашки">
-        <img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" />
-        <span class="emote-label" id="emote-label">Обнять</span>
-      </button>
+        <button id="btn-emote" class="emote-btn" type="button" title="Обняться или поцеловаться (Q)" aria-label="Обнимашки">
+          <img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" />
+          <span class="emote-label" id="emote-label">Обнять</span>
+        </button>
+      </div>
 
       <div id="chapter-banner" class="chapter-banner hidden" aria-live="polite">
         <div class="chapter-banner-pill" id="chapter-banner-num">Глава 1</div>
@@ -484,14 +501,14 @@
     <div id="scene-transition" class="scene-transition" aria-hidden="true"></div>
   </div>
 
-  <script src="pixelkit.js?v=81"></script>
-  <script src="sprites.js?v=81"></script>
-  <script src="interiors.js?v=81"></script>
-  <script src="minigames.js?v=81"></script>
-  <script src="trail.js?v=81"></script>
-  <script src="data.js?v=81"></script>
-  <script src="media/sfx/sfx-data.js?v=81"></script>
-  <script src="epilogue.js?v=81"></script>
-  <script src="app.js?v=81"></script>
+  <script src="pixelkit.js?v=82"></script>
+  <script src="sprites.js?v=82"></script>
+  <script src="interiors.js?v=82"></script>
+  <script src="minigames.js?v=82"></script>
+  <script src="trail.js?v=82"></script>
+  <script src="data.js?v=82"></script>
+  <script src="media/sfx/sfx-data.js?v=82"></script>
+  <script src="epilogue.js?v=82"></script>
+  <script src="app.js?v=82"></script>
 </body>
 </html>

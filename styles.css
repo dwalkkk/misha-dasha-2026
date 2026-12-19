@@ -68,9 +68,10 @@ html, body {
   overscroll-behavior: none;
   background: var(--night);
   color: var(--ink);
+  -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
-  touch-action: none;
+  touch-action: manipulation;
 }
 
 input, textarea {
@@ -78,13 +79,55 @@ input, textarea {
   -webkit-user-select: text;
 }
 
-button, input, textarea, select {
+html, body, button, a, input, textarea, select {
   touch-action: manipulation;
+}
+
+#app,
+.screen-title,
+.screen-map,
+#map-canvas,
+#title-canvas,
+.dpad,
+.dpad-btn,
+.action-cluster,
+.action-btn,
+.trail-quick-poses,
+.emote-btn,
+.lawn-btn,
+.drift-btn,
+.car-drift-btn,
+.boss-dash-btn,
+.trail-bottom-nav,
+.trail-sq-btn,
+.pixel-btn,
+.trail-next-btn,
+.trail-prev-btn,
+.diary-mobile-toggle,
+.diary-close-btn {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: none;
+}
+
+.trail-quests-list,
+.trail-quests-list *,
+.trail-chapters-list,
+.trail-chapters-list *,
+.calendar-stage,
+.memory-card,
+.letter-card,
+.places-grid,
+.editor-body {
+  touch-action: pan-y;
 }
 
 img, canvas {
   user-select: none;
   -webkit-user-drag: none;
+  -webkit-touch-callout: none;
 }
 
 .hidden {
@@ -653,6 +696,15 @@ html.force-touch .app.is-driving .editor-fab {
   pointer-events: auto;
 }
 
+.diary-mobile-toggle,
+.diary-close-btn {
+  display: none;
+}
+
+.diary-panel-body {
+  display: block;
+}
+
 .trail-chapters-head {
   display: flex;
   flex-direction: column;
@@ -662,6 +714,13 @@ html.force-touch .app.is-driving .editor-fab {
   margin-bottom: 5px;
   border-bottom: 2px solid #17141a;
   font-family: var(--font-pixel);
+}
+
+.trail-ch-head-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
 }
 
 .trail-ch-names {
@@ -998,11 +1057,21 @@ html.force-touch .app.is-driving .editor-fab {
   100% { opacity: 0; transform: translateY(-8px) scale(1); }
 }
 
-/* Кнопка обнимашек на тропе и в интерьерах */
-.emote-btn {
+/* Кнопки обнимашек и поз на тропе и в интерьерах */
+.trail-quick-poses {
   position: absolute;
   right: calc(env(safe-area-inset-right) + 16px);
   bottom: calc(env(safe-area-inset-bottom) + 84px);
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.emote-btn {
+  position: relative;
   z-index: 9;
   display: flex;
   align-items: center;
@@ -1029,43 +1098,57 @@ html.force-touch .app.is-driving .editor-fab {
   line-height: 1;
 }
 
+.app:not(.on-map) .trail-quick-poses,
 .app:not(.on-map) .emote-btn {
-  display: none;
+  display: none !important;
 }
 
 /* В интерьерах справа внизу стоит кнопка действия - поднимаем обнимашки над ней */
-.app.on-map:not(.on-trail) .emote-btn {
+.app.on-map:not(.on-trail) .trail-quick-poses {
   bottom: calc(env(safe-area-inset-bottom) + 128px);
-}
-
-@media (pointer: coarse) {
-  .emote-btn {
-    bottom: calc(env(safe-area-inset-bottom) + 122px);
-    padding: 9px 12px;
-  }
-}
-
-html.force-touch .emote-btn {
-  bottom: calc(env(safe-area-inset-bottom) + 122px);
 }
 
 .lawn-btn {
-  bottom: calc(env(safe-area-inset-bottom) + 128px);
   background: #ecf9e6;
 }
 
 .app.on-map:not(.on-trail) .lawn-btn {
-  display: none;
+  display: none !important;
 }
 
 @media (pointer: coarse) {
-  .lawn-btn {
-    bottom: calc(env(safe-area-inset-bottom) + 164px);
+  .trail-quick-poses,
+  .app.on-map:not(.on-trail) .trail-quick-poses {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    right: calc(env(safe-area-inset-right) + 12px);
+    bottom: calc(env(safe-area-inset-bottom) + 104px);
+  }
+  .emote-btn {
+    padding: 5px 9px;
+    font-size: 8px;
+    border-width: 2.5px;
+    box-shadow: 0 3px 0 #17141a;
   }
 }
 
-html.force-touch .lawn-btn {
-  bottom: calc(env(safe-area-inset-bottom) + 164px);
+html.force-touch .trail-quick-poses,
+html.force-touch .app.on-map:not(.on-trail) .trail-quick-poses {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  right: calc(env(safe-area-inset-right) + 12px);
+  bottom: calc(env(safe-area-inset-bottom) + 104px);
+}
+
+html.force-touch .emote-btn {
+  padding: 5px 9px;
+  font-size: 8px;
+  border-width: 2.5px;
+  box-shadow: 0 3px 0 #17141a;
 }
 
 /* Эпилог */
@@ -2714,6 +2797,7 @@ body.dialogue-open #gamepad-hint {
   font-size: 12px;
 }
 
+.app.is-driving .trail-quick-poses,
 .app.is-driving .emote-btn {
   display: none !important;
 }
@@ -2751,27 +2835,116 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   .title-actions { gap: 6px; }
   .title-progress { font-size: 8px; padding: 2px 10px; }
 
-  /* Компактный HUD тропы под iPhone landscape */
-  .trail-chapters-panel {
-    top: 6px;
-    left: calc(env(safe-area-inset-left) + 6px);
-    padding: 4px 5px;
-    min-width: 108px;
+  /* Компактный HUD тропы под iPhone landscape (сворачиваемый Дневник 2026) */
+  .trail-chapters-panel:not(.is-diary-open) {
+    top: calc(env(safe-area-inset-top) + 6px);
+    left: calc(env(safe-area-inset-left) + 8px);
+    padding: 0 !important;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    z-index: 8;
   }
-  .trail-chapters-head { padding-bottom: 3px; margin-bottom: 3px; }
-  .trail-panel-tabs { margin-bottom: 3px; gap: 3px; }
-  .trail-tab-btn { font-size: 10px; padding: 2px 4px; }
-  .trail-quests-list { max-width: 132px; gap: 2px; max-height: min(150px, calc(100dvh - 200px)); overflow-y: auto; touch-action: pan-y; }
-  .trail-q-btn { font-size: 9px; padding: 2px 4px; }
+  .trail-chapters-panel:not(.is-diary-open) .diary-mobile-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 9px;
+    background: #f8f2e2;
+    color: #17141a;
+    border: 3px solid #17141a;
+    border-radius: 3px;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.72), inset 0 -2px 0 rgba(168, 142, 96, 0.28), 0 3px 0 #17141a;
+    font-family: var(--font-pixel);
+    font-size: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .trail-chapters-panel:not(.is-diary-open) .diary-mobile-toggle:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #17141a;
+  }
+  .diary-toggle-count {
+    color: #b82935;
+  }
+  .diary-toggle-arrow {
+    width: 10px;
+    height: 10px;
+  }
+  .trail-chapters-panel:not(.is-diary-open) .diary-panel-body {
+    display: none !important;
+  }
+  .trail-chapters-panel.is-diary-open {
+    top: calc(env(safe-area-inset-top) + 6px);
+    left: calc(env(safe-area-inset-left) + 8px);
+    padding: 5px 7px !important;
+    min-width: 158px;
+    max-width: 196px;
+    max-height: calc(100dvh - 14px);
+    display: flex;
+    flex-direction: column;
+    z-index: 28;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.72), 0 5px 0 #17141a, 0 10px 24px rgba(0, 0, 0, 0.45);
+  }
+  .trail-chapters-panel.is-diary-open .diary-mobile-toggle {
+    display: none !important;
+  }
+  .trail-chapters-panel.is-diary-open .diary-panel-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: calc(100dvh - 26px);
+  }
+  .trail-chapters-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 4px;
+    margin-bottom: 4px;
+    cursor: pointer;
+  }
+  .trail-ch-head-main {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+  .diary-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    background: #ebe3d0;
+    border: 2px solid #17141a;
+    border-radius: 2px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .diary-close-btn .px-ui-icon {
+    width: 10px;
+    height: 10px;
+  }
+  .trail-panel-tabs { margin-bottom: 3px; gap: 3px; flex-shrink: 0; }
+  .trail-tab-btn { font-size: 8px; padding: 3px 4px; }
+  .trail-quests-list { max-width: 182px; gap: 2px; flex: 1; min-height: 0; max-height: calc(100dvh - 102px); overflow-y: auto; touch-action: pan-y; }
+  .trail-q-btn { font-size: 8px; padding: 3px 5px; }
   .trail-q-tag { font-size: 8px; }
-  .trail-prev-btn { min-width: 52px; padding: 0 7px !important; font-size: 10px !important; }
-  .app.on-trail .minimap-wrap { top: calc(env(safe-area-inset-top) + 46px); padding: 2px; }
-  .app.on-trail .minimap-wrap canvas { width: 108px; height: 72px; }
+  .trail-prev-btn { min-width: 52px; padding: 0 7px !important; font-size: 8px !important; }
+  .trail-top-right { top: calc(env(safe-area-inset-top) + 6px); right: calc(env(safe-area-inset-right) + 10px); gap: 5px; }
+  .app.on-trail .minimap-wrap { top: calc(env(safe-area-inset-top) + 42px); right: calc(env(safe-area-inset-right) + 10px); padding: 2px; border-width: 2.5px; }
+  .app.on-trail .minimap-wrap #minimap-canvas { width: 108px; height: 72px; }
   .trail-ch-names { font-size: 8px; }
   .trail-ch-count { font-size: 8px; }
   .trail-chapters-list {
     grid-template-columns: repeat(2, 1fr);
     gap: 2px 4px;
+    max-height: calc(100dvh - 102px);
+    overflow-y: auto;
+    touch-action: pan-y;
   }
   .trail-ch-btn { font-size: 8px; padding: 2px 4px; }
   .trail-sq-btn { width: 30px; height: 30px; font-size: 8px; }
@@ -2779,7 +2952,7 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   .trail-bottom-nav { bottom: 8px; gap: 6px; }
   .trail-prev-btn { padding: 7px 10px; font-size: 8px; }
   .trail-next-btn { padding: 7px 15px; font-size: 8px; min-width: 168px; }
-  .app.on-trail .map-prompt { bottom: 50px; padding: 3px 9px; }
+  .app.on-trail .map-prompt { bottom: 48px; padding: 3px 9px; }
   .app.on-trail .map-prompt .prompt-month,
   .app.on-trail .map-prompt .prompt-cta { font-size: 8px; }
 
@@ -2792,7 +2965,7 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   .action-btn { width: 82px; height: 82px; }
   .action-icon { font-size: 16px; }
   .gamepad-hint { display: none; }
-  #minimap-canvas { width: 126px; height: 64px; }
+  #minimap-canvas { width: 108px; height: 72px; }
   .school-scenario-hud {
     top: max(46px, calc(env(safe-area-inset-top) + 40px));
     padding: 5px 10px;
@@ -2800,9 +2973,35 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   }
   .ss-title { font-size: 8px; }
   .ss-quote { font-size: 8px; }
-  .quest-pill,
-  .app.on-trail .quest-pill { font-size: 8px; padding: 3px 8px; max-width: 48vw; }
-  .emote-btn { font-size: 8px; padding: 6px 10px; }
+  .quest-pill {
+    font-size: 8px;
+    padding: 3px 8px;
+    max-width: 48vw;
+  }
+  .app.on-trail .quest-pill {
+    top: calc(env(safe-area-inset-top) + 6px);
+    font-size: 8px;
+    padding: 4px 8px;
+    max-width: calc(100vw - 348px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .trail-quick-poses,
+  .app.on-map:not(.on-trail) .trail-quick-poses {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    right: calc(env(safe-area-inset-right) + 12px);
+    bottom: calc(env(safe-area-inset-bottom) + 104px);
+  }
+  .emote-btn {
+    font-size: 8px;
+    padding: 5px 8px;
+    border-width: 2.5px;
+    box-shadow: 0 3px 0 #17141a;
+  }
   .rpg-dialogue,
   .app.on-trail .rpg-dialogue,
   html.force-touch .rpg-dialogue,
@@ -2872,12 +3071,41 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
 
   .pixel-logo { font-size: 24px; }
   .title-subtitle { font-size: 16px; }
-  .trail-chapters-panel { padding: 4px 6px !important; }
-  .trail-chapters-head { padding-bottom: 3px; margin-bottom: 3px; }
-  .diary-guide-note { padding: 2px 5px; margin-bottom: 3px; line-height: 1.2; }
+  .diary-guide-note { padding: 3px 5px; margin-bottom: 3px; line-height: 1.2; flex-shrink: 0; }
   .trail-panel-tabs { margin-bottom: 3px; }
   .trail-quests-list { gap: 2px; }
   .trail-q-btn { padding: 2px 5px; font-size: 8px; }
+}
+
+/* Реальный iPhone Safari с панелью вкладок (844x285 и 667x270): 0 px перекрытий HUD */
+@media (max-height: 360px) {
+  .gamepad-controls {
+    padding: 0 calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 14px);
+  }
+  .app.on-trail .minimap-wrap {
+    top: calc(env(safe-area-inset-top) + 40px);
+    right: calc(env(safe-area-inset-right) + 10px);
+    padding: 2px;
+    border-width: 2px;
+  }
+  .app.on-trail .minimap-wrap #minimap-canvas {
+    width: 96px;
+    height: 64px;
+  }
+  .trail-quick-poses,
+  .app.on-map:not(.on-trail) .trail-quick-poses,
+  html.force-touch .trail-quick-poses,
+  html.force-touch .app.on-map:not(.on-trail) .trail-quick-poses {
+    bottom: calc(env(safe-area-inset-bottom) + 98px);
+    right: calc(env(safe-area-inset-right) + 12px);
+    gap: 5px;
+  }
+  .trail-bottom-nav {
+    bottom: 6px;
+  }
+  .app.on-trail .map-prompt {
+    bottom: 44px;
+  }
 }
 
 /* Шесть недель марта и августа вместе с навигацией на низких экранах. */
@@ -3109,8 +3337,8 @@ html.force-touch .app.on-trail .gamepad-controls {
 }
 
 html.force-touch .action-btn {
-  width: 84px;
-  height: 84px;
+  width: 82px;
+  height: 82px;
 }
 
 html.force-touch .action-cluster {
@@ -3120,7 +3348,92 @@ html.force-touch .action-cluster {
   gap: 10px;
 }
 
+/* Принудительный тач-режим (?touch=1) даже на высоких окнах: сворачиваемый Дневник 2026 */
+html.force-touch .trail-chapters-panel:not(.is-diary-open) {
+  top: calc(env(safe-area-inset-top) + 6px);
+  left: calc(env(safe-area-inset-left) + 8px);
+  padding: 0 !important;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  z-index: 8;
+}
+
+html.force-touch .trail-chapters-panel:not(.is-diary-open) .diary-mobile-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  background: #f8f2e2;
+  color: #17141a;
+  border: 3px solid #17141a;
+  border-radius: 3px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.72), inset 0 -2px 0 rgba(168, 142, 96, 0.28), 0 3px 0 #17141a;
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+html.force-touch .trail-chapters-panel:not(.is-diary-open) .diary-panel-body {
+  display: none !important;
+}
+
+html.force-touch .trail-chapters-panel.is-diary-open {
+  top: calc(env(safe-area-inset-top) + 6px);
+  left: calc(env(safe-area-inset-left) + 8px);
+  padding: 5px 7px !important;
+  min-width: 158px;
+  max-width: 196px;
+  max-height: calc(100dvh - 14px);
+  display: flex;
+  flex-direction: column;
+  z-index: 28;
+}
+
+html.force-touch .trail-chapters-panel.is-diary-open .diary-mobile-toggle {
+  display: none !important;
+}
+
+html.force-touch .trail-chapters-panel.is-diary-open .diary-panel-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100dvh - 26px);
+}
+
+html.force-touch .trail-chapters-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+html.force-touch .trail-ch-head-main {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+html.force-touch .diary-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: #ebe3d0;
+  border: 2px solid #17141a;
+  border-radius: 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 /* ==================== РЕЖИМ ТРЕНИРОВКИ В «АСТРОНЕ» И КИНЕМАТОГРАФИЧНЫЕ КАТ-СЦЕНЫ (2А + 3А) ==================== */
+body.gym-live-open .trail-quick-poses,
 body.gym-live-open #btn-emote,
 body.gym-live-open #btn-lawn,
 body.gym-live-open #gamepad-hint,
@@ -3191,6 +3504,7 @@ body.cinematic-open .cine-bar-bot {
   border-color: #e8b858;
 }
 
+body.cinematic-open .trail-quick-poses,
 body.cinematic-open #btn-emote,
 body.cinematic-open #btn-lawn,
 body.cinematic-open #map-prompt,

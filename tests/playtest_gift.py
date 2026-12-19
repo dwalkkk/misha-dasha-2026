@@ -283,6 +283,70 @@ def check_album(page, url):
     page.wait_for_function("__mdState().interior==='dasha_house'")
     assert not page.evaluate("!!window.__yardQuest")
     assert page.evaluate("window.__yardGopniksDefeated === true")
+    # Verify PWA manifest + pixel icons + collapsible mobile Diary + ~1.6x mobile world scale + 0 HUD overlaps on 844x390 & 844x285 & 667x270!
+    pwa_check = page.evaluate("""async () => {
+      const resp = await fetch('manifest.json');
+      if (!resp.ok) throw new Error('manifest fetch failed: ' + resp.status);
+      const mf = await resp.json();
+      const sizes = [];
+      for (const ic of mf.icons || []) {
+        const im = new Image();
+        im.src = ic.src;
+        await im.decode();
+        sizes.push([ic.sizes, im.naturalWidth, im.naturalHeight]);
+      }
+      const dbl = new MouseEvent('dblclick', { bubbles: true, cancelable: true });
+      document.dispatchEvent(dbl);
+      const gst = new Event('gesturestart', { bubbles: true, cancelable: true });
+      document.dispatchEvent(gst);
+      return { display: mf.display, orientation: mf.orientation, sizes, dblPrevented: dbl.defaultPrevented, gstPrevented: gst.defaultPrevented };
+    }""")
+    assert pwa_check["display"] == "standalone" and pwa_check["orientation"] == "landscape", pwa_check
+    assert pwa_check["sizes"] == [["180x180", 180, 180], ["192x192", 192, 192], ["512x512", 512, 512]], pwa_check
+    assert pwa_check["dblPrevented"] and pwa_check["gstPrevented"], pwa_check
+
+    for vw_w, vw_h in ((844, 390), (844, 285), (667, 270)):
+        page.set_viewport_size({"width": vw_w, "height": vw_h})
+        page.goto(url + "?story=all&touch=1&screen=map")
+        page.wait_for_function("__mdState().screen === 'map'")
+        page.wait_for_timeout(120)
+        assert page.is_visible("#btn-diary-toggle") and not page.is_visible("#diary-panel-body"), f"Diary must default collapsed on {vw_w}x{vw_h}"
+        assert page.evaluate("__mdState().artScale >= 4"), f"Expected mobile ~1.6x artScale >= 4 on {vw_w}x{vw_h}"
+        overlaps = page.evaluate("""() => {
+          const sels = ['#btn-diary-toggle', '.hud-left', '.hud-right', '#quest-pill', '#trail-top-right', '#minimap-wrap', '#btn-lawn', '#btn-emote', '#btn-map-action', '#touch-dpad', '#trail-bottom-nav'];
+          const boxes = [];
+          for (const s of sels) {
+            const el = document.querySelector(s);
+            if (!el) continue;
+            const st = getComputedStyle(el);
+            if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width <= 0 || r.height <= 0) continue;
+            boxes.push({ s, l: r.left, t: r.top, r: r.right, b: r.bottom });
+          }
+          const bad = [];
+          for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+              const a = boxes[i], b = boxes[j];
+              const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+              const oy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+              if (ox > 0.5 && oy > 0.5) bad.push([a.s, b.s, Math.round(ox), Math.round(oy)]);
+            }
+          }
+          return bad;
+        }""")
+        assert overlaps == [], f"HUD overlap detected at {vw_w}x{vw_h}: {overlaps}"
+        # Expand Diary and verify it fits inside viewport and auto-collapses when selecting a quest!
+        page.tap("#btn-diary-toggle")
+        page.wait_for_function("__mdState().diaryMobileOpen === true")
+        assert page.is_visible("#diary-panel-body")
+        panel_fit = page.evaluate("() => { const r = document.querySelector('#trail-chapters-panel').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight + 1; }")
+        assert panel_fit, f"Expanded Diary overflowed viewport at {vw_w}x{vw_h}"
+        page.locator(".trail-q-btn").first.tap()
+        page.wait_for_function("__mdState().diaryMobileOpen === false")
+        assert not page.is_visible("#diary-panel-body")
+
+    page.set_viewport_size({"width": 844, "height": 390})
     # Verify all 4 expanded shops run natively in 1x (844x390) on iPhone 844x390 with 0 black bars!
     for shop_id in ("kb_shop", "coffee_shop", "bakery_shop", "flower_shop"):
         page.goto(url + f"?touch=1&interior={shop_id}")

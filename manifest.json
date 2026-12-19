@@ -1,0 +1,30 @@
+{
+  "name": "Даша и Миша - Игра о нашем 2026",
+  "short_name": "Даша и Миша",
+  "description": "Интерактивная 16-битная история о нашем 2026",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#24191e",
+  "theme_color": "#24191e",
+  "icons": [
+    {
+      "src": "media/sprites/ui/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "media/sprites/ui/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "media/sprites/ui/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

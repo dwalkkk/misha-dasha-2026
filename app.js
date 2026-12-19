@@ -625,12 +625,15 @@
   const floatHearts = [];
 
   function pickArtPixelScale(clientH, maxArtH) {
-    // Строго целочисленный масштаб 1 арт-пикселя >= 3 пикселей экрана устройства, персонаж ~1/8 высоты экрана
+    // Строго целочисленный масштаб: на ПК (clientH >= 540) целевая высота кадра ~270 арт-px,
+    // на мобильном landscape (clientH < 540) ~182 арт-px (~1.6x крупнее открытый мир на iPhone, интерьеры остаются 1x).
+    const isMobileH = clientH < 540;
     const dpr = window.devicePixelRatio || 1;
-    const effDpr = clientH < 540 ? Math.max(dpr, 2) : dpr;
+    const effDpr = isMobileH ? Math.max(dpr, 2) : dpr;
     const devH = Math.max(1, Math.round(Math.max(1, clientH) * effDpr));
     const cap = Math.max(120, maxArtH || 450);
-    let k = Math.max(3, Math.round(devH / 270));
+    const targetArtH = isMobileH ? 182 : 270;
+    let k = Math.max(isMobileH ? 4 : 3, Math.round(devH / targetArtH));
     while (Math.ceil(devH / k) > cap && k < 12) k++;
     return { k, effDpr };
   }
@@ -922,6 +925,8 @@
       if (!ensure() || !text) return;
       const fontPx = snapFontPx(12);
       const op = Math.max(1, Math.round(fontPx / 8));
+      const ch = (canvas && canvas.clientHeight) || window.innerHeight || 720;
+      const padK = ch <= 500 ? Math.min(k, op * 0.72) : k;
       const bdr = op * 2;
       const sx = Math.round((wx - camX) * kx);
       const sy = Math.round((wy - camY) * ky);
@@ -930,8 +935,8 @@
       tctx.textAlign = "center";
       tctx.textBaseline = "alphabetic";
       const tw = Math.ceil(tctx.measureText(text).width);
-      const padX = Math.max(6, Math.round(6 * k));
-      const padY = Math.max(3, Math.round(3 * k));
+      const padX = Math.max(6, Math.round(6 * padK));
+      const padY = Math.max(3, Math.round(3 * padK));
       const bw = tw + padX * 2;
       const bh = fontPx + padY * 2;
       const bx = Math.round(sx - bw / 2);
@@ -948,6 +953,8 @@
       if (!ensure()) return;
       const fontPx = snapFontPx(12);
       const op = Math.max(1, Math.round(fontPx / 8));
+      const ch = (canvas && canvas.clientHeight) || window.innerHeight || 720;
+      const padK = ch <= 500 ? Math.min(k, op * 0.72) : k;
       const bdr = op * 2;
       const sx = Math.round((wx - camX) * kx);
       const topSy = Math.round((topWy - camY) * ky);
@@ -957,9 +964,9 @@
       tctx.textBaseline = "alphabetic";
       const w1 = line1 ? Math.ceil(tctx.measureText(line1).width) : 0;
       const w2 = line2 ? Math.ceil(tctx.measureText(line2).width) : 0;
-      const padX = Math.max(8, Math.round(10 * k));
-      const padY = Math.max(4, Math.round(4 * k));
-      const gapY = Math.max(3, Math.round(3 * k));
+      const padX = Math.max(8, Math.round(10 * padK));
+      const padY = Math.max(4, Math.round(4 * padK));
+      const gapY = Math.max(3, Math.round(3 * padK));
       const bw = Math.max(w1, w2) + padX * 2;
       const bh = (line2 ? fontPx * 2 + gapY : fontPx) + padY * 2;
       const bx = Math.round(sx - bw / 2);
@@ -2508,6 +2515,7 @@
 
   function startCinematic(cfg) {
     if (!cfg) return;
+    setDiaryMobileOpen(false);
     clearInputs();
     hideDialogue();
     state.emote = null;
@@ -2715,6 +2723,7 @@
 
   function enterInteriorImmediate(spot, opts) {
     if (!window.PixelInteriors || !window.PixelInteriors.has(spot.landmark)) return false;
+    setDiaryMobileOpen(false);
     const room = window.PixelInteriors.get(spot.landmark);
     const th = resolveBuildingDoorThreshold(spot);
     const skipIntro = Boolean(opts && opts.skipIntro);
@@ -2795,6 +2804,7 @@
 
   function enterInterior(spot, opts) {
     if (!window.PixelInteriors || !window.PixelInteriors.has(spot.landmark)) return false;
+    setDiaryMobileOpen(false);
     if ((opts && opts.instant) || !window.TrailWorld || state.interior) {
       return enterInteriorImmediate(spot, opts);
     }
@@ -4135,10 +4145,26 @@
     }
   }
 
+  function isCollapsibleDiaryMode() {
+    return window.innerHeight <= 500 || document.documentElement.classList.contains("force-touch");
+  }
+
+  function setDiaryMobileOpen(open) {
+    const panel = $("trail-chapters-panel");
+    const toggleBtn = $("btn-diary-toggle");
+    if (!panel) return;
+    const next = Boolean(open) && isCollapsibleDiaryMode();
+    panel.classList.toggle("is-diary-open", next);
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-expanded", next ? "true" : "false");
+    }
+  }
+
   function renderTrailChaptersUI(force) {
     const list = $("trail-chapters-list");
     const qList = $("trail-quests-list");
     const countEl = $("trail-ch-count");
+    const toggleCountEl = $("diary-toggle-count");
     const guideEl = $("diary-guide-note");
     if (!list) return;
     const ch = state.trail.chapter;
@@ -4159,6 +4185,11 @@
       countEl.textContent = state.trail.panelTab === "quests"
         ? `Путь ${doneQ}/${qs.length}`
         : `Главы ${openedSize}/12`;
+    }
+    if (toggleCountEl) {
+      toggleCountEl.textContent = state.trail.panelTab === "quests"
+        ? `${doneQ}/${qs.length}`
+        : `${openedSize}/12`;
     }
     if (guideEl) {
       if (!state.story.diaryFound) {
@@ -4186,6 +4217,7 @@
         btn.addEventListener("click", () => {
           playSfx("click");
           pinWaypoint(q.x, q.y, q.label, q.id);
+          setDiaryMobileOpen(false);
           setSpeech(`Отметил «${q.label}» (${q.tag}) на карте — пойдём туда!`, 2.8, "misha", "happy");
         });
         qList.appendChild(btn);
@@ -4202,6 +4234,7 @@
         btn.addEventListener("click", () => {
           if (!window.TrailWorld) return;
           playSfx("click");
+          setDiaryMobileOpen(false);
           if (state.trail.opened.has(i)) {
             openMonthAlbum(i);
             return;
@@ -5830,11 +5863,40 @@
       });
     }
 
+    const btnDiaryToggle = $("btn-diary-toggle");
+    const btnDiaryClose = $("btn-diary-close");
+    const diaryHead = $("trail-chapters-head");
+    if (btnDiaryToggle) {
+      btnDiaryToggle.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        playSfx("click");
+        setDiaryMobileOpen(true);
+      });
+    }
+    if (btnDiaryClose) {
+      btnDiaryClose.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        playSfx("click");
+        setDiaryMobileOpen(false);
+      });
+    }
+    if (diaryHead) {
+      diaryHead.addEventListener("click", (e) => {
+        if (!isCollapsibleDiaryMode()) return;
+        e.preventDefault();
+        playSfx("click");
+        setDiaryMobileOpen(false);
+      });
+    }
+
     const guideNote = $("diary-guide-note");
     if (guideNote) {
       guideNote.addEventListener("click", () => {
         if (!window.TrailWorld || state.actionCutscene) return;
         playSfx("click");
+        setDiaryMobileOpen(false);
         if (!state.story.diaryFound && window.TrailWorld.DIARY_POS) {
           const dp = window.TrailWorld.DIARY_POS;
           const dSpot = window.TrailWorld.spots.find((sp) => sp.id === "story-diary");
@@ -5857,6 +5919,7 @@
       btnNext.addEventListener("click", () => {
         if (!window.TrailWorld || state.actionCutscene) return;
         playSfx("click");
+        setDiaryMobileOpen(false);
         if (!state.story.diaryFound && (!state.trail.waypoint || state.trail.waypoint.id === "story-diary") && window.TrailWorld.DIARY_POS) {
           const dp = window.TrailWorld.DIARY_POS;
           const dSpot = window.TrailWorld.spots.find((sp) => sp.id === "story-diary");
@@ -5883,6 +5946,7 @@
       btnPrev.addEventListener("click", () => {
         if (!window.TrailWorld || state.actionCutscene) return;
         playSfx("click");
+        setDiaryMobileOpen(false);
         toggleTrailCar();
       });
     }
@@ -10139,6 +10203,10 @@
 
     // Тап/клик по канвасу обрабатывает только активные встроенные мини-игры и бои (передвижение по нажатию отключено — Вариант 3А)
     $("map-canvas").addEventListener("pointerdown", () => {
+      if ($("trail-chapters-panel") && $("trail-chapters-panel").classList.contains("is-diary-open")) {
+        setDiaryMobileOpen(false);
+        return;
+      }
       if (state.screen !== "map") return;
       if (state.overlayActive || state.storyCutscene || state.actionCutscene || state.cinematic) return;
       if (state.schoolQuest) {
@@ -10158,7 +10226,25 @@
       }
     });
 
-    $("btn-map-action").addEventListener("click", triggerMapAction);
+    const mapActionBtn = $("btn-map-action");
+    if (mapActionBtn) {
+      let lastTouchActionAt = 0;
+      mapActionBtn.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch" || e.pointerType === "pen") {
+          e.preventDefault();
+          lastTouchActionAt = performance.now();
+          triggerMapAction();
+        }
+      });
+      mapActionBtn.addEventListener("click", (e) => {
+        if (lastTouchActionAt && performance.now() - lastTouchActionAt < 480 && e.detail !== 0) {
+          return;
+        }
+        lastTouchActionAt = 0;
+        triggerMapAction();
+      });
+      mapActionBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
     $("map-prompt").addEventListener("click", triggerMapAction);
     if ($("btn-cine-skip")) {
       $("btn-cine-skip").addEventListener("click", (e) => {
@@ -11385,15 +11471,44 @@
   }
 
   window.addEventListener("resize", () => {
+    if (!isCollapsibleDiaryMode()) setDiaryMobileOpen(false);
     if (state.screen === "finale") layoutHeartPolaroids(true);
     if (state.screen === "calendar" && !calWalker.walking) {
       placeWalkerAtDay(state.cursorDay, state.currentMonthIdx);
     }
   });
 
+  // Полное отключение двойного тапа и щипкового автозума в iOS Safari (не ломая мультитач по кнопкам)
+  ["gesturestart", "gesturechange", "gestureend"].forEach((ev) => {
+    document.addEventListener(ev, (e) => {
+      e.preventDefault();
+    }, { passive: false });
+  });
+  document.addEventListener("dblclick", (e) => {
+    e.preventDefault();
+  }, { passive: false });
+
+  function tryRequestAppFullscreen() {
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) return;
+      if (window.navigator && window.navigator.standalone) return;
+      if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return;
+      const root = document.documentElement;
+      if (!root) return;
+      const req = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (typeof req === "function") {
+        const res = req.call(root);
+        if (res && typeof res.catch === "function") res.catch(() => {});
+      }
+    } catch (_) {
+      // iPhone Safari без Fullscreen API или запрет браузера — тихо игнорируем без ошибок
+    }
+  }
+
   /* ==================== НАВИГАЦИЯ И КЛАВИАТУРА ==================== */
   $("btn-start").addEventListener("click", () => {
     playSfx("click");
+    tryRequestAppFullscreen();
     if ($("reset-confirm-box")) $("reset-confirm-box").classList.add("hidden");
     runSceneTransition(() => showScreen("map"));
   });
@@ -11979,6 +12094,11 @@
       camZoom: Number((state.camZoom && state.camZoom.cur) || 1),
       viewW: state.lastViewW || 0,
       viewH: state.lastViewH || 0,
+      artScale: pickPixelScale(
+        window.innerHeight,
+        state.interior && state.interior.room ? state.interior.room.h : (window.TrailWorld ? window.TrailWorld.H : WORLD.h)
+      ),
+      diaryMobileOpen: Boolean($("trail-chapters-panel") && $("trail-chapters-panel").classList.contains("is-diary-open")),
       cinematicActive: Boolean(state.cinematic || state.storyCutscene),
       hasWalkTarget: Boolean((state.trail && state.trail.targetX !== null) || (state.player && (state.player.target !== null || (state.player.path && state.player.path.length > 0)))),
       npcCount: (window.TrailWorld && window.TrailWorld.getNpcCount) ? window.TrailWorld.getNpcCount() : 0,

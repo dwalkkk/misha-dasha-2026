@@ -1,6 +1,6 @@
 # Полная передача проекта «Даша и Миша — Игра о нашем 2026» для ChatGPT / Codex
 
-> **Актуальность документа**: **v84** (ветка `main`).
+> **Актуальность документа**: **v85** (ветка `main`).
 > Этот файл — **главный и самый свежий источник истины** по всему проекту. Старые документы `PROJECT_CONTEXT.md` и `README.md` местами описывают состояние `v67`; при любых расхождениях ориентироваться на **`HANDOFF_CHATGPT.md`** и реальный код.
 
 ---
@@ -12,7 +12,7 @@
 - **Рабочая папка**: `e:\misha-dasha-2026\`
 - **GitHub-репозиторий**: `https://github.com/dwalkkk/misha-dasha-2026` (ветка `main`)
 - **Живой сайт (GitHub Pages)**: `https://dwalkkk.github.io/misha-dasha-2026/`
-- **Текущая версия**: `?v=84` на всех 10 локальных CSS/JS ресурсах (+ `manifest.json?v=84`) в `index.html`.
+- **Текущая версия**: `?v=85` на всех 10 локальных CSS/JS ресурсах (+ `manifest.json?v=85`) в `index.html`.
 - **Неотслеживаемый файл в корне**: `CODEX.md` (оставлен нетронутым от предыдущей сессии Codex — не удалять и не перезаписывать без запроса).
 - **Целевые платформы и браузеры**:
   - **Основной браузер пользователя на Windows**: **LibreWolf 159** (`C:\Program Files\LibreWolf\librewolf.exe`, Gecko 159) со включёнными по умолчанию `privacy.resistFingerprinting = true` (RFP), `gfx.canvas.accelerated = true` (`DrawTargetWebgl`) и масштабом **`110%`**.
@@ -25,7 +25,7 @@
 
 ### 2.1. Технические инварианты движка
 1. **Стек**: только чистый **Vanilla JS**, **HTML5 Canvas 2D**, **CSS** и **Web Audio API**. Никаких сборщиков, `npm`-зависимостей в рантайме и фреймворков.
-2. **Сброс кэша (`?v=N`)**: после **каждой** правки любого `.js` или `.css` обязательно увеличить `?v=N` на `+1` у **всех 10** локальных тегов (`1` `<link>` + `9` `<script>`, плюс `manifest.json?v=N`) в `index.html` (сейчас `?v=84`).
+2. **Сброс кэша (`?v=N`)**: после **каждой** правки любого `.js` или `.css` обязательно увеличить `?v=N` на `+1` у **всех 10** локальных тегов (`1` `<link>` + `9` `<script>`, плюс `manifest.json?v=N`) в `index.html` (сейчас `?v=85`).
 3. **Критическая совместимость с LibreWolf 159 (`RFP = true`, `DrawTargetWebgl`)**:
    - **`0` вызовов `getImageData()` и `0` вызовов `toDataURL()` во всём JS-коде!** В LibreWolf с RFP любой `getImageData()` возвращает вертикальные радужные полосы (canvas poisoning), ломая спрайты, а `toDataURL()` вызывает всплывающий запрос разрешения канваса. Вся попиксельная обработка спрайтов делается строго в JS-памяти по декодированным RLE-массивам (`Uint8ClampedArray` -> `createImageData` -> `putImageData` или перекрас палитры `pal` до `decodeRleSheet`).
    - **Никаких промежуточных off-DOM буферов экрана (`titlePix` / `mapPixCanvas`)**: открытый мир, интерьеры и старт рисуются **напрямую** в видимые `<canvas id="map-canvas">` и `<canvas id="title-canvas">`. Это исключило пустой экран со шлейфами снега в `DrawTargetWebgl` LibreWolf и убрало лишнюю GPU-копию каждый кадр.
@@ -74,7 +74,7 @@
 
 | Файл | Строк | Размер | Назначение |
 | --- | ---: | ---: | --- |
-| `index.html` | 541 | 32 КБ | Разметка 4 экранов (`title`, `map`, `calendar`, `finale`), PWA (`manifest.json?v=84`, `apple-touch-icon.png`, `mobile-web-app-capable`), обязательный блокирующий экран установки PWA на iOS `#ios-install-gate`, `#title-canvas` + `#title-text-canvas`, `#map-canvas` + `#map-text-canvas`, `#rotate-couple` (`<canvas>`), сворачиваемый на телефонах HUD Дневника (`#btn-diary-toggle`), `#trail-quick-poses`, мобильный D-pad (`draggable="false"` на всех UI-иконках), кинополосы `#cine-bar-top/bot` + `#btn-cine-skip`; все 10 CSS/JS ресурсов с `?v=84`. |
+| `index.html` | 574 | 34 КБ | Разметка 4 экранов (`title`, `map`, `calendar`, `finale`), `body.app-loading` (`ДАША ♥ МИША`, `Загрузка...` + inline watchdog «Обновить игру»), асинхронные `sfx-data.js` и `epilogue.js`, PWA (`manifest.json?v=85`, `#ios-install-gate`), `#title-canvas` + `#title-text-canvas`, `#map-canvas` + `#map-text-canvas`, `#rotate-couple`, сворачиваемый Дневник (`#btn-diary-toggle`), `#trail-quick-poses`, D-pad (`draggable="false"`), кинополосы; все 10 CSS/JS ресурсов с `?v=85`. |
 | `manifest.json` | 26 | 0.7 КБ | PWA-манифест (`display: "standalone"`, `orientation: "landscape"`, `#24191e`, пиксельные иконки `180×180`, `192×192`, `512×512`). |
 | `styles.css` | 3 530 | 140 КБ | Шрифт `@font-face MinecraftPixel`, пиксельный UI, блокировка автозума iOS (`touch-action: none` на контролах + `pan-y` на скроллах), сворачиваемый мобильный Дневник (`max-height: 500px`, `html.force-touch`), ряд `.trail-quick-poses` без наезда на миникарту даже при `844×285` и `667×270`, календарь-блокнот, кинополосы. |
 | `app.js` | 12 172 | 507 КБ | Главный игровой движок: цикл `requestAnimationFrame`, прямой рендер мира/интерьеров/старта, `~1.6×` мобильный масштаб мира (`pickArtPixelScale`), мягкий `tryRequestAppFullscreen()`, защита от `dblclick`/`gesture*` зума iOS, мультитач `#btn-map-action`, `CrispText`, физика Audi RS (`dt <= 1/120 с`), OBB-коллизии, LHD кат-сцены, `state.cinematic`, бои, Дневник 2026, календарь, финал, `window.__mdState()`. |
@@ -87,7 +87,7 @@
 | `minigames.js` | 549 | 22 КБ | Бесшовные мини-игры «Астрона» прямо на канвасе (`window.GymCanvasGames`, 0 модалок): единая 3-проходная Stardew-дуга `drawStardewArc` для всех 5 активностей (`kettlebell`, `true_machine`, `bench`, `bar`, `treadmill`) + ритм-бег с откатом `-8 м` при переспаме. |
 | `start-local.bat` | — | 0.5 КБ | Быстрый запуск локального HTTP-сервера на Windows + открытие браузера. |
 | `.nojekyll` | 0 | 0 Б | Отключает Jekyll на GitHub Pages. |
-| `HANDOFF_CHATGPT.md` | — | — | **Этот файл** — полная актуальная документация на `v84`. |
+| `HANDOFF_CHATGPT.md` | — | — | **Этот файл** — полная актуальная документация на `v85`. |
 | `STYLE.md` | 66 | 12 КБ | Художественные правила, палитры, тени, крыши, пропорции, исключение для динамического зума. |
 | `PROJECT_CONTEXT.md`, `README.md`, `TASKS_AND_PATHS.md`, `BUGS.md`, `DEPLOY.md` | — | — | Историческая документация и реестр багов (`v67`); `CODEX.md` — отчёт Codex по `v68`/`v69`. |
 
@@ -241,7 +241,7 @@ python -m http.server 8765 --directory e:\misha-dasha-2026
 Get-ChildItem e:\misha-dasha-2026\*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw $_.Name } }
 
 # 3. Проверка инвариантов (версия ?v=N == 10 CSS/JS + 1 manifest = 11, 0 getImageData, 0 toDataURL, 0 fillText в запечённых буферах)
-(Select-String -Path e:\misha-dasha-2026\index.html -Pattern '\?v=84').Count
+(Select-String -Path e:\misha-dasha-2026\index.html -Pattern '\?v=85').Count
 Select-String -Path e:\misha-dasha-2026\*.js -Pattern 'getImageData|toDataURL'
 Select-String -Path e:\misha-dasha-2026\trail.js,e:\misha-dasha-2026\interiors.js,e:\misha-dasha-2026\minigames.js -Pattern 'fillText'
 
@@ -259,7 +259,7 @@ git push origin main
 
 ---
 
-## 6. Хронология изменений (`v67` → `v84`)
+## 6. Хронология изменений (`v67` → `v85`)
 
 | Версия | Коммит | Что сделано |
 | --- | --- | --- |
@@ -274,13 +274,14 @@ git push origin main
 | `v80–v81` | `d2dd914`, `4128d45` | **P0-фикс для LibreWolf 159 (`RFP=true`, `110%`)**: `0` `getImageData()` и `0` `toDataURL()` во всём проекте (перекрас NPC и `hurtFlash` Королёвой в чистой JS-памяти, `<canvas id="rotate-couple">`) + **прямой рендер** в `#title-canvas` / `#map-canvas` без промежуточных off-DOM буферов; **новая Nano Banana Королёва** (`koroleva_boss_48.png`, 6 поз, `unit = 2`); отдельный 1:1 `#title-text-canvas` с корректным шрифтом и зазором «Миша» / «Даша» на iPhone Retina `dpr=3`. |
 | `v82` | `021534e` | **Мобильный UX для реального iPhone Safari (`844×285` с вкладками и `844×390` PWA)**: PWA `manifest.json` + пиксельные иконки `180/192/512` (`0` мыла) + мягкий `requestFullscreen()` по «Начать»; полное отключение двойного тап-зума и щипкового зума iOS (`touch-action` + `gesture*`/`dblclick`) с мгновенным мультитачем `#btn-map-action`; **увеличение открытого мира на iPhone в `~1.6×`** (`targetArtH = 182`, интерьеры `1×`); **сворачиваемый «Дневник 2026»** (`#btn-diary-toggle`) и ряд `.trail-quick-poses` с `0 px` перекрытий HUD на `844×285`, `667×270` и `844×390`. |
 | `v83` | `0f2c062` | Умная пиксельная подсказка iOS «На экран «Домой»» на стартовом экране (заменена в `v84` на обязательный экран установки `#ios-install-gate`). |
-| `v84` | текущий релиз | **Обязательный блокирующий экран установки PWA для iOS (`#ios-install-gate`) + полное удаление системной лупы iOS WebKit**: на iOS вне standalone PWA показывается полноэкранная адаптивная карточка установки (портрет `390×660` и 2-колоночный landscape `844×285` / `667×270`, отдельные шаги для Safari и Telegram/in-app, `0` кнопок пропуска, блокировка звука/геймплея `body.ios-install-required`); на `#touch-dpad`, `#btn-map-action`, `#btn-car-drift`, `#btn-boss-dash` добавлены `{ passive: false }` `touchstart`/`touchmove`/`touchend` с `e.preventDefault()` + мультитач по `identifier` + `pointer-events: none` / `draggable="false"` / `-webkit-touch-callout: none !important` на всех вложенных `img, span` (лупа WebKit при удержании D-pad устранена на 100%). |
+| `v84` | `3eda626` | **Обязательный блокирующий экран установки PWA для iOS (`#ios-install-gate`) + полное удаление системной лупы iOS WebKit** на `#touch-dpad` и игровых кнопках (`{ passive: false }` `touchstart` `e.preventDefault()`, изоляция мультитача по `Touch.identifier`, `pointer-events: none` + `draggable="false"` на вложенных `img, span`). |
+| `v85` | текущий релиз | **[P0] Быстрый старт и защита от зависания iOS PWA**: `sfx-data.js` (`932 КБ`) и `epilogue.js` (`104 КБ`) вынесены в `async` (с `ensureEpilogueLoaded`), добавлены `body.app-loading` (`ДАША ♥ МИША`, `Загрузка...` -> `window.__mdBootReady = true`), 10-сек inline-watchdog с кнопкой «Обновить игру» и автовозобновление канваса по `pageshow`/`visibilitychange`. **Сюжетные диалоги `playDialogueSeq` и пролог — полноценные кат-сцены**: мгновенный старт пролога без 450мс окна, полный запрет ходьбы/действий до конца диалога, верхняя кинополоса `#cine-bar-top` + центрированный `#rpg-dialogue` со скрытием D-pad/HUD, плавный фокус камеры (`0 px` швов между чанками `640×640` при дробном зуме в `trail.js`) и поворот Даши и Миши лицом друг к другу. |
 
 ---
 
 ## 7. Что важно знать при старте работы в ChatGPT
 
-1. **Прогресс пользователя в браузере**: если локальный `localhost:8080` или GitHub Pages ещё отдаёт старый кэш, достаточно `Ctrl+F5` — актуальная сборка имеет `?v=84` на всех 10 CSS/JS ресурсах (+ `manifest.json?v=84`).
+1. **Прогресс пользователя в браузере**: если локальный `localhost:8080` или GitHub Pages ещё отдаёт старый кэш, достаточно `Ctrl+F5` — актуальная сборка имеет `?v=85` на всех 10 CSS/JS ресурсах (+ `manifest.json?v=85`).
 2. **Неиспользуемые исторические файлы**: `media/sprites/characters/*_64.png`, `*_slim_*.png`, `*_mcp.png` и ветка `drawMedvedevoWorld` (legacy-карта в `app.js:6932`) остались в коде для обратной совместимости; активный мир — `window.TrailWorld` (`trail.js`), активный масштаб персонажей — строго `32×32`.
 3. **Пайплайн добавления нового персонажа / босса / проп-спрайта**:
    - Генерировать лист на чистом `#FF00FF` строго в стиле `dasha_summer_32.png` / `npc_grandma_32.png` / `koroleva_boss_48.png`.
@@ -291,4 +292,4 @@ git push origin main
    - `node --check` 9/9 JS — **OK**
    - `tests/playtest_sprites.py`, `tests/playtest_map.py`, `tests/playtest_gift.py` — **100% PASS (`0` console/page/404 ошибок)**
    - Проверено вживую в **LibreWolf 159 (`RFP=true`, `110%`)**, Chrome `110%`, ПК `1920×1080` / `2560×1300`, iPhone Safari `844×285 (dpr=3)`, `667×270 (dpr=2)` и PWA `844×390 (dpr=3)`.
-   - Текущая сборка: `?v=84`.
+   - Текущая сборка: `?v=85`.

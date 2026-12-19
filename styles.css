@@ -641,7 +641,22 @@ html.force-touch .app.is-driving .editor-fab {
 
 /* ======================== ЭКРАН 1: СТАРТ ======================== */
 .screen-title {
-  background: #bfc6d4;
+  background: #24191e;
+}
+
+body.app-loading .title-start-btn {
+  opacity: 0.82;
+  pointer-events: none;
+  cursor: wait;
+}
+
+body.app-loading .title-sub-actions {
+  opacity: 0.58;
+  pointer-events: none;
+}
+
+.boot-watchdog-box {
+  pointer-events: auto !important;
 }
 
 .title-overlay {
@@ -3717,6 +3732,42 @@ body.cinematic-open .cine-bar-top {
   border-bottom-width: 2px;
 }
 
+body.dialogue-seq-open .cine-bar-top {
+  height: 30px;
+  border-bottom-width: 2px;
+}
+
+body.dialogue-seq-open #touch-dpad,
+body.dialogue-seq-open .gamepad-controls,
+body.dialogue-seq-open .trail-quick-poses,
+body.dialogue-seq-open #btn-emote,
+body.dialogue-seq-open #btn-lawn,
+body.dialogue-seq-open .action-cluster,
+body.dialogue-seq-open #trail-bottom-nav,
+body.dialogue-seq-open #map-prompt,
+body.dialogue-seq-open #btn-diary-toggle,
+body.dialogue-seq-open #trail-chapters-panel,
+body.dialogue-seq-open #quest-pill,
+body.dialogue-seq-open #minimap-wrap,
+body.dialogue-seq-open #trail-top-right,
+body.dialogue-seq-open .map-hud-top {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+body.dialogue-seq-open .rpg-dialogue,
+body.dialogue-seq-open .app.on-trail .rpg-dialogue,
+html.force-touch body.dialogue-seq-open .rpg-dialogue,
+html.force-touch body.dialogue-seq-open .app.on-trail .rpg-dialogue {
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  width: min(580px, calc(100vw - 32px)) !important;
+  max-width: 580px !important;
+  bottom: max(12px, calc(env(safe-area-inset-bottom) + 10px)) !important;
+  z-index: 40;
+}
+
 body.cinematic-open .cine-bar-bot {
   border-top-width: 2px;
   pointer-events: auto;
@@ -3765,6 +3816,9 @@ body.cinematic-open .gamepad-controls {
 @media (max-height: 500px) {
   body.cinematic-open .cine-bar {
     height: 28px;
+  }
+  body.dialogue-seq-open .cine-bar-top {
+    height: 22px;
   }
   .cine-bar-bot {
     padding: 0 96px 0 14px;

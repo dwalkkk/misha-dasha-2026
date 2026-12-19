@@ -13,18 +13,55 @@ OUT = Path(OUT_DIR)
 
 def check_trip(page, url):
     page.goto(url)
+    page.wait_for_function("window.__mdBootReady === true")
+    boot_info = page.evaluate("""() => ({
+      bootReady: window.__mdBootReady === true,
+      loadingRemoved: !document.body.classList.contains('app-loading'),
+      sfxAsync: Boolean(document.querySelector('script[src*="sfx-data.js"]') && document.querySelector('script[src*="sfx-data.js"]').async),
+      epilogueAsync: Boolean(document.querySelector('script[src*="epilogue.js"]') && document.querySelector('script[src*="epilogue.js"]').async),
+      startLabel: document.querySelector('#btn-start-label').textContent.trim(),
+    })""")
+    assert boot_info == {
+        "bootReady": True,
+        "loadingRemoved": True,
+        "sfxAsync": True,
+        "epilogueAsync": True,
+        "startLabel": "Начать",
+    }, boot_info
     assert not page.is_visible("#btn-open-editor")
     assert not page.is_visible("#ios-install-gate"), "iOS install gate must stay hidden on PC desktop"
     page.click("#btn-start")
     page.wait_for_function("__mdState().dialogueOpen()")
     page.wait_for_timeout(80)
     assert not page.is_visible("#map-prompt"), "#map-prompt must stay hidden during prologue dialogue"
+    assert not page.is_visible("#touch-dpad"), "#touch-dpad must stay hidden during prologue cutscene"
+    assert not page.is_visible("#trail-chapters-panel"), "#trail-chapters-panel must stay hidden during prologue cutscene"
+    page.wait_for_function("document.querySelector('#cine-bar-top').getBoundingClientRect().height >= 20")
+    assert page.is_visible("#rpg-dialogue")
+    # Verify movement is 100% locked during prologue cutscene (dx === 0, dy === 0)!
+    p0 = page.evaluate("[__mdState().px, __mdState().py]")
+    page.keyboard.down("ArrowRight")
+    page.keyboard.down("KeyS")
+    page.wait_for_timeout(220)
+    page.keyboard.up("ArrowRight")
+    page.keyboard.up("KeyS")
+    p1 = page.evaluate("[__mdState().px, __mdState().py]")
+    assert p1 == p0, f"Player must not move during prologue dialogue cutscene: {p0} -> {p1}"
+    # Advance 1 step by clicking #map-canvas, then remaining steps via Space
+    page.mouse.click(512, 300)
     for _ in range(8):
         if page.evaluate("__mdState().dialogueOpen()"):
             page.keyboard.press("Space")
+    assert not page.evaluate("__mdState().dialogueOpen()")
     assert page.evaluate("JSON.parse(localStorage.md2026_story_v1).prologue")
     assert page.evaluate("__mdState().dir") == "down"
     assert page.evaluate("__mdState().diaryFound") is False
+    # Verify walking unlocks immediately once prologue closes, then return to start pos
+    page.keyboard.down("ArrowRight")
+    page.wait_for_timeout(180)
+    page.keyboard.up("ArrowRight")
+    assert page.evaluate("__mdState().px") > p0[0] + 12, "Walking must unlock after prologue closes"
+    page.evaluate(f"() => __mdState().teleport({p0[0]}, {p0[1]})")
     page.wait_for_timeout(120)
     page.screenshot(path=OUT / "diary_start.png")
 
@@ -118,6 +155,9 @@ def check_trip(page, url):
         if page.evaluate("__mdState().cinematicActive"):
             page.keyboard.press("Escape")
             page.wait_for_function("!__mdState().cinematicActive")
+        if page.evaluate("__mdState().dialogueOpen()"):
+            page.keyboard.press("Escape")
+            page.wait_for_function("!__mdState().dialogueOpen()")
         page.locator(".trail-q-btn").nth(quest).click()
         page.click("#btn-trail-next")
         if quest == 3:
@@ -131,6 +171,9 @@ def check_trip(page, url):
             if page.evaluate("__mdState().cinematicActive"):
                 page.keyboard.press("Escape")
                 page.wait_for_function("!__mdState().cinematicActive")
+            if page.evaluate("__mdState().dialogueOpen()"):
+                page.keyboard.press("Escape")
+                page.wait_for_function("!__mdState().dialogueOpen()")
     progress = page.evaluate("JSON.parse(localStorage.md2026_story_v1)")
     assert len(progress["flowers"]) == 3 and len(progress["octLamps"]) == 4, progress
     assert progress["bonya"] and progress["pond"] and progress["sep"], progress

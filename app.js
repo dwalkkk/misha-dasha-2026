@@ -37,7 +37,7 @@
     stopAstronX: 1840,
   };
 
-  const BASE_DATA = JSON.parse(JSON.stringify(window.LOVE_DATA));
+  const BASE_DATA = JSON.parse(JSON.stringify(window.LOVE_DATA || { meta: {}, months: [] }));
   let DATA = loadDraftOrBase();
   const previewUrls = new Map();
 
@@ -78,7 +78,7 @@
     mapBaseVH: 0,
     cinematic: null,
     input: { up: false, down: false, left: false, right: false, drift: false },
-    debugCollisions: new URLSearchParams(window.location.search).get("debug") === "1",
+    debugCollisions: (() => { try { return new URLSearchParams(window.location.search).get("debug") === "1"; } catch { return false; } })(),
     nearSpot: null,
     footprints: [],
     tireTracks: [],
@@ -548,24 +548,27 @@
       stopTitleCanvas();
       stopFinaleCanvas();
       startMapLoop();
-      setTimeout(() => {
-        if (state.screen === "map" && !state.interior && !state.story.prologue && !state.dialogueSeq) {
-          playDialogueSeq([
-            { who: "misha", text: "Даш, посмотри чуть ниже на тропинке — я оставил там кое-что для тебя", expr: "happy" },
-            { who: "dasha", text: "Что там так красиво блестит на снегу?", expr: "happy" },
-            { who: "misha", text: "Наш «Дневник 2026». Подними его — внутри маршрут всего нашего года", expr: "love" },
-            { who: "dasha", text: "Идём! Хочу пройти с тобой каждую страницу", expr: "love" },
-          ], () => {
-            state.story.prologue = true;
-            saveStory();
-            if (!state.story.diaryFound && window.TrailWorld && window.TrailWorld.DIARY_POS) {
-              const dp = window.TrailWorld.DIARY_POS;
-              pinWaypoint(dp.x, dp.y, "Дневник 2026", "story-diary");
-            }
-            updateQuestPill();
-          });
-        }
-      }, 450);
+      if (!state.interior && !state.story.prologue && !state.dialogueSeq) {
+        const dp = (window.TrailWorld && window.TrailWorld.DIARY_POS) || { x: state.player.x, y: state.player.y + 56 };
+        const fx = Math.round((state.player.x + dp.x) * 0.5);
+        const fy = Math.round((state.player.y + dp.y) * 0.5 - 6);
+        playDialogueSeq([
+          { who: "misha", text: "Даш, посмотри чуть ниже на тропинке — я оставил там кое-что для тебя", expr: "happy" },
+          { who: "dasha", text: "Что там так красиво блестит на снегу?", expr: "happy" },
+          { who: "misha", text: "Наш «Дневник 2026». Подними его — внутри маршрут всего нашего года", expr: "love" },
+          { who: "dasha", text: "Идём! Хочу пройти с тобой каждую страницу", expr: "love" },
+        ], () => {
+          state.story.prologue = true;
+          saveStory();
+          if (!state.story.diaryFound && window.TrailWorld && window.TrailWorld.DIARY_POS) {
+            const dPos = window.TrailWorld.DIARY_POS;
+            pinWaypoint(dPos.x, dPos.y, "Дневник 2026", "story-diary");
+          }
+          updateQuestPill();
+        }, {
+          focus: { x: fx, y: fy, z: 1.22, zTouch: 1.12 },
+        });
+      }
     } else if (name === "calendar") {
       stopTitleCanvas();
       stopMapLoop();
@@ -605,9 +608,31 @@
     if (joyKnob) joyKnob.style.transform = "translate(0px, 0px)";
   }
 
+  function resumeActiveScreenLoop() {
+    if (!window.__mdBootReady || isIosInstallRequired()) return;
+    clearInputs();
+    if (state.screen === "title") {
+      if (window._titleResize) {
+        try { window._titleResize(); } catch {}
+      }
+      if (!state.titleAnimId) startTitleCanvas();
+    } else if (state.screen === "map") {
+      if (window._mapResize) {
+        try { window._mapResize(); } catch {}
+      }
+      if (!state.mapAnimId) startMapLoop();
+    } else if (state.screen === "finale") {
+      if (!state.finaleAnimId) startFinaleCanvas();
+    }
+  }
+
   window.addEventListener("blur", clearInputs);
+  window.addEventListener("pageshow", () => {
+    resumeActiveScreenLoop();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) clearInputs();
+    else resumeActiveScreenLoop();
   });
 
   /* ==================== ЭКРАН 1: ЗИМНИЙ СТАРТ ==================== */
@@ -2000,9 +2025,11 @@
     const box = $("rpg-dialogue");
     const spk = $("rpg-speaker");
     const txt = $("rpg-text");
+    const hintEl = $("rpg-next-hint");
     if (!box || !spk || !txt) return;
 
     spk.textContent = o.speaker || SPEAKER_NAMES[d.who] || "Миша";
+    if (hintEl) hintEl.textContent = state.dialogueSeq ? "нажми, чтобы продолжить" : "далее";
     txt.textContent = "";
     box.classList.remove("hidden");
     document.body.classList.add("dialogue-open");
@@ -2017,18 +2044,60 @@
     if (!state.dialogueSeq) document.body.classList.remove("dialogue-seq-open");
   }
 
-  function playDialogueSeq(lines, onDone) {
+  function finishDialogueSeq() {
+    const seq = state.dialogueSeq;
+    if (!seq) return false;
+    const cb = seq.onDone;
+    state.dialogueSeq = null;
+    document.body.classList.remove("dialogue-seq-open");
+    hideDialogue();
+    if (cb) cb();
+    return true;
+  }
+
+  function playDialogueSeq(lines, onDone, opts) {
     if (!Array.isArray(lines) || !lines.length) {
       if (onDone) onDone();
       return;
     }
-    state.dialogueSeq = { lines, i: 0, onDone: onDone || null };
+    const o = opts || {};
+    clearInputs();
+    state.trail.targetX = null;
+    state.trail.targetY = null;
+    state.trail.pendingSpot = null;
+    state.trail.pendingSit = null;
+    state.trail.route = [];
+    state.trail.targetS = null;
+    state.trail.targetOff = null;
+    state.player.target = null;
+    state.player.path = [];
+    state.player.pendingSpot = null;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.frame = 0;
+    if (state.trailCar) {
+      state.trailCar.vx = 0;
+      state.trailCar.vy = 0;
+      state.trailCar.drifting = false;
+      state.trailCar.driftAmount = 0;
+    }
+    state.emote = null;
+    setDiaryMobileOpen(false);
+    state.nearSpot = null;
+    if ($("map-prompt")) $("map-prompt").classList.add("hidden");
+
+    state.dialogueSeq = {
+      lines,
+      i: 0,
+      onDone: onDone || null,
+      focus: o.focus || null,
+    };
     document.body.classList.add("dialogue-seq-open");
     const first = lines[0];
     showDialogue(first.who || "misha", first.text || "", {
       expr: first.expr || "happy",
       speaker: first.speaker,
-      timer: first.timer || 3.4,
+      timer: first.timer || 7.5,
     });
   }
 
@@ -2048,14 +2117,10 @@
       showDialogue(nxt.who || "misha", nxt.text || "", {
         expr: nxt.expr || "happy",
         speaker: nxt.speaker,
-        timer: nxt.timer || 3.4,
+        timer: nxt.timer || 7.5,
       });
     } else {
-      const cb = seq.onDone;
-      state.dialogueSeq = null;
-      document.body.classList.remove("dialogue-seq-open");
-      hideDialogue();
-      if (cb) cb();
+      finishDialogueSeq();
     }
     return true;
   }
@@ -2282,7 +2347,8 @@
   }
 
   function touchControls() {
-    return document.documentElement.classList.contains("force-touch") || window.matchMedia("(pointer: coarse)").matches;
+    return document.documentElement.classList.contains("force-touch")
+      || Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
   }
 
   function actionHint(label) {
@@ -2570,6 +2636,11 @@
     if (state.storyCutscene) {
       playSfx("click");
       finishStoryCutscene();
+      return;
+    }
+    if (state.dialogueSeq) {
+      playSfx("click");
+      finishDialogueSeq();
     }
   }
 
@@ -2670,6 +2741,15 @@
     }
     if (!state.interior && state.storyCutscene && (state.storyCutscene.kind === "june_pond" || state.storyCutscene.kind === "july_bench")) {
       return { target: 1.24, fx: state.storyCutscene.x, fy: state.storyCutscene.y, speed: 3.2 };
+    }
+    if (state.dialogueSeq) {
+      const isTouch = touchControls();
+      const f = state.dialogueSeq.focus;
+      const fx = f && typeof f.x === "number" ? f.x : state.player.x;
+      const fy = f && typeof f.y === "number" ? f.y : (state.player.y - 12);
+      const zDesktop = f && typeof f.z === "number" ? f.z : 1.18;
+      const zMobile = f && typeof f.zTouch === "number" ? f.zTouch : 1.10;
+      return { target: isTouch ? zMobile : zDesktop, fx, fy, speed: 3.6 };
     }
     return { target: 1, fx: null, fy: null, speed: 5.2 };
   }
@@ -3636,7 +3716,7 @@
   }
 
   function toggleLawnPose() {
-    if (state.screen !== "map" || state.interior || state.trailCar.driving || state.actionCutscene) return;
+    if (state.screen !== "map" || state.interior || state.trailCar.driving || state.actionCutscene || state.dialogueSeq) return;
     clearInputs();
     state.emote = null;
     state.trail.targetX = null;
@@ -3885,7 +3965,7 @@
   }
 
   function toggleTrailCar() {
-    if (state.actionCutscene || state.interior || state.storyCutscene) return;
+    if (state.actionCutscene || state.interior || state.storyCutscene || state.dialogueSeq) return;
     const car = ensureTrailCar();
     const tr = state.trail;
     clearInputs();
@@ -4267,7 +4347,7 @@
   }
 
   function openTrailSpot(spot) {
-    if (!spot || state.trail.bannerActive || state.overlayActive || state.actionCutscene) return;
+    if (!spot || state.trail.bannerActive || state.overlayActive || state.actionCutscene || state.dialogueSeq) return;
     if (spot.kind === "trail_car") {
       toggleTrailCar();
       return;
@@ -4432,6 +4512,17 @@
     }
 
     if (state.overlayActive) return;
+    if (state.dialogueSeq) {
+      p.vx = 0;
+      p.vy = 0;
+      p.frame = 0;
+      if (state.trailCar) {
+        state.trailCar.vx = 0;
+        state.trailCar.vy = 0;
+        state.trailCar.drifting = false;
+      }
+      return;
+    }
 
     // Обнимашки пары на месте
     updateEmote(dt);
@@ -5816,7 +5907,7 @@
         const bShift = getCoupleBankShift(p.x, p.y, dir);
         const wx = Math.round((p.x + bShift) / 2) * 2;
         const wy = Math.round(p.y / 2) * 2 - 56;
-        if (dir === "left" || dir === "right") {
+        if (!state.dialogueSeq && (dir === "left" || dir === "right")) {
           const lead = dir === "right" ? 1 : -1;
           CrispText.label(wx + lead * 22, wy - 4, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
           CrispText.label(wx - lead * 22, wy + 4, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
@@ -6286,6 +6377,12 @@
   }
 
   function updatePlayer(dt) {
+    if (state.dialogueSeq) {
+      state.player.vx = 0;
+      state.player.vy = 0;
+      state.player.frame = 0;
+      return;
+    }
     if (state.bus.active) {
       if (state.speechBubble) {
         state.speechBubble.timer -= dt;
@@ -6511,6 +6608,12 @@
     const prompt = $("map-prompt");
     const actionBtn = $("btn-map-action");
     const actionLabel = $("action-label");
+
+    if (state.dialogueSeq) {
+      state.nearSpot = null;
+      if (prompt) prompt.classList.add("hidden");
+      return;
+    }
 
     if (state.interior) {
       if (state.cinematic || state.schoolQuest || state.yardQuest) {
@@ -7403,7 +7506,7 @@
   function startEmote(idx) {
     if (state.screen !== "map") return;
     if (state.car || state.trailCar.driving || state.swing || state.schoolQuest || state.yardQuest || state.actionCutscene || state.gymLive
-      || state.storyCutscene || state.cinematic || state.worldPose || state.overlayActive || state.trail.bannerActive) return;
+      || state.storyCutscene || state.cinematic || state.dialogueSeq || state.worldPose || state.overlayActive || state.trail.bannerActive) return;
     const useIdx = typeof idx === "number" ? idx : emoteCycle;
     const e = EMOTES[useIdx % EMOTES.length];
     emoteCycle = (useIdx + 1) % EMOTES.length;
@@ -7720,7 +7823,7 @@
 
     // Единая пиксельная SE-тень вплотную от подошв обуви Даши и Миши (0px просвета, единый цвет и функция!)
     if (window.PixelSprites && window.PixelSprites.drawUnifiedShadowWorld && !(forceIndoor && state.worldPose && state.worldPose.kind === "indoor_sit")) {
-      if (dir === "left" || dir === "right") {
+      if (!state.dialogueSeq && (dir === "left" || dir === "right")) {
         window.PixelSprites.drawUnifiedShadowWorld(ctx, px, py, 2, { kind: "oval", rx: 10, ry: 2, castY: 4, yBase: -1 });
       } else {
         window.PixelSprites.drawUnifiedShadowWorld(ctx, px, py, 2, { kind: "box", xLeft: -15, xRight: 15, yBase: 0, height: 18, scale: 0.22 });
@@ -7749,7 +7852,19 @@
       return;
     }
 
-    if (dir === "left" || dir === "right") {
+    if (state.dialogueSeq) {
+      const is32 = !window.PixelSprites || !window.PixelSprites.getCharRes || window.PixelSprites.getCharRes() === "32";
+      const dOff = forceIndoor ? 14 * sc : (is32 ? 32 : 28);
+      const mOff = forceIndoor ? 2 * sc : (is32 ? 0 : 4);
+      const dashaX = Math.round((px - dOff) / 2) * 2;
+      const mishaX = Math.round((px - mOff) / 2) * 2;
+      const typing = state.dialogue && state.dialogue.active && state.dialogue.shownLen < state.dialogue.fullText.length;
+      const talkBob = typing && Math.sin(t * 11) > 0.3 ? 2 : 0;
+      const dBob = (typing && state.dialogue.who === "dasha") ? talkBob : 0;
+      const mBob = (typing && state.dialogue.who === "misha") ? talkBob : 0;
+      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy - dBob, sc, 0, season, false, "right", { t });
+      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - mBob, sc, 0, season, false, "left", { t });
+    } else if (dir === "left" || dir === "right") {
       const lead = dir === "right" ? 1 : -1;
       const sep = 14;
       const mishaX = Math.round((px - 8 * sc + lead * sep) / 2) * 2;
@@ -10251,13 +10366,18 @@
       joyZone.addEventListener("pointercancel", endJoy);
     }
 
-    // Тап/клик по канвасу обрабатывает только активные встроенные мини-игры и бои (передвижение по нажатию отключено — Вариант 3А)
+    // Тап/клик по канвасу обрабатывает сюжетные диалоги и активные встроенные мини-игры/бои (передвижение по нажатию отключено — Вариант 3А)
     $("map-canvas").addEventListener("pointerdown", () => {
       if ($("trail-chapters-panel") && $("trail-chapters-panel").classList.contains("is-diary-open")) {
         setDiaryMobileOpen(false);
         return;
       }
       if (state.screen !== "map") return;
+      if (state.dialogueSeq) {
+        playSfx("blip");
+        advanceDialogueSeq();
+        return;
+      }
       if (state.overlayActive || state.storyCutscene || state.actionCutscene || state.cinematic) return;
       if (state.schoolQuest) {
         if (state.schoolQuest.stage === "lesson_notes" || state.schoolQuest.stage === "boss_lost") {
@@ -11738,16 +11858,42 @@
   $("btn-letter-back").addEventListener("click", () => $("letter-modal").classList.add("hidden"));
 
   // ЭПИЛОГ • 2035: чёрная матовая Ауди на мосту в стиле GTA 6 (Вейс-Сити / Леонида)
+  function ensureEpilogueLoaded(cb) {
+    if (window.Epilogue && typeof window.Epilogue.start === "function") {
+      cb();
+      return;
+    }
+    let tries = 0;
+    const poll = () => {
+      if (window.Epilogue && typeof window.Epilogue.start === "function") {
+        cb();
+        return;
+      }
+      tries += 1;
+      if (tries === 1 && !document.querySelector("script[data-epilogue-retry]")) {
+        const s = document.createElement("script");
+        s.src = "epilogue.js?v=85";
+        s.async = true;
+        s.dataset.epilogueRetry = "1";
+        document.head.appendChild(s);
+      }
+      if (tries < 60) setTimeout(poll, 100);
+    };
+    poll();
+  }
+
   function openEpilogue() {
-    if (!window.Epilogue) return;
-    $("letter-modal").classList.add("hidden");
-    stopFinaleCanvas();
-    Sfx.updateNature("none", 0, 0);
-    Sfx.stopEngine();
-    window.Epilogue.start(() => {
-      ambientMusic.on = readSoundOn();
-      syncMusicButtons();
-      if (state.screen === "finale") startFinaleCanvas();
+    ensureEpilogueLoaded(() => {
+      if (!window.Epilogue) return;
+      $("letter-modal").classList.add("hidden");
+      stopFinaleCanvas();
+      Sfx.updateNature("none", 0, 0);
+      Sfx.stopEngine();
+      window.Epilogue.start(() => {
+        ambientMusic.on = readSoundOn();
+        syncMusicButtons();
+        if (state.screen === "finale") startFinaleCanvas();
+      });
     });
   }
   if ($("btn-epilogue")) $("btn-epilogue").addEventListener("click", openEpilogue);
@@ -11779,6 +11925,7 @@
       else if (!$("letter-modal").classList.contains("hidden")) $("letter-modal").classList.add("hidden");
       else if (!$("editor-modal").classList.contains("hidden")) $("editor-modal").classList.add("hidden");
       else if (!$("places-modal").classList.contains("hidden")) $("places-modal").classList.add("hidden");
+      else if (state.screen === "map" && state.dialogueSeq) { e.preventDefault(); playSfx("click"); finishDialogueSeq(); }
       else if (state.screen === "map" && state.gymLive) stopGymLive();
       else if (state.screen === "map" && state.interior) exitInterior();
       return;
@@ -11786,6 +11933,15 @@
 
     if (state.screen === "map" && !isAnyModalOpen()) {
       const k = e.key.toLowerCase();
+      if (state.dialogueSeq) {
+        if (e.key === "Enter" || e.key === " " || k === "e" || k === "у") {
+          e.preventDefault();
+          if (!e.repeat) advanceDialogueSeq();
+        } else if (e.key.startsWith("Arrow") || ["w", "a", "s", "d", "ц", "ф", "ы", "в"].includes(k)) {
+          e.preventDefault();
+        }
+        return;
+      }
       if (e.key === "ArrowUp" || k === "w" || k === "ц") { state.input.up = true; e.preventDefault(); }
       else if (e.key === "ArrowDown" || k === "s" || k === "ы") { state.input.down = true; e.preventDefault(); }
       else if (e.key === "ArrowLeft" || k === "a" || k === "ф") { state.input.left = true; e.preventDefault(); }
@@ -12094,9 +12250,11 @@
       document.fonts.load('700 18px "MinecraftPixel"');
     }
   } catch {}
-  if ($("rotate-couple") && window.PixelSprites && window.PixelSprites.renderRotateCouple) {
-    window.PixelSprites.renderRotateCouple($("rotate-couple"), 0, true);
-  }
+  try {
+    if ($("rotate-couple") && window.PixelSprites && window.PixelSprites.renderRotateCouple) {
+      window.PixelSprites.renderRotateCouple($("rotate-couple"), 0, true);
+    }
+  } catch {}
   // В старых сохранениях победы фиксировались только достижениями и флагом ноября.
   state.gymDone = new Set(state.story.completed || []);
   if (state.story.nov || state.achievements.has("yard_hero")) state.gymDone.add("yard_gopniks");
@@ -12105,10 +12263,14 @@
     state.gymDone.add("koroleva_boss");
   }
   if (state.achievements.has("gym_master")) GYM_GAMES.forEach((id) => state.gymDone.add(id));
-  if (window.TrailWorld) {
-    window.TrailWorld.init(DATA);
-    loadTrailState();
-    syncPlayerToTrail();
+  try {
+    if (window.TrailWorld) {
+      window.TrailWorld.init(DATA);
+      loadTrailState();
+      syncPlayerToTrail();
+    }
+  } catch (err) {
+    console.error("TrailWorld init error:", err);
   }
   bindGamepad();
   bindTrailHud();
@@ -12312,6 +12474,7 @@
         ]);
       },
       toggleCar: toggleTrailCar,
+      finishDialogueSeq,
       teleport: (x, y) => {
         state.player.x = x;
         state.player.y = y;
@@ -12330,5 +12493,8 @@
         updateQuestPill();
       },
     });
+    document.body.classList.remove("app-loading");
+    if ($("boot-watchdog-box")) $("boot-watchdog-box").classList.add("hidden");
+    window.__mdBootReady = true;
   })();
 })();

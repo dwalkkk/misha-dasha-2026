@@ -13,12 +13,12 @@
   <meta name="theme-color" content="#24191e" />
   <title>Даша и Миша - Игра о нашем 2026</title>
 
-  <link rel="manifest" href="manifest.json?v=84" />
+  <link rel="manifest" href="manifest.json?v=85" />
   <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=84" />
+  <link rel="stylesheet" href="styles.css?v=85" />
 </head>
-<body>
+<body class="app-loading">
   <!-- Обязательный экран установки PWA на экран «Домой» (только для iOS вне standalone) -->
   <div id="ios-install-gate" class="ios-install-gate hidden" role="dialog" aria-modal="true" aria-labelledby="ios-install-title">
     <div class="ios-install-card">
@@ -75,20 +75,26 @@
         <div class="title-center">
           <div class="title-hero">
             <h1 class="pixel-logo" id="title-logo">
-              <span id="title-left">Даша</span>
+              <span id="title-left">ДАША</span>
               <img class="px-ui-icon px-logo-heart" src="media/sprites/ui/heart.png" alt="" draggable="false" />
-              <span id="title-right">Миша</span>
+              <span id="title-right">МИША</span>
             </h1>
             <p class="title-subtitle" id="title-subtitle">игра о нашем 2026</p>
           </div>
 
           <div class="title-actions">
             <button id="btn-start" class="pixel-btn pixel-btn-gold title-start-btn" type="button">
-              <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /> <span id="btn-start-label">Начать</span>
+              <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /> <span id="btn-start-label">Загрузка...</span>
             </button>
             <div class="title-sub-actions">
               <button id="btn-title-music" class="pixel-btn pixel-btn-light pixel-btn-sm title-music-btn is-music-on" type="button" title="Звуки природы"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /> Звук</button>
               <button id="btn-reset-progress" class="pixel-btn pixel-btn-dark pixel-btn-sm title-reset-btn hidden" type="button" title="Сбросить прогресс и начать с дневника">Начать заново</button>
+            </div>
+            <div id="boot-watchdog-box" class="reset-confirm-box boot-watchdog-box hidden" role="alert">
+              <span class="reset-confirm-text" id="boot-watchdog-text">Медленная сеть — обнови игру</span>
+              <div class="reset-confirm-btns">
+                <button id="btn-boot-reload" class="pixel-btn pixel-btn-gold pixel-btn-xs" type="button">Обновить игру</button>
+              </div>
             </div>
             <div id="reset-confirm-box" class="reset-confirm-box hidden" role="alert">
               <span class="reset-confirm-text">Начать 2026 с самой первой страницы?</span>
@@ -213,7 +219,7 @@
         <div class="rpg-dialogue-body">
           <div class="rpg-dialogue-head">
             <span id="rpg-speaker" class="rpg-speaker">Миша</span>
-            <span class="rpg-next-hint">далее</span>
+            <span id="rpg-next-hint" class="rpg-next-hint">далее</span>
           </div>
           <p id="rpg-text" class="rpg-text"></p>
         </div>
@@ -528,14 +534,41 @@
     <div id="scene-transition" class="scene-transition" aria-hidden="true"></div>
   </div>
 
-  <script src="pixelkit.js?v=84"></script>
-  <script src="sprites.js?v=84"></script>
-  <script src="interiors.js?v=84"></script>
-  <script src="minigames.js?v=84"></script>
-  <script src="trail.js?v=84"></script>
-  <script src="data.js?v=84"></script>
-  <script src="media/sfx/sfx-data.js?v=84"></script>
-  <script src="epilogue.js?v=84"></script>
-  <script src="app.js?v=84"></script>
+  <script>
+    (function () {
+      function showBootReload(msg) {
+        if (window.__mdBootReady) return;
+        var box = document.getElementById("boot-watchdog-box");
+        var txt = document.getElementById("boot-watchdog-text");
+        var lbl = document.getElementById("btn-start-label");
+        if (lbl) lbl.textContent = "Обнови страницу";
+        if (txt && msg) txt.textContent = msg;
+        if (box) box.classList.remove("hidden");
+      }
+      window.__mdScriptFail = function () {
+        showBootReload("Не удалось загрузить файлы — нажми «Обновить игру»");
+      };
+      var reloadBtn = document.getElementById("btn-boot-reload");
+      if (reloadBtn) {
+        reloadBtn.addEventListener("click", function () {
+          window.location.reload();
+        });
+      }
+      setTimeout(function () {
+        if (!window.__mdBootReady) {
+          showBootReload("Долгая загрузка сети — нажми «Обновить игру»");
+        }
+      }, 10000);
+    })();
+  </script>
+  <script src="pixelkit.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="sprites.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="interiors.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="minigames.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="trail.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="data.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="media/sfx/sfx-data.js?v=85" async></script>
+  <script src="epilogue.js?v=85" async></script>
+  <script src="app.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
 </body>
 </html>

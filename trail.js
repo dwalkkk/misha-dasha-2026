@@ -1842,18 +1842,28 @@
     pctx.fillRect(0, 0, vw + 4, vh + 4);
     pctx.translate(-snapCamX, -snapCamY);
 
-    // 1. Видимые 2D-чанки (640×640)
+    // 1. Видимые 2D-чанки (640×640) — стык dx1 === next dx0 исключает 1px шов при любом плавном зуме!
     const cx0 = Math.max(0, Math.floor((snapCamX - 32) / CHUNK_SIZE));
     const cx1 = Math.min(CHUNKS_X - 1, Math.floor((snapCamX + vw + 32) / CHUNK_SIZE));
     const cy0 = Math.max(0, Math.floor((snapCamY - 32) / CHUNK_SIZE));
     const cy1 = Math.min(CHUNKS_Y - 1, Math.floor((snapCamY + vh + 32) / CHUNK_SIZE));
+    pctx.save();
+    pctx.setTransform(1, 0, 0, 1, 0, 0);
+    pctx.imageSmoothingEnabled = false;
     for (let cy = cy0; cy <= cy1; cy++) {
+      const dy0 = Math.round((cy * CHUNK_SIZE - snapCamY) * sy);
+      const dy1 = Math.round(((cy + 1) * CHUNK_SIZE - snapCamY) * sy);
       for (let cx = cx0; cx <= cx1; cx++) {
         const chCanvas = getChunk(cx, cy);
         if (!chCanvas) continue;
-        pctx.drawImage(chCanvas, cx * CHUNK_SIZE, cy * CHUNK_SIZE, chCanvas.width * 2, chCanvas.height * 2);
+        const dx0 = Math.round((cx * CHUNK_SIZE - snapCamX) * sx);
+        const dx1 = Math.round(((cx + 1) * CHUNK_SIZE - snapCamX) * sx);
+        const dw = cx === CHUNKS_X - 1 ? Math.round(chCanvas.width * 2 * sx) : (dx1 - dx0);
+        const dh = cy === CHUNKS_Y - 1 ? Math.round(chCanvas.height * 2 * sy) : (dy1 - dy0);
+        pctx.drawImage(chCanvas, dx0, dy0, Math.max(1, dw), Math.max(1, dh));
       }
     }
+    pctx.restore();
 
     const padX = 280;
     const padY = 440; // запас по высоте для высокой 9-этажки К&Б!

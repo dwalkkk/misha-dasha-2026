@@ -43,8 +43,11 @@ def run_full_playtest():
             pg.on("pageerror", lambda e: errors.append(f"PAGEERROR: {e}"))
 
             pg.goto(base_url + "?story=reset&screen=map", wait_until="networkidle")
-            pg.wait_for_function("() => typeof window.__mdState === 'function'")
-            pg.wait_for_timeout(350)
+            pg.wait_for_function("() => typeof window.__mdState === 'function' && window.__mdBootReady === true")
+            if pg.evaluate("() => window.__mdState().dialogueOpen()"):
+                pg.keyboard.press("Escape")
+                pg.wait_for_function("() => !window.__mdState().dialogueOpen()")
+            pg.wait_for_timeout(180)
 
             # 1A. Visit & unlock ALL 12 chapters on the map + verify localStorage save across page reload!
             chest_coords = pg.evaluate("""() => window.TrailWorld.spots

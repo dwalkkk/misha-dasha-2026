@@ -2935,10 +2935,10 @@
     },
 
     drawOverlay(ctx, t) {
-      // Королёва уже стоит у доски в классе ещё до начала сценария (без внезапного спавна!)
-      if (!window.__korolevaDefeated && !window.__schoolQuest && window.PixelSprites && window.PixelSprites.drawKorolevaBoss) {
-        window.PixelSprites.drawKorolevaBoss(ctx, 640, 206, 2.5, {
-          state: "idle",
+      // Королёва стоит у доски в классе до боя (unit=2, 1:1 с персонажами) и сидит побеждённой после сдачи на «5 автоматом»!
+      if (!window.__schoolQuest && window.PixelSprites && window.PixelSprites.drawKorolevaBoss) {
+        window.PixelSprites.drawKorolevaBoss(ctx, 640, 206, 2, {
+          state: window.__korolevaDefeated ? "defeated" : "idle",
           t,
           phase2: false,
         });

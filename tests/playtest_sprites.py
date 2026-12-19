@@ -133,6 +133,29 @@ def check_sprites(page):
       const vikaSum=sampleNpc1x("vika","summer"), vikaWin=sampleNpc1x("vika","winter");
       if(pxAt(vikaSum,15,14).join(",")!==pxAt(vikaWin,15,14).join(",")) errors.push(["vika_scarf_covers_mouth",pxAt(vikaSum,15,14),pxAt(vikaWin,15,14)]);
       if(pxAt(vikaSum,15,16).join(",")===pxAt(vikaWin,15,16).join(",")) errors.push(["vika_scarf_missing_on_neck",pxAt(vikaWin,15,16)]);
+      // Verify all 6 Nano Banana Koroleva boss 48x48 poses + hurtFlash render cleanly with 0 magenta bleed & distinct silhouettes
+      const kHashes=new Set();
+      for (const [kState, kPose, kFlash] of [
+        ["idle","idle_book",false],["idle_alt","idle_alt",false],["windup",null,false],
+        ["attack",null,false],["hurt",null,false],["defeated",null,false],["hurt",null,true]
+      ]) {
+        const kc=document.createElement("canvas");
+        kc.width=96; kc.height=96;
+        const kx=kc.getContext("2d", {willReadFrequently:true});
+        PixelSprites.drawKorolevaBoss(kx,48,92,2,{state:kState,pose:kPose,hurtFlash:kFlash,noShadow:true,t:0});
+        const kd=kx.getImageData(0,0,96,96).data;
+        let kop=0, kpink=0, ksig=0;
+        for(let a=0;a<kd.length;a+=4){
+          if(kd[a+3]>128){
+            kop++;
+            ksig=(ksig*31+kd[a]+kd[a+1]*3+kd[a+2]*7+a)>>>0;
+            if(kd[a]>185 && kd[a+2]>175 && kd[a+1]<95) kpink++;
+          }
+        }
+        if(kop<400 || kpink>0) errors.push(["koroleva_pose",kState,kPose,kFlash,kop,kpink]);
+        kHashes.add(ksig);
+      }
+      if(kHashes.size!==7) errors.push(["koroleva_duplicate_poses",kHashes.size]);
       return errors;
     }""")
     page.locator("canvas").screenshot(path=OUT / "audi.png")

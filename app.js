@@ -70,6 +70,8 @@
     camZoom: { cur: 1, target: 1, focusX: null, focusY: null, speed: 5.5 },
     lastViewW: 0,
     lastViewH: 0,
+    mapBaseVW: 0,
+    mapBaseVH: 0,
     cinematic: null,
     input: { up: false, down: false, left: false, right: false, drift: false },
     debugCollisions: new URLSearchParams(window.location.search).get("debug") === "1",
@@ -642,16 +644,16 @@
     if (state.titleAnimId) return;
     const canvas = $("title-canvas");
     const ctx = canvas.getContext("2d");
+    const textCanvas = $("title-text-canvas");
+    const textCtx = textCanvas ? textCanvas.getContext("2d") : null;
     let lastTs = performance.now();
     let elapsed = 0;
 
-    const titlePix = document.createElement("canvas");
-    const tpCtx = titlePix.getContext("2d");
-    const titleFgPix = document.createElement("canvas");
-    const tpFgCtx = titleFgPix.getContext("2d");
     let lastCW = 0;
     let lastCH = 0;
     let lastK = 0;
+    let worldVW = 960;
+    let worldVH = 540;
 
     function resize() {
       const cw = canvas.clientWidth || window.innerWidth;
@@ -664,12 +666,19 @@
       lastK = k;
       const artW = Math.max(180, Math.round((cw * effDpr) / k));
       const artH = Math.min(maxArtH, Math.max(120, Math.round((ch * effDpr) / k)));
-      canvas.width = artW * 2;
-      canvas.height = artH * 2;
-      titlePix.width = artW;
-      titlePix.height = artH;
-      titleFgPix.width = artW;
-      titleFgPix.height = artH;
+      canvas.width = artW;
+      canvas.height = artH;
+      worldVW = artW * 2;
+      worldVH = artH * 2;
+      if (textCanvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        const nw = Math.max(1, Math.round(cw * dpr));
+        const nh = Math.max(1, Math.round(ch * dpr));
+        if (textCanvas.width !== nw || textCanvas.height !== nh) {
+          textCanvas.width = nw;
+          textCanvas.height = nh;
+        }
+      }
     }
     resize();
     window._titleResize = resize;
@@ -689,11 +698,8 @@
       lastTs = ts;
       elapsed += dt;
 
-      const vw = canvas.width;
-      const vh = canvas.height;
-      const pw = titlePix.width;
-      const ph = titlePix.height;
-      tpCtx.imageSmoothingEnabled = false;
+      const vw = worldVW;
+      const vh = worldVH;
       ctx.imageSmoothingEnabled = false;
 
       if (window.TrailWorld) {
@@ -726,7 +732,6 @@
           if (fh.life <= 0) floatHearts.splice(i, 1);
         }
 
-        const isHdChars = Boolean(window.PixelSprites && window.PixelSprites.getCharRes && window.PixelSprites.getCharRes() === "64");
         const snapCamX = Math.floor(baseCamX / 2) * 2;
         const snapCamY = Math.floor(baseCamY / 2) * 2;
         const drawTitleCouple = (c) => {
@@ -741,58 +746,50 @@
           });
         };
 
-        const fgOut = [];
         const actors = [
           {
             x: heroX,
             y: heroY + 4,
-            hiRes: isHdChars,
             draw: drawTitleCouple,
           },
         ];
 
-        TW.draw(tpCtx, baseCamX, baseCamY, vw, vh, elapsed, {
+        // Прямой рендер мира и погоды в видимый #title-canvas без промежуточного off-DOM буфера!
+        TW.draw(ctx, baseCamX, baseCamY, vw, vh, elapsed, {
           actors,
           openedChests: state.trail.opened,
           nextChest: 0,
-          hiResSplit: isHdChars,
-          splitX: heroX,
-          splitY: heroY + 4,
-          fgOut,
+          scaleX: 0.5,
+          scaleY: 0.5,
         });
 
-        ctx.drawImage(titlePix, 0, 0, vw, vh);
-        if (isHdChars) {
-          ctx.save();
-          ctx.imageSmoothingEnabled = false;
-          ctx.translate(-snapCamX, -snapCamY);
-          drawTitleCouple(ctx);
-          ctx.restore();
-          if (fgOut.length) {
-            tpFgCtx.save();
-            tpFgCtx.setTransform(1, 0, 0, 1, 0, 0);
-            tpFgCtx.clearRect(0, 0, pw, ph);
-            tpFgCtx.setTransform(0.5, 0, 0, 0.5, 0, 0);
-            tpFgCtx.imageSmoothingEnabled = false;
-            tpFgCtx.translate(-snapCamX, -snapCamY);
-            for (let i = 0; i < fgOut.length; i++) fgOut[i].draw(tpFgCtx);
-            tpFgCtx.restore();
-            ctx.drawImage(titleFgPix, 0, 0, vw, vh);
-          }
-        }
+        ctx.save();
+        ctx.setTransform(0.5, 0, 0, 0.5, 0, 0);
+        ctx.imageSmoothingEnabled = false;
         TW.drawOverlay(ctx, baseCamX, baseCamY, vw, vh, elapsed, {
           nextChest: 0,
           skipVignette: true,
           skipCrispText: true,
         });
-
-        // Мягкая тёмная дымка поверх карты старта, чтобы жёлтый заголовок и кнопки сияли (как в видео!)
         ctx.fillStyle = "rgba(18, 22, 34, 0.34)";
-        ctx.fillRect(0, 0, vw, vh);
+        ctx.fillRect(0, 0, vw + 4, vh + 4);
+        ctx.restore();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-        // Имена над парой (белый пиксельный текст с чёткой тёмной обводкой)
-        drawOutlinedNameTag(ctx, DATA.meta.boyName || "Миша", mishaX + 8 * sc - snapCamX - 2, charY - snapCamY - 6);
-        drawOutlinedNameTag(ctx, DATA.meta.girlName || "Даша", dashaX + 8 * sc - snapCamX + 2, charY - snapCamY - 6);
+        // Имена над парой 1:1 в device pixels на #title-text-canvas (0 мыла и 0 fillText в арт-буфере!)
+        if (textCanvas && textCtx) {
+          textCtx.setTransform(1, 0, 0, 1, 0, 0);
+          textCtx.imageSmoothingEnabled = false;
+          textCtx.clearRect(0, 0, textCanvas.width, textCanvas.height);
+          const kx = textCanvas.width / Math.max(1, vw);
+          const ky = textCanvas.height / Math.max(1, vh);
+          const dpr = Math.min(window.devicePixelRatio || 1, 3);
+          const compact = ch <= 500;
+          const targetPx = 12 * (compact ? dpr * 0.75 : Math.max(dpr, Math.min((kx + ky) * 0.5, 2.4) * 0.68));
+          const fontPx = 8 * Math.max(compact && dpr < 2 ? 1 : 2, Math.round(targetPx / 8));
+          drawOutlinedNameTag(textCtx, DATA.meta.boyName || "Миша", (mishaX + 8 * sc - snapCamX - 2) * kx, (charY - snapCamY - 6) * ky, fontPx);
+          drawOutlinedNameTag(textCtx, DATA.meta.girlName || "Даша", (dashaX + 8 * sc - snapCamX + 2) * kx, (charY - snapCamY - 6) * ky, fontPx);
+        }
       }
       Sfx.updateNature("winter", 0.30);
 
@@ -806,6 +803,11 @@
     if (state.titleAnimId) {
       cancelAnimationFrame(state.titleAnimId);
       state.titleAnimId = null;
+    }
+    const tc = $("title-text-canvas");
+    if (tc) {
+      const tctx = tc.getContext("2d");
+      if (tctx) tctx.clearRect(0, 0, tc.width, tc.height);
     }
     if (window._titleResize) {
       window.removeEventListener("resize", window._titleResize);
@@ -969,16 +971,18 @@
   })();
   window.CrispText = CrispText;
 
-  function drawOutlinedNameTag(ctx, text, cx, y) {
+  function drawOutlinedNameTag(ctx, text, cx, y, fontPx) {
     ctx.save();
-    ctx.font = '8px "MinecraftPixel", monospace';
+    const px = 8 * Math.max(1, Math.round((fontPx || 8) / 8));
+    const op = Math.max(1, Math.round(px / 8));
+    ctx.font = `${px}px "MinecraftPixel", monospace`;
     ctx.textAlign = "center";
     const sx = Math.round(cx);
     const sy = Math.round(y);
     ctx.fillStyle = "#17141a";
     for (let ox = -1; ox <= 1; ox++) {
       for (let oy = -1; oy <= 1; oy++) {
-        if (ox || oy) ctx.fillText(text, sx + ox, sy + oy);
+        if (ox || oy) ctx.fillText(text, sx + ox * op, sy + oy * op);
       }
     }
     ctx.fillStyle = "#ffffff";
@@ -1416,8 +1420,8 @@
   if ($("btn-title-music")) $("btn-title-music").addEventListener("click", toggleAmbientMusic);
   if ($("btn-trail-music")) $("btn-trail-music").addEventListener("click", toggleAmbientMusic);
   syncMusicButtons();
-  if ($("rotate-couple") && window.PixelSprites && window.PixelSprites.getCoupleDataURL) {
-    $("rotate-couple").src = window.PixelSprites.getCoupleDataURL(0, true);
+  if ($("rotate-couple") && window.PixelSprites && window.PixelSprites.renderRotateCouple) {
+    window.PixelSprites.renderRotateCouple($("rotate-couple"), 0, true);
   }
 
   /* ==================== ЭКРАН 2: ВЫСОКОПИКСЕЛЬНАЯ КАРТА МЕДВЕДЕВО → №30 → АСТРОН ==================== */
@@ -2915,8 +2919,8 @@
     state.trail.chapter = TW.monthAt(state.player.x, state.player.y);
 
     const canvas = $("map-canvas");
-    const vw = (canvas && (canvas.width || canvas.clientWidth)) || window.innerWidth;
-    const vh = (canvas && (canvas.height || canvas.clientHeight)) || window.innerHeight;
+    const vw = state.mapBaseVW || ((canvas && canvas.width) ? canvas.width * 2 : window.innerWidth);
+    const vh = state.mapBaseVH || ((canvas && canvas.height) ? canvas.height * 2 : window.innerHeight);
     state.camera.x = vw >= TW.W
       ? -(vw - TW.W) / 2
       : Math.max(0, Math.min(TW.W - vw, state.player.x - vw / 2));
@@ -5082,11 +5086,11 @@
     if (!window.TrailWorld) return;
     const TW = window.TrailWorld;
     const S = window.PixelSprites;
-    const pw = mapPixCanvas.width;
-    const ph = mapPixCanvas.height;
     const z = Math.max(1, state.camZoom.cur || 1);
     const viewW = z > 1.001 ? Math.max(320, Math.min(TW.W, vw / z)) : vw;
     const viewH = z > 1.001 ? Math.max(180, Math.min(TW.H, vh / z)) : vh;
+    const zx = ctx.canvas.width / Math.max(1, viewW);
+    const zy = ctx.canvas.height / Math.max(1, viewH);
     state.lastViewW = viewW;
     state.lastViewH = viewH;
     const rawCamX = viewW < TW.W ? Math.max(0, Math.min(TW.W - viewW, state.camera.x)) : state.camera.x;
@@ -5666,9 +5670,8 @@
       });
     }
 
-    const useHiResSplit = isHdChars && hiResDrawList.length > 0 && z <= 1.001;
-    const fgOut = [];
-    TW.draw(mapPixCtx, camX, camY, viewW, viewH, t, {
+    // Прямой рендер открытого мира в видимый #map-canvas (без промежуточного off-DOM буфера mapPixCanvas!)
+    TW.draw(ctx, camX, camY, viewW, viewH, t, {
       actors,
       openedChests: state.trail.opened,
       nextChest: nextChestIdx,
@@ -5678,47 +5681,25 @@
       story: state.story,
       isChestLocked: () => false,
       waypoint: state.trail.waypoint,
-      hiResSplit: useHiResSplit,
-      splitX: playerSortX,
-      splitY: playerSortY,
-      fgOut,
       openDoor: openDoorInfo,
       hideNpcs: Boolean(state.cinematic && state.cinematic.hideNpcs),
+      scaleX: zx,
+      scaleY: zy,
     });
 
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    if (z > 1.001) {
-      ctx.drawImage(mapPixCanvas, 0, 0, Math.min(pw, viewW * 0.5), Math.min(ph, viewH * 0.5), 0, 0, vw, vh);
-    } else {
-      ctx.drawImage(mapPixCanvas, 0, 0, vw, vh);
-    }
-    if (useHiResSplit) {
+    if ((cs && cs.kind === "july_bench") || state.debugCollisions) {
       ctx.save();
+      ctx.setTransform(zx, 0, 0, zy, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      ctx.translate(-camX, -camY);
-      for (let i = 0; i < hiResDrawList.length; i++) hiResDrawList[i](ctx);
-      ctx.restore();
-      if (fgOut.length) {
-        mapFgPixCtx.save();
-        mapFgPixCtx.setTransform(1, 0, 0, 1, 0, 0);
-        mapFgPixCtx.clearRect(0, 0, pw, ph);
-        mapFgPixCtx.setTransform(0.5, 0, 0, 0.5, 0, 0);
-        mapFgPixCtx.imageSmoothingEnabled = false;
-        mapFgPixCtx.translate(-camX, -camY);
-        for (let i = 0; i < fgOut.length; i++) fgOut[i].draw(mapFgPixCtx);
-        mapFgPixCtx.restore();
-        ctx.drawImage(mapFgPixCanvas, 0, 0, vw, vh);
+      if (cs && cs.kind === "july_bench") {
+        ctx.fillStyle = "rgba(255, 140, 60, 0.18)";
+        ctx.fillRect(0, 0, viewW + 4, viewH + 4);
       }
+      if (state.debugCollisions) {
+        drawDebugCollisionsWorld(ctx, camX, camY, viewW, viewH);
+      }
+      ctx.restore();
     }
-    if (cs && cs.kind === "july_bench") {
-      ctx.fillStyle = "rgba(255, 140, 60, 0.18)";
-      ctx.fillRect(0, 0, vw, vh);
-    }
-    if (state.debugCollisions) {
-      drawDebugCollisionsWorld(ctx, camX, camY, viewW, viewH);
-    }
-    ctx.restore();
 
     CrispText.begin(camX, camY, viewW, viewH);
     if (state.debugCollisions) {
@@ -5735,9 +5716,8 @@
     }
 
     ctx.save();
-    if (z > 1.001) {
-      ctx.scale(vw / viewW, vh / viewH);
-    }
+    ctx.setTransform(zx, 0, 0, zy, 0, 0);
+    ctx.imageSmoothingEnabled = false;
     TW.drawOverlay(ctx, camX, camY, viewW, viewH, t, {
       nearSpotId: state.nearSpot ? state.nearSpot.id : null,
       nextChest: nextChestIdx,
@@ -5747,6 +5727,7 @@
       skipCrispText: Boolean(state.cinematic),
     });
     ctx.restore();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     // Обновляем живую пиксельную мини-карту открытого города!
     const mini = $("minimap-canvas");
@@ -5930,8 +5911,8 @@
         bp.textContent = isJeans ? "Джинсы" : "Сапоги";
         bp.classList.toggle("is-hd-active", isJeans);
       }
-      if ($("rotate-couple") && S.getCoupleDataURL) {
-        $("rotate-couple").src = S.getCoupleDataURL(0, "winter");
+      if ($("rotate-couple") && S.renderRotateCouple) {
+        S.renderRotateCouple($("rotate-couple"), 0, "winter");
       }
     };
 
@@ -6057,12 +6038,7 @@
     ];
   }
 
-  // Единый 16-битный пиксельный буфер для карты и интерьеров (каждый арт-пиксель = ровно 2×2 на экране!)
-  const mapPixCanvas = document.createElement("canvas");
-  const mapPixCtx = mapPixCanvas.getContext("2d");
-  const mapFgPixCanvas = document.createElement("canvas");
-  const mapFgPixCtx = mapFgPixCanvas.getContext("2d");
-
+  // Прямой рендер в видимый #map-canvas (без промежуточного off-DOM буфера mapPixCanvas!)
   function startMapLoop() {
     if (state.mapAnimId) return;
     const canvas = $("map-canvas");
@@ -6115,8 +6091,8 @@
         const vh = Math.min(wh, Math.max(180, Math.round(ch / kInt / 2) * 2));
         canvas.width = vw;
         canvas.height = vh;
-        mapPixCanvas.width = vw;
-        mapPixCanvas.height = vh;
+        state.mapBaseVW = vw;
+        state.mapBaseVH = vh;
       } else {
         const maxArtH = Math.floor(wh / 2);
         const { k, effDpr } = pickArtPixelScale(ch, maxArtH);
@@ -6128,12 +6104,10 @@
         lastIsInt = false;
         const artW = Math.max(180, Math.round((cw * effDpr) / k));
         const artH = Math.min(maxArtH, Math.max(120, Math.round((ch * effDpr) / k)));
-        canvas.width = artW * 2;
-        canvas.height = artH * 2;
-        mapPixCanvas.width = artW;
-        mapPixCanvas.height = artH;
-        mapFgPixCanvas.width = artW;
-        mapFgPixCanvas.height = artH;
+        canvas.width = artW;
+        canvas.height = artH;
+        state.mapBaseVW = artW * 2;
+        state.mapBaseVH = artH * 2;
       }
       CrispText.resizeText(cw, ch);
     }
@@ -6163,8 +6137,8 @@
       lastTs = ts;
       elapsed += dt;
 
-      const vw = canvas.width;
-      const vh = canvas.height;
+      const vw = state.mapBaseVW || (isInt ? canvas.width : canvas.width * 2);
+      const vh = state.mapBaseVH || (isInt ? canvas.height : canvas.height * 2);
 
       updateDialogue(dt);
       state.camShake = Math.max(0, state.camShake - dt * 28);
@@ -6951,9 +6925,9 @@
     const rawCamY = vh < WORLD.h ? Math.max(0, Math.min(WORLD.h - vh, state.camera.y)) : state.camera.y;
     const camX = Math.floor(rawCamX / 2) * 2;
     const camY = Math.floor(rawCamY / 2) * 2;
-    const pw = mapPixCanvas.width;
-    const ph = mapPixCanvas.height;
-    const pctx = mapPixCtx;
+    const pw = ctx.canvas.width;
+    const ph = ctx.canvas.height;
+    const pctx = ctx;
 
     if (!state.interior) {
       $("hud-city").textContent = state.player.x > 1420 ? "ЙОШКАР-ОЛА • АСТРОН" : "п.г.т. МЕДВЕДЕВО";
@@ -7227,10 +7201,10 @@
     }
     pctx.restore();
 
-    // ========== ПРОХОД 2: ЧЁТКИЙ БЛИТ 2x НА ЭКРАН + ПИКСЕЛЬНЫЕ ТАБЛИЧКИ ==========
+    // ========== ПРОХОД 2: ПИКСЕЛЬНЫЕ ТАБЛИЧКИ ==========
     ctx.save();
+    ctx.setTransform(0.5, 0, 0, 0.5, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(mapPixCanvas, 0, 0, vw, vh);
 
     ctx.translate(-camX, -camY);
 
@@ -8107,6 +8081,7 @@
   function updateSchoolScenario(dt) {
     // Без скриптов и телепортов: зашли в класс - Королёва сразу вступает в бой!
     if (!state.schoolQuest) {
+      window.__korolevaDefeated = state.gymDone.has("koroleva_boss");
       if (!state.gymDone.has("koroleva_boss") && state.player.x > 376) {
         startSchoolScenario("boss");
       }
@@ -9609,16 +9584,16 @@
     const rawCamY = viewH < room.h ? Math.max(0, Math.min(room.h - viewH, state.camera.y)) : -(viewH - room.h) / 2;
     const camX = Math.floor(rawCamX / 2) * 2 + shX;
     const camY = Math.floor(rawCamY / 2) * 2 + shY;
-    const pw = mapPixCanvas.width;
-    const ph = mapPixCanvas.height;
-    const pctx = mapPixCtx;
+    const zx = z > 1.001 ? (vw / Math.max(1, viewW)) : 1;
+    const zy = z > 1.001 ? (vh / Math.max(1, viewH)) : 1;
+    const pctx = ctx;
 
-    // ПРОХОД 1: Чёткий 1:1 пиксельный буфер для интерьеров (без 0.5x даунсемплинга и крупных блоков!)
+    // Прямой чёткий 1:1 рендер интерьера в видимый #map-canvas (без промежуточного mapPixCanvas!)
     pctx.save();
-    pctx.setTransform(1, 0, 0, 1, 0, 0);
+    pctx.setTransform(zx, 0, 0, zy, 0, 0);
     pctx.imageSmoothingEnabled = false;
     pctx.fillStyle = room.bgColor || "#12151e";
-    pctx.fillRect(0, 0, pw, ph);
+    pctx.fillRect(0, 0, viewW + 4, viewH + 4);
     pctx.translate(-camX, -camY);
 
     room.drawBackground(pctx, t, state.player, drawCoupleReflection);
@@ -9806,17 +9781,12 @@
     }
     pctx.restore();
 
-    // ПРОХОД 2: Чёткий 1:1 (или плавно приближенный) блит + чёткие кириллические таблички на #map-text-canvas (CrispText)!
+    // Чёткие кириллические таблички 1:1 в device pixels на #map-text-canvas (CrispText) + debug-оверлей!
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    if (z > 1.001) {
-      ctx.drawImage(mapPixCanvas, 0, 0, viewW, viewH, 0, 0, vw, vh);
-    } else {
-      ctx.drawImage(mapPixCanvas, 0, 0, vw, vh);
-    }
     if (state.debugCollisions && state.interior && state.interior.room) {
       ctx.save();
-      if (z > 1.001) ctx.scale(vw / viewW, vh / viewH);
+      ctx.setTransform(zx, 0, 0, zy, 0, 0);
       drawDebugCollisionsInterior(ctx, state.interior.room, camX, camY);
       ctx.restore();
     }
@@ -11843,7 +11813,9 @@
       document.fonts.load('700 18px "MinecraftPixel"');
     }
   } catch {}
-  $("rotate-couple").src = window.PixelSprites.getCoupleDataURL(0, true);
+  if ($("rotate-couple") && window.PixelSprites && window.PixelSprites.renderRotateCouple) {
+    window.PixelSprites.renderRotateCouple($("rotate-couple"), 0, true);
+  }
   // В старых сохранениях победы фиксировались только достижениями и флагом ноября.
   state.gymDone = new Set(state.story.completed || []);
   if (state.story.nov || state.achievements.has("yard_hero")) state.gymDone.add("yard_gopniks");

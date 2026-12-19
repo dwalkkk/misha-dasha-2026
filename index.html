@@ -13,7 +13,7 @@
   <title>Даша и Миша - Игра о нашем 2026</title>
 
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=79" />
+  <link rel="stylesheet" href="styles.css?v=80" />
 </head>
 <body>
   <!-- Оверлей поворота экрана -->
@@ -30,7 +30,7 @@
       </div>
       <h2 class="rotate-title">Поверни телефон</h2>
       <p class="rotate-sub">Игра работает в горизонтальном режиме, поверни iPhone набок</p>
-      <img id="rotate-couple" class="rotate-couple" alt="Даша и Миша" />
+      <canvas id="rotate-couple" class="rotate-couple" width="104" height="76" aria-label="Даша и Миша"></canvas>
     </div>
   </div>
 
@@ -39,6 +39,7 @@
     <!-- ======================== ЭКРАН 1: СТАРТ ======================== -->
     <section id="screen-title" class="screen screen-title active" aria-label="Стартовый экран">
       <canvas id="title-canvas" class="full-canvas" aria-hidden="true"></canvas>
+      <canvas id="title-text-canvas" class="full-canvas map-text-canvas" aria-hidden="true"></canvas>
 
       <div class="title-overlay">
         <div class="title-center">
@@ -483,14 +484,14 @@
     <div id="scene-transition" class="scene-transition" aria-hidden="true"></div>
   </div>
 
-  <script src="pixelkit.js?v=79"></script>
-  <script src="sprites.js?v=79"></script>
-  <script src="interiors.js?v=79"></script>
-  <script src="minigames.js?v=79"></script>
-  <script src="trail.js?v=79"></script>
-  <script src="data.js?v=79"></script>
-  <script src="media/sfx/sfx-data.js?v=79"></script>
-  <script src="epilogue.js?v=79"></script>
-  <script src="app.js?v=79"></script>
+  <script src="pixelkit.js?v=80"></script>
+  <script src="sprites.js?v=80"></script>
+  <script src="interiors.js?v=80"></script>
+  <script src="minigames.js?v=80"></script>
+  <script src="trail.js?v=80"></script>
+  <script src="data.js?v=80"></script>
+  <script src="media/sfx/sfx-data.js?v=80"></script>
+  <script src="epilogue.js?v=80"></script>
+  <script src="app.js?v=80"></script>
 </body>
 </html>

@@ -1834,7 +1834,9 @@
     const snapCamY = Math.floor(camY / 2) * 2;
 
     pctx.save();
-    pctx.setTransform(0.5, 0, 0, 0.5, 0, 0);
+    const sx = (typeof o.scaleX === "number" && o.scaleX > 0) ? o.scaleX : 0.5;
+    const sy = (typeof o.scaleY === "number" && o.scaleY > 0) ? o.scaleY : sx;
+    pctx.setTransform(sx, 0, 0, sy, 0, 0);
     pctx.imageSmoothingEnabled = false;
     pctx.fillStyle = "#4d7835";
     pctx.fillRect(0, 0, vw + 4, vh + 4);

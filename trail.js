@@ -1353,7 +1353,7 @@
       } else if (it.kind === "park_fountain") {
         addObs(it.x - 24 * s, it.y - 7 * s, it.x + 24 * s, it.y + 7 * s, "fountain");
       } else if (it.kind === "playground") {
-        addObs(it.x - 23 * s, it.y - 10 * s, it.x + 23 * s, it.y + 5 * s, "playground");
+        addObs(it.x - 23 * s, it.y - 10 * s, it.x + 31 * s, it.y + 5 * s, "playground");
       } else if (it.kind === "pergola") {
         addObs(it.x - 24 * s, it.y - 11 * s, it.x + 24 * s, it.y, "pergola");
       } else if (it.kind === "bus_stop") {
@@ -1506,11 +1506,11 @@
           interactKind: "playground",
           label: "Парковые качели",
           place: "Покачаться на детской площадке",
-          x: it.x + 26,
+          x: it.x + 34,
           y: it.y,
-          doorX: it.x + 26,
+          doorX: it.x + 34,
           doorY: it.y + 24,
-          seatX: it.x + 26,
+          seatX: it.x + 34,
           seatY: it.y + 2,
           actionText: "Кататься",
           radius: 72,

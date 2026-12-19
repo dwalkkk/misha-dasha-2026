@@ -1713,7 +1713,6 @@
     const px = state.player.x;
     const py = state.player.y;
     if (lm === "dasha_house") return "snow";
-    if (lm === "dasha_apt") return "carpet";
     if (lm === "school") {
       if (px >= 122 && px <= 218 && py >= 476) return "carpet";
       return px >= 350 ? "wood" : "stone";
@@ -2725,7 +2724,7 @@
     }
   }
 
-  function playRomanceClosedDoorOverlay(onDone, customText) {
+  function playRomanceClosedDoorOverlay(onDone, customText, beatText) {
     stopStoryOverlay();
     const ov = $("story-overlay");
     const txtEl = $("story-overlay-text");
@@ -2748,18 +2747,20 @@
     ov.classList.add("is-romance");
     const inner = ov.querySelector(".story-overlay-inner");
     if (inner) {
+      const oldHearts = inner.querySelector(".story-overlay-hearts");
+      if (oldHearts) oldHearts.remove();
       const heartsDiv = document.createElement("div");
       heartsDiv.className = "story-overlay-hearts";
       heartsDiv.innerHTML = pxIconHtml("heart") + pxIconHtml("heart") + pxIconHtml("heart");
       inner.insertBefore(heartsDiv, inner.firstChild);
     }
-    const baseCaption = customText || "Тёплый вечер у Даши дома";
+    const baseCaption = customText || "Зашли к Даше домой и занялись сексом";
     txtEl.textContent = baseCaption;
     if (subEl) subEl.textContent = "Пробел или тап — далее";
     Sfx.foley("whoosh", 0.10);
     storyOverlayBeatTimer = setTimeout(() => {
       if (finished) return;
-      txtEl.textContent = `${baseCaption} · Самый уютный вечер вдвоём`;
+      txtEl.textContent = beatText || `${baseCaption} · Лучший вечер сентября`;
       playSfx("blip");
     }, 1450);
     storyOverlayTimer = setTimeout(finishNow, 3400);
@@ -2902,7 +2903,6 @@
       state.player.y = state.worldPose.standY;
     }
     state.worldPose = null;
-    window.__aptSofaPoseActive = false;
     document.body.classList.remove("world-pose-open");
     updateLawnButtonLabel();
   }
@@ -3032,32 +3032,16 @@
       const activeQ = getActiveQuestId();
       if (!state.story.sep && activeQ === "q-autumn") {
         window.__podiezdArrowTarget = "apt";
-        txt.textContent = "Поднимись по правой лестнице и зайди в квартиру Даши №24 (E)";
+        txt.textContent = "Поднимись по правой лестнице к двери квартиры Даши №24 (E)";
       } else if (state.story.sep && activeQ === "q-autumn") {
         window.__podiezdArrowTarget = "exit";
-        txt.textContent = "Вечер у Даши прошёл чудесно · Спускайся во двор к осенним фонарям!";
+        txt.textContent = "Вечер у Даши прошёл отлично · Спускайся во двор к осенним фонарям!";
       } else if (!state.story.nov) {
         window.__podiezdArrowTarget = "window";
         txt.textContent = "Подойди в наш уголок у окна между лестницами (E)";
       } else {
         window.__podiezdArrowTarget = "exit";
         txt.textContent = "Все 7 страниц Дневника пройдены · Выходи во двор и к Финалу 2026!";
-      }
-      return;
-    }
-
-    if (state.interior && state.interior.landmark === "dasha_apt") {
-      window.__aptBonyaUnlocked = Boolean(state.story.bonya);
-      const activeQ = getActiveQuestId();
-      if (!state.story.sep) {
-        window.__aptArrowTarget = "sofa";
-        txt.textContent = "Квартира Даши №24 · Налей тёплый чай или обнимитесь под пледом на диване (E)";
-      } else if (activeQ === "q-autumn") {
-        window.__aptArrowTarget = "exit";
-        txt.textContent = "Вечер у Даши прошёл чудесно · Выйди на улицу зажечь 4 осенних фонаря!";
-      } else {
-        window.__aptArrowTarget = "";
-        txt.textContent = "Уютная квартира Даши №24 · Чай с печеньем, наш портрет и диван с пледом";
       }
       return;
     }
@@ -3429,10 +3413,6 @@
     if (state.interior && state.swing) {
       return { target: 1.18, fx: 182, fy: 318, speed: 3.6 };
     }
-    if (state.interior && state.worldPose && state.worldPose.seatKind === "apt_sofa" && !state.dialogueSeq) {
-      const isTouch = touchControls();
-      return { target: isTouch ? 1.16 : 1.24, fx: 708, fy: 192, speed: 3.6 };
-    }
     if (!state.interior && state.worldPose && state.worldPose.kind === "snow_angels") {
       return { target: 1.22, fx: state.worldPose.x, fy: state.worldPose.y, speed: 3.5 };
     }
@@ -3570,9 +3550,6 @@
           } else {
             setSpeech("Тёплый подъезд №2… пойдём в наш уголок у окна между лестницами", 4.2, "misha", "love");
           }
-        } else if (spot.landmark === "dasha_apt") {
-          window.__aptBonyaUnlocked = Boolean(state.story.bonya);
-          setSpeech("Добро пожаловать ко мне домой! Можем налить чай или устроиться на диване под пледом", 4.5, "dasha", "love");
         } else if (spot.landmark === "kb_shop") {
           setSpeech("Так, газява и хрумки - и на кассу!", 4.5, "dasha", "happy");
         } else if (spot.landmark === "coffee_shop") {
@@ -3734,110 +3711,71 @@
     return true;
   }
 
-  function enterDashaAptFromPodiezd() {
+  function startDashaAptDoorScene() {
     if (!state.interior || state.interior.landmark !== "podiezd") return false;
-    if (!window.PixelInteriors || !window.PixelInteriors.has("dasha_apt")) return false;
     if (state.porchScene || state.dialogueSeq || state.overlayActive) return false;
-    const aptRoom = window.PixelInteriors.get("dasha_apt");
-    const parentSnap = { ...state.interior };
     clearInputs();
     playSfx("click");
-    Sfx.foley("whoosh", 0.12);
-    runSceneTransition(() => {
-      state.actionCutscene = null;
-      state.cinematic = null;
-      state.porchScene = null;
-      window.__podiezdKissActive = false;
-      window.__aptSofaPoseActive = false;
-      window.__aptBonyaUnlocked = Boolean(state.story.bonya);
-      state.worldPose = null;
-      state.emote = null;
-      state.dialogueSeq = null;
-      hideDialogue();
-      state.camZoom = { cur: 1, target: 1, focusX: null, focusY: null, speed: 5.5 };
-      document.body.classList.remove("gym-live-open", "cinematic-open", "world-pose-open", "dialogue-open", "dialogue-seq-open");
-      state.interior = {
-        spotId: parentSnap.spotId,
-        landmark: "dasha_apt",
-        monthIdx: parentSnap.monthIdx,
-        room: aptRoom,
-        returnX: parentSnap.returnX,
-        returnY: parentSnap.returnY,
-        doorX: parentSnap.doorX,
-        doorY: parentSnap.doorY,
-        returnS: parentSnap.returnS,
-        parentInterior: parentSnap,
-      };
-      state.nearSpot = null;
-      if (window._mapResize) window._mapResize();
-      state.player.x = aptRoom.spawnX;
-      state.player.y = aptRoom.spawnY + 14;
-      state.player.target = { x: aptRoom.spawnX, y: aptRoom.spawnY - 12 };
-      state.player.path = [{ x: aptRoom.spawnX, y: aptRoom.spawnY - 12 }];
-      state.player.dir = "up";
-      state.player.facingLeft = false;
-      state.footprints = [];
-      state.idleTime = 0;
-
-      if (!state.story.sep) {
-        setSpeech("Проходи скорее в тепло! Можем налить горячий чай или пойдём ко мне на диван под плед", 4.6, "dasha", "love");
-      } else {
-        setSpeech("Как же у тебя дома уютно! Чай с печеньем, наш портрет и тёплый плед", 4.3, "misha", "love");
-      }
-
-      updateInteriorHud();
-      updateQuestPill();
-      $("btn-map-home").innerHTML = '<img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /> В подъезд №2';
-      $("btn-map-places").textContent = "КАЛЕНДАРЬ";
-      $("minimap-wrap").classList.add("hidden");
-    });
+    const doorX = 786;
+    const doorY = 172;
+    state.emote = null;
+    state.player.x = doorX;
+    state.player.y = doorY;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.target = null;
+    state.player.path = [];
+    state.player.frame = 0;
+    state.player.dir = "up";
+    playDialogueSeq([
+      { who: "dasha", text: "Дома никого нет — заходи скорее ко мне", expr: "love" },
+      { who: "misha", text: "Закрываем дверь на замок…", expr: "love" },
+    ], () => {
+      playRomanceClosedDoorOverlay(
+        () => {
+          const wasSepDone = Boolean(state.story.sep);
+          state.story.sep = true;
+          saveStory();
+          if (!wasSepDone) playSfx("ach");
+          if (state.interior && state.interior.landmark === "podiezd") {
+            state.player.dir = "down";
+            for (let k = 0; k < 20; k++) {
+              state.mapSparks.push({
+                x: 794 + (Math.random() - 0.5) * 56,
+                y: 156 - Math.random() * 28,
+                vx: (Math.random() - 0.5) * 34,
+                vy: -24 - Math.random() * 28,
+                col: k % 2 ? "#ff4d6d" : "#ffe066",
+                life: 1.4,
+                heart: true,
+                gravity: 10,
+              });
+            }
+          }
+          advanceChronologyHint(true);
+          renderTrailChaptersUI(true);
+          updateTrailNextButton();
+          updateInteriorHud();
+          updateQuestPill();
+          const nextLine = getActiveQuestId() === "q-autumn"
+            ? "Люблю тебя… а теперь пошли на улицу зажжём осенние фонари"
+            : "Люблю тебя… с тобой дома всегда так хорошо";
+          playDialogueSeq([
+            { who: "misha", text: "Это был лучший секс… иди ещё обниму перед выходом", expr: "love" },
+            { who: "dasha", text: nextLine, expr: "love" },
+          ], () => {
+            updateQuestPill();
+          }, { focus: { x: 794, y: 156, z: 1.32, zTouch: 1.22 } });
+        },
+        "Зашли к Даше домой и занялись сексом",
+        "Занялись сексом у Даши дома · Лучший вечер сентября"
+      );
+    }, { focus: { x: 794, y: 152, z: 1.36, zTouch: 1.24 } });
     return true;
   }
 
   function exitInterior() {
     if (!state.interior) return;
-    // Выход из квартиры Даши №24 обратно на верхнюю площадку подъезда №2 прямо к двери №24 (776, 174)!
-    if (state.interior.landmark === "dasha_apt" && state.interior.parentInterior) {
-      const parentSnap = state.interior.parentInterior;
-      Sfx.foley("whoosh", 0.11);
-      runSceneTransition(() => {
-        state.porchScene = null;
-        window.__podiezdKissActive = false;
-        window.__aptSofaPoseActive = false;
-        state.cinematic = null;
-        state.emote = null;
-        state.worldPose = null;
-        state.dialogueSeq = null;
-        hideDialogue();
-        state.camZoom = { cur: 1, target: 1, focusX: null, focusY: null, speed: 5.5 };
-        document.body.classList.remove("gym-live-open", "cinematic-open", "world-pose-open", "dialogue-open", "dialogue-seq-open");
-        state.interior = { ...parentSnap };
-        state.nearSpot = null;
-        if (window._mapResize) window._mapResize();
-        state.player.x = 776;
-        state.player.y = 174;
-        state.player.target = null;
-        state.player.path = [];
-        state.player.dir = "down";
-        state.footprints = [];
-        state.idleTime = 0;
-        if (state.story.diaryFound && (!state.trail.waypoint || state.trail.waypoint.id !== "custom")) {
-          advanceChronologyHint(true);
-        }
-        renderTrailChaptersUI(true);
-        updateTrailNextButton();
-        updateInteriorHud();
-        updateQuestPill();
-        const backLabel = state.interior.parentInterior ? "Во двор" : "На карту";
-        $("btn-map-home").innerHTML = `<img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /> ${backLabel}`;
-        $("btn-map-places").textContent = "КАЛЕНДАРЬ";
-        $("minimap-wrap").classList.add("hidden");
-        if (state.story.sep && getActiveQuestId() === "q-autumn") {
-          setSpeech("Спускаемся вниз во двор — пойдём зажигать 4 осенних фонаря!", 4.4, "dasha", "love");
-        }
-      });
-      return;
-    }
     // Если мы внутри подъезда №2 и зашли туда со двора Даши — выходим обратно во двор прямо к дверям подъезда №2!
     if (state.interior.landmark === "podiezd" && state.interior.parentInterior) {
       const parentSnap = state.interior.parentInterior;
@@ -7345,9 +7283,6 @@
           updateYardScenario(dt);
         } else if (state.interior.landmark === "podiezd") {
           updatePodiezdScenario(dt);
-        } else if (state.interior.landmark === "dasha_apt") {
-          window.__aptSofaPoseActive = Boolean(state.worldPose && state.worldPose.seatKind === "apt_sofa");
-          updateQuestPill();
         }
       } else {
         updateTrailWalker(dt);
@@ -7978,46 +7913,7 @@
       } else if (state.nearSpot.kind === "podiezd_enter") {
         enterPodiezdFromYard();
       } else if (state.nearSpot.kind === "dasha_apt") {
-        enterDashaAptFromPodiezd();
-      } else if (state.nearSpot.kind === "apt_sofa") {
-        startDashaApartmentSofaScene();
-      } else if (state.nearSpot.kind === "apt_tea") {
-        Sfx.foley("clink", 0.14);
-        state.carryingTreat = "coffee";
-        for (let k = 0; k < 10; k++) {
-          state.mapSparks.push({
-            x: 186 + (Math.random() - 0.5) * 34,
-            y: 184 - Math.random() * 20,
-            vx: (Math.random() - 0.5) * 26,
-            vy: -20 - Math.random() * 20,
-            col: k % 2 ? "#ff6b8b" : "#ffd984",
-            life: 1.0,
-            heart: true,
-            gravity: 16,
-          });
-        }
-        playDialogueSeq([
-          { who: "dasha", text: "Налила нам тёплый чай в две любимые кружки и достала домашнее печенье!", expr: "love" },
-          { who: "misha", text: "С тобой на кухне так уютно… согрелся с первого глотка", expr: "love" },
-        ], null, { focus: { x: 186, y: 192, z: 1.28, zTouch: 1.18 } });
-      } else if (state.nearSpot.kind === "apt_portrait") {
-        playSfx("ach");
-        for (let k = 0; k < 10; k++) {
-          state.mapSparks.push({
-            x: 435 + (Math.random() - 0.5) * 32,
-            y: 182 - Math.random() * 20,
-            vx: (Math.random() - 0.5) * 24,
-            vy: -22 - Math.random() * 18,
-            col: k % 2 ? "#ff4d6d" : "#ffe066",
-            life: 1.1,
-            heart: true,
-            gravity: 14,
-          });
-        }
-        playDialogueSeq([
-          { who: "misha", text: "Это же тот самый наш портрет, который ты сама нарисовала от руки!", expr: "love" },
-          { who: "dasha", text: "Рисовала нас с такой любовью… поставила в рамку прямо над столом, чтобы всегда улыбаться", expr: "love" },
-        ], null, { focus: { x: 435, y: 176, z: 1.30, zTouch: 1.20 } });
+        startDashaAptDoorScene();
       } else if (state.nearSpot.kind === "podiezd_window") {
         startPorchMakeoutScene();
       } else if (state.nearSpot.kind === "calendar") {
@@ -8874,22 +8770,16 @@
     const dy = Math.round((py - 23 * sc - bob) / 2) * 2;
     const mishaFrame = p.frame === 0 ? 0 : (p.frame === 1 ? 3 : p.frame === 3 ? 1 : p.frame);
 
-    // Посиделки за уютным столиком в Кофейне, Пекарне, Оранжерее или в обнимку на диване Даши под пледом!
+    // Посиделки за уютным столиком в Кофейне, Пекарне или Оранжерее!
     if (forceIndoor && state.worldPose && state.worldPose.kind === "indoor_sit" && window.PixelSprites.drawSitLieCharacter) {
       const sx = Math.round(state.worldPose.x / 2) * 2;
       const sy = Math.round(state.worldPose.y / 2) * 2;
-      const isSofaCuddle = state.worldPose.seatKind === "apt_sofa";
-      const sitGap = isSofaCuddle ? 9 : 12;
-      window.PixelSprites.drawSitLieCharacter(ctx, "dasha", "sit", sx - sitGap, sy, sc, season, t, "right");
-      window.PixelSprites.drawSitLieCharacter(ctx, "misha", "sit", sx + sitGap, sy, sc, season, t, "left");
-      if (!isSofaCuddle && state.carryingTreat && window.PixelSprites.drawHeldTreat) {
+      window.PixelSprites.drawSitLieCharacter(ctx, "dasha", "sit", sx - 12, sy, sc, season, t, "right");
+      window.PixelSprites.drawSitLieCharacter(ctx, "misha", "sit", sx + 12, sy, sc, season, t, "left");
+      if (state.carryingTreat && window.PixelSprites.drawHeldTreat) {
         window.PixelSprites.drawHeldTreat(ctx, sx, sy - 16, 2, state.carryingTreat, t);
       }
       window.PixelSprites.drawPixelHeart(ctx, sx - 6, sy - 64 + Math.round(Math.sin(t * 4.5) * 2), 2, "#ff4d6d", "#ffe07d");
-      if (isSofaCuddle) {
-        window.PixelSprites.drawPixelHeart(ctx, sx - 20, sy - 54 + Math.round(Math.cos(t * 3.8) * 2), 1, "#ff85a1", "#fff0f3");
-        window.PixelSprites.drawPixelHeart(ctx, sx + 14, sy - 56 + Math.round(Math.sin(t * 4.1 + 1) * 2), 1, "#ffe066", "#fff8d6");
-      }
       return;
     }
 
@@ -10906,83 +10796,6 @@
     setSpeech("Гопники разбежались! Пойдём скорее греться в твой подъезд №2 (нажми E у двери)!", 5.0, "misha", "love");
   }
 
-  function startDashaApartmentSofaScene() {
-    if (!state.interior || state.interior.landmark !== "dasha_apt") return;
-    if (state.dialogueSeq || state.overlayActive) return;
-    clearInputs();
-    const sofaX = 708;
-    const sofaSeatY = 198;
-    state.emote = null;
-    state.player.vx = 0;
-    state.player.vy = 0;
-    state.player.target = null;
-    state.player.path = [];
-    state.player.frame = 0;
-    state.player.x = sofaX;
-    state.player.y = 228;
-    state.worldPose = {
-      kind: "indoor_sit",
-      x: sofaX,
-      y: sofaSeatY,
-      standX: sofaX,
-      standY: 238,
-      seatKind: "apt_sofa",
-      t: 0,
-    };
-    window.__aptSofaPoseActive = true;
-    document.body.classList.add("world-pose-open");
-    Sfx.foley("whoosh", 0.11);
-    for (let k = 0; k < 12; k++) {
-      state.mapSparks.push({
-        x: sofaX + (Math.random() - 0.5) * 48,
-        y: sofaSeatY - 38 - Math.random() * 22,
-        vx: (Math.random() - 0.5) * 28,
-        vy: -20 - Math.random() * 24,
-        col: k % 2 ? "#ff4d6d" : "#ffd0d9",
-        life: 1.2,
-        heart: true,
-        gravity: 12,
-      });
-    }
-
-    playDialogueSeq([
-      { who: "misha", text: "Наконец-то у тебя дома в тепле… иди ко мне под плед", expr: "love" },
-      { who: "dasha", text: "Самый уютный вечер вдвоём — никуда тебя не отпущу", expr: "love" },
-    ], () => {
-      playRomanceClosedDoorOverlay(() => {
-        const wasSepDone = Boolean(state.story.sep);
-        state.story.sep = true;
-        saveStory();
-        if (!wasSepDone) playSfx("ach");
-        for (let k = 0; k < 20; k++) {
-          state.mapSparks.push({
-            x: sofaX + (Math.random() - 0.5) * 60,
-            y: sofaSeatY - 36 - Math.random() * 34,
-            vx: (Math.random() - 0.5) * 34,
-            vy: -24 - Math.random() * 30,
-            col: k % 2 ? "#ff4d6d" : "#ffe066",
-            life: 1.4,
-            heart: true,
-            gravity: 10,
-          });
-        }
-        advanceChronologyHint(true);
-        renderTrailChaptersUI(true);
-        updateTrailNextButton();
-        updateInteriorHud();
-        updateQuestPill();
-        setSpeech(
-          getActiveQuestId() === "q-autumn"
-            ? "Так тепло под пледом… когда будешь готова, выходим зажигать 4 осенних фонаря! (стрелки или E — встать)"
-            : "Сидим в обнимку под тёплым пледом… (стрелки или E — встать)",
-          4.8,
-          "dasha",
-          "love"
-        );
-      }, "Тёплый вечер у Даши дома");
-    }, { focus: { x: sofaX, y: 184, z: 1.32, zTouch: 1.20 } });
-  }
-
   function startPorchMakeoutScene() {
     if (!state.interior || state.interior.landmark !== "podiezd") return;
     if (state.yardQuest || state.porchScene || state.dialogueSeq || state.overlayActive) return;
@@ -11342,7 +11155,7 @@
       (room.interactables || []).forEach((it) => {
         const isNear = state.nearSpot && state.nearSpot.id === it.id;
         const pulse = Math.round(Math.sin(t * 4.5) * 2) * 2;
-        if (it.kind === "calendar" || it.kind === "podiezd_enter" || it.kind === "dasha_apt" || it.kind === "podiezd_window" || it.kind === "apt_sofa") {
+        if (it.kind === "calendar" || it.kind === "podiezd_enter" || it.kind === "dasha_apt" || it.kind === "podiezd_window") {
           drawPixelPad(pctx, it.x, it.y, 18 + pulse, 14 + Math.round(pulse * 0.5), isNear ? "rgba(255, 224, 125, 0.36)" : "rgba(255, 77, 109, 0.24)", isNear ? "#ffe07d" : "#ff4d6d");
           window.PixelSprites.drawPixelHeart(pctx, it.x - 6, it.y - 6, 2, isNear ? "#ffe07d" : "#ff4d6d", "#fff0f3");
         } else if (it.kind === "minigame" || it.kind === "school_scenario") {
@@ -11389,7 +11202,7 @@
             paid ? "rgba(123, 224, 136, 0.34)" : (ready || isNear ? "rgba(255, 224, 125, 0.44)" : "rgba(217, 37, 46, 0.24)"),
             paid ? "#7be088" : (ready || isNear ? "#ffe07d" : "#ff6b6b")
           );
-        } else if (it.kind === "cafe_order" || it.kind === "cafe_treat" || it.kind === "cafe_sit" || it.kind === "apt_tea" || it.kind === "apt_portrait") {
+        } else if (it.kind === "cafe_order" || it.kind === "cafe_treat" || it.kind === "cafe_sit") {
           drawPixelPad(
             pctx,
             it.x,
@@ -11559,7 +11372,7 @@
       (room.interactables || []).forEach((it) => {
         const isNear = state.nearSpot && state.nearSpot.id === it.id;
         const bobY = Math.round(Math.sin(t * 4.2 + it.x * 0.02) * 2.5);
-        if ((it.kind === "calendar" || it.kind === "podiezd_enter" || it.kind === "dasha_apt" || it.kind === "podiezd_window" || it.kind === "apt_sofa") && it.shortLabel) {
+        if ((it.kind === "calendar" || it.kind === "podiezd_enter" || it.kind === "dasha_apt" || it.kind === "podiezd_window") && it.shortLabel) {
           CrispText.tag(it.x, it.y - 25 + bobY, it.shortLabel, isNear ? "#ffe07d" : "#ff4d6d", "#fff8ea");
         } else if (it.kind === "swing" && it.shortLabel && !state.swing) {
           CrispText.tag(it.x, it.y - 25 + bobY, it.shortLabel, isNear ? "#ffe07d" : "#3b8ce0", "#ffffff");
@@ -11618,7 +11431,7 @@
               "#ffffff"
             );
           }
-        } else if ((it.kind === "cafe_order" || it.kind === "cafe_treat" || it.kind === "cafe_sit" || it.kind === "apt_tea" || it.kind === "apt_portrait") && it.shortLabel) {
+        } else if ((it.kind === "cafe_order" || it.kind === "cafe_treat" || it.kind === "cafe_sit") && it.shortLabel) {
           CrispText.tag(it.x, it.y - 24 + bobY, it.shortLabel, isNear ? "#ffe07d" : "#ff9b54", "#ffffff");
         }
       });
@@ -14062,7 +13875,7 @@
       }
       if (scr === "map" && interiorId && window.TrailWorld && window.PixelInteriors && window.PixelInteriors.has(interiorId)) {
         let bSpot = window.TrailWorld.spots.find((sp) => sp.kind === "building" && sp.landmark === interiorId);
-        if (!bSpot && (interiorId === "podiezd" || interiorId === "dasha_apt")) {
+        if (!bSpot && interiorId === "podiezd") {
           const dSpot = window.TrailWorld.spots.find((sp) => sp.id === "b-dasha");
           if (dSpot) bSpot = { ...dSpot, id: `b-${interiorId}`, landmark: interiorId };
         }

@@ -13,12 +13,39 @@
   <meta name="theme-color" content="#24191e" />
   <title>Даша и Миша - Игра о нашем 2026</title>
 
-  <link rel="manifest" href="manifest.json?v=83" />
+  <link rel="manifest" href="manifest.json?v=84" />
   <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=83" />
+  <link rel="stylesheet" href="styles.css?v=84" />
 </head>
 <body>
+  <!-- Обязательный экран установки PWA на экран «Домой» (только для iOS вне standalone) -->
+  <div id="ios-install-gate" class="ios-install-gate hidden" role="dialog" aria-modal="true" aria-labelledby="ios-install-title">
+    <div class="ios-install-card">
+      <div class="ios-install-visual">
+        <img class="ios-install-app-icon" src="media/sprites/ui/apple-touch-icon.png" alt="Даша и Миша" draggable="false" />
+      </div>
+      <div class="ios-install-content">
+        <h2 id="ios-install-title" class="ios-install-title">Добавь игру на экран «Домой»</h2>
+        <p class="ios-install-sub">Так игра откроется на весь экран, как настоящее приложение</p>
+        <ol class="ios-install-steps" id="ios-install-steps">
+          <li class="ios-install-step">
+            <span class="ios-step-num">1</span>
+            <span class="ios-step-text" id="ios-step-1">Нажми «Поделиться» в Safari (кнопка со стрелкой вверх)</span>
+          </li>
+          <li class="ios-install-step">
+            <span class="ios-step-num">2</span>
+            <span class="ios-step-text" id="ios-step-2">Выбери пункт «На экран «Домой»»</span>
+          </li>
+          <li class="ios-install-step">
+            <span class="ios-step-num">3</span>
+            <span class="ios-step-text" id="ios-step-3">Нажми «Добавить» и открой игру с новой иконки</span>
+          </li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
   <!-- Оверлей поворота экрана -->
   <div id="rotate-overlay" class="rotate-overlay" role="alert" aria-live="polite">
     <div class="rotate-box">
@@ -26,7 +53,7 @@
         <div class="pixel-phone">
           <div class="pixel-phone-notch"></div>
           <div class="pixel-phone-screen">
-            <img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" />
+            <img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" draggable="false" />
           </div>
           <div class="pixel-phone-bar"></div>
         </div>
@@ -45,19 +72,11 @@
       <canvas id="title-text-canvas" class="full-canvas map-text-canvas" aria-hidden="true"></canvas>
 
       <div class="title-overlay">
-        <div id="ios-a2hs-hint" class="ios-a2hs-hint hidden" role="note" aria-live="polite">
-          <img class="px-ui-icon ios-a2hs-icon" src="media/sprites/ui/arrow_up.png" alt="" />
-          <span id="ios-a2hs-text" class="ios-a2hs-text">На весь экран: нажми «Поделиться» → «На экран «Домой»»</span>
-          <button id="btn-ios-a2hs-close" class="ios-a2hs-close" type="button" aria-label="Скрыть подсказку" title="Скрыть подсказку">
-            <img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" />
-          </button>
-        </div>
-
         <div class="title-center">
           <div class="title-hero">
             <h1 class="pixel-logo" id="title-logo">
               <span id="title-left">Даша</span>
-              <img class="px-ui-icon px-logo-heart" src="media/sprites/ui/heart.png" alt="" />
+              <img class="px-ui-icon px-logo-heart" src="media/sprites/ui/heart.png" alt="" draggable="false" />
               <span id="title-right">Миша</span>
             </h1>
             <p class="title-subtitle" id="title-subtitle">игра о нашем 2026</p>
@@ -65,10 +84,10 @@
 
           <div class="title-actions">
             <button id="btn-start" class="pixel-btn pixel-btn-gold title-start-btn" type="button">
-              <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" /> <span id="btn-start-label">Начать</span>
+              <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /> <span id="btn-start-label">Начать</span>
             </button>
             <div class="title-sub-actions">
-              <button id="btn-title-music" class="pixel-btn pixel-btn-light pixel-btn-sm title-music-btn is-music-on" type="button" title="Звуки природы"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" /> Звук</button>
+              <button id="btn-title-music" class="pixel-btn pixel-btn-light pixel-btn-sm title-music-btn is-music-on" type="button" title="Звуки природы"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /> Звук</button>
               <button id="btn-reset-progress" class="pixel-btn pixel-btn-dark pixel-btn-sm title-reset-btn hidden" type="button" title="Сбросить прогресс и начать с дневника">Начать заново</button>
             </div>
             <div id="reset-confirm-box" class="reset-confirm-box hidden" role="alert">
@@ -94,7 +113,7 @@
         <button id="btn-diary-toggle" class="diary-mobile-toggle" type="button" aria-expanded="false" aria-controls="diary-panel-body">
           <span class="diary-toggle-title">Дневник</span>
           <span class="diary-toggle-count" id="diary-toggle-count">0/8</span>
-          <img id="diary-toggle-arrow" class="px-ui-icon diary-toggle-arrow" src="media/sprites/ui/arrow_down.png" alt="" />
+          <img id="diary-toggle-arrow" class="px-ui-icon diary-toggle-arrow" src="media/sprites/ui/arrow_down.png" alt="" draggable="false" />
         </button>
         <div id="diary-panel-body" class="diary-panel-body">
           <div class="trail-chapters-head" id="trail-chapters-head">
@@ -103,7 +122,7 @@
               <span class="trail-ch-count" id="trail-ch-count">0 / 8</span>
             </div>
             <button id="btn-diary-close" class="diary-close-btn" type="button" aria-label="Свернуть дневник" title="Свернуть дневник">
-              <img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" />
+              <img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" />
             </button>
           </div>
           <button id="diary-guide-note" class="diary-guide-note" type="button" title="Отметить текущий шаг дневника на карте">Найди дневник на тропинке</button>
@@ -118,15 +137,15 @@
 
       <div id="trail-top-right" class="trail-top-right">
         <button id="btn-dasha-pants" class="trail-sq-btn trail-pill-btn is-hd-active" type="button" title="Осень и весна у Даши: джинсы с черепами или сапоги">Джинсы</button>
-        <button id="btn-trail-music" class="trail-sq-btn is-music-on" type="button" title="Звук" aria-label="Звук"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" /></button>
-        <button id="btn-trail-finale" class="trail-sq-btn" type="button" title="Финал" aria-label="Финал"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" /></button>
-        <button id="btn-trail-home" class="trail-sq-btn" type="button" title="На стартовый экран" aria-label="На старт"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" /></button>
+        <button id="btn-trail-music" class="trail-sq-btn is-music-on" type="button" title="Звук" aria-label="Звук"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /></button>
+        <button id="btn-trail-finale" class="trail-sq-btn" type="button" title="Финал" aria-label="Финал"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" draggable="false" /></button>
+        <button id="btn-trail-home" class="trail-sq-btn" type="button" title="На стартовый экран" aria-label="На старт"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /></button>
       </div>
 
       <div id="trail-bottom-nav" class="trail-bottom-nav">
         <button id="btn-trail-prev" class="pixel-btn pixel-btn-light trail-prev-btn" type="button" title="Сесть в нашу Audi RS" aria-label="К машине">Машина</button>
         <button id="btn-trail-next" class="pixel-btn pixel-btn-gold trail-next-btn" type="button">
-          <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" /> <span id="trail-next-label">Дневник 2026</span>
+          <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /> <span id="trail-next-label">Дневник 2026</span>
         </button>
       </div>
 
@@ -136,7 +155,7 @@
         </button>
 
         <button id="btn-emote" class="emote-btn" type="button" title="Обняться или поцеловаться (Q)" aria-label="Обнимашки">
-          <img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" />
+          <img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" draggable="false" />
           <span class="emote-label" id="emote-label">Обнять</span>
         </button>
       </div>
@@ -149,7 +168,7 @@
       <!-- Верхний HUD внутри интерьеров -->
       <div class="map-hud-top">
         <div class="hud-left">
-          <button id="btn-map-home" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" /> Назад</button>
+          <button id="btn-map-home" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /> Назад</button>
           <div class="hud-pill">
             <span class="hud-city" id="hud-city">Медведево</span>
             <span class="hud-sep">·</span>
@@ -157,9 +176,9 @@
           </div>
         </div>
         <div class="hud-right">
-          <button id="btn-music-toggle" class="pixel-btn pixel-btn-xs pixel-btn-dark is-music-on" type="button" title="Звуки природы"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" /> Звук</button>
+          <button id="btn-music-toggle" class="pixel-btn pixel-btn-xs pixel-btn-dark is-music-on" type="button" title="Звуки природы"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /> Звук</button>
           <button id="btn-map-places" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button">Места</button>
-          <button id="btn-map-finale" class="pixel-btn pixel-btn-xs pixel-btn-gold" type="button"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" /> Финал</button>
+          <button id="btn-map-finale" class="pixel-btn pixel-btn-xs pixel-btn-gold" type="button"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" draggable="false" /> Финал</button>
         </div>
       </div>
 
@@ -217,11 +236,11 @@
       <!-- Сенсорные и экранные элементы управления -->
       <div class="gamepad-controls" aria-label="Управление персонажем">
         <div id="touch-dpad" class="dpad" role="group" aria-label="Крестовина движения">
-          <button class="dpad-btn dpad-up" type="button" data-dir="up" aria-label="Вверх"><img class="px-ui-icon" src="media/sprites/ui/arrow_up.png" alt="" /></button>
-          <button class="dpad-btn dpad-left" type="button" data-dir="left" aria-label="Влево"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" /></button>
+          <button class="dpad-btn dpad-up" type="button" data-dir="up" aria-label="Вверх"><img class="px-ui-icon" src="media/sprites/ui/arrow_up.png" alt="" draggable="false" /></button>
+          <button class="dpad-btn dpad-left" type="button" data-dir="left" aria-label="Влево"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /></button>
           <div class="dpad-center" aria-hidden="true"></div>
-          <button class="dpad-btn dpad-right" type="button" data-dir="right" aria-label="Вправо"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" /></button>
-          <button class="dpad-btn dpad-down" type="button" data-dir="down" aria-label="Вниз"><img class="px-ui-icon" src="media/sprites/ui/arrow_down.png" alt="" /></button>
+          <button class="dpad-btn dpad-right" type="button" data-dir="right" aria-label="Вправо"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /></button>
+          <button class="dpad-btn dpad-down" type="button" data-dir="down" aria-label="Вниз"><img class="px-ui-icon" src="media/sprites/ui/arrow_down.png" alt="" draggable="false" /></button>
         </div>
 
         <div class="gamepad-hint" id="gamepad-hint">
@@ -236,7 +255,7 @@
             <span class="boss-dash-label">Рывок</span>
           </button>
           <button id="btn-map-action" class="action-btn" type="button" aria-label="Действие">
-            <span class="action-icon" id="action-icon"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" /></span>
+            <span class="action-icon" id="action-icon"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" draggable="false" /></span>
             <span class="action-label" id="action-label">Идти</span>
           </button>
         </div>
@@ -252,7 +271,7 @@
       <div class="places-card">
         <header class="places-header">
           <h3>Наши места</h3>
-          <button id="btn-places-close" class="mem-close-btn" type="button" aria-label="Закрыть"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" /></button>
+          <button id="btn-places-close" class="mem-close-btn" type="button" aria-label="Закрыть"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" /></button>
         </header>
         <p class="places-tip">Выбери место на карте или открой календарь:</p>
         <div id="places-grid" class="places-grid"></div>
@@ -275,13 +294,13 @@
               </div>
               <div class="cal-place-tag" id="cal-place-tag">Царевококшайский кремль</div>
               <div class="cal-nav-arrows">
-                <button id="btn-prev-month" class="pixel-btn pixel-btn-icon pixel-btn-light" type="button" title="Предыдущий месяц" aria-label="Предыдущий месяц"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" /></button>
-                <button id="btn-next-month" class="pixel-btn pixel-btn-icon pixel-btn-light" type="button" title="Следующий месяц" aria-label="Следующий месяц"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" /></button>
+                <button id="btn-prev-month" class="pixel-btn pixel-btn-icon pixel-btn-light" type="button" title="Предыдущий месяц" aria-label="Предыдущий месяц"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /></button>
+                <button id="btn-next-month" class="pixel-btn pixel-btn-icon pixel-btn-light" type="button" title="Следующий месяц" aria-label="Следующий месяц"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /></button>
               </div>
             </div>
 
             <div class="voice-bar" id="voice-bar">
-              <button id="btn-voice-play" class="voice-play-btn" type="button" aria-label="Воспроизвести голосовое"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" /></button>
+              <button id="btn-voice-play" class="voice-play-btn" type="button" aria-label="Воспроизвести голосовое"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /></button>
               <span class="voice-label" id="voice-label">1 голосовое</span>
               <div class="voice-wave" id="voice-wave" role="slider" aria-label="Перемотка голосового" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"></div>
               <span class="voice-time" id="voice-time">0:00</span>
@@ -306,7 +325,7 @@
               <span class="cal-hint-desktop">стрелки или клик по дню - открыть</span>
             </div>
             <button id="btn-to-map" class="pixel-btn pixel-btn-gold pixel-btn-sm" type="button">
-              На карту <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" />
+              На карту <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" />
             </button>
           </footer>
         </div>
@@ -318,7 +337,7 @@
       <canvas id="finale-canvas" class="full-canvas" aria-hidden="true"></canvas>
 
       <div class="finale-header">
-        <button id="btn-finale-map" class="pixel-btn pixel-btn-sm pixel-btn-dark" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" /> Карта</button>
+        <button id="btn-finale-map" class="pixel-btn pixel-btn-sm pixel-btn-dark" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /> Карта</button>
         <h2 class="finale-badge">Наш 2026 в одном сердце</h2>
         <div class="finale-spacer"></div>
       </div>
@@ -327,10 +346,10 @@
 
       <div class="finale-footer">
         <button id="btn-open-letter" class="pixel-btn pixel-btn-gold" type="button">
-          Письмо <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" />
+          Письмо <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" />
         </button>
         <button id="btn-epilogue" class="pixel-btn pixel-btn-dark epilogue-btn" type="button">
-          Эпилог 2035 <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" />
+          Эпилог 2035 <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" />
         </button>
       </div>
     </section>
@@ -339,22 +358,22 @@
     <div id="memory-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Воспоминание">
       <div class="memory-card" id="memory-card">
         <div class="tape-strip" aria-hidden="true"></div>
-        <button id="btn-mem-close" class="mem-close-btn" type="button" aria-label="Закрыть"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" /></button>
+        <button id="btn-mem-close" class="mem-close-btn" type="button" aria-label="Закрыть"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" /></button>
 
         <div class="mem-media-col">
           <div class="mem-media-frame" id="mem-media-frame">
             <img id="mem-img" class="mem-media hidden" alt="Воспоминание" />
             <video id="mem-video" class="mem-media hidden" playsinline webkit-playsinline preload="metadata"></video>
             <div id="mem-video-controls" class="video-controls hidden">
-              <button id="btn-vid-play" class="vid-ctrl-btn" type="button" aria-label="Пауза или воспроизведение"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" /></button>
-              <button id="btn-vid-mute" class="vid-ctrl-btn" type="button" aria-label="Звук"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" /></button>
+              <button id="btn-vid-play" class="vid-ctrl-btn" type="button" aria-label="Пауза или воспроизведение"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /></button>
+              <button id="btn-vid-mute" class="vid-ctrl-btn" type="button" aria-label="Звук"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /></button>
               <button id="btn-vid-fs" class="vid-ctrl-btn" type="button" aria-label="На весь экран">[ ]</button>
             </div>
           </div>
           <div class="mem-nav-row" id="mem-nav-row">
-            <button id="btn-mem-prev" class="pixel-btn pixel-btn-sm pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" /></button>
+            <button id="btn-mem-prev" class="pixel-btn pixel-btn-sm pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /></button>
             <span id="mem-counter" class="mem-counter">1 / 1</span>
-            <button id="btn-mem-next" class="pixel-btn pixel-btn-sm pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" /></button>
+            <button id="btn-mem-next" class="pixel-btn pixel-btn-sm pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /></button>
           </div>
         </div>
 
@@ -370,7 +389,7 @@
     <div id="letter-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Новогоднее письмо">
       <div class="letter-card">
         <div class="tape-strip" aria-hidden="true"></div>
-        <button id="btn-letter-close" class="mem-close-btn" type="button" aria-label="Закрыть"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" /></button>
+        <button id="btn-letter-close" class="mem-close-btn" type="button" aria-label="Закрыть"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" /></button>
         <h3 id="letter-title" class="letter-title">С Новым 2027 годом, Даша</h3>
         <div id="letter-body" class="letter-body"></div>
         <div class="letter-actions">
@@ -385,14 +404,14 @@
     <!-- Все 5 тренажёров зала «Астрон» (включая Бит-шейкер) работают бесшовно прямо на канвасе зала без модальных окон -->
 
     <!-- Кнопка редактора -->
-    <button id="btn-open-editor" class="editor-fab hidden" type="button" title="Редактор контента" aria-label="Открыть редактор"><img class="px-ui-icon" src="media/sprites/ui/edit.png" alt="" /></button>
+    <button id="btn-open-editor" class="editor-fab hidden" type="button" title="Редактор контента" aria-label="Открыть редактор"><img class="px-ui-icon" src="media/sprites/ui/edit.png" alt="" draggable="false" /></button>
 
     <!-- Модалка редактора -->
     <div id="editor-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Редактор сайта">
       <div class="editor-panel">
         <header class="editor-header">
           <h2>Редактор подарка</h2>
-          <button id="btn-editor-close" class="mem-close-btn" type="button" aria-label="Закрыть"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" /></button>
+          <button id="btn-editor-close" class="mem-close-btn" type="button" aria-label="Закрыть"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" /></button>
         </header>
 
         <div class="editor-tabs">
@@ -490,7 +509,7 @@
 
     <!-- Уведомление о достижении -->
     <div id="achievement-toast" class="achievement-toast hidden" role="status" aria-live="polite">
-      <div class="ach-icon"><img class="px-ui-icon" src="media/sprites/ui/crown.png" alt="" /></div>
+      <div class="ach-icon"><img class="px-ui-icon" src="media/sprites/ui/crown.png" alt="" draggable="false" /></div>
       <div class="ach-body">
         <span class="ach-kicker">Достижение открыто</span>
         <strong id="ach-title" class="ach-title">Постоянный пассажир №30</strong>
@@ -509,14 +528,14 @@
     <div id="scene-transition" class="scene-transition" aria-hidden="true"></div>
   </div>
 
-  <script src="pixelkit.js?v=83"></script>
-  <script src="sprites.js?v=83"></script>
-  <script src="interiors.js?v=83"></script>
-  <script src="minigames.js?v=83"></script>
-  <script src="trail.js?v=83"></script>
-  <script src="data.js?v=83"></script>
-  <script src="media/sfx/sfx-data.js?v=83"></script>
-  <script src="epilogue.js?v=83"></script>
-  <script src="app.js?v=83"></script>
+  <script src="pixelkit.js?v=84"></script>
+  <script src="sprites.js?v=84"></script>
+  <script src="interiors.js?v=84"></script>
+  <script src="minigames.js?v=84"></script>
+  <script src="trail.js?v=84"></script>
+  <script src="data.js?v=84"></script>
+  <script src="media/sfx/sfx-data.js?v=84"></script>
+  <script src="epilogue.js?v=84"></script>
+  <script src="app.js?v=84"></script>
 </body>
 </html>

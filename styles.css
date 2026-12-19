@@ -105,13 +105,73 @@ html, body, button, a, input, textarea, select {
 .trail-prev-btn,
 .diary-mobile-toggle,
 .diary-close-btn,
-.ios-a2hs-hint,
-.ios-a2hs-close {
+.ios-install-gate {
   touch-action: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
   overscroll-behavior: none;
+}
+
+/* Полное удаление круглой лупы iOS WebKit при удержании D-pad и игровых кнопок */
+.dpad,
+.dpad-btn,
+.dpad-center,
+.action-cluster,
+.action-btn,
+.car-drift-btn,
+.drift-btn,
+.boss-dash-btn,
+.trail-quick-poses,
+.emote-btn,
+.lawn-btn,
+.trail-bottom-nav,
+.trail-next-btn,
+.trail-prev-btn,
+.trail-sq-btn,
+.diary-mobile-toggle,
+.diary-close-btn,
+#map-canvas,
+#title-canvas {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none !important;
+}
+
+.dpad-btn img,
+.dpad-btn span,
+.action-btn img,
+.action-btn span,
+.car-drift-btn img,
+.car-drift-btn span,
+.drift-btn img,
+.drift-btn span,
+.boss-dash-btn img,
+.boss-dash-btn span,
+.emote-btn img,
+.emote-btn span,
+.lawn-btn img,
+.lawn-btn span,
+.trail-next-btn img,
+.trail-next-btn span,
+.trail-prev-btn img,
+.trail-prev-btn span,
+.trail-sq-btn img,
+.trail-sq-btn span,
+.diary-mobile-toggle img,
+.diary-mobile-toggle span,
+.diary-close-btn img,
+.diary-close-btn span {
+  pointer-events: none;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none !important;
 }
 
 .trail-quests-list,
@@ -164,6 +224,170 @@ img, canvas {
   display: block;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+/* ==================== ОБЯЗАТЕЛЬНЫЙ ЭКРАН УСТАНОВКИ PWA ДЛЯ iOS ==================== */
+.ios-install-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background: #232836;
+  color: #f8f4ea;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    calc(env(safe-area-inset-top) + 14px)
+    calc(env(safe-area-inset-right) + 16px)
+    calc(env(safe-area-inset-bottom) + 14px)
+    calc(env(safe-area-inset-left) + 16px);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+body.ios-install-required #app,
+body.ios-install-required #rotate-overlay {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+.ios-install-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 348px;
+  padding: 20px 18px;
+  background: #1b1722;
+  border: 3px solid #e8b858;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 232, 160, 0.22),
+    0 0 0 3px #120f17,
+    0 12px 28px rgba(0, 0, 0, 0.52);
+}
+
+.ios-install-visual {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ios-install-app-icon {
+  width: 72px;
+  height: 72px;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  border: 3px solid #e8b858;
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px #120f17, 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+.ios-install-content {
+  width: 100%;
+  min-width: 0;
+}
+
+.ios-install-title {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: 16px;
+  line-height: 1.35;
+  color: #ffe083;
+  text-shadow: 0 2px 0 #0d0a12;
+}
+
+.ios-install-sub {
+  margin: 6px 0 0;
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  line-height: 1.45;
+  color: #dce3f5;
+}
+
+.ios-install-steps {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+
+.ios-install-step {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  background: rgba(255, 246, 220, 0.07);
+  border: 2px solid rgba(232, 184, 88, 0.42);
+  border-radius: 3px;
+}
+
+.ios-step-num {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e8b858;
+  color: #17141a;
+  border: 2px solid #120f17;
+  border-radius: 2px;
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  flex-shrink: 0;
+}
+
+.ios-step-text {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  line-height: 1.4;
+  color: #fff6dc;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .ios-install-gate {
+    padding:
+      calc(env(safe-area-inset-top) + 8px)
+      calc(env(safe-area-inset-right) + 14px)
+      calc(env(safe-area-inset-bottom) + 8px)
+      calc(env(safe-area-inset-left) + 14px);
+  }
+  .ios-install-card {
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+    gap: 16px;
+    max-width: min(560px, calc(100vw - 28px));
+    padding: 12px 16px;
+  }
+  .ios-install-app-icon {
+    width: 64px;
+    height: 64px;
+  }
+  .ios-install-title {
+    font-size: 16px;
+    line-height: 1.25;
+  }
+  .ios-install-sub {
+    margin-top: 4px;
+    line-height: 1.35;
+  }
+  .ios-install-steps {
+    margin-top: 8px;
+    gap: 5px;
+  }
+  .ios-install-step {
+    padding: 5px 8px;
+    gap: 8px;
+  }
 }
 
 /* ==================== ОВЕРЛЕЙ: ПЕРЕВЕРНИ ТЕЛЕФОН ==================== */
@@ -439,63 +663,6 @@ html.force-touch .app.is-driving .editor-fab {
   flex-direction: column;
   align-items: center;
   gap: clamp(16px, 3vh, 28px);
-}
-
-/* Компактная пиксельная подсказка iOS Safari «На экран Домой» (только на iOS вне standalone PWA) */
-.ios-a2hs-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: min(720px, calc(100vw - 28px));
-  padding: 5px 7px 5px 10px;
-  background: rgba(24, 18, 26, 0.93);
-  color: #fff6dc;
-  border: 2px solid #e8b858;
-  border-radius: 3px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 186, 0.28),
-    0 3px 0 #17141a,
-    0 6px 14px rgba(0, 0, 0, 0.36);
-  font-family: var(--font-pixel);
-  font-size: 8px;
-  line-height: 1.3;
-  pointer-events: auto;
-  flex-shrink: 0;
-}
-
-.ios-a2hs-icon {
-  width: 10px;
-  height: 10px;
-  flex-shrink: 0;
-}
-
-.ios-a2hs-text {
-  color: #fff6dc;
-  text-shadow: 0 1px 0 #120e16;
-}
-
-.ios-a2hs-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  margin-left: 2px;
-  background: #ebe3d0;
-  border: 2px solid #17141a;
-  border-radius: 2px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.ios-a2hs-close:active {
-  transform: translateY(1px);
-}
-
-.ios-a2hs-close .px-ui-icon {
-  width: 10px;
-  height: 10px;
 }
 
 .title-hero {
@@ -3140,10 +3307,6 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
 @media (max-height: 360px) {
   .title-overlay {
     padding: 6px calc(env(safe-area-inset-right) + 12px) 6px calc(env(safe-area-inset-left) + 12px);
-  }
-  .ios-a2hs-hint {
-    padding: 3px 6px 3px 8px;
-    gap: 6px;
   }
   .title-center {
     gap: 8px;

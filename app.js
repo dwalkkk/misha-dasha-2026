@@ -10,7 +10,10 @@
   const STORAGE_ACH = "md2026_ach_v1";
   const STORAGE_TRAIL = "md2026_trail_v1";
   const STORAGE_STORY = "md2026_story_v1";
-  const STORAGE_IOS_A2HS = "md2026_ios_a2hs_v1";
+
+  function isIosInstallRequired() {
+    return Boolean(document.body && document.body.classList.contains("ios-install-required"));
+  }
   const GYM_GAMES = ["bar", "kettlebell", "true_machine", "treadmill", "bench"];
 
   const MONTHS_SHORT = ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"];
@@ -1384,7 +1387,7 @@
   }
 
   function pxIconHtml(name) {
-    return `<img class="px-ui-icon" src="media/sprites/ui/${name}.png" alt="" />`;
+    return `<img class="px-ui-icon" src="media/sprites/ui/${name}.png" alt="" draggable="false" />`;
   }
 
   function syncMusicButtons() {
@@ -1404,6 +1407,7 @@
   }
 
   function ensureAudioUnlocked() {
+    if (isIosInstallRequired()) return;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
@@ -2796,7 +2800,7 @@
 
       updateInteriorHud();
       updateQuestPill();
-      $("btn-map-home").innerHTML = '<img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" /> На карту';
+      $("btn-map-home").innerHTML = '<img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /> На карту';
       $("btn-map-places").textContent = "КАЛЕНДАРЬ";
       $("minimap-wrap").classList.add("hidden");
     });
@@ -2907,7 +2911,7 @@
       renderTrailChaptersUI(true);
       updateTrailNextButton();
       $("hud-city").textContent = "МЕДВЕДЕВО";
-      $("btn-map-home").innerHTML = '<img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" /> На старт';
+      $("btn-map-home").innerHTML = '<img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /> На старт';
       $("btn-map-places").textContent = "МЕСТА";
       $("minimap-wrap").classList.remove("hidden");
       updateQuestPill();
@@ -10030,12 +10034,21 @@
     if (dpad) {
       const dpadBtns = Array.from(dpad.querySelectorAll(".dpad-btn[data-dir]"));
       let dpadPointerId = null;
+      let dpadTouchId = null;
 
       const syncDpadClasses = () => {
         dpadBtns.forEach((btn) => {
           const d = btn.getAttribute("data-dir");
           btn.classList.toggle("is-pressed", Boolean(d && state.input[d]));
         });
+      };
+
+      const clearDpadDirs = () => {
+        state.input.up = false;
+        state.input.down = false;
+        state.input.left = false;
+        state.input.right = false;
+        syncDpadClasses();
       };
 
       const applyDpadPoint = (clientX, clientY) => {
@@ -10086,8 +10099,46 @@
         syncDpadClasses();
       };
 
+      const findChangedTouch = (touchList, id) => {
+        if (!touchList || id === null) return null;
+        for (let i = 0; i < touchList.length; i++) {
+          if (touchList[i].identifier === id) return touchList[i];
+        }
+        return null;
+      };
+
+      dpad.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        if (state.screen !== "map" || isIosInstallRequired()) return;
+        if (dpadTouchId === null && e.changedTouches && e.changedTouches.length > 0) {
+          const t = e.changedTouches[0];
+          dpadTouchId = t.identifier;
+          dpadPointerId = null;
+          applyDpadPoint(t.clientX, t.clientY);
+        }
+      }, { passive: false });
+
+      dpad.addEventListener("touchmove", (e) => {
+        e.preventDefault();
+        const t = findChangedTouch(e.changedTouches, dpadTouchId);
+        if (!t) return;
+        applyDpadPoint(t.clientX, t.clientY);
+      }, { passive: false });
+
+      const releaseDpadTouch = (e) => {
+        e.preventDefault();
+        const t = findChangedTouch(e.changedTouches, dpadTouchId);
+        if (!t) return;
+        dpadTouchId = null;
+        clearDpadDirs();
+      };
+
+      dpad.addEventListener("touchend", releaseDpadTouch, { passive: false });
+      dpad.addEventListener("touchcancel", releaseDpadTouch, { passive: false });
+
       dpad.addEventListener("pointerdown", (e) => {
-        if (state.screen !== "map") return;
+        if (e.pointerType === "touch" && "ontouchstart" in window) return;
+        if (dpadTouchId !== null || state.screen !== "map") return;
         e.preventDefault();
         e.stopPropagation();
         dpadPointerId = e.pointerId;
@@ -10098,26 +10149,24 @@
       });
 
       dpad.addEventListener("pointermove", (e) => {
-        if (dpadPointerId !== e.pointerId) return;
+        if (dpadTouchId !== null || dpadPointerId !== e.pointerId) return;
         e.preventDefault();
         e.stopPropagation();
         applyDpadPoint(e.clientX, e.clientY);
       });
 
       const releaseDpad = (e) => {
+        if (dpadTouchId !== null) return;
         if (dpadPointerId !== null && e && e.pointerId !== undefined && e.pointerId !== dpadPointerId) return;
         dpadPointerId = null;
-        state.input.up = false;
-        state.input.down = false;
-        state.input.left = false;
-        state.input.right = false;
-        syncDpadClasses();
+        clearDpadDirs();
       };
 
       dpad.addEventListener("pointerup", releaseDpad);
       dpad.addEventListener("pointercancel", releaseDpad);
       dpad.addEventListener("lostpointercapture", releaseDpad);
       dpad.addEventListener("contextmenu", (e) => e.preventDefault());
+      dpad.addEventListener("selectstart", (e) => e.preventDefault());
     }
 
     const joyZone = $("joy-zone");
@@ -10230,21 +10279,22 @@
     const mapActionBtn = $("btn-map-action");
     if (mapActionBtn) {
       let lastTouchActionAt = 0;
-      mapActionBtn.addEventListener("pointerdown", (e) => {
-        if (e.pointerType === "touch" || e.pointerType === "pen") {
-          e.preventDefault();
-          lastTouchActionAt = performance.now();
-          triggerMapAction();
-        }
-      });
+      mapActionBtn.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        if (isIosInstallRequired()) return;
+        lastTouchActionAt = performance.now();
+        triggerMapAction();
+      }, { passive: false });
       mapActionBtn.addEventListener("click", (e) => {
-        if (lastTouchActionAt && performance.now() - lastTouchActionAt < 480 && e.detail !== 0) {
+        if (isIosInstallRequired()) return;
+        if (lastTouchActionAt && performance.now() - lastTouchActionAt < 500 && e.detail !== 0) {
           return;
         }
         lastTouchActionAt = 0;
         triggerMapAction();
       });
       mapActionBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+      mapActionBtn.addEventListener("selectstart", (e) => e.preventDefault());
     }
     $("map-prompt").addEventListener("click", triggerMapAction);
     if ($("btn-cine-skip")) {
@@ -10270,15 +10320,31 @@
       });
       updateLawnButtonLabel();
     }
-    if ($("btn-boss-dash")) {
-      $("btn-boss-dash").addEventListener("pointerdown", (e) => {
-        e.preventDefault();
+    const bossDashBtn = $("btn-boss-dash");
+    if (bossDashBtn) {
+      let lastDashTouchAt = 0;
+      const fireBossDash = () => {
         if (state.yardQuest) yardScenarioDash();
         else schoolScenarioDash();
+      };
+      bossDashBtn.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        lastDashTouchAt = performance.now();
+        fireBossDash();
+      }, { passive: false });
+      bossDashBtn.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch" && "ontouchstart" in window) return;
+        e.preventDefault();
+        if (lastDashTouchAt && performance.now() - lastDashTouchAt < 500) return;
+        fireBossDash();
       });
+      bossDashBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+      bossDashBtn.addEventListener("selectstart", (e) => e.preventDefault());
     }
     const driftBtn = $("btn-car-drift");
     if (driftBtn) {
+      let driftTouchId = null;
       const setTouchDrift = (on, e) => {
         if (e) {
           e.preventDefault();
@@ -10287,15 +10353,45 @@
         state.input.drift = Boolean(on);
         driftBtn.classList.toggle("is-drifting", Boolean(on));
       };
+      driftBtn.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (driftTouchId === null && e.changedTouches && e.changedTouches.length > 0) {
+          driftTouchId = e.changedTouches[0].identifier;
+          setTouchDrift(true, null);
+        }
+      }, { passive: false });
+      const endDriftTouch = (e) => {
+        e.preventDefault();
+        if (!e.changedTouches || driftTouchId === null) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === driftTouchId) {
+            driftTouchId = null;
+            setTouchDrift(false, null);
+            break;
+          }
+        }
+      };
+      driftBtn.addEventListener("touchend", endDriftTouch, { passive: false });
+      driftBtn.addEventListener("touchcancel", endDriftTouch, { passive: false });
       driftBtn.addEventListener("pointerdown", (e) => {
+        if ((e.pointerType === "touch" && "ontouchstart" in window) || driftTouchId !== null) return;
         try { driftBtn.setPointerCapture(e.pointerId); } catch {}
         setTouchDrift(true, e);
       });
-      driftBtn.addEventListener("pointerup", (e) => setTouchDrift(false, e));
-      driftBtn.addEventListener("pointercancel", (e) => setTouchDrift(false, e));
-      driftBtn.addEventListener("lostpointercapture", () => setTouchDrift(false, null));
+      driftBtn.addEventListener("pointerup", (e) => { if (driftTouchId === null) setTouchDrift(false, e); });
+      driftBtn.addEventListener("pointercancel", (e) => { if (driftTouchId === null) setTouchDrift(false, e); });
+      driftBtn.addEventListener("lostpointercapture", () => { if (driftTouchId === null) setTouchDrift(false, null); });
       driftBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+      driftBtn.addEventListener("selectstart", (e) => e.preventDefault());
     }
+
+    ["screen-map", "screen-title"].forEach((sid) => {
+      const scEl = $(sid);
+      if (!scEl) return;
+      scEl.addEventListener("contextmenu", (e) => e.preventDefault());
+      scEl.addEventListener("selectstart", (e) => e.preventDefault());
+    });
   }
 
   /* -------------------- Модалка наших реальных мест -------------------- */
@@ -11489,11 +11585,12 @@
     e.preventDefault();
   }, { passive: false });
 
-  function initIosFullscreenHint() {
-    const box = $("ios-a2hs-hint");
-    const txt = $("ios-a2hs-text");
-    const closeBtn = $("btn-ios-a2hs-close");
-    if (!box || !txt) return;
+  function initIosInstallGate() {
+    const gate = $("ios-install-gate");
+    const step1 = $("ios-step-1");
+    const step2 = $("ios-step-2");
+    const step3 = $("ios-step-3");
+    if (!gate) return false;
 
     const params = new URLSearchParams(window.location.search);
     const iosParam = params.get("ios");
@@ -11504,8 +11601,9 @@
       || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
     );
     if (isStandalone) {
-      box.classList.add("hidden");
-      return;
+      gate.classList.add("hidden");
+      document.body.classList.remove("ios-install-required");
+      return false;
     }
 
     const ua = (window.navigator && window.navigator.userAgent) || "";
@@ -11515,37 +11613,32 @@
       || (/Macintosh/i.test(ua) && maxTP > 1)
       || (platform === "MacIntel" && maxTP > 1);
 
-    let dismissed = false;
-    try {
-      dismissed = localStorage.getItem(STORAGE_IOS_A2HS) === "1";
-    } catch {}
-
-    if (!forceIos && (!isRealIos || dismissed)) {
-      box.classList.add("hidden");
-      return;
+    if (!forceIos && !isRealIos) {
+      gate.classList.add("hidden");
+      document.body.classList.remove("ios-install-required");
+      return false;
     }
 
     const isNonSafariIos = iosParam === "inapp"
       || (isRealIos && iosParam !== "safari" && (!/Safari\//i.test(ua) || /CriOS|FxiOS|EdgiOS|OPiOS|Telegram|Instagram|FBAN|FBAV|VKClient|YaBrowser/i.test(ua)));
 
-    txt.textContent = isNonSafariIos
-      ? "На весь экран: открой в Safari → «Поделиться» → «На экран «Домой»»"
-      : "На весь экран: нажми «Поделиться» → «На экран «Домой»»";
-
-    box.classList.remove("hidden");
-
-    if (closeBtn && !closeBtn.dataset.bound) {
-      closeBtn.dataset.bound = "1";
-      closeBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        playSfx("click");
-        try {
-          localStorage.setItem(STORAGE_IOS_A2HS, "1");
-        } catch {}
-        box.classList.add("hidden");
-      });
+    if (isNonSafariIos) {
+      if (step1) step1.textContent = "Нажми «Открыть в Safari» в меню браузера";
+      if (step2) step2.textContent = "В Safari нажми «Поделиться» → «На экран «Домой»»";
+      if (step3) step3.textContent = "Нажми «Добавить» и запусти игру с новой иконки";
+    } else {
+      if (step1) step1.textContent = "Нажми «Поделиться» в Safari (кнопка со стрелкой вверх)";
+      if (step2) step2.textContent = "Выбери пункт «На экран «Домой»»";
+      if (step3) step3.textContent = "Нажми «Добавить» и открой игру с новой иконки";
     }
+
+    document.body.classList.add("ios-install-required");
+    gate.classList.remove("hidden");
+    stopTitleCanvas();
+    stopMapLoop();
+    Sfx.updateNature("none", 0, 0);
+    Sfx.stopEngine();
+    return true;
   }
 
   function tryRequestAppFullscreen() {
@@ -11567,6 +11660,7 @@
 
   /* ==================== НАВИГАЦИЯ И КЛАВИАТУРА ==================== */
   $("btn-start").addEventListener("click", () => {
+    if (isIosInstallRequired()) return;
     playSfx("click");
     tryRequestAppFullscreen();
     if ($("reset-confirm-box")) $("reset-confirm-box").classList.add("hidden");
@@ -11672,6 +11766,7 @@
   }
 
   window.addEventListener("keydown", (e) => {
+    if (isIosInstallRequired()) return;
     if (state.screen === "map" && (state.cinematic || state.storyCutscene)) {
       if (e.key === "Escape" || e.key === " " || e.key === "Enter") {
         e.preventDefault();
@@ -12018,7 +12113,7 @@
   bindGamepad();
   bindTrailHud();
   applyMetaUI();
-  initIosFullscreenHint();
+  const iosGateActive = initIosInstallGate();
 
   // Отладочные диплинки (?story=reset|all&touch=1&screen=map|calendar|finale&month=N&s=S&mem=ID&interior=gym|school|dasha_house|kb_shop&ix=X&iy=Y)
   (function applyDeepLink() {
@@ -12060,78 +12155,81 @@
     if (storyParam === "reset" || storyParam === "all") {
       applyMetaUI();
     }
-    const scr = q.get("screen") || (q.get("interior") ? "map" : null);
-    const mStr = q.get("month");
-    const sStr = q.get("s");
-    const memId = q.get("mem");
-    const interiorId = q.get("interior");
-    const ixStr = q.get("ix");
-    const iyStr = q.get("iy");
-    if (mStr != null && mStr !== "") {
-      const mi = parseInt(mStr, 10);
-      if (Number.isFinite(mi) && mi >= 0 && mi < 12) {
-        state.currentMonthIdx = mi;
-        const mems = (DATA.months[mi] && DATA.months[mi].memories) || [];
-        state.cursorDay = mems.length ? mems[0].day : 1;
-        if (window.TrailWorld && (!sStr || sStr === "")) {
-          const chest = window.TrailWorld.getChestSpot(mi);
-          if (chest) state.trail.s = chest.s;
-        }
-      }
-    }
-    if (sStr != null && sStr !== "" && window.TrailWorld) {
-      const sv = parseFloat(sStr);
-      if (Number.isFinite(sv)) state.trail.s = sv;
-    }
-    if (scr === "map" || scr === "calendar" || scr === "finale") {
-      showScreen(scr);
-    } else {
-      startTitleCanvas();
-    }
-    if (scr === "map" && interiorId && window.TrailWorld && window.PixelInteriors && window.PixelInteriors.has(interiorId)) {
-      const bSpot = window.TrailWorld.spots.find((sp) => sp.kind === "building" && sp.landmark === interiorId);
-      if (bSpot) {
-        enterInterior(bSpot, { instant: true, skipIntro: q.get("cine") !== "1" });
-        const ix = parseFloat(ixStr);
-        const iy = parseFloat(iyStr);
-        if (Number.isFinite(ix) || Number.isFinite(iy)) {
-          setTimeout(() => {
-            if (state.interior && state.interior.landmark === interiorId) {
-              // Координаты диплинка заменяют автоматические шаги от двери.
-              state.player.path = [];
-              state.player.target = null;
-              if (Number.isFinite(ix)) state.player.x = ix;
-              if (Number.isFinite(iy)) state.player.y = iy;
-              updateProximitySpot();
-              const canvas = $("map-canvas");
-              const room = state.interior.room;
-              const vw = canvas ? canvas.width : window.innerWidth;
-              const vh = canvas ? canvas.height : window.innerHeight;
-              state.camera.x = vw >= room.w ? -(vw - room.w) / 2 : Math.max(0, Math.min(room.w - vw, state.player.x - vw / 2));
-              state.camera.y = vh >= room.h ? -(vh - room.h) / 2 : Math.max(0, Math.min(room.h - vh, state.player.y - vh / 2));
-            }
-          }, 260);
-        }
-      }
-    }
-    if (memId) {
-      for (let mi = 0; mi < DATA.months.length; mi++) {
-        const list = DATA.months[mi].memories || [];
-        const found = list.find((m) => m.id === memId);
-        if (found) {
-          const dayList = list.filter((m) => m.day === found.day);
-          const idx = Math.max(0, dayList.findIndex((m) => m.id === memId));
-          if (scr !== "calendar" || state.currentMonthIdx !== mi) {
-            state.currentMonthIdx = mi;
-            state.cursorDay = found.day;
-            showScreen("calendar");
+    if (!iosGateActive) {
+      const scr = q.get("screen") || (q.get("interior") ? "map" : null);
+      const mStr = q.get("month");
+      const sStr = q.get("s");
+      const memId = q.get("mem");
+      const interiorId = q.get("interior");
+      const ixStr = q.get("ix");
+      const iyStr = q.get("iy");
+      if (mStr != null && mStr !== "") {
+        const mi = parseInt(mStr, 10);
+        if (Number.isFinite(mi) && mi >= 0 && mi < 12) {
+          state.currentMonthIdx = mi;
+          const mems = (DATA.months[mi] && DATA.months[mi].memories) || [];
+          state.cursorDay = mems.length ? mems[0].day : 1;
+          if (window.TrailWorld && (!sStr || sStr === "")) {
+            const chest = window.TrailWorld.getChestSpot(mi);
+            if (chest) state.trail.s = chest.s;
           }
-          setTimeout(() => openMemoryList(mi, dayList, idx), 60);
-          break;
+        }
+      }
+      if (sStr != null && sStr !== "" && window.TrailWorld) {
+        const sv = parseFloat(sStr);
+        if (Number.isFinite(sv)) state.trail.s = sv;
+      }
+      if (scr === "map" || scr === "calendar" || scr === "finale") {
+        showScreen(scr);
+      } else {
+        startTitleCanvas();
+      }
+      if (scr === "map" && interiorId && window.TrailWorld && window.PixelInteriors && window.PixelInteriors.has(interiorId)) {
+        const bSpot = window.TrailWorld.spots.find((sp) => sp.kind === "building" && sp.landmark === interiorId);
+        if (bSpot) {
+          enterInterior(bSpot, { instant: true, skipIntro: q.get("cine") !== "1" });
+          const ix = parseFloat(ixStr);
+          const iy = parseFloat(iyStr);
+          if (Number.isFinite(ix) || Number.isFinite(iy)) {
+            setTimeout(() => {
+              if (state.interior && state.interior.landmark === interiorId) {
+                // Координаты диплинка заменяют автоматические шаги от двери.
+                state.player.path = [];
+                state.player.target = null;
+                if (Number.isFinite(ix)) state.player.x = ix;
+                if (Number.isFinite(iy)) state.player.y = iy;
+                updateProximitySpot();
+                const canvas = $("map-canvas");
+                const room = state.interior.room;
+                const vw = canvas ? canvas.width : window.innerWidth;
+                const vh = canvas ? canvas.height : window.innerHeight;
+                state.camera.x = vw >= room.w ? -(vw - room.w) / 2 : Math.max(0, Math.min(room.w - vw, state.player.x - vw / 2));
+                state.camera.y = vh >= room.h ? -(vh - room.h) / 2 : Math.max(0, Math.min(room.h - vh, state.player.y - vh / 2));
+              }
+            }, 260);
+          }
+        }
+      }
+      if (memId) {
+        for (let mi = 0; mi < DATA.months.length; mi++) {
+          const list = DATA.months[mi].memories || [];
+          const found = list.find((m) => m.id === memId);
+          if (found) {
+            const dayList = list.filter((m) => m.day === found.day);
+            const idx = Math.max(0, dayList.findIndex((m) => m.id === memId));
+            if (scr !== "calendar" || state.currentMonthIdx !== mi) {
+              state.currentMonthIdx = mi;
+              state.cursorDay = found.day;
+              showScreen("calendar");
+            }
+            setTimeout(() => openMemoryList(mi, dayList, idx), 60);
+            break;
+          }
         }
       }
     }
     window.__mdState = () => ({
+      iosInstallGate: isIosInstallRequired(),
       px: state.player.x,
       py: state.player.y,
       dir: state.player.dir,

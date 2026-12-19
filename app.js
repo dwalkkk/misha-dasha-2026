@@ -10,6 +10,7 @@
   const STORAGE_ACH = "md2026_ach_v1";
   const STORAGE_TRAIL = "md2026_trail_v1";
   const STORAGE_STORY = "md2026_story_v1";
+  const STORAGE_IOS_A2HS = "md2026_ios_a2hs_v1";
   const GYM_GAMES = ["bar", "kettlebell", "true_machine", "treadmill", "bench"];
 
   const MONTHS_SHORT = ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"];
@@ -11488,6 +11489,65 @@
     e.preventDefault();
   }, { passive: false });
 
+  function initIosFullscreenHint() {
+    const box = $("ios-a2hs-hint");
+    const txt = $("ios-a2hs-text");
+    const closeBtn = $("btn-ios-a2hs-close");
+    if (!box || !txt) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const iosParam = params.get("ios");
+    const forceIos = iosParam === "1" || iosParam === "safari" || iosParam === "inapp";
+
+    const isStandalone = Boolean(
+      (window.navigator && window.navigator.standalone === true)
+      || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+    );
+    if (isStandalone) {
+      box.classList.add("hidden");
+      return;
+    }
+
+    const ua = (window.navigator && window.navigator.userAgent) || "";
+    const platform = (window.navigator && window.navigator.platform) || "";
+    const maxTP = (window.navigator && window.navigator.maxTouchPoints) || 0;
+    const isRealIos = /iPhone|iPod|iPad/i.test(ua)
+      || (/Macintosh/i.test(ua) && maxTP > 1)
+      || (platform === "MacIntel" && maxTP > 1);
+
+    let dismissed = false;
+    try {
+      dismissed = localStorage.getItem(STORAGE_IOS_A2HS) === "1";
+    } catch {}
+
+    if (!forceIos && (!isRealIos || dismissed)) {
+      box.classList.add("hidden");
+      return;
+    }
+
+    const isNonSafariIos = iosParam === "inapp"
+      || (isRealIos && iosParam !== "safari" && (!/Safari\//i.test(ua) || /CriOS|FxiOS|EdgiOS|OPiOS|Telegram|Instagram|FBAN|FBAV|VKClient|YaBrowser/i.test(ua)));
+
+    txt.textContent = isNonSafariIos
+      ? "На весь экран: открой в Safari → «Поделиться» → «На экран «Домой»»"
+      : "На весь экран: нажми «Поделиться» → «На экран «Домой»»";
+
+    box.classList.remove("hidden");
+
+    if (closeBtn && !closeBtn.dataset.bound) {
+      closeBtn.dataset.bound = "1";
+      closeBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        playSfx("click");
+        try {
+          localStorage.setItem(STORAGE_IOS_A2HS, "1");
+        } catch {}
+        box.classList.add("hidden");
+      });
+    }
+  }
+
   function tryRequestAppFullscreen() {
     try {
       if (document.fullscreenElement || document.webkitFullscreenElement) return;
@@ -11958,6 +12018,7 @@
   bindGamepad();
   bindTrailHud();
   applyMetaUI();
+  initIosFullscreenHint();
 
   // Отладочные диплинки (?story=reset|all&touch=1&screen=map|calendar|finale&month=N&s=S&mem=ID&interior=gym|school|dasha_house|kb_shop&ix=X&iy=Y)
   (function applyDeepLink() {

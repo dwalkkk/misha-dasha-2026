@@ -14,6 +14,7 @@ OUT = Path(OUT_DIR)
 def check_trip(page, url):
     page.goto(url)
     assert not page.is_visible("#btn-open-editor")
+    assert not page.is_visible("#ios-a2hs-hint"), "iOS fullscreen hint must stay hidden on PC desktop"
     page.click("#btn-start")
     page.wait_for_function("__mdState().dialogueOpen()")
     page.wait_for_timeout(80)
@@ -304,6 +305,49 @@ def check_album(page, url):
     assert pwa_check["display"] == "standalone" and pwa_check["orientation"] == "landscape", pwa_check
     assert pwa_check["sizes"] == [["180x180", 180, 180], ["192x192", 192, 192], ["512x512", 512, 512]], pwa_check
     assert pwa_check["dblPrevented"] and pwa_check["gstPrevented"], pwa_check
+
+    # Verify iOS Safari Add-to-Home-Screen hint (?ios=1 & ?ios=inapp) on 844x390, 844x285, 667x270: 0px overlaps + close persistence!
+    page.goto(url + "?ios=inapp")
+    assert page.is_visible("#ios-a2hs-hint")
+    assert "открой в Safari → «Поделиться» → «На экран «Домой»»" in page.inner_text("#ios-a2hs-text")
+
+    for vw_w, vw_h in ((844, 390), (844, 285), (667, 270)):
+        page.set_viewport_size({"width": vw_w, "height": vw_h})
+        page.goto(url + "?ios=1")
+        assert page.is_visible("#ios-a2hs-hint"), f"Expected #ios-a2hs-hint visible on ?ios=1 at {vw_w}x{vw_h}"
+        hint_txt = page.inner_text("#ios-a2hs-text")
+        assert "нажми «Поделиться» → «На экран «Домой»»" in hint_txt and "открой в Safari" not in hint_txt, hint_txt
+        title_overlaps = page.evaluate("""() => {
+          const sels = ['#ios-a2hs-hint', '#title-logo', '#title-subtitle', '#btn-start', '#btn-title-music', '#btn-reset-progress', '#title-progress'];
+          const boxes = [];
+          for (const s of sels) {
+            const el = document.querySelector(s);
+            if (!el) continue;
+            const st = getComputedStyle(el);
+            if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width <= 0 || r.height <= 0) continue;
+            if (r.left < -1 || r.top < -1 || r.right > window.innerWidth + 1 || r.bottom > window.innerHeight + 1) {
+              return [['CLIP', s, Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]];
+            }
+            boxes.push({ s, l: r.left, t: r.top, r: r.right, b: r.bottom });
+          }
+          const bad = [];
+          for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+              const a = boxes[i], b = boxes[j];
+              const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+              const oy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+              if (ox > 0.5 && oy > 0.5) bad.push([a.s, b.s, Math.round(ox), Math.round(oy)]);
+            }
+          }
+          return bad;
+        }""")
+        assert title_overlaps == [], f"Title iOS hint overlap/clip at {vw_w}x{vw_h}: {title_overlaps}"
+
+    page.tap("#btn-ios-a2hs-close")
+    assert not page.is_visible("#ios-a2hs-hint"), "Closing #btn-ios-a2hs-close must hide #ios-a2hs-hint"
+    assert page.evaluate("localStorage.getItem('md2026_ios_a2hs_v1')") == "1"
 
     for vw_w, vw_h in ((844, 390), (844, 285), (667, 270)):
         page.set_viewport_size({"width": vw_w, "height": vw_h})

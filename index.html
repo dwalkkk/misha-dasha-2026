@@ -13,10 +13,10 @@
   <meta name="theme-color" content="#24191e" />
   <title>Даша и Миша - Игра о нашем 2026</title>
 
-  <link rel="manifest" href="manifest.json?v=82" />
+  <link rel="manifest" href="manifest.json?v=83" />
   <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=82" />
+  <link rel="stylesheet" href="styles.css?v=83" />
 </head>
 <body>
   <!-- Оверлей поворота экрана -->
@@ -45,6 +45,14 @@
       <canvas id="title-text-canvas" class="full-canvas map-text-canvas" aria-hidden="true"></canvas>
 
       <div class="title-overlay">
+        <div id="ios-a2hs-hint" class="ios-a2hs-hint hidden" role="note" aria-live="polite">
+          <img class="px-ui-icon ios-a2hs-icon" src="media/sprites/ui/arrow_up.png" alt="" />
+          <span id="ios-a2hs-text" class="ios-a2hs-text">На весь экран: нажми «Поделиться» → «На экран «Домой»»</span>
+          <button id="btn-ios-a2hs-close" class="ios-a2hs-close" type="button" aria-label="Скрыть подсказку" title="Скрыть подсказку">
+            <img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" />
+          </button>
+        </div>
+
         <div class="title-center">
           <div class="title-hero">
             <h1 class="pixel-logo" id="title-logo">
@@ -501,14 +509,14 @@
     <div id="scene-transition" class="scene-transition" aria-hidden="true"></div>
   </div>
 
-  <script src="pixelkit.js?v=82"></script>
-  <script src="sprites.js?v=82"></script>
-  <script src="interiors.js?v=82"></script>
-  <script src="minigames.js?v=82"></script>
-  <script src="trail.js?v=82"></script>
-  <script src="data.js?v=82"></script>
-  <script src="media/sfx/sfx-data.js?v=82"></script>
-  <script src="epilogue.js?v=82"></script>
-  <script src="app.js?v=82"></script>
+  <script src="pixelkit.js?v=83"></script>
+  <script src="sprites.js?v=83"></script>
+  <script src="interiors.js?v=83"></script>
+  <script src="minigames.js?v=83"></script>
+  <script src="trail.js?v=83"></script>
+  <script src="data.js?v=83"></script>
+  <script src="media/sfx/sfx-data.js?v=83"></script>
+  <script src="epilogue.js?v=83"></script>
+  <script src="app.js?v=83"></script>
 </body>
 </html>

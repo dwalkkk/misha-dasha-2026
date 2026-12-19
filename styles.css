@@ -3828,3 +3828,338 @@ body.cinematic-open .gamepad-controls {
     font-size: 8px;
   }
 }
+
+/* ======================== КОМПАКТНАЯ ПИКСЕЛЬНАЯ ПАНЕЛЬ НАСТРОЕК ЗВУКА (v86) ======================== */
+.sound-settings-panel {
+  position: fixed;
+  top: max(54px, calc(env(safe-area-inset-top, 0px) + 50px));
+  right: max(16px, calc(env(safe-area-inset-right, 0px) + 16px));
+  width: min(392px, calc(100vw - 24px));
+  max-height: calc(100dvh - 68px);
+  overflow-y: auto;
+  z-index: 260;
+  background: #f7efe0;
+  border: 3px solid #2b1d16;
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 2px #e6cfa8,
+    0 10px 28px rgba(10, 8, 14, 0.58);
+  color: #1f1714;
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.sound-settings-panel.is-from-title {
+  top: 50%;
+  left: 50%;
+  right: auto;
+  transform: translate(-50%, -50%);
+  max-height: calc(100dvh - 16px);
+}
+
+.sound-settings-panel.is-muted .ssp-grid {
+  opacity: 0.62;
+}
+
+.ssp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+  background: #e8be63;
+  border-bottom: 3px solid #2b1d16;
+}
+
+.ssp-title {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.1;
+  color: #1f1510;
+}
+
+.ssp-close-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff7e6;
+  border: 2px solid #2b1d16;
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ssp-close-btn:hover {
+  background: #ffe5a3;
+}
+
+.ssp-close-btn img {
+  pointer-events: none;
+}
+
+.ssp-master-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #efe2c8;
+  border-bottom: 2px solid #c9b18c;
+}
+
+.ssp-master-label {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.1;
+  color: #241914;
+}
+
+.ssp-master-btn {
+  min-width: 88px;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 10px;
+  font-size: 8px;
+  background: #47424f;
+  color: #fff8eb;
+}
+
+.ssp-master-btn.is-on {
+  background: #4f8241;
+  color: #fffdf7;
+}
+
+.ssp-master-btn img,
+.ssp-master-btn span {
+  pointer-events: none;
+}
+
+.ssp-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.ssp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #fffaf0;
+  border: 2px solid #c4ab87;
+  border-radius: 4px;
+}
+
+.ssp-card.is-sub-off .ssp-slider {
+  opacity: 0.45;
+}
+
+.ssp-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ssp-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ssp-label {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.1;
+  color: #241914;
+  white-space: nowrap;
+}
+
+.ssp-val {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.1;
+  color: #6b4423;
+  min-width: 44px;
+  text-align: right;
+}
+
+.ssp-mini-toggle {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  line-height: 1;
+  padding: 4px 7px;
+  border: 2px solid #2b1d16;
+  border-radius: 3px;
+  background: #544e5c;
+  color: #fff8eb;
+  cursor: pointer;
+}
+
+.ssp-mini-toggle.is-on {
+  background: #4f8241;
+  color: #ffffff;
+}
+
+.ssp-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-x;
+}
+
+.ssp-slider:focus {
+  outline: none;
+}
+
+.ssp-slider::-webkit-slider-runnable-track {
+  height: 10px;
+  background: #d8c3a0;
+  border: 2px solid #2b1d16;
+  border-radius: 2px;
+}
+
+.ssp-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 20px;
+  margin-top: -7px;
+  background: #f0be4d;
+  border: 2px solid #2b1d16;
+  border-radius: 2px;
+  box-shadow: inset 0 2px 0 #fff1b8;
+}
+
+.ssp-slider::-moz-range-track {
+  height: 10px;
+  background: #d8c3a0;
+  border: 2px solid #2b1d16;
+  border-radius: 2px;
+}
+
+.ssp-slider::-moz-range-thumb {
+  width: 16px;
+  height: 18px;
+  background: #f0be4d;
+  border: 2px solid #2b1d16;
+  border-radius: 2px;
+  box-shadow: inset 0 2px 0 #fff1b8;
+}
+
+.ssp-local-wrap {
+  padding: 6px 12px 10px;
+  border-top: 2px solid #c9b18c;
+  background: #efe2c8;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ssp-local-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ssp-local-label {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  line-height: 1.2;
+  color: #3b281c;
+}
+
+.ssp-local-hint {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  line-height: 1.3;
+  color: #8c2d23;
+}
+
+/* Адаптация под iPhone Safari Landscape (844x390, 844x285, 667x375, 667x270): 2 колонки, 0 px переполнения и перекрытий! */
+@media (max-height: 520px) {
+  .sound-settings-panel {
+    top: max(40px, calc(env(safe-area-inset-top, 0px) + 40px));
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(464px, calc(100vw - max(24px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px) + 16px)));
+    max-height: calc(100dvh - 46px);
+  }
+  .sound-settings-panel.is-from-title {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    max-height: calc(100dvh - 12px);
+  }
+  .ssp-header {
+    padding: 5px 8px 5px 10px;
+  }
+  .ssp-title {
+    font-size: 16px;
+  }
+  .ssp-close-btn {
+    width: 24px;
+    height: 24px;
+  }
+  .ssp-master-row {
+    padding: 5px 10px;
+  }
+  .ssp-master-label {
+    font-size: 8px;
+  }
+  .ssp-master-btn {
+    min-width: 74px;
+    padding: 4px 8px;
+    font-size: 8px;
+  }
+  .ssp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 6px 8px 8px;
+  }
+  .ssp-card {
+    gap: 4px;
+    padding: 5px 7px;
+  }
+  .ssp-label {
+    font-size: 8px;
+  }
+  .ssp-val {
+    font-size: 8px;
+    min-width: 28px;
+  }
+  .ssp-mini-toggle {
+    padding: 3px 6px;
+    font-size: 8px;
+  }
+  .ssp-slider {
+    height: 18px;
+  }
+  .ssp-slider::-webkit-slider-thumb {
+    width: 16px;
+    height: 18px;
+    margin-top: -6px;
+  }
+}

@@ -6,3 +6,5 @@ Thumbs.db
 .DS_Store
 *.log
 __pycache__/
+media/sfx/local/*
+!media/sfx/local/README.md

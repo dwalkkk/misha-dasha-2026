@@ -13,10 +13,10 @@
   <meta name="theme-color" content="#24191e" />
   <title>Даша и Миша - Игра о нашем 2026</title>
 
-  <link rel="manifest" href="manifest.json?v=85" />
+  <link rel="manifest" href="manifest.json?v=86" />
   <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=85" />
+  <link rel="stylesheet" href="styles.css?v=86" />
 </head>
 <body class="app-loading">
   <!-- Обязательный экран установки PWA на экран «Домой» (только для iOS вне standalone) -->
@@ -513,6 +513,63 @@
 
     <audio id="voice-audio" preload="metadata"></audio>
 
+    <!-- Компактная 16-битная пиксельная панель настроек звука (v86) -->
+    <div id="sound-settings-panel" class="sound-settings-panel hidden" role="dialog" aria-modal="false" aria-label="Настройки звука">
+      <header class="ssp-header">
+        <span class="ssp-title">Настройки звука</span>
+        <button id="btn-sound-close" class="ssp-close-btn" type="button" aria-label="Закрыть настройки звука">
+          <img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" />
+        </button>
+      </header>
+      <div class="ssp-master-row">
+        <span class="ssp-master-label">Звук</span>
+        <button id="btn-sound-master" class="pixel-btn pixel-btn-xs ssp-master-btn is-on" type="button" aria-pressed="true">
+          <img id="ico-sound-master" class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" />
+          <span id="lbl-sound-master">Вкл</span>
+        </button>
+      </div>
+      <div class="ssp-grid">
+        <div class="ssp-card">
+          <div class="ssp-row-head">
+            <label class="ssp-label" for="rng-sound-steps">Шаги</label>
+            <span id="val-sound-steps" class="ssp-val">85%</span>
+          </div>
+          <input id="rng-sound-steps" class="ssp-slider" type="range" min="0" max="100" step="1" value="85" />
+        </div>
+        <div class="ssp-card">
+          <div class="ssp-row-head">
+            <label class="ssp-label" for="rng-sound-trees">Шум деревьев</label>
+            <span id="val-sound-trees" class="ssp-val">70%</span>
+          </div>
+          <input id="rng-sound-trees" class="ssp-slider" type="range" min="0" max="100" step="1" value="70" />
+        </div>
+        <div class="ssp-card">
+          <div class="ssp-row-head">
+            <label class="ssp-label" for="rng-sound-nature">Звуки природы</label>
+            <span id="val-sound-nature" class="ssp-val">75%</span>
+          </div>
+          <input id="rng-sound-nature" class="ssp-slider" type="range" min="0" max="100" step="1" value="75" />
+        </div>
+        <div class="ssp-card">
+          <div class="ssp-row-head">
+            <label class="ssp-label" for="rng-sound-typing">Печать субтитров</label>
+            <div class="ssp-head-right">
+              <button id="btn-sound-typing" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
+              <span id="val-sound-typing" class="ssp-val">75%</span>
+            </div>
+          </div>
+          <input id="rng-sound-typing" class="ssp-slider" type="range" min="0" max="100" step="1" value="75" />
+        </div>
+      </div>
+      <div id="ssp-local-wrap" class="ssp-local-wrap hidden">
+        <div class="ssp-local-row">
+          <span class="ssp-local-label">Свои звуки (ПК)</span>
+          <button id="btn-sound-local" class="ssp-mini-toggle" type="button" aria-pressed="false">Выкл</button>
+        </div>
+        <p id="ssp-local-hint" class="ssp-local-hint hidden">Положи manifest.json в media/sfx/local/</p>
+      </div>
+    </div>
+
     <!-- Уведомление о достижении -->
     <div id="achievement-toast" class="achievement-toast hidden" role="status" aria-live="polite">
       <div class="ach-icon"><img class="px-ui-icon" src="media/sprites/ui/crown.png" alt="" draggable="false" /></div>
@@ -561,14 +618,14 @@
       }, 10000);
     })();
   </script>
-  <script src="pixelkit.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="sprites.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="interiors.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="minigames.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="trail.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="data.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="media/sfx/sfx-data.js?v=85" async></script>
-  <script src="epilogue.js?v=85" async></script>
-  <script src="app.js?v=85" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="pixelkit.js?v=86" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="sprites.js?v=86" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="interiors.js?v=86" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="minigames.js?v=86" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="trail.js?v=86" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="data.js?v=86" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="media/sfx/sfx-data.js?v=86" async></script>
+  <script src="epilogue.js?v=86" async></script>
+  <script src="app.js?v=86" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
 </body>
 </html>

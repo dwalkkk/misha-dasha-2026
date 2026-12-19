@@ -520,9 +520,10 @@
       hideDialogue();
       if (window.CrispText) window.CrispText.clear();
       state.emote = null;
-      if (name !== "title") Sfx.updateNature("none");
+      if (name !== "title") Sfx.updateNature("none", 0, 0, 0);
       Sfx.stopEngine();
     }
+    closeSoundSettingsPanel();
     clearInputs();
     state.screen = name;
     $("app").classList.toggle("on-map", name === "map");
@@ -834,7 +835,7 @@
           drawOutlinedNameTag(textCtx, girlText, gx, ny, fontPx);
         }
       }
-      Sfx.updateNature("winter", 0.30);
+      Sfx.updateNature("winter", 0.30, 0, 0.55);
 
       state.titleAnimId = requestAnimationFrame(draw);
     }
@@ -1075,10 +1076,74 @@
     ctx.restore();
   }
 
-  /* ==================== ЖИВАЯ ПРИРОДА И РЕАЛЬНЫЙ ФОЛИ-ЗВУК (БЕЗ МУЗЫКИ И ПИЩАЛОК) ====================
-     Многошинная архитектура (audio-design skill): Master -> Ambience (ветер, листва, птицы, вода) / Footsteps / SFX.
-     Поддерживает и http://, и прямое открытие file:// за счёт base64-реестра window.SFX_DATA! */
+  /* ==================== ЖИВАЯ ПРИРОДА И РЕАЛЬНЫЙ 16-БИТНЫЙ ФОЛИ-ЗВУК (БЕЗ МУЗЫКИ И ПИЩАЛОК) ====================
+     Многошинная архитектура (audio-design skill):
+       masterBus -> masterLimiter (DynamicsCompressorNode) -> destination
+         |- footstepBus -> stepLp (5200 Hz)
+         |- ambienceDuckBus -> treesBus (шум деревьев) + natureBus (сезонная природа и пруд)
+         |- dialogueBus (уютное печатанье букв субтитров)
+         |- sfxBus (фоли, машина, качели, салют)
+     Поддерживает и http://, и прямое открытие file:// за счёт async base64-реестра window.SFX_DATA! */
   const STORAGE_MUTE = "md2026_mute_v33";
+  const STORAGE_AUDIO_V86 = "md2026_audio_settings_v86";
+  const STORAGE_LOCAL_SFX = "md2026_local_sfx_v86";
+  const DEFAULT_AUDIO_SETTINGS = {
+    enabled: true,
+    steps: 0.85,
+    trees: 0.70,
+    nature: 0.75,
+    typingOn: true,
+    typing: 0.75,
+  };
+
+  function isLocalhostHost() {
+    try {
+      const h = String((window.location && window.location.hostname) || "").toLowerCase();
+      return h === "localhost" || h === "127.0.0.1" || h === "[::1]";
+    } catch {
+      return false;
+    }
+  }
+
+  function canShowLocalSfxRow() {
+    if (!isLocalhostHost()) return false;
+    if (document.documentElement.classList.contains("force-touch")) return false;
+    const ua = String((navigator && navigator.userAgent) || "");
+    const isIosUa = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+    if (isIosUa) return false;
+    if (window.innerHeight < 520 && (navigator.maxTouchPoints || 0) > 0) return false;
+    return true;
+  }
+
+  function readLocalSfxPref() {
+    try { return localStorage.getItem(STORAGE_LOCAL_SFX) === "1"; } catch { return false; }
+  }
+  function saveLocalSfxPref(on) {
+    try { localStorage.setItem(STORAGE_LOCAL_SFX, on ? "1" : "0"); } catch {}
+  }
+
+  let localOverrideActive = false;
+  let localSfxCatalog = {};
+  let localOverrideKeys = [];
+  let localSfxHint = "";
+
+  function normalizeLocalSfxPath(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/^(media\/|\/|https?:\/\/|data:)/i.test(s)) return s;
+    return "media/sfx/local/" + s.replace(/^\.\/+/, "");
+  }
+
+  function clamp01(v, fallback) {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : fallback;
+  }
+
+  function sliderToGain(v) {
+    const x = clamp01(v, 0);
+    return x <= 0.001 ? 0 : x * x;
+  }
+
   function readSoundOn() {
     try { return localStorage.getItem(STORAGE_MUTE) !== "1"; } catch { return true; }
   }
@@ -1086,31 +1151,87 @@
     try { localStorage.setItem(STORAGE_MUTE, on ? "0" : "1"); } catch {}
   }
 
+  function readAudioSettings() {
+    const fallbackEnabled = readSoundOn();
+    try {
+      const raw = localStorage.getItem(STORAGE_AUDIO_V86);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p === "object") {
+          return {
+            enabled: typeof p.enabled === "boolean" ? p.enabled : fallbackEnabled,
+            steps: clamp01(p.steps, DEFAULT_AUDIO_SETTINGS.steps),
+            trees: clamp01(p.trees, DEFAULT_AUDIO_SETTINGS.trees),
+            nature: clamp01(p.nature, DEFAULT_AUDIO_SETTINGS.nature),
+            typingOn: typeof p.typingOn === "boolean" ? p.typingOn : DEFAULT_AUDIO_SETTINGS.typingOn,
+            typing: clamp01(p.typing, DEFAULT_AUDIO_SETTINGS.typing),
+          };
+        }
+      }
+    } catch {}
+    return {
+      enabled: fallbackEnabled,
+      steps: DEFAULT_AUDIO_SETTINGS.steps,
+      trees: DEFAULT_AUDIO_SETTINGS.trees,
+      nature: DEFAULT_AUDIO_SETTINGS.nature,
+      typingOn: DEFAULT_AUDIO_SETTINGS.typingOn,
+      typing: DEFAULT_AUDIO_SETTINGS.typing,
+    };
+  }
+
+  let audioSettings = readAudioSettings();
+
+  function saveAudioSettings() {
+    try {
+      localStorage.setItem(STORAGE_AUDIO_V86, JSON.stringify({
+        enabled: Boolean(audioSettings.enabled),
+        steps: Math.round(clamp01(audioSettings.steps, 0.85) * 1000) / 1000,
+        trees: Math.round(clamp01(audioSettings.trees, 0.70) * 1000) / 1000,
+        nature: Math.round(clamp01(audioSettings.nature, 0.75) * 1000) / 1000,
+        typingOn: Boolean(audioSettings.typingOn),
+        typing: Math.round(clamp01(audioSettings.typing, 0.75) * 1000) / 1000,
+      }));
+    } catch {}
+    saveSoundOn(Boolean(audioSettings.enabled));
+  }
+
   const ambientMusic = {
-    on: readSoundOn(),
+    on: Boolean(audioSettings.enabled),
     ctx: null,
   };
 
   const DEFAULT_SFX_FILES = {
-    nature_summer: "media/sfx/wind_trees_loop.m4a",
-    nature_autumn: "media/sfx/wind_trees_loop.m4a",
-    nature_winter: "media/sfx/wind_trees_loop.m4a",
-    nature_pond: "media/sfx/wind_trees_loop.m4a",
+    trees_wind: "media/sfx/wind_trees_loop.m4a",
+    wind: "media/sfx/wind_trees_loop.m4a",
+    nature_summer: "media/sfx/nature_spring_summer.mp3",
+    nature_autumn: "media/sfx/nature_autumn.mp3",
+    nature_winter: "media/sfx/nature_winter.mp3",
+    nature_pond: "media/sfx/nature_pond.mp3",
     step_snow: [1, 2, 3, 4].map((n) => `media/sfx/step_snow_${n}.m4a`),
     step_grass: [1, 2, 3, 4].map((n) => `media/sfx/step_grass_${n}.m4a`),
     step_dirt: [1, 2, 3, 4].map((n) => `media/sfx/step_dirt_${n}.m4a`),
     step_stone: [1, 2, 3, 4].map((n) => `media/sfx/step_stone_${n}.m4a`),
     step_wood: [1, 2, 3, 4].map((n) => `media/sfx/step_wood_${n}.m4a`),
-    step_leaves: [1, 2].map((n) => `media/sfx/step_leaves_${n}.m4a`),
-    wind: "media/sfx/wind_trees_loop.m4a",
+    step_leaves: [1, 2, 3].map((n) => `media/sfx/step_leaves_${n}.m4a`),
+    step_carpet: [1, 2, 3].map((n) => `media/sfx/step_carpet_${n}.m4a`),
+    type_click: [1, 2, 3].map((n) => `media/sfx/type_click_${n}.m4a`),
     engine: "media/sfx/car_engine_loop.m4a",
     horn: "media/sfx/car_horn.m4a",
     swing: [1, 2].map((n) => `media/sfx/swing_creak_${n}.m4a`),
     firework: ["media/sfx/firework_1.m4a", "media/sfx/firework_2.m4a", "media/sfx/firework_3.m4a", "media/sfx/firework_crackle.m4a"],
+    punch: ["media/sfx/foley_punch_1.mp3", "media/sfx/foley_punch_2.mp3"],
+    whoosh: "media/sfx/foley_whoosh.mp3",
+    clink: "media/sfx/foley_clink.mp3",
+    paper: "media/sfx/foley_paper.mp3",
   };
 
   function getSfxCatalog() {
-    return Object.assign({}, DEFAULT_SFX_FILES, window.SFX_CATALOG || {});
+    return Object.assign(
+      {},
+      DEFAULT_SFX_FILES,
+      window.SFX_CATALOG || {},
+      (localOverrideActive && isLocalhostHost()) ? localSfxCatalog : {}
+    );
   }
 
   function dataUriToArrayBuffer(uri) {
@@ -1127,43 +1248,111 @@
     const buffers = new Map();
     const loading = new Map();
     const lastPickIdx = new Map();
-    const natureLoops = new Map(); // key -> { node, gain, url }
+    const natureLoops = new Map(); // key -> { node, gain, url, targetGain }
+    let masterLimiter = null;
     let masterBus = null;
-    let ambienceBus = null;
+    let ambienceDuckBus = null;
+    let treesBus = null;
+    let natureBus = null;
     let footstepBus = null;
+    let dialogueBus = null;
     let sfxBus = null;
     let engineNode = null;
     let engineGain = null;
     let lastStep = 0;
+    let lastTypeTick = 0;
+    let typeTickCount = 0;
+    let lastStepSurface = "";
+    let currentDuck = 1.0;
+
+    const busGainTargets = {
+      masterBus: audioSettings.enabled ? 1.0 : 0.0,
+      footstepBus: sliderToGain(audioSettings.steps),
+      ambienceDuckBus: 1.0,
+      treesBus: sliderToGain(audioSettings.trees),
+      natureBus: sliderToGain(audioSettings.nature),
+      dialogueBus: audioSettings.typingOn ? sliderToGain(audioSettings.typing) : 0.0,
+      sfxBus: 1.0,
+    };
 
     function ac() { return ambientMusic.ctx; }
-    function enabled() { return Boolean(ambientMusic.on && ac()); }
+    function enabled() { return Boolean(ambientMusic.on && audioSettings.enabled && ac()); }
+
+    function applyParamSmooth(param, target, immediate) {
+      const c = ac();
+      if (!param || !c) return;
+      if (immediate) {
+        param.value = target;
+      } else {
+        try {
+          param.cancelScheduledValues(c.currentTime);
+          param.setTargetAtTime(target, c.currentTime, 0.05);
+        } catch {
+          param.value = target;
+        }
+      }
+    }
+
+    function syncBuses(immediate) {
+      busGainTargets.masterBus = (ambientMusic.on && audioSettings.enabled) ? 1.0 : 0.0;
+      busGainTargets.footstepBus = sliderToGain(audioSettings.steps);
+      busGainTargets.ambienceDuckBus = currentDuck;
+      busGainTargets.treesBus = sliderToGain(audioSettings.trees);
+      busGainTargets.natureBus = sliderToGain(audioSettings.nature);
+      busGainTargets.dialogueBus = audioSettings.typingOn ? sliderToGain(audioSettings.typing) : 0.0;
+      busGainTargets.sfxBus = 1.0;
+
+      if (!masterBus) return;
+      applyParamSmooth(masterBus.gain, busGainTargets.masterBus, immediate);
+      applyParamSmooth(footstepBus.gain, busGainTargets.footstepBus, immediate);
+      applyParamSmooth(ambienceDuckBus.gain, busGainTargets.ambienceDuckBus, immediate);
+      applyParamSmooth(treesBus.gain, busGainTargets.treesBus, immediate);
+      applyParamSmooth(natureBus.gain, busGainTargets.natureBus, immediate);
+      applyParamSmooth(dialogueBus.gain, busGainTargets.dialogueBus, immediate);
+      applyParamSmooth(sfxBus.gain, busGainTargets.sfxBus, immediate);
+    }
 
     function ensureBuses() {
       const c = ac();
       if (!c) return false;
       if (!masterBus) {
+        // Safety limiter на мастере (-2 dB, knee 6, ratio 8, attack 3ms, release 120ms), строго один выход на динамики
+        masterLimiter = c.createDynamicsCompressor();
+        masterLimiter.threshold.value = -2;
+        masterLimiter.knee.value = 6;
+        masterLimiter.ratio.value = 8;
+        masterLimiter.attack.value = 0.003;
+        masterLimiter.release.value = 0.12;
+        masterLimiter.connect(c.destination);
+
         masterBus = c.createGain();
-        masterBus.gain.value = ambientMusic.on ? 1.0 : 0.0;
-        masterBus.connect(c.destination);
+        masterBus.connect(masterLimiter);
 
-        ambienceBus = c.createGain();
-        ambienceBus.gain.value = 1.0;
-        ambienceBus.connect(masterBus);
+        ambienceDuckBus = c.createGain();
+        ambienceDuckBus.connect(masterBus);
 
-        // Мягкий low-pass фильтр на шагах, чтобы убрать любые резкие щелчки
+        treesBus = c.createGain();
+        treesBus.connect(ambienceDuckBus);
+
+        natureBus = c.createGain();
+        natureBus.connect(ambienceDuckBus);
+
+        // Тёплый 16-bit Stardew low-pass (5200 Hz) на шагах — убирает резкий цифровой верх без глухоты
         const stepLp = c.createBiquadFilter();
         stepLp.type = "lowpass";
-        stepLp.frequency.value = 2550;
-        stepLp.Q.value = 0.6;
+        stepLp.frequency.value = 5200;
+        stepLp.Q.value = 0.65;
         footstepBus = c.createGain();
-        footstepBus.gain.value = 1.0;
         footstepBus.connect(stepLp);
         stepLp.connect(masterBus);
 
+        dialogueBus = c.createGain();
+        dialogueBus.connect(masterBus);
+
         sfxBus = c.createGain();
-        sfxBus.gain.value = 1.0;
         sfxBus.connect(masterBus);
+
+        syncBuses(true);
       }
       return true;
     }
@@ -1176,14 +1365,15 @@
       if (!c) return Promise.resolve(null);
 
       let abPromise;
-      if (window.SFX_DATA && window.SFX_DATA[url]) {
+      const isLocalOverrideUrl = url.indexOf("media/sfx/local/") === 0;
+      if (!isLocalOverrideUrl && window.SFX_DATA && window.SFX_DATA[url]) {
         try {
           abPromise = Promise.resolve(dataUriToArrayBuffer(window.SFX_DATA[url]));
         } catch {
           abPromise = Promise.reject(new Error("b64"));
         }
       } else {
-        abPromise = fetch(url).then((r) => {
+        abPromise = fetch(url, isLocalOverrideUrl ? { cache: "no-store" } : undefined).then((r) => {
           if (!r.ok) throw new Error("sfx");
           return r.arrayBuffer();
         });
@@ -1191,8 +1381,15 @@
 
       const p = abPromise
         .then((ab) => new Promise((res, rej) => c.decodeAudioData(ab, res, rej)))
-        .then((b) => { buffers.set(url, b); return b; })
-        .catch(() => null);
+        .then((b) => {
+          loading.delete(url);
+          buffers.set(url, b);
+          return b;
+        })
+        .catch(() => {
+          loading.delete(url);
+          return null;
+        });
       loading.set(url, p);
       return p;
     }
@@ -1206,7 +1403,12 @@
 
     function preloadAll() {
       const cat = getSfxCatalog();
-      Object.keys(cat).forEach((k) => list(k).forEach((u) => load(u)));
+      // В первую очередь декодируем клики субтитров и шаги, чтобы пролог звучал с первой же буквы
+      const priority = ["type_click", "step_snow", "step_wood", "step_stone", "step_carpet", "trees_wind"];
+      priority.forEach((k) => list(k).forEach((u) => load(u)));
+      Object.keys(cat).forEach((k) => {
+        if (!priority.includes(k)) list(k).forEach((u) => load(u));
+      });
     }
 
     function pickNoRepeat(name) {
@@ -1247,33 +1449,59 @@
       const gain = c.createGain();
       gain.gain.value = 0;
       node.connect(gain);
-      gain.connect(bus || ambienceBus);
+      gain.connect(bus || natureBus);
       node.start();
-      return { node, gain, url };
+      return { node, gain, url, targetGain: 0 };
     }
 
     function setMasterMute(muted) {
-      const c = ac();
-      if (c && masterBus) {
-        masterBus.gain.setTargetAtTime(muted ? 0 : 1.0, c.currentTime, 0.06);
-      }
+      audioSettings.enabled = !muted;
+      ambientMusic.on = !muted;
+      syncBuses(false);
     }
 
     return {
       preloadAll,
       setMasterMute,
+      syncBuses,
       has(name) { return list(name).some((u) => buffers.has(u)); },
       step(surface) {
-        if (!enabled()) return;
+        const resolved = list(`step_${surface}`).length ? String(surface) : "grass";
+        lastStepSurface = resolved;
+        if (!enabled() || audioSettings.steps <= 0.001) return;
         const now = performance.now();
-        if (now - lastStep < 245) return;
+        if (now - lastStep < 220) return;
         lastStep = now;
-        const name = list(`step_${surface}`).length ? `step_${surface}` : "step_grass";
-        const u = pickNoRepeat(name);
-        // Мягкая вариация высоты (±6%) и громкости (±1.5 dB) без эффекта «пулемёта»
-        const rate = 0.94 + Math.random() * 0.12;
-        const vol = 0.14 + Math.random() * 0.045;
+        const u = pickNoRepeat(`step_${resolved}`);
+        // Тактильная 16-bit Stardew вариация высоты (±5.5%) и громкости (±1.5 dB) без эффекта «пулемёта»
+        const rate = 0.945 + Math.random() * 0.11;
+        const vol = 0.24 * (0.84 + Math.random() * 0.35);
         if (u) playUrl(u, vol, rate, footstepBus);
+      },
+      previewStep() {
+        if (!enabled() || audioSettings.steps <= 0.001) return;
+        const surf = state.interior ? interiorSurface() : (state.screen === "map" ? trailSurfaceAt(state.player.x, state.player.y) : "wood");
+        const resolved = list(`step_${surf}`).length ? surf : "wood";
+        const u = pickNoRepeat(`step_${resolved}`);
+        if (u) playUrl(u, 0.22, 1.0, footstepBus);
+      },
+      typeTick() {
+        if (!ambientMusic.on || !audioSettings.enabled || !audioSettings.typingOn || audioSettings.typing <= 0.001) return false;
+        const now = performance.now();
+        if (now - lastTypeTick < 58) return false;
+        lastTypeTick = now;
+        typeTickCount += 1;
+        if (!ac()) return true;
+        const u = pickNoRepeat("type_click");
+        const rate = 0.95 + Math.random() * 0.10;
+        const vol = 0.19 * (0.90 + Math.random() * 0.18);
+        if (u) playUrl(u, vol, rate, dialogueBus);
+        return true;
+      },
+      previewTypeTick() {
+        if (!enabled() || !audioSettings.typingOn || audioSettings.typing <= 0.001) return;
+        const u = pickNoRepeat("type_click");
+        if (u) playUrl(u, 0.19, 1.0, dialogueBus);
       },
       play(name, vol) {
         if (!enabled()) return;
@@ -1286,32 +1514,63 @@
         const u = pickNoRepeat(key);
         if (u) playUrl(u, vol == null ? 0.14 : vol, 0.93 + Math.random() * 0.14, sfxBus);
       },
-      updateNature(mode, baseLevel, pondWeight) {
+      updateNature(mode, baseLevel, pondWeight, treesFactor) {
+        const wantDuck = (state.voicePlaying || (memVideo && !memVideo.paused && !memVideo.muted)) ? 0.22 : 1.0;
+        if (Math.abs(wantDuck - currentDuck) > 0.001) {
+          currentDuck = wantDuck;
+          syncBuses(false);
+        }
         const c = ac();
         if (!c || !ensureBuses()) return;
-        const voiceDuck = (state.voicePlaying || (!memVideo.paused && !memVideo.muted)) ? 0.25 : 1.0;
-        ambienceBus.gain.setTargetAtTime(ambientMusic.on ? voiceDuck : 0, c.currentTime, 0.35);
 
+        const isOn = Boolean(ambientMusic.on && audioSettings.enabled);
         const lv = baseLevel == null ? 0.34 : baseLevel;
+        const tf = treesFactor == null ? (mode && mode !== "none" ? 1.0 : 0.0) : treesFactor;
+        // Плавная живая модуляция порыва ветра в листве (0.84..1.0 с периодом ~14 с)
+        const gust = 0.92 + 0.08 * Math.sin((performance.now() * 0.001) * ((Math.PI * 2) / 14.0));
         const targets = {
-          nature_winter: (ambientMusic.on && mode === "winter") ? lv : 0,
-          nature_summer: (ambientMusic.on && mode === "summer") ? lv : 0,
-          nature_autumn: (ambientMusic.on && mode === "autumn") ? lv : 0,
-          nature_pond: (ambientMusic.on && (pondWeight || 0) > 0.01) ? Math.min(0.28, (pondWeight || 0) * 0.26) : 0,
+          trees_wind: {
+            gain: (isOn && tf > 0.001) ? (0.34 * tf * gust) : 0,
+            bus: treesBus,
+            tau: 0.55,
+          },
+          nature_winter: {
+            gain: (isOn && mode === "winter") ? lv : 0,
+            bus: natureBus,
+            tau: 0.65,
+          },
+          nature_summer: {
+            gain: (isOn && mode === "summer") ? lv : 0,
+            bus: natureBus,
+            tau: 0.65,
+          },
+          nature_autumn: {
+            gain: (isOn && mode === "autumn") ? lv : 0,
+            bus: natureBus,
+            tau: 0.65,
+          },
+          nature_pond: {
+            gain: (isOn && (pondWeight || 0) > 0.01) ? Math.min(0.28, (pondWeight || 0) * 0.26) : 0,
+            bus: natureBus,
+            tau: 0.65,
+          },
         };
 
         Object.keys(targets).forEach((key) => {
-          const wantGain = targets[key];
+          const spec = targets[key];
+          const wantGain = spec.gain;
           const urls = list(key);
           const url = urls[0];
           if (!url) return;
           let entry = natureLoops.get(key);
           if (wantGain > 0.001 && !entry) {
-            entry = makeLoop(url, ambienceBus);
+            entry = makeLoop(url, spec.bus);
             if (entry) natureLoops.set(key, entry);
           }
           if (entry) {
-            entry.gain.gain.setTargetAtTime(wantGain, c.currentTime, 0.75);
+            entry.targetGain = wantGain;
+            const fadeTau = wantGain <= 0.001 ? 0.26 : spec.tau;
+            entry.gain.gain.setTargetAtTime(wantGain, c.currentTime, fadeTau);
             if (wantGain <= 0.001 && entry.gain.gain.value < 0.0015) {
               try { entry.node.stop(); } catch {}
               natureLoops.delete(key);
@@ -1320,7 +1579,7 @@
         });
       },
       updateWind(on, level) {
-        this.updateNature(on ? "winter" : "none", level || 0.30, 0);
+        this.updateNature(on ? "winter" : "none", level || 0.30, 0, on ? 0.6 : 0);
       },
       startEngine() {
         const c = ac();
@@ -1344,12 +1603,81 @@
         engineGain = null;
         if (n) setTimeout(() => { try { n.stop(); } catch {} }, 600);
       },
+      invalidateKeys(keysIterable) {
+        const keys = Array.from(keysIterable || []);
+        buffers.forEach((_, u) => {
+          if (String(u).indexOf("media/sfx/local/") === 0) {
+            buffers.delete(u);
+            loading.delete(u);
+          }
+        });
+        keys.forEach((k) => {
+          lastPickIdx.delete(k);
+          const lp = natureLoops.get(k);
+          if (lp) {
+            try { lp.node.stop(); } catch {}
+            natureLoops.delete(k);
+          }
+        });
+        if (keys.includes("engine") && engineNode) {
+          this.stopEngine();
+          if (state.trailCar.driving || state.car) this.startEngine();
+        }
+        if (ac()) {
+          this.preloadAll();
+          if (state.screen === "map") updateMapNatureAmbience();
+          else if (state.screen === "title") this.updateNature("winter", 0.30, 0, 0.55);
+        }
+      },
+      listKey(name) {
+        return list(name);
+      },
+      getState() {
+        const activeLoops = [];
+        natureLoops.forEach((entry, key) => {
+          if (entry && entry.targetGain > 0.001) {
+            activeLoops.push(key);
+          }
+        });
+        return {
+          enabled: Boolean(ambientMusic.on && audioSettings.enabled),
+          settings: {
+            enabled: Boolean(audioSettings.enabled),
+            steps: audioSettings.steps,
+            trees: audioSettings.trees,
+            nature: audioSettings.nature,
+            typingOn: Boolean(audioSettings.typingOn),
+            typing: audioSettings.typing,
+          },
+          busGains: {
+            masterBus: Math.round(busGainTargets.masterBus * 10000) / 10000,
+            footstepBus: Math.round(busGainTargets.footstepBus * 10000) / 10000,
+            ambienceDuckBus: Math.round(busGainTargets.ambienceDuckBus * 10000) / 10000,
+            treesBus: Math.round(busGainTargets.treesBus * 10000) / 10000,
+            natureBus: Math.round(busGainTargets.natureBus * 10000) / 10000,
+            dialogueBus: Math.round(busGainTargets.dialogueBus * 10000) / 10000,
+            sfxBus: Math.round(busGainTargets.sfxBus * 10000) / 10000,
+          },
+          activeLoops,
+          loadedCount: buffers.size,
+          typeTickCount,
+          lastStepSurface,
+          localOverrideActive: Boolean(localOverrideActive && isLocalhostHost()),
+          localOverrideKeys: [...localOverrideKeys],
+        };
+      },
     };
   })();
   window.__playFoley = (name, vol) => Sfx.foley(name, vol);
+  window.__sfxState = () => Object.assign(Sfx.getState(), {
+    catalogFor: (k) => Sfx.listKey(k),
+  });
+  window.__onSfxDataReady = () => {
+    if (ambientMusic.ctx) Sfx.preloadAll();
+  };
 
   function playSfx(kind) {
-    if (!ambientMusic.on) return;
+    if (!ambientMusic.on || !audioSettings.enabled) return;
     if (kind === "horn") {
       Sfx.play("horn", 0.14);
     } else if (kind === "ach") {
@@ -1370,29 +1698,42 @@
   }
 
   function interiorSurface() {
-    const lm = state.interior && state.interior.landmark;
+    const intr = state.interior;
+    const lm = intr && intr.landmark;
+    const px = state.player.x;
+    const py = state.player.y;
     if (lm === "dasha_house") return "snow";
-    if (lm === "school") return "wood";
-    if (lm === "gym") return "wood";
+    if (lm === "school") {
+      if (px >= 122 && px <= 218 && py >= 476) return "carpet";
+      return px >= 350 ? "wood" : "stone";
+    }
+    if (lm === "gym") {
+      if (px >= 920 && py <= 325) return "wood";
+      if ((px >= 920 && py > 325) || (px >= 556 && py >= 542) || (px >= 280 && px <= 490 && py >= 210 && py <= 380) || (px <= 168 && py <= 202)) {
+        return "carpet";
+      }
+      return "stone";
+    }
+    if (lm === "coffee_shop" || lm === "bakery_shop") return "wood";
     return "stone";
   }
 
   function updateMapNatureAmbience() {
     if (state.screen !== "map") {
-      Sfx.updateNature("none", 0, 0);
+      Sfx.updateNature("none", 0, 0, 0);
       return;
     }
     if (state.interior) {
       if (state.interior.landmark === "dasha_house") {
-        Sfx.updateNature("winter", 0.25, 0);
+        Sfx.updateNature("winter", 0.24, 0, 0.55);
       } else {
-        Sfx.updateNature("none", 0, 0);
+        Sfx.updateNature("none", 0, 0, 0);
       }
       return;
     }
     const TW = window.TrailWorld;
     if (!TW) {
-      Sfx.updateNature("winter", 0.30, 0);
+      Sfx.updateNature("winter", 0.30, 0, 1.0);
       return;
     }
     const season = TW.seasonAt(state.player.x, state.player.y);
@@ -1402,7 +1743,7 @@
       const d = Math.hypot(state.player.x - TW.storyPoints.juneBench.x, state.player.y - TW.storyPoints.juneBench.y);
       if (d < 380) pondW = Math.max(0, 1 - d / 380);
     }
-    Sfx.updateNature(mode, 0.34, pondW);
+    Sfx.updateNature(mode, 0.34, pondW, 1.0);
   }
 
   function pxHeartsHtml(hp, maxHp) {
@@ -1415,20 +1756,130 @@
     return `<img class="px-ui-icon" src="media/sprites/ui/${name}.png" alt="" draggable="false" />`;
   }
 
+  function syncSoundSettingsPanelUI() {
+    const panel = $("sound-settings-panel");
+    if (!panel) return;
+    const isOn = Boolean(audioSettings.enabled);
+    panel.classList.toggle("is-muted", !isOn);
+
+    const masterBtn = $("btn-sound-master");
+    const masterLbl = $("lbl-sound-master");
+    const masterIco = $("ico-sound-master");
+    if (masterBtn) {
+      masterBtn.classList.toggle("is-on", isOn);
+      masterBtn.setAttribute("aria-pressed", isOn ? "true" : "false");
+    }
+    if (masterLbl) masterLbl.textContent = isOn ? "Вкл" : "Выкл";
+    if (masterIco) masterIco.src = `media/sprites/ui/${isOn ? "sound_on" : "sound_off"}.png`;
+
+    const bindPct = (rngId, valId, v) => {
+      const pct = Math.round(clamp01(v, 0) * 100);
+      const r = $(rngId);
+      const vl = $(valId);
+      if (r && document.activeElement !== r) r.value = String(pct);
+      else if (r && Number(r.value) !== pct) r.value = String(pct);
+      if (vl) vl.textContent = `${pct}%`;
+    };
+    bindPct("rng-sound-steps", "val-sound-steps", audioSettings.steps);
+    bindPct("rng-sound-trees", "val-sound-trees", audioSettings.trees);
+    bindPct("rng-sound-nature", "val-sound-nature", audioSettings.nature);
+    bindPct("rng-sound-typing", "val-sound-typing", audioSettings.typing);
+
+    const typBtn = $("btn-sound-typing");
+    if (typBtn) {
+      typBtn.classList.toggle("is-on", Boolean(audioSettings.typingOn));
+      typBtn.setAttribute("aria-pressed", audioSettings.typingOn ? "true" : "false");
+      typBtn.textContent = audioSettings.typingOn ? "Вкл" : "Выкл";
+      const card = typBtn.closest(".ssp-card");
+      if (card) card.classList.toggle("is-sub-off", !audioSettings.typingOn);
+    }
+
+    const localWrap = $("ssp-local-wrap");
+    if (localWrap) {
+      const showLocal = canShowLocalSfxRow();
+      localWrap.classList.toggle("hidden", !showLocal);
+      const localBtn = $("btn-sound-local");
+      if (localBtn) {
+        const locOn = Boolean(localOverrideActive && isLocalhostHost());
+        localBtn.classList.toggle("is-on", locOn);
+        localBtn.setAttribute("aria-pressed", locOn ? "true" : "false");
+        localBtn.textContent = locOn ? "Вкл" : "Выкл";
+      }
+      const hintEl = $("ssp-local-hint");
+      if (hintEl) {
+        hintEl.textContent = localSfxHint || "Положи manifest.json в media/sfx/local/";
+        hintEl.classList.toggle("hidden", !localSfxHint);
+      }
+    }
+  }
+
+  function disableLocalSfxOverride(keepHint) {
+    const prevKeys = new Set(localOverrideKeys);
+    localOverrideActive = false;
+    localSfxCatalog = {};
+    localOverrideKeys = [];
+    if (!keepHint) localSfxHint = "";
+    saveLocalSfxPref(false);
+    Sfx.invalidateKeys(prevKeys);
+    syncSoundSettingsPanelUI();
+  }
+
+  function enableLocalSfxOverride() {
+    if (!isLocalhostHost()) return Promise.resolve(false);
+    return fetch("media/sfx/local/manifest.json", { cache: "no-store" })
+      .then((r) => {
+        if (!r.ok) throw new Error("manifest_missing");
+        return r.json();
+      })
+      .then((obj) => {
+        if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+          throw new Error("manifest_invalid");
+        }
+        const nextCat = {};
+        Object.keys(obj).forEach((k) => {
+          if (!k || k[0] === "_" || k[0] === "$") return;
+          const val = obj[k];
+          if (typeof val === "string") {
+            const norm = normalizeLocalSfxPath(val);
+            if (norm) nextCat[k] = norm;
+          } else if (Array.isArray(val)) {
+            const arr = val.map(normalizeLocalSfxPath).filter(Boolean);
+            if (arr.length) nextCat[k] = arr;
+          }
+        });
+        const affected = new Set([...localOverrideKeys, ...Object.keys(nextCat)]);
+        localSfxCatalog = nextCat;
+        localOverrideKeys = Object.keys(nextCat);
+        localOverrideActive = true;
+        localSfxHint = "";
+        saveLocalSfxPref(true);
+        Sfx.invalidateKeys(affected);
+        syncSoundSettingsPanelUI();
+        return true;
+      })
+      .catch(() => {
+        localSfxHint = "Положи manifest.json в media/sfx/local/";
+        disableLocalSfxOverride(true);
+        return false;
+      });
+  }
+
   function syncMusicButtons() {
-    const ico = ambientMusic.on ? pxIconHtml("sound_on") : pxIconHtml("sound_off");
-    const word = ambientMusic.on ? "Звук" : "Тихо";
+    const isOn = Boolean(ambientMusic.on && audioSettings.enabled);
+    const ico = isOn ? pxIconHtml("sound_on") : pxIconHtml("sound_off");
+    const word = isOn ? "Звук" : "Тихо";
     ["btn-music-toggle", "btn-title-music"].forEach((id) => {
       const b = $(id);
       if (!b) return;
       b.innerHTML = `${ico} ${word}`;
-      b.classList.toggle("is-music-on", ambientMusic.on);
+      b.classList.toggle("is-music-on", isOn);
     });
     const tb = $("btn-trail-music");
     if (tb) {
       tb.innerHTML = ico;
-      tb.classList.toggle("is-music-on", ambientMusic.on);
+      tb.classList.toggle("is-music-on", isOn);
     }
+    syncSoundSettingsPanelUI();
   }
 
   function ensureAudioUnlocked() {
@@ -1439,7 +1890,7 @@
       if (!ambientMusic.ctx) ambientMusic.ctx = new AC();
       if (ambientMusic.ctx.state === "suspended") ambientMusic.ctx.resume();
       Sfx.preloadAll();
-      Sfx.setMasterMute(!ambientMusic.on);
+      Sfx.syncBuses(false);
     } catch {}
   }
 
@@ -1447,26 +1898,136 @@
     window.addEventListener(ev, ensureAudioUnlocked, { capture: true, passive: true });
   });
 
-  function toggleAmbientMusic() {
-    if (ambientMusic.on) {
-      ambientMusic.on = false;
-      saveSoundOn(false);
+  function setMasterSoundEnabled(nextOn) {
+    const on = Boolean(nextOn);
+    audioSettings.enabled = on;
+    ambientMusic.on = on;
+    saveAudioSettings();
+    if (on) {
+      ensureAudioUnlocked();
+      Sfx.setMasterMute(false);
+    } else {
       Sfx.setMasterMute(true);
-      Sfx.updateNature("none", 0, 0);
+      Sfx.updateNature("none", 0, 0, 0);
       Sfx.stopEngine();
-      syncMusicButtons();
-      return;
     }
-    ambientMusic.on = true;
-    saveSoundOn(true);
-    ensureAudioUnlocked();
-    Sfx.setMasterMute(false);
     syncMusicButtons();
   }
 
-  if ($("btn-music-toggle")) $("btn-music-toggle").addEventListener("click", toggleAmbientMusic);
-  if ($("btn-title-music")) $("btn-title-music").addEventListener("click", toggleAmbientMusic);
-  if ($("btn-trail-music")) $("btn-trail-music").addEventListener("click", toggleAmbientMusic);
+  function isSoundSettingsPanelOpen() {
+    const panel = $("sound-settings-panel");
+    return Boolean(panel && !panel.classList.contains("hidden"));
+  }
+
+  function closeSoundSettingsPanel() {
+    const panel = $("sound-settings-panel");
+    if (!panel || panel.classList.contains("hidden")) return false;
+    panel.classList.add("hidden");
+    return true;
+  }
+
+  function toggleSoundSettingsPanel(triggerEl) {
+    const panel = $("sound-settings-panel");
+    if (!panel) return;
+    if (!panel.classList.contains("hidden")) {
+      panel.classList.add("hidden");
+      return;
+    }
+    clearInputs();
+    ensureAudioUnlocked();
+    const fromTitle = Boolean((triggerEl && triggerEl.id === "btn-title-music") || state.screen === "title");
+    panel.classList.toggle("is-from-title", fromTitle);
+    syncSoundSettingsPanelUI();
+    panel.classList.remove("hidden");
+  }
+
+  ["btn-music-toggle", "btn-title-music", "btn-trail-music"].forEach((id) => {
+    const btn = $(id);
+    if (btn) {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleSoundSettingsPanel(btn);
+      });
+    }
+  });
+
+  if ($("btn-sound-close")) {
+    $("btn-sound-close").addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeSoundSettingsPanel();
+    });
+  }
+  if ($("btn-sound-master")) {
+    $("btn-sound-master").addEventListener("click", () => {
+      setMasterSoundEnabled(!audioSettings.enabled);
+    });
+  }
+  if ($("btn-sound-typing")) {
+    $("btn-sound-typing").addEventListener("click", () => {
+      audioSettings.typingOn = !audioSettings.typingOn;
+      saveAudioSettings();
+      Sfx.syncBuses(false);
+      syncSoundSettingsPanelUI();
+      if (audioSettings.enabled && audioSettings.typingOn) Sfx.previewTypeTick();
+    });
+  }
+  if ($("btn-sound-local")) {
+    $("btn-sound-local").addEventListener("click", () => {
+      if (!isLocalhostHost()) return;
+      if (localOverrideActive) {
+        disableLocalSfxOverride(false);
+      } else {
+        enableLocalSfxOverride();
+      }
+    });
+  }
+
+  // Zero-404 инициализация локального оверрайда (ТОЛЬКО на localhost/127.0.0.1 при ?localsfx=1 или сохранённом тумблере)
+  (function initLocalSfxBoot() {
+    if (!isLocalhostHost()) return;
+    let qLocal = null;
+    try {
+      qLocal = new URLSearchParams(window.location.search || "").get("localsfx");
+    } catch {}
+    if (qLocal === "0") {
+      saveLocalSfxPref(false);
+      return;
+    }
+    if (qLocal === "1" || readLocalSfxPref()) {
+      enableLocalSfxOverride();
+    }
+  })();
+
+  [
+    ["rng-sound-steps", "steps", () => Sfx.previewStep()],
+    ["rng-sound-trees", "trees", null],
+    ["rng-sound-nature", "nature", null],
+    ["rng-sound-typing", "typing", () => Sfx.previewTypeTick()],
+  ].forEach(([rngId, key, onPreview]) => {
+    const rng = $(rngId);
+    if (!rng) return;
+    const applyVal = () => {
+      audioSettings[key] = clamp01(Number(rng.value) / 100, DEFAULT_AUDIO_SETTINGS[key]);
+      saveAudioSettings();
+      Sfx.syncBuses(false);
+      syncSoundSettingsPanelUI();
+    };
+    rng.addEventListener("input", applyVal);
+    rng.addEventListener("change", () => {
+      applyVal();
+      if (onPreview) onPreview();
+    });
+  });
+
+  document.addEventListener("pointerdown", (e) => {
+    if (!isSoundSettingsPanelOpen()) return;
+    const panel = $("sound-settings-panel");
+    const t = e.target;
+    if (panel && panel.contains(t)) return;
+    if (t && t.closest && t.closest("#btn-title-music, #btn-trail-music, #btn-music-toggle")) return;
+    closeSoundSettingsPanel();
+  });
+
   syncMusicButtons();
   if ($("rotate-couple") && window.PixelSprites && window.PixelSprites.renderRotateCouple) {
     window.PixelSprites.renderRotateCouple($("rotate-couple"), 0, true);
@@ -1811,7 +2372,18 @@
         const sq = state.schoolQuest;
         if (sq.stage === "boss_fight") {
           // Свободное 2D-движение по просторной арене кабинета во время боя с Королёвой!
-          return nx >= 390 && nx <= 905 && ny >= 256 && ny <= 488;
+          if (nx >= 390 && nx <= 905 && ny >= 256 && ny <= 488) return true;
+          const cx = state.player.x;
+          const cy = state.player.y;
+          if (cx < 390 || cx > 905 || cy < 256 || cy > 488) {
+            const distSq = (px, py) => {
+              const dx = px < 390 ? 390 - px : (px > 905 ? px - 905 : 0);
+              const dy = py < 256 ? 256 - py : (py > 488 ? py - 488 : 0);
+              return dx * dx + dy * dy;
+            };
+            return distSq(nx, ny) < distSq(cx, cy);
+          }
+          return false;
         }
         return false; // во время урока сидим за партой!
       }
@@ -2296,16 +2868,23 @@
     showDialogue(meta.who, text, { expr: meta.expr, timer: timer || 4 });
   }
 
+  const VISIBLE_TYPE_CHAR_RE = /[A-Za-zА-Яа-яЁё0-9]/;
+
   function updateDialogue(dt) {
     const d = state.dialogue;
     if (!d.active) return;
     if (d.shownLen < d.fullText.length) {
+      const prevLen = d.shownLen;
       d.typeTimer += dt * 46;
       const nextLen = Math.min(d.fullText.length, Math.floor(d.typeTimer));
-      if (nextLen > d.shownLen) {
+      if (nextLen > prevLen) {
+        const added = d.fullText.slice(prevLen, nextLen);
         d.shownLen = nextLen;
         const txt = $("rpg-text");
         if (txt) txt.textContent = d.fullText.slice(0, d.shownLen);
+        if (VISIBLE_TYPE_CHAR_RE.test(added)) {
+          Sfx.typeTick();
+        }
       }
     } else {
       d.timer -= dt;
@@ -5123,7 +5702,7 @@
       p.facingLeft = p.dir === "left";
       if (isMoving) {
         p.walkTimer += dt;
-        if (p.walkTimer >= 0.115) {
+        if (p.walkTimer >= 0.12) {
           p.walkTimer = 0;
           p.frame = (p.frame % 4) + 1;
           if (!driving && (p.frame === 1 || p.frame === 3)) {
@@ -6485,7 +7064,7 @@
         p.dir = dy < 0 ? "up" : "down";
       }
       p.walkTimer += dt;
-      if (p.walkTimer > 0.11) {
+      if (p.walkTimer >= 0.12) {
         p.walkTimer = 0;
         p.frame = (p.frame % 4) + 1;
         if (p.frame === 1 || p.frame === 3) {
@@ -8044,7 +8623,11 @@
     window.__schoolQuest = sq;
 
     if (isBoss) {
-      // Без телепорта: босс начинается там, где стоит пара
+      // Мягкая страховка входа в арену класса [396..900, 264..482] без софтлока в дверях
+      state.player.x = Math.max(396, Math.min(900, state.player.x));
+      state.player.y = Math.max(264, Math.min(482, state.player.y));
+      state.player.target = null;
+      state.player.path = [];
       state.player.dir = "up";
       sqTone(180, 0.22, "sawtooth", 0.06, 95);
     } else {
@@ -8277,7 +8860,7 @@
     // Без скриптов и телепортов: зашли в класс - Королёва сразу вступает в бой!
     if (!state.schoolQuest) {
       window.__korolevaDefeated = state.gymDone.has("koroleva_boss");
-      if (!state.gymDone.has("koroleva_boss") && state.player.x > 376) {
+      if (!state.gymDone.has("koroleva_boss") && state.player.x >= 396) {
         startSchoolScenario("boss");
       }
       return;
@@ -8319,6 +8902,8 @@
       sq.timer -= dt;
       if (sq.timer <= 0) {
         sq.stage = "boss_fight";
+        state.player.x = Math.max(396, Math.min(900, state.player.x));
+        state.player.y = Math.max(264, Math.min(482, state.player.y));
         sq.bossTimer = 0.85;
         sq.quote = "А ГОЛОВУ ТЫ ДОМА НЕ ЗАБЫЛ?!";
         syncSchoolScenarioHud();
@@ -11887,10 +12472,12 @@
       if (!window.Epilogue) return;
       $("letter-modal").classList.add("hidden");
       stopFinaleCanvas();
-      Sfx.updateNature("none", 0, 0);
+      Sfx.updateNature("none", 0, 0, 0);
       Sfx.stopEngine();
       window.Epilogue.start(() => {
-        ambientMusic.on = readSoundOn();
+        audioSettings = readAudioSettings();
+        ambientMusic.on = Boolean(audioSettings.enabled);
+        Sfx.syncBuses(false);
         syncMusicButtons();
         if (state.screen === "finale") startFinaleCanvas();
       });
@@ -11921,7 +12508,8 @@
       return;
     }
     if (e.key === "Escape") {
-      if (!$("memory-modal").classList.contains("hidden")) closeMemoryModal();
+      if (isSoundSettingsPanelOpen()) { e.preventDefault(); closeSoundSettingsPanel(); }
+      else if (!$("memory-modal").classList.contains("hidden")) closeMemoryModal();
       else if (!$("letter-modal").classList.contains("hidden")) $("letter-modal").classList.add("hidden");
       else if (!$("editor-modal").classList.contains("hidden")) $("editor-modal").classList.add("hidden");
       else if (!$("places-modal").classList.contains("hidden")) $("places-modal").classList.add("hidden");
@@ -12475,7 +13063,25 @@
       },
       toggleCar: toggleTrailCar,
       finishDialogueSeq,
+      say: (txt) => setSpeech(String(txt || ""), 4, "misha", "happy"),
+      setVoiceDuck: (on) => {
+        state.voicePlaying = Boolean(on);
+        updateMapNatureAmbience();
+      },
+      enterInteriorById: (landmarkId) => {
+        if (!window.TrailWorld) return false;
+        const bSpot = window.TrailWorld.spots.find((sp) => sp.kind === "building" && sp.landmark === landmarkId);
+        if (!bSpot) return false;
+        return enterInterior(bSpot, { instant: true, skipIntro: true });
+      },
+      teleportInterior: (x, y) => {
+        state.player.x = x;
+        state.player.y = y;
+        state.player.target = null;
+        state.player.path = [];
+      },
       teleport: (x, y) => {
+        state.actionCutscene = null;
         state.player.x = x;
         state.player.y = y;
         state.trail.x = x;

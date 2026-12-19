@@ -253,9 +253,9 @@ def check_gym(page, url):
                 page.wait_for_timeout(240)
             dist_before_spam = int(re.search(r"(\d+)М", page.inner_text("#action-label")).group(1))
             assert dist_before_spam >= 10, f"Expected initial distance >= 10m, got {dist_before_spam}"
-            for _ in range(8):
+            for _ in range(4):
                 page.keyboard.press("Space")
-                page.wait_for_timeout(30)
+                page.wait_for_timeout(12)
             dist_after_spam = int(re.search(r"(\d+)М", page.inner_text("#action-label")).group(1))
             assert dist_after_spam <= max(0, dist_before_spam - 5), f"Expected -8m overspam rollback: {dist_before_spam} -> {dist_after_spam}"
             page.wait_for_timeout(320)

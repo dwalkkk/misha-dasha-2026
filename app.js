@@ -783,12 +783,23 @@
           textCtx.clearRect(0, 0, textCanvas.width, textCanvas.height);
           const kx = textCanvas.width / Math.max(1, vw);
           const ky = textCanvas.height / Math.max(1, vh);
-          const dpr = Math.min(window.devicePixelRatio || 1, 3);
-          const compact = ch <= 500;
-          const targetPx = 12 * (compact ? dpr * 0.75 : Math.max(dpr, Math.min((kx + ky) * 0.5, 2.4) * 0.68));
-          const fontPx = 8 * Math.max(compact && dpr < 2 ? 1 : 2, Math.round(targetPx / 8));
-          drawOutlinedNameTag(textCtx, DATA.meta.boyName || "Миша", (mishaX + 8 * sc - snapCamX - 2) * kx, (charY - snapCamY - 6) * ky, fontPx);
-          drawOutlinedNameTag(textCtx, DATA.meta.girlName || "Даша", (dashaX + 8 * sc - snapCamX + 2) * kx, (charY - snapCamY - 6) * ky, fontPx);
+          const fontPx = 8 * Math.max(1, Math.min(3, Math.round((8 * kx) / 8)));
+          const boyText = DATA.meta.boyName || "Миша";
+          const girlText = DATA.meta.girlName || "Даша";
+          textCtx.font = `${fontPx}px "MinecraftPixel", monospace`;
+          const wBoy = textCtx.measureText(boyText).width;
+          const wGirl = textCtx.measureText(girlText).width;
+          let bx = (mishaX + 8 * sc - snapCamX - 4) * kx;
+          let gx = (dashaX + 8 * sc - snapCamX + 4) * kx;
+          const minCenterDist = (wBoy + wGirl) * 0.5 + Math.max(8, Math.round(fontPx * 0.65));
+          if (gx - bx < minCenterDist) {
+            const mid = (bx + gx) * 0.5;
+            bx = mid - minCenterDist * 0.5;
+            gx = mid + minCenterDist * 0.5;
+          }
+          const ny = (charY - snapCamY - 6) * ky;
+          drawOutlinedNameTag(textCtx, boyText, bx, ny, fontPx);
+          drawOutlinedNameTag(textCtx, girlText, gx, ny, fontPx);
         }
       }
       Sfx.updateNature("winter", 0.30);

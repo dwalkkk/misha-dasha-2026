@@ -1,6 +1,6 @@
 # Полная передача проекта «Даша и Миша — Игра о нашем 2026» для ChatGPT / Codex
 
-> **Актуальность документа**: **v87** (ветка `main`).
+> **Актуальность документа**: **v88** (ветка `main`).
 > Этот файл — **главный и самый свежий источник истины** по всему проекту. Старые документы `PROJECT_CONTEXT.md` и `README.md` местами описывают состояние `v67`; при любых расхождениях ориентироваться на **`HANDOFF_CHATGPT.md`** и реальный код.
 
 ---
@@ -12,7 +12,7 @@
 - **Рабочая папка**: `e:\misha-dasha-2026\`
 - **GitHub-репозиторий**: `https://github.com/dwalkkk/misha-dasha-2026` (ветка `main`)
 - **Живой сайт (GitHub Pages)**: `https://dwalkkk.github.io/misha-dasha-2026/`
-- **Текущая версия**: `?v=87` на всех 10 локальных CSS/JS ресурсах (+ `manifest.json?v=87`) в `index.html`.
+- **Текущая версия**: `?v=88` на всех 10 локальных CSS/JS ресурсах (+ `manifest.json?v=88`) в `index.html`.
 - **Неотслеживаемый файл в корне**: `CODEX.md` (оставлен нетронутым от предыдущей сессии Codex — не удалять и не перезаписывать без запроса).
 - **Целевые платформы и браузеры**:
   - **Основной браузер пользователя на Windows**: **LibreWolf 159** (`C:\Program Files\LibreWolf\librewolf.exe`, Gecko 159) со включёнными по умолчанию `privacy.resistFingerprinting = true` (RFP), `gfx.canvas.accelerated = true` (`DrawTargetWebgl`) и масштабом **`110%`**.
@@ -25,7 +25,7 @@
 
 ### 2.1. Технические инварианты движка
 1. **Стек**: только чистый **Vanilla JS**, **HTML5 Canvas 2D**, **CSS** и **Web Audio API**. Никаких сборщиков, `npm`-зависимостей в рантайме и фреймворков.
-2. **Сброс кэша (`?v=N`)**: после **каждой** правки любого `.js` или `.css` обязательно увеличить `?v=N` на `+1` у **всех 10** локальных тегов (`1` `<link>` + `9` `<script>`, плюс `manifest.json?v=N`) в `index.html` (сейчас `?v=87`).
+2. **Сброс кэша (`?v=N`)**: после **каждой** правки любого `.js` или `.css` обязательно увеличить `?v=N` на `+1` у **всех 10** локальных тегов (`1` `<link>` + `9` `<script>`, плюс `manifest.json?v=N`) в `index.html` (сейчас `?v=88`).
 3. **Критическая совместимость с LibreWolf 159 (`RFP = true`, `DrawTargetWebgl`)**:
    - **`0` вызовов `getImageData()` и `0` вызовов `toDataURL()` во всём JS-коде!** В LibreWolf с RFP любой `getImageData()` возвращает вертикальные радужные полосы (canvas poisoning), ломая спрайты, а `toDataURL()` вызывает всплывающий запрос разрешения канваса. Вся попиксельная обработка спрайтов делается строго в JS-памяти по декодированным RLE-массивам (`Uint8ClampedArray` -> `createImageData` -> `putImageData` или перекрас палитры `pal` до `decodeRleSheet`).
    - **Никаких промежуточных off-DOM буферов экрана (`titlePix` / `mapPixCanvas`)**: открытый мир, интерьеры и старт рисуются **напрямую** в видимые `<canvas id="map-canvas">` и `<canvas id="title-canvas">`. Это исключило пустой экран со шлейфами снега в `DrawTargetWebgl` LibreWolf и убрало лишнюю GPU-копию каждый кадр.
@@ -43,7 +43,7 @@
    - У деревьев прорисованы корни и трава (`drawTreeBaseGrass`); коллайдер покрывает только ствол, за крону можно свободно заходить.
 7. **Звук**:
    - Включён по умолчанию при первом жесте пользователя, управляется через компактную пиксельную панель `#sound-settings-panel` (`md2026_audio_settings_v86` + `md2026_mute_v33`: тумблер Звук, ползунки «Шаги», «Шум деревьев», «Звуки природы», тумблер+ползунок «Печать субтитров») и многошинный микшер (`masterBus -> DynamicsCompressorNode`, `footstepBus 5200 Hz`, `ambienceDuckBus -> treesBus + natureBus`, `dialogueBus`, `sfxBus`, кривая `v * v`).
-   - Только настоящие CC0/PD/CC-BY записи 16-bit Stardew-шагов по 7 поверхностям (`snow`, `grass`, `dirt`, `stone`, `wood`, `leaves`, `carpet`), шелеста листвы (`trees_wind`), сезонной природы (`nature_summer`, `nature_autumn`, `nature_winter`, `nature_pond`), уютного деревянно-бумажного печатанья букв субтитров (`type_click_1..3`, строго без голосовых тонов), салюта, качелей, машины и фоли в `media/sfx/` и `media/sfx/sfx-data.js`. **Никакой фоновой музыки и синтезированных шумов.**
+   - Только настоящие открыто-лицензированные записи (`CC0 1.0`, `Public Domain`, `CC BY 3.0`, проверены на слух, `0%` музыки): 16-bit Stardew-шаги по 7 поверхностям (`snow`, `grass`, `dirt`, `stone`, `wood`, `leaves`, `carpet`), шелест листвы (`trees_wind`), сезонная природа (`nature_summer`, `nature_autumn`, `nature_winter`, `nature_pond`), уютное деревянно-бумажное печатанье букв субтитров (`type_click_1..3`, строго без голосовых тонов), салют, качели, машина и фоли (47 файлов) в `media/sfx/` и `media/sfx/sfx-data.js`. **Никакой фоновой музыки и синтезированных шумов.**
    - Для локального ПК (`localhost` / `127.0.0.1`) предусмотрен безопасный zero-404 оверрайд `media/sfx/local/` (`manifest.json` + тумблер «Свои звуки (ПК)» или `?localsfx=1`, папка в `.gitignore`, на GitHub Pages и iPhone отключён и не делает запросов).
 
 ### 2.2. Личные требования и предпочтения пользователя
@@ -75,7 +75,7 @@
 
 | Файл | Строк | Размер | Назначение |
 | --- | ---: | ---: | --- |
-| `index.html` | 624 | 37 КБ | Разметка 4 экранов (`title`, `map`, `calendar`, `finale`), `body.app-loading` (`ДАША ♥ МИША`, `Загрузка...` + inline watchdog «Обновить игру»), асинхронные `sfx-data.js` и `epilogue.js`, PWA (`manifest.json?v=86`, `#ios-install-gate`), пиксельная панель `#sound-settings-panel`, `#title-canvas` + `#title-text-canvas`, `#map-canvas` + `#map-text-canvas`, `#rotate-couple`, сворачиваемый Дневник (`#btn-diary-toggle`), `#trail-quick-poses`, D-pad (`draggable="false"`), кинополосы; все 10 CSS/JS ресурсов с `?v=86`. |
+| `index.html` | 631 | 38 КБ | Разметка 4 экранов (`title`, `map`, `calendar`, `finale`), `body.app-loading` (`ДАША ♥ МИША`, `Загрузка...` + inline watchdog «Обновить игру»), асинхронные `sfx-data.js` и `epilogue.js`, PWA (`manifest.json?v=88`, `#ios-install-gate`), пиксельная панель `#sound-settings-panel`, `#title-canvas` + `#title-text-canvas`, `#map-canvas` + `#map-text-canvas`, `#rotate-couple`, сворачиваемый Дневник (`#btn-diary-toggle`), `#trail-quick-poses`, D-pad (`draggable="false"`), кинополосы; все 10 CSS/JS ресурсов с `?v=88`. |
 | `manifest.json` | 26 | 0.7 КБ | PWA-манифест (`display: "standalone"`, `orientation: "landscape"`, `#24191e`, пиксельные иконки `180×180`, `192×192`, `512×512`). |
 | `styles.css` | 3 530 | 140 КБ | Шрифт `@font-face MinecraftPixel`, пиксельный UI, блокировка автозума iOS (`touch-action: none` на контролах + `pan-y` на скроллах), сворачиваемый мобильный Дневник (`max-height: 500px`, `html.force-touch`), ряд `.trail-quick-poses` без наезда на миникарту даже при `844×285` и `667×270`, календарь-блокнот, кинополосы. |
 | `app.js` | 12 172 | 507 КБ | Главный игровой движок: цикл `requestAnimationFrame`, прямой рендер мира/интерьеров/старта, `~1.6×` мобильный масштаб мира (`pickArtPixelScale`), мягкий `tryRequestAppFullscreen()`, защита от `dblclick`/`gesture*` зума iOS, мультитач `#btn-map-action`, `CrispText`, физика Audi RS (`dt <= 1/120 с`), OBB-коллизии, LHD кат-сцены, `state.cinematic`, бои, Дневник 2026, календарь, финал, `window.__mdState()`. |
@@ -88,7 +88,7 @@
 | `minigames.js` | 549 | 22 КБ | Бесшовные мини-игры «Астрона» прямо на канвасе (`window.GymCanvasGames`, 0 модалок): единая 3-проходная Stardew-дуга `drawStardewArc` для всех 5 активностей (`kettlebell`, `true_machine`, `bench`, `bar`, `treadmill`) + ритм-бег с откатом `-8 м` при переспаме. |
 | `start-local.bat` | — | 0.5 КБ | Быстрый запуск локального HTTP-сервера на Windows + открытие браузера. |
 | `.nojekyll` | 0 | 0 Б | Отключает Jekyll на GitHub Pages. |
-| `HANDOFF_CHATGPT.md` | — | — | **Этот файл** — полная актуальная документация на `v86`. |
+| `HANDOFF_CHATGPT.md` | — | — | **Этот файл** — полная актуальная документация на `v88`. |
 | `STYLE.md` | 66 | 12 КБ | Художественные правила, палитры, тени, крыши, пропорции, исключение для динамического зума. |
 | `PROJECT_CONTEXT.md`, `README.md`, `TASKS_AND_PATHS.md`, `BUGS.md`, `DEPLOY.md` | — | — | Историческая документация и реестр багов (`v67`); `CODEX.md` — отчёт Codex по `v68`/`v69`. |
 
@@ -99,11 +99,11 @@
 - `media/thumbs/` (**59 файлов**) — сжатые превью для фото-табличек на карте и ячеек календаря.
 - `media/videos/` (**14 `.mp4` + `.gitkeep`**) — реальные видео-кружочки из Telegram с выровненным AAC (`first_pts=0`, `0.0 мс` рассинхрона).
 - `media/audio/` (**10 `.m4a` + `.gitkeep`**) — реальные голосовые сообщения по месяцам.
-- `media/sfx/` (**46 аудиофайлов + `sfx-data.js` + `CREDITS.md`**) — настоящие CC0-звуки:
-  - шаги (`step_carpet_1..3`, `step_dirt_1..4`, `step_grass_1..4`, `step_gravel_1`, `step_leaves_1..3`, `step_snow_1..4`, `step_stone_1..4`, `step_wood_1..4`);
+- `media/sfx/` (**47 аудиофайлов + `sfx-data.js` + `CREDITS.md`**) — настоящие открыто-лицензированные записи (`CC0 1.0`, `Public Domain`, `CC BY 3.0`; `0%` музыки):
+  - шаги (`step_carpet_1..3`, `step_dirt_1..4`, `step_grass_1..4`, `step_leaves_1..3`, `step_snow_1..4`, `step_stone_1..4`, `step_wood_1..4`);
   - природа (`wind_trees_loop`, `nature_winter`, `nature_spring_summer`, `nature_autumn`, `nature_pond`);
-  - мир и финал (`car_engine_loop`, `car_horn`, `swing_creak_1..2`, `foley_clink`, `foley_paper`, `foley_punch_1..2`, `foley_whoosh`, `firework_1..3`, `firework_crackle`, `firework_show_loop`).
-  - `media/sfx/sfx-data.js` хранит их как data-URI (чтобы работало и по `file://`, и на GitHub Pages без CORS).
+  - печать субтитров (`type_click_1..3`), мир и финал (`car_engine_loop`, `car_horn`, `swing_creak_1..2`, `foley_clink`, `foley_paper`, `foley_punch_1..2`, `foley_whoosh`, `firework_1..3`, `firework_crackle`).
+  - `media/sfx/sfx-data.js` хранит все 47 файлов как data-URI (чтобы работало и по `file://`, и на GitHub Pages без CORS).
 - `media/sprites/` (**54 файла**):
   - `astron_logo.png` — оригинальный алый логотип со звездой-росчерком «Астрон».
   - `audi_rs_8dir.png` — крупный 8-направленный спрайт-лист Audi RS (`352×128`, ячейки `88×64`, 8 ракурсов + кадры открытой двери).
@@ -242,7 +242,7 @@ python -m http.server 8765 --directory e:\misha-dasha-2026
 Get-ChildItem e:\misha-dasha-2026\*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw $_.Name } }
 
 # 3. Проверка инвариантов (версия ?v=N == 10 CSS/JS + 1 manifest = 11, 0 getImageData, 0 toDataURL, 0 fillText в запечённых буферах)
-(Select-String -Path e:\misha-dasha-2026\index.html -Pattern '\?v=85').Count
+(Select-String -Path e:\misha-dasha-2026\index.html -Pattern '\?v=88').Count
 Select-String -Path e:\misha-dasha-2026\*.js -Pattern 'getImageData|toDataURL'
 Select-String -Path e:\misha-dasha-2026\trail.js,e:\misha-dasha-2026\interiors.js,e:\misha-dasha-2026\minigames.js -Pattern 'fillText'
 
@@ -253,14 +253,14 @@ python e:\misha-dasha-2026\tests\playtest_gift.py
 
 # 5. Деплой (пользователь разрешил пушить сразу после прохождения всех проверок)
 git add -A  # (не коммитить untracked CODEX.md, если не просили)
-git commit -m "Release v82: ..."
+git commit -m "Release v88: ..."
 git push origin main
 ```
 - **Рекомендуемая живая проверка после правок графики/канваса**: запускать тест не только в Chromium/Playwright, но и в реальном **`C:\Program Files\LibreWolf\librewolf.exe`** (Gecko 159 с `privacy.resistFingerprinting = true` и зумом `110%`), а также проверять iPhone `844×390` (`dpr=3`, `?touch=1`) и `667×375` (`?touch=1`).
 
 ---
 
-## 6. Хронология изменений (`v67` → `v87`)
+## 6. Хронология изменений (`v67` → `v88`)
 
 | Версия | Коммит | Что сделано |
 | --- | --- | --- |
@@ -278,13 +278,14 @@ git push origin main
 | `v84` | `3eda626` | **Обязательный блокирующий экран установки PWA для iOS (`#ios-install-gate`) + полное удаление системной лупы iOS WebKit** на `#touch-dpad` и игровых кнопках (`{ passive: false }` `touchstart` `e.preventDefault()`, изоляция мультитача по `Touch.identifier`, `pointer-events: none` + `draggable="false"` на вложенных `img, span`). |
 | `v85` | `4d3b086` | **[P0] Быстрый старт и защита от зависания iOS PWA**: `sfx-data.js` (`932 КБ`) и `epilogue.js` (`104 КБ`) вынесены в `async` (с `ensureEpilogueLoaded`), добавлены `body.app-loading` (`ДАША ♥ МИША`, `Загрузка...` -> `window.__mdBootReady = true`), 10-сек inline-watchdog с кнопкой «Обновить игру» и автовозобновление канваса по `pageshow`/`visibilitychange`. **Сюжетные диалоги `playDialogueSeq` и пролог — полноценные кат-сцены**: мгновенный старт пролога без 450мс окна, полный запрет ходьбы/действий до конца диалога, верхняя кинополоса `#cine-bar-top` + центрированный `#rpg-dialogue` со скрытием D-pad/HUD, плавный фокус камеры (`0 px` швов между чанками `640×640` при дробном зуме в `trail.js`) и поворот Даши и Миши лицом друг к другу. |
 | `v86` | `4a05ce0` | **[P0] Фикс софтлока в дверях класса у Королёвой** (старт боя строго при `x >= 396`, мягкая посадка внутрь арены `[396..900, 264..482]`, проём `SCHOOL_ROOM` у `y=226..308` и анти-софтлок возврат в `canWalkTo`). **[P0] Полный ремастеринг звука в 16-bit Stardew Valley стиле (0 музыки)**: 26 тактильных шагов по 7 поверхностям вкл. `step_carpet` (`98–136 мс`, атака `<2 мс`, `-10 dBFS`, `5200 Hz` LP), отдельный слой ветра в листве `trees_wind`, пересведённая сезонная природа + полный каталог `DEFAULT_SFX_FILES`, 3 деревянно-бумажных тика печати букв субтитров `type_click_1..3` (`27–33 мс`, без голосовых тонов), многошинный микшер (`masterLimiter`, `footstepBus`, `ambienceDuckBus -> treesBus + natureBus`, `dialogueBus`, `sfxBus`, кривая `v * v`, `window.__sfxState()`), адаптивная пиксельная панель `#sound-settings-panel` (`1920×1080`, `844×390`, `844×285`, `667×270`) и безопасный zero-404 локальный оверрайд для ПК `media/sfx/local/` (`.gitignore` + `README.md` + `?localsfx=1` / тумблер «Свои звуки (ПК)»). |
-| `v87` | текущий релиз | **[P0 хотфикс аудио — прослушано ушами]** Полностью удалена скрытая фортепианно-синтовая музыка из исходников Gravity Sound (`Leaves in the wind`), которая попадала в `wind_trees_loop.m4a`, `nature_autumn.mp3` и `nature_spring_summer.mp3`. Все 3 дорожки заменены на чистые реальные полевые записи природы с Wikimedia Commons (проверены на слух, `0%` музыки): `Wind in Swedish pine forest` -> `wind_trees_loop.m4a`, `Atmo – Waldatmo Vögel` -> `nature_spring_summer.mp3`, `20090610 0 ambience` (спокойный фрагмент без ворон) -> `nature_autumn.mp3`, смягчён пик порыва в `nature_winter.mp3`; пересобран `media/sfx/sfx-data.js` и обновлён `media/sfx/CREDITS.md`. |
+| `v87` | `e3fc77c` | **[P0 хотфикс аудио — прослушано ушами]** Полностью удалена скрытая фортепианно-синтовая музыка из исходников Gravity Sound (`Leaves in the wind`), которая попадала в `wind_trees_loop.m4a`, `nature_autumn.mp3` и `nature_spring_summer.mp3`. Все 3 дорожки заменены на чистые реальные полевые записи природы с Wikimedia Commons (проверены на слух, `0%` музыки): `Wind in Swedish pine forest` -> `wind_trees_loop.m4a`, `Atmo – Waldatmo Vögel` -> `nature_spring_summer.mp3`, `20090610 0 ambience` (спокойный фрагмент без ворон) -> `nature_autumn.mp3`, смягчён пик порыва в `nature_winter.mp3`; пересобран `media/sfx/sfx-data.js` и обновлён `media/sfx/CREDITS.md`. |
+| `v88` | текущий релиз | **Полная пересборка аудио-библиотеки `media/sfx/` (прослушано ушами, `0%` музыки)**: сохранены только одобренные `type_click_1..3.m4a`, удалены неиспользуемые `step_gravel_1.m4a` и `firework_show_loop.m4a`, а все остальные **44 звука** (5 бесшовных циклов ветра и сезонной природы, 26 тактильных шагов по 7 поверхностям, 5 фоли, двигатель/клаксон Audi RS, 2 скрипа качелей, 4 салюта) заменены на совершенно новые проверенные на слух открыто-лицензированные записи (`CC0 1.0`, `Public Domain`, `CC BY 3.0`; `0` Gravity Sound); пересобран `media/sfx/sfx-data.js` (`22` ключа / `47` файлов), полностью переписан `media/sfx/CREDITS.md` с точными источниками и отметками прослушивания, обновлены все 11 ссылок `?v=88` в `index.html`. |
 
 ---
 
 ## 7. Что важно знать при старте работы в ChatGPT
 
-1. **Прогресс пользователя в браузере**: если локальный `localhost:8080` или GitHub Pages ещё отдаёт старый кэш, достаточно `Ctrl+F5` — актуальная сборка имеет `?v=87` на всех 10 CSS/JS ресурсах (+ `manifest.json?v=87`).
+1. **Прогресс пользователя в браузере**: если локальный `localhost:8080` или GitHub Pages ещё отдаёт старый кэш, достаточно `Ctrl+F5` — актуальная сборка имеет `?v=88` на всех 10 CSS/JS ресурсах (+ `manifest.json?v=88`).
 2. **Неиспользуемые исторические файлы**: `media/sprites/characters/*_64.png`, `*_slim_*.png`, `*_mcp.png` и ветка `drawMedvedevoWorld` (legacy-карта в `app.js:6932`) остались в коде для обратной совместимости; активный мир — `window.TrailWorld` (`trail.js`), активный масштаб персонажей — строго `32×32`.
 3. **Пайплайн добавления нового персонажа / босса / проп-спрайта**:
    - Генерировать лист на чистом `#FF00FF` строго в стиле `dasha_summer_32.png` / `npc_grandma_32.png` / `koroleva_boss_48.png`.
@@ -295,4 +296,4 @@ git push origin main
    - `node --check` 9/9 JS — **OK**
    - `tests/playtest_sprites.py`, `tests/playtest_map.py`, `tests/playtest_gift.py` — **100% PASS (`0` console/page/404 ошибок)**
    - Проверено вживую в **LibreWolf 159 (`RFP=true`, `110%`)**, Chrome `110%`, ПК `1920×1080` / `2560×1300`, iPhone Safari `844×285 (dpr=3)`, `667×270 (dpr=2)` и PWA `844×390 (dpr=3)`.
-   - Текущая сборка: `?v=87`.
+   - Текущая сборка: `?v=88`.

@@ -1399,19 +1399,35 @@ html.force-touch .emote-btn {
   color: #ffffff !important;
 }
 
-.heart-polaroid.is-dragging {
-  transition: none !important;
-  z-index: 30;
-  cursor: grabbing;
+.heart-card,
+.heart-polaroid {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
 }
 
-.heart-polaroid.is-pinned {
-  transition: transform 0.25s ease, opacity 0.45s ease !important;
-  z-index: 16;
+.heart-polaroid.is-dragging,
+.heart-card.is-dragging {
+  transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.15), box-shadow 0.16s ease !important;
+  z-index: 60 !important;
+  cursor: grabbing;
+  transform: translate(-50%, -50%) rotate(0deg) scale(1.38) !important;
+  box-shadow:
+    0 14px 32px rgba(255, 105, 150, 0.55),
+    0 0 18px rgba(255, 214, 153, 0.45),
+    0 6px 16px rgba(0, 0, 0, 0.72) !important;
+}
+
+.heart-polaroid.is-springing,
+.heart-card.is-springing {
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.42s ease !important;
+  z-index: 36;
 }
 
 .heart-stage.is-cycling .heart-polaroid {
-  transition: transform 0.25s ease, opacity 0.45s ease;
+  transition: opacity 0.45s ease, box-shadow 0.28s ease;
+  will-change: left, top, transform;
 }
 
 .letter-credits {
@@ -2395,17 +2411,21 @@ body.dialogue-open #gamepad-hint {
   position: absolute;
   width: var(--pol-w, 50px);
   padding: 3px 3px 9px;
-  background: #ffffff;
+  background: #fffdf9;
   border-radius: 1px;
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.65);
+  box-shadow:
+    0 5px 14px rgba(0, 0, 0, 0.65),
+    0 0 10px rgba(255, 148, 178, 0.18);
   transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(1);
   opacity: 1;
   transition:
-    left 0.88s cubic-bezier(0.22, 1, 0.36, 1),
-    top 0.88s cubic-bezier(0.22, 1, 0.36, 1),
+    left 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    top 0.85s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.55s ease,
-    transform 0.35s ease;
-  cursor: pointer;
+    transform 0.32s ease,
+    box-shadow 0.28s ease;
+  cursor: grab;
+  touch-action: none;
 }
 
 .heart-polaroid.is-entering {
@@ -2413,9 +2433,12 @@ body.dialogue-open #gamepad-hint {
   transform: translate(-50%, -50%) rotate(-28deg) scale(0.75);
 }
 
-.heart-polaroid:hover {
-  transform: translate(-50%, -50%) rotate(0deg) scale(1.22);
-  z-index: 20;
+.heart-polaroid:hover:not(.is-dragging) {
+  transform: translate(-50%, -50%) rotate(0deg) scale(1.24) !important;
+  box-shadow:
+    0 10px 24px rgba(255, 120, 162, 0.42),
+    0 5px 14px rgba(0, 0, 0, 0.7);
+  z-index: 24;
 }
 
 .heart-polaroid img {
@@ -2423,6 +2446,9 @@ body.dialogue-open #gamepad-hint {
   aspect-ratio: 1 / 1;
   object-fit: cover;
   display: block;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .finale-footer {

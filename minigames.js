@@ -72,7 +72,7 @@
     g.reps = Math.max(0, g.reps - 8);
     g.stumbleCd = 0.68;
     g.stumbleVisual = 0.36;
-    g.pace = 0.58;
+    g.pace = 0.54;
     g.lift = 0.20;
     g.flash = -1;
     g.lastFeedback = "СБИЛА ШАГ! -8М · НЕ СПЕШИ!";
@@ -102,23 +102,23 @@
       if (g.stumbleCd > 0) g.stumbleCd = Math.max(0, g.stumbleCd - dt);
       if (g.stumbleVisual > 0) g.stumbleVisual = Math.max(0, g.stumbleVisual - dt);
 
-      // Честная механика удержания темпа (2Б): плавный спад -0.56/сек -> оптимальный ритм ~3.3-3.8 нажатия/сек
-      g.pace = Math.max(0, g.pace - dt * 0.56);
-      if (g.pace > 0.82 && g.stumbleCd <= 0) {
+      // Мягкая контролируемая механика удержания темпа: прирост за нажатие снижен на ~42%, широкая зелёная зона
+      g.pace = Math.max(0, g.pace - dt * 0.44);
+      if (g.pace > 0.85 && g.stumbleCd <= 0) {
         triggerTreadmillStumble(g);
       }
 
       let speedMps = 0;
       if (g.stumbleVisual > 0) {
         speedMps = 0;
-      } else if (g.pace >= 0.48 && g.pace <= 0.68) {
-        speedMps = 24.0; // Золотой идеальный ритм (~4.5 сек на 100м)
-      } else if (g.pace >= 0.36 && g.pace <= 0.78) {
-        speedMps = 20.5; // Уверенный зелёный темп
-      } else if (g.pace > 0.78 && g.pace <= 0.82) {
-        speedMps = 13.0; // На грани срыва шага
+      } else if (g.pace >= 0.45 && g.pace <= 0.70) {
+        speedMps = 24.5; // Золотой идеальный ритм
+      } else if (g.pace >= 0.32 && g.pace <= 0.80) {
+        speedMps = 21.0; // Широкий комфортный зелёный темп
+      } else if (g.pace > 0.80 && g.pace <= 0.85) {
+        speedMps = 13.5; // На грани срыва шага
       } else if (g.pace >= 0.10) {
-        speedMps = g.pace * 4.2; // Сине-серая медленная зона: дистанция почти не растёт
+        speedMps = g.pace * 4.5; // Сине-серая медленная зона
       }
       g.reps = Math.min(g.goal, g.reps + speedMps * dt);
       g.lift = g.stumbleVisual > 0 ? 0.15 : Math.max(0.16, Math.min(1, g.pace * 1.18));
@@ -184,8 +184,9 @@
           colors: ["#ff4d4d"],
         };
       }
-      g.pace = Math.min(1, g.pace + (g.pace < 0.42 ? 0.22 : 0.17));
-      if (g.pace > 0.82) {
+      // Прирост каденса/пульса за нажатие E снижен на ~42% (+0.098..0.125 вместо +0.17..0.22)
+      g.pace = Math.min(1, g.pace + (g.pace < 0.34 ? 0.125 : 0.098));
+      if (g.pace > 0.85) {
         if (g.stumbleCd <= 0) {
           triggerTreadmillStumble(g);
         }
@@ -198,8 +199,8 @@
           colors: ["#ff4d4d", "#ffa8a8"],
         };
       }
-      const inGold = g.pace >= 0.48 && g.pace <= 0.68;
-      const inGreen = g.pace >= 0.36 && g.pace <= 0.78;
+      const inGold = g.pace >= 0.45 && g.pace <= 0.70;
+      const inGreen = g.pace >= 0.32 && g.pace <= 0.80;
       g.lift = Math.max(0.45, Math.min(1, g.pace * 1.2));
       g.flash = inGreen ? 1 : 0;
       if (inGold) {
@@ -208,7 +209,7 @@
       } else if (inGreen) {
         g.lastFeedback = g.reps >= 78 ? "ФИНИШНЫЙ РЫВОК!" : "ОТЛИЧНЫЙ ТЕМП!";
         g.feedbackTimer = 0.55;
-      } else if (g.pace > 0.78) {
+      } else if (g.pace > 0.80) {
         g.lastFeedback = "ОСТОРОЖНО, НЕ СПЕШИ!";
         g.feedbackTimer = 0.50;
       } else {
@@ -406,12 +407,12 @@
     }
 
     if (g.gameId === "treadmill") {
-      // Дуга удержания темпа: сине-серый старт (0..0.36), зелёно-золотой темп (0.36..0.78), красная зона переспама (>0.82)!
-      const dispPace = g.stumbleVisual > 0 ? 0.91 : g.pace;
-      const isDanger = dispPace > 0.82 || g.stumbleVisual > 0;
-      const isWarn = !isDanger && dispPace > 0.78;
-      const isGold = !isDanger && dispPace >= 0.48 && dispPace <= 0.68;
-      const isGreen = !isDanger && dispPace >= 0.36 && dispPace <= 0.78;
+      // Дуга удержания темпа: сине-серый старт (0..0.32), широкая зелёно-золотая зона (0.32..0.80), красная зона (>0.85)!
+      const dispPace = g.stumbleVisual > 0 ? 0.92 : g.pace;
+      const isDanger = dispPace > 0.85 || g.stumbleVisual > 0;
+      const isWarn = !isDanger && dispPace > 0.80;
+      const isGold = !isDanger && dispPace >= 0.45 && dispPace <= 0.70;
+      const isGreen = !isDanger && dispPace >= 0.32 && dispPace <= 0.80;
       const missFlash = g.flash < -0.15;
 
       drawStardewArc(ctx, {
@@ -420,16 +421,16 @@
         cursor: dispPace,
         t,
         ticks: [
-          { u: 0.36, col: "#69db7c" },
-          { u: 0.48, col: "#ffe875" },
-          { u: 0.68, col: "#ffe875" },
-          { u: 0.82, col: "#ff6b6b" },
+          { u: 0.32, col: "#69db7c" },
+          { u: 0.45, col: "#ffe875" },
+          { u: 0.70, col: "#ffe875" },
+          { u: 0.85, col: "#ff6b6b" },
         ],
         zoneColor(u) {
-          if (u > 0.82) return missFlash ? ["#ffc9c9", "#fa5252", "#a61e1e"] : ["#ff9aa2", "#e03131", "#961b1b"];
-          if (u > 0.78) return ["#ffd891", "#e88a25", "#9e5410"];
-          if (u >= 0.48 && u <= 0.68) return ["#fff8bd", "#f5c236", "#c48818"];
-          if (u >= 0.36) return ["#8cf7b4", "#32c26b", "#1e8546"];
+          if (u > 0.85) return missFlash ? ["#ffc9c9", "#fa5252", "#a61e1e"] : ["#ff9aa2", "#e03131", "#961b1b"];
+          if (u > 0.80) return ["#ffd891", "#e88a25", "#9e5410"];
+          if (u >= 0.45 && u <= 0.70) return ["#fff8bd", "#f5c236", "#c48818"];
+          if (u >= 0.32) return ["#8cf7b4", "#32c26b", "#1e8546"];
           return ["#6882a8", "#415370", "#2b384d"];
         },
         cursorStyle: isDanger
@@ -479,7 +480,7 @@
     }
     if (g.gameId === "treadmill") {
       const m = Math.min(g.goal, Math.floor(g.reps));
-      const hint = g.pace < 0.36 ? "УСКОРЬСЯ!" : (g.pace <= 0.78 ? "ДЕРЖИ РИТМ!" : "НЕ ПЕРЕЖМИ!");
+      const hint = g.pace < 0.32 ? "УСКОРЬСЯ!" : (g.pace <= 0.80 ? "ДЕРЖИ РИТМ!" : "НЕ ПЕРЕЖМИ!");
       return `БЕГ · ${m}/${g.goal} М (${hint})`;
     }
     return `${g.title} · ${g.reps}/${g.goal}`;

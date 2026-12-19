@@ -33,6 +33,36 @@
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
+  const ROOM_TARGET_ARROW_DOWN = [
+    "...OOOOOO...",
+    "...OHHHGO...",
+    "...OHGGGO...",
+    ".OOOHGGGOOO.",
+    "OHHHGGGGGHGO",
+    ".OGGGGGGGGO.",
+    "..OGGGGGGO..",
+    "...OGGGGO...",
+    "....OGGO....",
+    ".....OO.....",
+  ];
+
+  function drawRoomTargetDownArrow(ctx, cx, bottomY) {
+    const u = 2;
+    const gh = ROOM_TARGET_ARROW_DOWN.length;
+    const gw = ROOM_TARGET_ARROW_DOWN[0].length;
+    const ox = Math.round((cx - (gw * u) * 0.5) / u) * u;
+    const oy = Math.round((bottomY - gh * u) / u) * u;
+    for (let y = 0; y < gh; y++) {
+      const row = ROOM_TARGET_ARROW_DOWN[y];
+      for (let x = 0; x < gw; x++) {
+        const ch = row[x];
+        if (ch === ".") continue;
+        ctx.fillStyle = ch === "O" ? "#261a14" : (ch === "H" ? "#fff7c2" : "#ffe066");
+        ctx.fillRect(ox + x * u, oy + y * u, u, u);
+      }
+    }
+  }
+
   // Единая пиксельная SE-тень в интерьере через PixelSprites.drawUnifiedShadowWorld (0 px зазора!)
   function drawRoomShadow(ctx, cx, yBase, rx, ry, castY) {
     const S = window.PixelSprites;
@@ -1119,6 +1149,12 @@
         const alpha = 0.14 + 0.14 * Math.sin(t * 2.5 + m.phase);
         px(ctx, mx, my, m.r * 2, m.r * 2, `rgba(255, 246, 214, ${alpha.toFixed(2)})`);
       });
+
+      // Золотая прыгающая стрелка над выходом из «Астрона», как только пройдены все 5 тренажёров!
+      if (window.__gymAllDone && !window.__gymActive) {
+        const bob = Math.round(Math.sin(t * 5.6) * 4);
+        drawRoomTargetDownArrow(ctx, 112, 134 + bob);
+      }
     },
 
     drawMirrorPanel(ctx, x, y, w, h, t, player, drawMirrorScene, sweepOff) {
@@ -2227,71 +2263,122 @@
       }
 
       if (gameId === "bench") {
-        // 2. Жим лёжа на (1138, 528): атлетичный Миша (sc=2.4) жмёт штангу, Даша (sc=2.4) страхует за изголовьем!
+        // 2. Жим лёжа на (1138, 528): каноничный 16-bit Stardew Миша в летнем образе жмёт штангу, Даша страхует за изголовьем!
         const liftPx = Math.round(L * 16);
-
-        // Согнутые в коленях ноги Миши в светло-серых спортивках с упором в пол
-        px(ctx, 1142, 560, 15, 22, OUT_CHAR);
-        px(ctx, 1144, 562, 11, 18, "#ced3de");
-        px(ctx, 1145, 563, 4, 14, "#eaedf5");
-        px(ctx, 1152, 564, 3, 15, "#9ea6b8");
-        // Кроссовки на резиновом полу
-        px(ctx, 1138, 579, 18, 8, OUT_CHAR);
-        px(ctx, 1140, 581, 14, 3, "#222734");
-        px(ctx, 1140, 584, 14, 2, "#f2f5fa");
-        // Бёдра на скамье со шнурками спортивок
-        px(ctx, 1150, 555, 23, 17, OUT_CHAR);
-        px(ctx, 1152, 557, 19, 13, "#ced3de");
-        px(ctx, 1153, 558, 17, 4, "#eaedf5");
-        px(ctx, 1153, 567, 17, 3, "#9ea6b8");
-        px(ctx, 1169, 561, 3, 2, "#ffffff");
-
-        // Широкий накачанный торс Миши в чёрной облегающей футболке
-        px(ctx, 1171, 552, 36, 22, OUT_CHAR);
-        px(ctx, 1173, 554, 32, 18, "#1b1e2b");
-        // Рельеф грудных мышц и дельт
-        px(ctx, 1185, 555, 16, 6, "#2e344a");
-        px(ctx, 1185, 565, 16, 6, "#2a3044");
-        px(ctx, 1190, 556, 9, 3, "#414966");
-        px(ctx, 1175, 556, 10, 14, "#232738");
-
-        // Голова Миши с пышным каштановым wolf-cut
-        px(ctx, 1205, 559, 4, 8, "#f3c5a2");
-        px(ctx, 1208, 552, 18, 22, OUT_CHAR);
-        px(ctx, 1210, 554, 14, 18, "#342017");
-        px(ctx, 1214, 554, 10, 18, "#543727");
-        px(ctx, 1218, 556, 5, 14, "#78523c");
-        px(ctx, 1220, 559, 2, 8, "#9c6f54");
-        px(ctx, 1207, 555, 11, 14, OUT_CHAR);
-        px(ctx, 1208, 557, 9, 10, "#f3c5a2");
-        px(ctx, 1209, 557, 7, 3, "#fce1c9");
-        px(ctx, 1208, 565, 8, 2, "#dda37b");
-        px(ctx, 1211, 558, 3, 2, "#342017");
-        px(ctx, 1211, 564, 3, 2, "#342017");
-        px(ctx, 1212, 559, 2, 2, "#231a1f");
-        px(ctx, 1212, 563, 2, 2, "#231a1f");
-        px(ctx, 1209, 561, 2, 2, "#c47c6d");
-
-        // Тень от грифа на груди
-        px(ctx, 1193, 554, 5, 18, "rgba(14, 16, 26, 0.28)");
-
-        // Накачанные руки Миши (дельты + бицепс/трицепс + чёрный браслет на запястье)
         const barX = 1196;
-        const fistTopY = 548 - liftPx;
+        const fistTopY = 549 - liftPx;
         const fistBotY = 571 - liftPx;
-        drawTonedLimb(ctx, 1196, 556, barX + 1, fistTopY + 2, 2.8, 2.6, 2.0, -0.5, {
-          out: OUT_CHAR,
-          dark: "#dda37b",
-          base: "#f3c5a2",
-          hi: "#fce1c9",
+        const skinPal = {
+          out: "#19141a",
+          dark: "#dca07c",
+          base: "#f5c4a1",
+          hi: "#fce0c8",
+        };
+        const teeOut = "#14121b";
+        const teeBase = "#1d1f2a";
+        const teeHi = "#2c3040";
+
+        // А) Дальняя нога и кроссовок (чуть выше по глубине 3/4)
+        px(ctx, 1138, 574, 13, 6, "#171520");
+        px(ctx, 1139, 575, 11, 3, "#252433");
+        px(ctx, 1139, 578, 11, 2, "#dcd8e6");
+        drawTonedLimb(ctx, 1152, 557, 1145, 575, 2.5, 2.6, 1.9, -0.35, {
+          out: "#191825",
+          dark: "#4d4f5e",
+          base: "#6a6e7d",
+          hi: "#838899",
         });
-        drawTonedLimb(ctx, 1196, 569, barX + 1, fistBotY + 2, 2.8, 2.6, 2.0, 0.5, {
-          out: OUT_CHAR,
-          dark: "#dda37b",
-          base: "#f3c5a2",
-          hi: "#fce1c9",
-        });
-        px(ctx, barX - 1, fistBotY + 4, 4, 2, "#1c1f2b");
+
+        // Б) Дальняя рука Миши (сгибается в локте внизу и выпрямляется вверх за грифом)
+        const elbTopX = Math.round(1202 - L * 4);
+        const elbTopY = Math.round(547 - L * 8);
+        drawTonedLimb(ctx, 1196, 555, elbTopX, elbTopY, 2.2, 2.1, 1.9, -0.25, skinPal);
+        drawTonedLimb(ctx, elbTopX, elbTopY, barX + 1, fistTopY + 2, 1.9, 1.9, 1.6, -0.15, skinPal);
+        // Короткий рукав тёмно-угольной футболки на дальнем плече
+        px(ctx, 1192, 552, 7, 5, teeOut);
+        px(ctx, 1193, 553, 5, 3, teeBase);
+
+        // В) Ближний тёмный кроссовок с белой подошвой — плотно стоит на резиновом полу зала!
+        drawRoomShadow(ctx, 1144, 587, 10, 3);
+        px(ctx, 1136, 580, 15, 7, "#171520");
+        px(ctx, 1137, 581, 13, 4, "#242330");
+        px(ctx, 1140, 581, 6, 2, "#353447");
+        px(ctx, 1141, 582, 2, 1, "#d8d4e2");
+        px(ctx, 1137, 585, 13, 2, "#f0ecf6");
+
+        // Г) Серые спортивные штаны каноничного оттенка (#7c808f / #9aa0b2) со складками на колене и тёмным контуром
+        const sweatPal = {
+          out: "#191825",
+          dark: "#575566",
+          base: "#7c808f",
+          hi: "#9aa0b2",
+        };
+        // Голень от колена к кроссовку
+        drawTonedLimb(ctx, 1150, 559, 1144, 581, 2.8, 3.0, 2.1, -0.45, sweatPal);
+        // Бедро и таз на подушке скамьи
+        drawTonedLimb(ctx, 1173, 563, 1150, 559, 3.8, 3.6, 2.9, 0.35, sweatPal);
+        // Складка на сгибе колена + пояс со шнурком
+        px(ctx, 1149, 557, 4, 2, "#9aa0b2");
+        px(ctx, 1151, 560, 3, 2, "#575566");
+        px(ctx, 1171, 557, 4, 12, "#191825");
+        px(ctx, 1172, 558, 2, 10, "#575566");
+        px(ctx, 1170, 560, 3, 2, "#e8e4ee");
+
+        // Д) Округлый атлетичный торс в тёмно-угольной футболке (#1d1f2a / #2c3040, контур #14121b — без грубых коробок!)
+        px(ctx, 1173, 556, 30, 14, teeOut);
+        px(ctx, 1179, 555, 23, 16, teeOut);
+        px(ctx, 1185, 554, 16, 18, teeOut);
+        px(ctx, 1174, 557, 28, 12, teeBase);
+        px(ctx, 1180, 556, 21, 14, teeBase);
+        px(ctx, 1186, 555, 14, 16, teeBase);
+        // Объём грудных мышц и мягкие складки футболки
+        px(ctx, 1187, 556, 11, 5, teeHi);
+        px(ctx, 1187, 564, 11, 5, "#252938");
+        px(ctx, 1190, 557, 6, 2, "#393f54");
+        px(ctx, 1177, 559, 6, 2, teeHi);
+        px(ctx, 1181, 565, 5, 2, "#161822");
+
+        // Е) Округлая Stardew-голова Миши и пышный текстурный каштановый wolf-cut (#3d2418 / #593724 / #7d5139)
+        // Шея
+        px(ctx, 1202, 559, 5, 8, "#19141a");
+        px(ctx, 1203, 560, 4, 6, "#dca07c");
+        px(ctx, 1203, 561, 3, 3, "#f5c4a1");
+        // Задняя и верхняя шапка пышного wolf-cut со рваными прядями (не квадрат!)
+        px(ctx, 1209, 553, 11, 20, "#19141a");
+        px(ctx, 1207, 554, 15, 18, "#19141a");
+        px(ctx, 1212, 552, 7, 2, "#19141a");
+        px(ctx, 1212, 572, 6, 2, "#19141a");
+        px(ctx, 1209, 554, 12, 18, "#3d2418");
+        px(ctx, 1213, 553, 6, 19, "#3d2418");
+        px(ctx, 1213, 555, 7, 15, "#593724");
+        px(ctx, 1216, 556, 4, 4, "#7d5139");
+        px(ctx, 1215, 562, 5, 3, "#7d5139");
+        px(ctx, 1216, 567, 3, 3, "#7d5139");
+        // Тёплое округлое лицо Миши в профиль/три-четверти вверх
+        px(ctx, 1205, 556, 10, 14, "#19141a");
+        px(ctx, 1206, 555, 8, 16, "#19141a");
+        px(ctx, 1206, 557, 8, 12, "#f5c4a1");
+        px(ctx, 1207, 556, 6, 14, "#f5c4a1");
+        px(ctx, 1208, 557, 5, 4, "#fce0c8"); // светлый лоб и переносица
+        px(ctx, 1206, 566, 6, 3, "#dca07c"); // мягкая тень челюсти
+        // Пряди чёлки wolf-cut на висках и лбу
+        px(ctx, 1211, 555, 5, 3, "#3d2418");
+        px(ctx, 1212, 556, 4, 2, "#593724");
+        px(ctx, 1211, 568, 5, 3, "#3d2418");
+        px(ctx, 1213, 559, 3, 8, "#593724");
+        px(ctx, 1214, 561, 2, 4, "#7d5139");
+        // Тёмно-карие глаза, брови, румянец и сосредоточенная улыбка
+        px(ctx, 1210, 558, 2, 2, "#2b1810");
+        px(ctx, 1210, 565, 2, 2, "#2b1810");
+        px(ctx, 1212, 558, 1, 2, "#593724");
+        px(ctx, 1212, 565, 1, 2, "#593724");
+        px(ctx, 1208, 558, 2, 2, "#e8877e");
+        px(ctx, 1208, 566, 2, 2, "#e8877e");
+        px(ctx, 1207, 561, 2, 3, "#b56558");
+        px(ctx, 1208, 562, 1, 2, "#fce0c8");
+
+        // Мягкая тень от грифа на груди
+        px(ctx, 1193, 555, 4, 16, "rgba(14, 16, 26, 0.24)");
 
         // Хромированный олимпийский гриф с объёмными красными и синими блинами
         const barTopY = 524 - liftPx;
@@ -2311,8 +2398,18 @@
         px(ctx, barX - 5, barTopY + 58, 14, 4, PLATE_BLUE.out);
         px(ctx, barX - 4, barTopY + 59, 12, 2, PLATE_BLUE.base);
 
-        drawHand(barX, fistTopY, "#f3c5a2", false);
-        drawHand(barX, fistBotY, "#f3c5a2", false);
+        // Ж) Ближняя пропорциональная рука Миши + короткий рукав футболки и кисти на грифе!
+        px(ctx, 1191, 567, 8, 6, teeOut);
+        px(ctx, 1192, 568, 6, 4, teeBase);
+        px(ctx, 1193, 568, 4, 2, teeHi);
+        const elbBotX = Math.round(1203 - L * 5);
+        const elbBotY = Math.round(578 - L * 7);
+        drawTonedLimb(ctx, 1196, 570, elbBotX, elbBotY, 2.3, 2.2, 2.0, 0.3, skinPal);
+        drawTonedLimb(ctx, elbBotX, elbBotY, barX + 1, fistBotY + 2, 2.0, 1.9, 1.7, 0.15, skinPal);
+        px(ctx, barX - 1, fistBotY + 4, 4, 2, "#1c1f2b");
+
+        drawHand(barX, fistTopY, "#f5c4a1", false);
+        drawHand(barX, fistBotY, "#f5c4a1", false);
 
         // Даша стоит за изголовьем скамьи (строго sc=2.4!) и страхует
         drawRoomShadow(ctx, 1246, 568, 12, 4);
@@ -2353,20 +2450,25 @@
       }
 
       if (gameId === "kettlebell") {
-        // 4. Махи лаймово-зелёной гирей у зеркала (sc=2.4): Миша делает мощный мах, Даша болеет рядом
+        // 4. Махи лаймово-зелёной гирей у зеркала (sc=2.4): строго 2 руки Миши (maskArms: "both" скрывает опущенные по бокам руки!), Даша болеет рядом
         const dip = Math.round((1 - L) * 3);
         drawRoomShadow(ctx, 686, 230, 12, 4);
-        S.drawCharacter(ctx, "misha", Math.round(686 - 8 * sc), Math.round(228 - 23 * sc) + dip, sc, 0, false, false, "down");
+        S.drawCharacter(ctx, "misha", Math.round(686 - 8 * sc), Math.round(228 - 23 * sc) + dip, sc, 0, false, false, "down", { t, maskArms: "both" });
 
         const kbX = 686;
         const kbY = Math.round(214 - L * 22);
-        drawTonedLimb(ctx, 676, 200 + dip, kbX - 4, kbY - 4, 2.2, 2.0, 1.6, 0.3, {
+        // Короткие рукава чёрной футболки на плечах Миши -> 2 пропорциональные руки к дужке гири
+        px(ctx, 673, 198 + dip, 6, 5, "#161419");
+        px(ctx, 674, 199 + dip, 4, 3, "#222125");
+        px(ctx, 693, 198 + dip, 6, 5, "#161419");
+        px(ctx, 694, 199 + dip, 4, 3, "#222125");
+        drawTonedLimb(ctx, 676, 201 + dip, kbX - 4, kbY - 4, 2.2, 2.0, 1.6, 0.3, {
           out: OUT_CHAR,
           dark: "#dda37b",
           base: "#f3c5a2",
           hi: "#fce1c9",
         });
-        drawTonedLimb(ctx, 696, 200 + dip, kbX + 4, kbY - 4, 2.2, 2.0, 1.6, -0.3, {
+        drawTonedLimb(ctx, 696, 201 + dip, kbX + 4, kbY - 4, 2.2, 2.0, 1.6, -0.3, {
           out: OUT_CHAR,
           dark: "#dda37b",
           base: "#f3c5a2",
@@ -2785,6 +2887,11 @@
       px(ctx, -260, -260, this.w + 520, this.h + 520, this.bgColor);
       ctx.drawImage(schoolStaticCanvas, 0, 0);
 
+      // Комичный победный трофей на паркете класса (брызги + пиксельная кучка с мушками) остаётся до выхода из гимназии!
+      if (!window.__schoolQuest && window.__schoolPoopTrophy && window.PixelSprites && window.PixelSprites.drawSchoolVictoryTrophy) {
+        window.PixelSprites.drawSchoolVictoryTrophy(ctx, window.__schoolPoopTrophy, t);
+      }
+
       // Круглые школьные часы в дубовом корпусе справа от доски
       pixelDisc(ctx, 782, 62, 13, 13, "#3d2415", 1);
       pixelDisc(ctx, 782, 62, 11, 11, "#9c663b", 1);
@@ -2935,13 +3042,17 @@
     },
 
     drawOverlay(ctx, t) {
-      // Королёва стоит у доски в классе до боя (unit=2, 1:1 с персонажами) и сидит побеждённой после сдачи на «5 автоматом»!
-      if (!window.__schoolQuest && window.PixelSprites && window.PixelSprites.drawKorolevaBoss) {
+      // Королёва стоит у доски в классе до боя (а если сбежала после комичного поражения с кучкой — на её месте остаётся только победный трофей!)
+      if (!window.__schoolQuest && !window.__schoolPoopTrophy && window.PixelSprites && window.PixelSprites.drawKorolevaBoss) {
         window.PixelSprites.drawKorolevaBoss(ctx, 640, 206, 2, {
           state: window.__korolevaDefeated ? "defeated" : "idle",
           t,
           phase2: false,
         });
+      }
+      if (!window.__schoolQuest && window.__korolevaDefeated) {
+        const bob = Math.round(Math.sin(t * 5.4) * 4);
+        drawRoomTargetDownArrow(ctx, 170, 476 + bob);
       }
 
       // Ступенчатые пиксельные солнечные лучи из окон кабинета + золотые пылинки (БЕЗ векторных полигонов!)
@@ -3408,13 +3519,13 @@
       },
       {
         id: "dasha_door",
-        kind: "calendar",
+        kind: "podiezd_enter",
         shortLabel: "ПОДЪЕЗД №2",
         x: 463,
         y: 228,
         radius: 64,
-        badge: "ПОДЪЕЗД ДАШИ • №2",
-        title: "Зайти с Дашей в подъезд №2 на минутку",
+        badge: "ПОДЪЕЗД №2 • ул. Мира, 18",
+        title: "Зайти в подъезд №2",
         actionText: "В ПОДЪЕЗД",
       },
       {
@@ -3520,10 +3631,10 @@
         }
       }
 
-      // Гопники уже стоят во дворе на своих позициях (без триггера-спавна!)
+      // Гопники стоят во дворе только на зимнем Шаге 7 (на осеннем Шаге 6а двор тихий и мирный!)
       const G = window.PixelSprites;
       const yq = window.__yardQuest;
-      if (!window.__yardGopniksDefeated && G && G.drawGopnik) {
+      if (!window.__yardGopniksDefeated && !window.__yardPeacefulAutumn && G && G.drawGopnik) {
         if (!yq) {
           G.drawGopnik(ctx, 350, 340, 2.1, { t, variant: "skinny", state: "squat", facingLeft: false });
           G.drawGopnik(ctx, 540, 310, 2.1, { t, variant: "adidas", state: "squat", facingLeft: false });
@@ -3533,6 +3644,489 @@
           G.drawGopnik(ctx, 262, 300, 2.1, { t, variant: "adidas", state: "squat", facingLeft: false });
           G.drawGopnik(ctx, 650, 252, 2.4, { t, variant: "boss_gopnik", state: "squat", facingLeft: true });
           G.drawGopnik(ctx, 840, 330, 2.1, { t, variant: "adidas", state: "squat", facingLeft: true });
+        }
+      }
+
+      if (!yq && window.__yardArrowTarget === "podiezd") {
+        const bob = Math.round(Math.sin(t * 5.6) * 4);
+        drawRoomTargetDownArrow(ctx, 463, 198 + bob);
+      } else if (!yq && window.__yardArrowTarget === "exit") {
+        const bob = Math.round(Math.sin(t * 5.6) * 4);
+        drawRoomTargetDownArrow(ctx, 540, 542 + bob);
+      }
+    },
+  };
+
+  /* ==================== ИНТЕРЬЕР 3Б: ПОДЪЕЗД №2 (ул. Мира, 18) ====================
+     Настоящий тёплый российский подъезд: жёлтая штукатурка (#ebd080), жёлто-охристая
+     масляная панель (#c9a84c / #b6943c) с тёмно-охристой полосой (#8b6f2a), плитка
+     терраццо с крошкой (#b9b6ac / #9c988e / #d0cdc3), лестница вниз слева, лестница
+     вверх справа к квартире Даши и уютный уголок у высокого окна между лестницами!
+     ========================================================================== */
+  let podiezdStaticCanvas = null;
+
+  function drawTerrazzoZone(ctx, x0, y0, w, h, shadeShift) {
+    const ts = 24;
+    const cA = shadeShift ? "#c3c0b6" : "#b9b6ac";
+    const cB = shadeShift ? "#b5b2a8" : "#aca99f";
+    const grout = "#87837a";
+    px(ctx, x0, y0, w, h, cA);
+    for (let ty = y0; ty < y0 + h; ty += ts) {
+      const rh = Math.min(ts, y0 + h - ty);
+      for (let tx = x0; tx < x0 + w; tx += ts) {
+        const rw = Math.min(ts, x0 + w - tx);
+        const checker = (((tx - x0) / ts + (ty - y0) / ts) | 0) % 2 === 1;
+        px(ctx, tx, ty, rw, rh, checker ? cB : cA);
+        px(ctx, tx, ty, rw, 2, grout);
+        px(ctx, tx, ty, 2, rh, grout);
+        if (rw > 6 && rh > 6) {
+          px(ctx, tx + 2, ty + 2, rw - 4, 2, "#cac7bd");
+        }
+        // Детерминированная мраморная крошка советского терраццо (0 мерцания!)
+        for (let k = 0; k < 5; k++) {
+          const hx = tx + 4 + Math.floor(hash2d(tx + k * 13, ty + 7) * Math.max(2, rw - 8));
+          const hy = ty + 4 + Math.floor(hash2d(tx + 19, ty + k * 17) * Math.max(2, rh - 8));
+          const chipCol = k % 3 === 0 ? "#d0cdc3" : (k % 2 === 0 ? "#9c988e" : "#dedbd2");
+          px(ctx, Math.round(hx / 2) * 2, Math.round(hy / 2) * 2, 2, 2, chipCol);
+        }
+      }
+    }
+  }
+
+  function buildPodiezdStaticLayer(room) {
+    const c = document.createElement("canvas");
+    c.width = room.w;
+    c.height = room.h;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+
+    // Тёмный архитектурный фон разреза стен подъезда
+    px(ctx, 0, 0, room.w, room.h, "#1a1718");
+
+    // 1. Полы терраццо: основная площадка (x: 36..688, y: 138..446) + верхняя площадка у квартиры Даши (x: 556..884, y: 138..228)
+    drawTerrazzoZone(ctx, 36, 138, 652, 308, false);
+    drawTerrazzoZone(ctx, 556, 138, 328, 90, true);
+
+    // Архитектурный срез под приподнятой правой площадкой (x: 690..884, y: 228..446)
+    px(ctx, 688, 226, 198, 222, "#241f1e");
+    px(ctx, 690, 228, 194, 18, "#7d6834");
+    px(ctx, 690, 228, 194, 4, "#a68b46");
+    px(ctx, 690, 244, 194, 4, "#4a3c1c");
+
+    // 2. Главная северная стена подъезда: тёплая жёлтая штукатурка (#ebd080) + охристая масляная панель (#c9a84c / #b6943c) + кант (#8b6f2a)!
+    // Потолочный карниз
+    px(ctx, 36, 0, room.w - 72, 18, "#332a20");
+    px(ctx, 36, 14, room.w - 72, 4, "#5c4c38");
+    // Верхняя половина стены — тёплая жёлтая побелка/штукатурка
+    px(ctx, 36, 18, room.w - 72, 60, "#ebd080");
+    px(ctx, 36, 18, room.w - 72, 4, "#f5df98");
+    for (let wx = 48; wx < room.w - 48; wx += 32) {
+      px(ctx, wx, 24, 2, 50, "rgba(182, 148, 60, 0.16)");
+      if (wx % 64 === 16) {
+        px(ctx, wx + 8, 34, 4, 2, "#f7e5a6");
+      }
+    }
+    // Чёткая тёмно-охристая масляная полоса-кант (#8b6f2a)
+    px(ctx, 36, 78, room.w - 72, 6, "#8b6f2a");
+    px(ctx, 36, 82, room.w - 72, 2, "#69521c");
+    // Нижняя половина стены — классическая глянцевая жёлто-охристая масляная краска подъезда (#c9a84c / #b6943c)
+    px(ctx, 36, 84, room.w - 72, 48, "#c9a84c");
+    px(ctx, 36, 106, room.w - 72, 26, "#b6943c");
+    for (let sx = 52; sx < room.w - 56; sx += 44) {
+      px(ctx, sx, 86, 14, 2, "#dec068");
+      px(ctx, sx + 4, 90, 8, 2, "#d6b65c");
+    }
+    // Бетонный плинтус и мягкая SE-тень вдоль стены
+    px(ctx, 36, 132, room.w - 72, 6, "#6b5726");
+    px(ctx, 36, 138, room.w - 72, 6, "rgba(24, 22, 34, 0.22)");
+    px(ctx, 36, 144, room.w - 72, 4, "rgba(24, 22, 34, 0.09)");
+
+    // Вертикальный пилястр-угол между нишей окна и повышенной площадкой верхнего этажа (x = 548..558)
+    px(ctx, 548, 18, 10, 120, "#d4b663");
+    px(ctx, 548, 78, 10, 6, "#785e21");
+    px(ctx, 548, 84, 10, 48, "#a68532");
+    px(ctx, 556, 18, 2, 120, "#6e5822");
+
+    // Боковые стены подъезда в цвет жёлто-охристой панели
+    px(ctx, 28, 18, 8, 430, "#8b6f2a");
+    px(ctx, 32, 18, 4, 430, "#c9a84c");
+    px(ctx, 884, 18, 8, 212, "#8b6f2a");
+    px(ctx, 884, 18, 4, 212, "#c9a84c");
+
+    // 3. СОВЕТСКИЕ МЕТАЛЛИЧЕСКИЕ ПОЧТОВЫЕ ЯЩИКИ СЛЕВА (x: 68..178, y: 40..108)
+    px(ctx, 72, 44, 108, 66, "rgba(24, 22, 34, 0.24)");
+    px(ctx, 68, 40, 108, 66, "#253042");
+    px(ctx, 70, 42, 104, 62, "#4c6687");
+    px(ctx, 70, 42, 104, 3, "#7ea0c7");
+    for (let col = 0; col < 4; col++) {
+      const bx = 74 + col * 25;
+      for (let row = 0; row < 3; row++) {
+        const by = 47 + row * 18;
+        px(ctx, bx, by, 21, 15, "#2b394f");
+        px(ctx, bx + 1, by + 1, 19, 13, "#5a789e");
+        px(ctx, bx + 2, by + 2, 17, 2, "#8ab0db");
+        px(ctx, bx + 4, by + 6, 11, 2, "#1e2736"); // щель для писем
+        px(ctx, bx + 16, by + 9, 2, 3, "#dfe8f5"); // замочек
+      }
+    }
+    // Зелёный электрощиток рядом с почтовыми ящиками (x: 198..232, y: 50..102)
+    px(ctx, 200, 52, 34, 52, "rgba(24, 22, 34, 0.22)");
+    px(ctx, 198, 50, 34, 52, "#2c3630");
+    px(ctx, 200, 52, 30, 48, "#6a7d6f");
+    px(ctx, 202, 54, 26, 2, "#92a898");
+    px(ctx, 224, 74, 3, 6, "#232a26");
+    px(ctx, 211, 64, 8, 8, "#e8c547");
+    px(ctx, 214, 66, 2, 4, "#241d12");
+
+    // 4. ВЫСОКОЕ ЯРКОЕ ОКНО В УГЛУ МЕЖДУ ДВУМЯ ЛЕСТНИЦАМИ (x: 428..510, y: 24..106)!
+    // Ниша окна и белая деревянная рама
+    px(ctx, 426, 22, 86, 86, "#786026");
+    px(ctx, 428, 24, 82, 82, "#ebe6d8");
+    px(ctx, 430, 26, 78, 78, "#f7f5ee");
+    // Глубокое зимнее вечернее небо Медведево за заснеженным стеклом (2x2 секции)
+    const panes = [
+      [434, 30, 33, 28],
+      [471, 30, 33, 28],
+      [434, 62, 33, 36],
+      [471, 62, 33, 36],
+    ];
+    panes.forEach(([px0, py0, pw, ph], idx) => {
+      px(ctx, px0 - 1, py0 - 1, pw + 2, ph + 2, "#b8b2a2");
+      px(ctx, px0, py0, pw, ph, "#182b52");
+      px(ctx, px0, py0 + Math.floor(ph * 0.45), pw, Math.ceil(ph * 0.55), "#243f73");
+      // Далёкие тёплые огоньки соседнего дома и силуэт крыши в нижних створках
+      if (idx >= 2) {
+        px(ctx, px0, py0 + 18, pw, ph - 18, "#16233d");
+        px(ctx, px0 + 6, py0 + 22, 4, 4, "#ffd97d");
+        px(ctx, px0 + 14, py0 + 22, 4, 4, "#ffb85c");
+        px(ctx, px0 + 23, py0 + 27, 4, 4, "#ffe6a3");
+      }
+      // Морозные узоры инея и снежок в уголках рам
+      px(ctx, px0, py0 + ph - 4, pw, 4, "#d9ecff");
+      px(ctx, px0, py0 + ph - 2, pw, 2, "#f5faff");
+      px(ctx, px0, py0, 6, 2, "rgba(220, 240, 255, 0.55)");
+      px(ctx, px0, py0 + 2, 3, 2, "rgba(220, 240, 255, 0.45)");
+      px(ctx, px0 + 4, py0 + 6, 10, 2, "rgba(215, 238, 255, 0.22)");
+    });
+    // Шпингалеты на белой раме
+    px(ctx, 468, 44, 2, 6, "#8e96a6");
+    px(ctx, 468, 76, 2, 6, "#8e96a6");
+
+    // Белый крашеный подоконник с тенью
+    px(ctx, 422, 108, 94, 6, "rgba(38, 30, 16, 0.28)");
+    px(ctx, 420, 103, 98, 7, "#9e988a");
+    px(ctx, 422, 103, 94, 4, "#ffffff");
+    px(ctx, 422, 107, 94, 2, "#dcd7ca");
+
+    // Чугунная гармошка-батарея под подоконником в тёплой охре (#d8be72 / #a38436) + стояк отопления!
+    px(ctx, 522, 18, 4, 118, "#9c7e32");
+    px(ctx, 522, 18, 2, 118, "#dec376");
+    px(ctx, 502, 118, 22, 3, "#8b6f2a");
+    px(ctx, 502, 130, 22, 3, "#8b6f2a");
+    px(ctx, 434, 113, 70, 22, "#594518");
+    for (let rx = 436; rx <= 498; rx += 8) {
+      px(ctx, rx, 113, 6, 21, "#826624");
+      px(ctx, rx + 1, 114, 4, 19, "#d4b55e");
+      px(ctx, rx + 1, 114, 2, 18, "#edd282");
+    }
+
+    // Тёплый жёлтый подъездный плафон-светильник на стене у окна (x: 398, y: 44)
+    px(ctx, 394, 40, 16, 22, "#3a3226");
+    px(ctx, 396, 42, 12, 18, "#ffcf59");
+    px(ctx, 398, 44, 8, 14, "#fff4b8");
+    px(ctx, 400, 47, 4, 8, "#ffffff");
+    // Второй плафон над площадкой квартиры Даши (x: 722, y: 40)
+    px(ctx, 718, 38, 16, 20, "#3a3226");
+    px(ctx, 720, 40, 12, 16, "#ffcf59");
+    px(ctx, 722, 42, 8, 12, "#fff4b8");
+
+    // 5. ЛЕВАЯ/ЦЕНТРАЛЬНО-ЛЕВАЯ ЛЕСТНИЦА ВНИЗ (x: 246..390, y: 204..342)
+    // Проём марша со ступенями из серого бетона, уходящими вниз в полутень первого этажа!
+    drawRoomShadow(ctx, 318, 343, 74, 6);
+    px(ctx, 246, 204, 144, 138, "#252429");
+    const downSteps = 9;
+    const stepHDown = 14;
+    for (let s = 0; s < downSteps; s++) {
+      const sy = 210 + s * stepHDown;
+      // Верхние ступени у y=210 ближе к площадке (светлее), нижние глубже вниз (темнее)!
+      const shade = Math.max(0, 1 - s * 0.105);
+      const rC = Math.round(178 * shade);
+      const gC = Math.round(175 * shade);
+      const bC = Math.round(166 * shade);
+      const stepFill = `rgb(${rC}, ${gC}, ${bC})`;
+      const nosing = `rgb(${Math.min(220, rC + 26)}, ${Math.min(216, gC + 25)}, ${Math.min(206, bC + 24)})`;
+      const riser = `rgb(${Math.max(28, rC - 42)}, ${Math.max(28, gC - 42)}, ${Math.max(30, bC - 38)})`;
+      px(ctx, 256, sy, 124, stepHDown - 3, stepFill);
+      px(ctx, 256, sy, 124, 2, nosing);
+      px(ctx, 256, sy + stepHDown - 3, 124, 3, riser);
+    }
+
+    // 6. ПРАВАЯ/ЦЕНТРАЛЬНО-ПРАВАЯ ЛЕСТНИЦА ВВЕРХ (x: 552..690, y: 222..376), ведущая к квартире Даши!
+    px(ctx, 552, 222, 138, 156, "#323036");
+    const upSteps = 10;
+    const stepHUp = 15;
+    for (let s = 0; s < upSteps; s++) {
+      // Ступени поднимаются снизу (y=362) наверх к площадке квартиры Даши (y=226)!
+      const sy = 362 - s * stepHUp;
+      const liftShade = 0.78 + s * 0.025;
+      const rC = Math.min(208, Math.round(176 * liftShade));
+      const gC = Math.min(204, Math.round(173 * liftShade));
+      const bC = Math.min(195, Math.round(164 * liftShade));
+      px(ctx, 560, sy, 126, 11, `rgb(${rC}, ${gC}, ${bC})`);
+      px(ctx, 560, sy, 126, 2, "#dad7cd"); // светлая кромка ступени
+      px(ctx, 560, sy + 11, 126, 4, "#6e6b64"); // подступенок
+      // Мягкая тень от левых перил на ступенях
+      px(ctx, 560, sy, 8, 15, "rgba(24, 22, 34, 0.18)");
+    }
+
+    // 7. ДВЕРИ КВАРТИР НА ВЕРХНЕЙ ПЛОЩАДКЕ (соседская кв. 23 и КВАРТИРА ДАШИ кв. 24!)
+    // Соседская дверь (x: 616..670, y: 44..138)
+    px(ctx, 614, 42, 58, 96, "#2b1d16");
+    px(ctx, 618, 46, 50, 92, "#543829");
+    px(ctx, 622, 52, 42, 80, "#694634");
+    px(ctx, 624, 54, 38, 2, "#875c46");
+    px(ctx, 642, 74, 4, 4, "#1e1a18"); // глазок
+    px(ctx, 656, 92, 6, 3, "#c9b37e"); // ручка
+
+    // ДВЕРЬ КВАРТИРЫ ДАШИ (x: 762..826, y: 38..138) — уютная бордово-шоколадная филёнчатая дверь с тёплым светом из-под порога!
+    px(ctx, 758, 36, 72, 102, "#29151c");
+    px(ctx, 762, 40, 64, 98, "#4d222c");
+    px(ctx, 766, 44, 56, 94, "#6e303d");
+    px(ctx, 768, 46, 52, 3, "#964656");
+    // Верхняя и нижняя филёнки двери Даши
+    px(ctx, 772, 52, 44, 34, "#4a1e28");
+    px(ctx, 774, 54, 40, 30, "#7d3847");
+    px(ctx, 776, 56, 36, 2, "#a35062");
+    px(ctx, 772, 94, 44, 34, "#4a1e28");
+    px(ctx, 774, 96, 40, 30, "#7d3847");
+    // Латунный глазок, дверная ручка и замочная скважина
+    px(ctx, 792, 70, 4, 4, "#f2c94c");
+    px(ctx, 793, 71, 2, 2, "#1c1820");
+    px(ctx, 772, 90, 9, 4, "#f2c94c");
+    px(ctx, 773, 95, 3, 4, "#d4a72c");
+    // Кнопка звонка справа от двери Даши
+    px(ctx, 834, 82, 8, 12, "#3a2e22");
+    px(ctx, 836, 84, 4, 8, "#f5efe0");
+    px(ctx, 837, 87, 2, 2, "#e04f5f");
+    // Тёплая полоска домашнего света из-под двери квартиры Даши и придверный коврик!
+    px(ctx, 766, 136, 56, 3, "#ffe494");
+    px(ctx, 764, 139, 60, 4, "rgba(255, 220, 128, 0.35)");
+    px(ctx, 768, 143, 52, 18, "#2e1c20");
+    px(ctx, 770, 145, 48, 14, "#8c4652");
+    px(ctx, 774, 147, 40, 10, "#ad5a68");
+
+    // 8. ВХОДНАЯ ДВЕРЬ ПОДЪЕЗДА №2 ВНИЗУ СЛЕВА («Выход во двор», x: 162..262, y: 438..466)
+    // Резиновый коврик у входа со двора
+    px(ctx, 174, 418, 76, 22, "#1c1e26");
+    px(ctx, 176, 420, 72, 18, "#343947");
+    for (let gx = 180; gx < 244; gx += 8) {
+      px(ctx, gx, 423, 4, 12, "#232733");
+    }
+    // Массивный металлический порог и приоткрытый тамбур со светом снежного двора
+    px(ctx, 152, 444, 120, 16, "#252c3b");
+    px(ctx, 160, 446, 104, 10, "#465570");
+    px(ctx, 166, 448, 92, 4, "#cfe4ff");
+
+    return c;
+  }
+
+  function drawStairRailing(ctx, x0, y0, x1, y1, horizontal) {
+    const OUT = "#181a22";
+    const IRON = "#2f3545";
+    const IRON_HI = "#525c75";
+    const WOOD_OUT = "#381f12";
+    const WOOD = "#824c29";
+    const WOOD_HI = "#ad6b3e";
+    if (horizontal) {
+      const w = x1 - x0;
+      drawRoomShadow(ctx, Math.round((x0 + x1) * 0.5), y0 + 18, Math.round(w * 0.48), 3);
+      for (let bx = x0 + 4; bx <= x1 - 6; bx += 12) {
+        px(ctx, bx, y0 - 12, 4, 30, OUT);
+        px(ctx, bx + 1, y0 - 11, 2, 28, IRON);
+      }
+      px(ctx, x0, y0 + 14, w, 4, OUT);
+      px(ctx, x0 + 1, y0 + 15, w - 2, 2, IRON_HI);
+      // Деревянный поручень сверху
+      px(ctx, x0 - 2, y0 - 16, w + 4, 7, WOOD_OUT);
+      px(ctx, x0, y0 - 15, w, 5, WOOD);
+      px(ctx, x0 + 1, y0 - 15, w - 2, 2, WOOD_HI);
+    } else {
+      const h = y1 - y0;
+      for (let by = y0 + 6; by <= y1 - 6; by += 14) {
+        px(ctx, x0 + 2, by, 6, 12, OUT);
+        px(ctx, x0 + 3, by + 1, 4, 10, IRON);
+        px(ctx, x0 + 4, by + 1, 2, 10, IRON_HI);
+      }
+      // Наклонный/продольный деревянный поручень
+      px(ctx, x0, y0 - 6, 10, h + 8, WOOD_OUT);
+      px(ctx, x0 + 2, y0 - 4, 6, h + 4, WOOD);
+      px(ctx, x0 + 3, y0 - 4, 2, h + 4, WOOD_HI);
+    }
+  }
+
+  const PODIEZD_ROOM = {
+    id: "podiezd",
+    title: "ПОДЪЕЗД №2 • ул. Мира, 18",
+    w: 920,
+    h: 480,
+    spawnX: 212,
+    spawnY: 410,
+    floorColor: "#b9b6ac",
+    bgColor: "#1a1718",
+    labels: [
+      { x: 122, y: 28, text: "ПОДЪЕЗД №2 • ул. Мира, 18", color: "#fff6d6", size: 12, bg: "rgba(38, 30, 18, 0.90)", border: "#e3bd59" },
+      { x: 318, y: 200, text: "ЛЕСТНИЦА ВНИЗ", color: "#e6e2d8", size: 12, outline: "#1c1a20" },
+      { x: 622, y: 392, text: "ЛЕСТНИЦА ВВЕРХ", color: "#ffe89e", size: 12, outline: "#1c1a20" },
+      { x: 643, y: 66, text: "23", color: "#f5e6c8", size: 12, outline: "#261710" },
+      { x: 794, y: 62, text: "24", color: "#ffe699", size: 12, outline: "#29121a" },
+      { x: 212, y: 462, text: "ВЫХОД ВО ДВОР", color: "#ffe07d", size: 12, bg: "rgba(24, 20, 34, 0.94)", border: "#ffe07d" },
+    ],
+
+    colliders: [
+      { x: 0, y: 0, w: 920, h: 138 },
+      { x: 0, y: 0, w: 36, h: 480 },
+      { x: 884, y: 0, w: 36, h: 480 },
+      { x: 0, y: 446, w: 152, h: 34 },
+      { x: 272, y: 446, w: 648, h: 34 },
+      // Проём и кованые перила лестницы ВНИЗ (свободный обход слева, снизу и сверху в уголок у окна!)
+      { x: 246, y: 204, w: 144, h: 138 },
+      // Левая балюстрада лестницы ВВЕРХ и верхней площадки (отделяет нижний уголок у окна x=390..546 от верхнего этажа!)
+      { x: 546, y: 138, w: 14, h: 238 },
+      // Правая балюстрада и срез под высокой площадкой квартиры Даши (проход наверх — строго по ступеням x=560..688!)
+      { x: 688, y: 226, w: 196, h: 220 },
+      // Горшок с цветком в правом углу верхней площадки
+      { x: 846, y: 140, w: 34, h: 36 },
+    ],
+
+    interactables: [
+      {
+        id: "podiezd_exit",
+        kind: "exit",
+        x: 212,
+        y: 428,
+        radius: 54,
+        badge: "ВЫХОД ВО ДВОР",
+        title: "Выйти из подъезда №2 во двор",
+        actionText: "ВО ДВОР",
+      },
+      {
+        id: "podiezd_window",
+        kind: "podiezd_window",
+        shortLabel: "У ОКНА",
+        x: 468,
+        y: 170,
+        radius: 62,
+        badge: "НАШ УГОЛОК У ОКНА",
+        title: "Обняться и долго целоваться у окна между лестницами",
+        actionText: "ПОЦЕЛОВАТЬ",
+      },
+      {
+        id: "dasha_apt_door",
+        kind: "dasha_apt",
+        shortLabel: "КВ. ДАШИ",
+        x: 794,
+        y: 158,
+        radius: 62,
+        badge: "КВАРТИРА ДАШИ • №24",
+        title: "Зайти к Даше в квартиру",
+        actionText: "К ДАШЕ",
+      },
+      {
+        id: "podiezd_mailboxes",
+        kind: "flavor",
+        x: 124,
+        y: 156,
+        radius: 52,
+        badge: "ПОЧТОВЫЕ ЯЩИКИ",
+        title: "Проверить почтовый ящик №24",
+        actionText: "ГЛЯНУТЬ",
+        bubble: "Ящик 24 — наш любимый подъезд №2 на улице Мира, 18!",
+      },
+    ],
+
+    drawBackground(ctx, t) {
+      if (!podiezdStaticCanvas) podiezdStaticCanvas = buildPodiezdStaticLayer(this);
+      px(ctx, -260, -260, this.w + 520, this.h + 520, this.bgColor);
+      ctx.drawImage(podiezdStaticCanvas, 0, 0);
+
+      // Живой падающий зимний снежок за стеклом подъездного окна!
+      const paneBoxes = [
+        [434, 30, 33, 28],
+        [471, 30, 33, 28],
+        [434, 62, 33, 36],
+        [471, 62, 33, 36],
+      ];
+      for (let p = 0; p < paneBoxes.length; p++) {
+        const [bx, by, bw, bh] = paneBoxes[p];
+        for (let s = 0; s < 3; s++) {
+          const sx = bx + 4 + ((Math.floor(t * 7 + s * 11 + p * 7)) % (bw - 8));
+          const sy = by + 2 + ((Math.floor(t * 14 + s * 13 + p * 9)) % (bh - 8));
+          px(ctx, Math.round(sx / 2) * 2, Math.round(sy / 2) * 2, 2, 2, "rgba(235, 246, 255, 0.82)");
+        }
+      }
+
+      // Мягкое тёплое золотое пятно света от подъездной лампы прямо в наш уютный уголок у окна!
+      const kissBoost = window.__podiezdKissActive ? 1.32 : 1.0;
+      const lampPulse = (0.92 + 0.08 * Math.sin(t * 3.1)) * kissBoost;
+      pixelLightPool(ctx, 456, 174, 88, 52, "255, 224, 132", Math.min(0.28, 0.16 * lampPulse));
+      pixelLightPool(ctx, 768, 166, 76, 42, "255, 220, 128", 0.12 * (0.92 + 0.08 * Math.sin(t * 2.7 + 1)));
+
+      // Подъездный цветок в горшке на подставке у стены верхней площадки
+      drawPottedPlant(ctx, 860, 154, Math.sin(t * 1.4) * 0.6, false);
+    },
+
+    getDepthObjects() {
+      const list = [];
+      // 1. Металлические перила с деревянным поручнем вокруг лестницы ВНИЗ (левая, верхняя, правая и нижняя секции с честной Y-сортировкой!)
+      list.push({
+        y: 206,
+        draw: (c) => drawStairRailing(c, 248, 198, 388, 198, true),
+      });
+      list.push({
+        y: 338,
+        draw: (c) => {
+          drawStairRailing(c, 246, 204, 256, 336, false);
+          drawStairRailing(c, 380, 204, 390, 336, false);
+        },
+      });
+      list.push({
+        y: 344,
+        draw: (c) => drawStairRailing(c, 248, 332, 388, 332, true),
+      });
+
+      // 2. Левая балюстрада верхней площадки и лестницы ВВЕРХ (отделяет уголок у окна от подъёма на этаж Даши)
+      list.push({
+        y: 376,
+        draw: (c) => drawStairRailing(c, 548, 144, 558, 374, false),
+      });
+
+      // 3. Переднее ограждение верхней площадки квартиры Даши + правые перила лестницы ВВЕРХ
+      list.push({
+        y: 230,
+        draw: (c) => drawStairRailing(c, 690, 218, 882, 218, true),
+      });
+      list.push({
+        y: 378,
+        draw: (c) => drawStairRailing(c, 688, 224, 698, 374, false),
+      });
+      return list;
+    },
+
+    drawOverlay(ctx, t) {
+      // Уютный ореол вокруг жёлтых ламп подъезда и золотая прыгающая стрелка текущей сюжетной цели!
+      const kissBoost = window.__podiezdKissActive ? 1.35 : 1.0;
+      const glowA = Math.min(0.36, (0.20 + 0.04 * Math.sin(t * 3.4)) * kissBoost);
+      pixelDisc(ctx, 402, 51, 26, 18, `rgba(255, 222, 118, ${glowA.toFixed(3)})`, 2);
+      pixelDisc(ctx, 726, 48, 22, 15, `rgba(255, 222, 118, ${(glowA * 0.85).toFixed(3)})`, 2);
+
+      if (!window.__podiezdKissActive) {
+        const bob = Math.round(Math.sin(t * 5.6) * 4);
+        if (window.__podiezdArrowTarget === "apt") {
+          drawRoomTargetDownArrow(ctx, 794, 134 + bob);
+        } else if (window.__podiezdArrowTarget === "window") {
+          drawRoomTargetDownArrow(ctx, 468, 146 + bob);
+        } else if (window.__podiezdArrowTarget === "exit") {
+          drawRoomTargetDownArrow(ctx, 212, 406 + bob);
         }
       }
     },
@@ -4664,6 +5258,7 @@
     gym: GYM_ROOM,
     school: SCHOOL_ROOM,
     dasha_house: DASHA_YARD_ROOM,
+    podiezd: PODIEZD_ROOM,
     kb_shop: KB_SHOP_ROOM,
     coffee_shop: COFFEE_SHOP_ROOM,
     bakery_shop: BAKERY_SHOP_ROOM,

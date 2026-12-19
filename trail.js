@@ -1024,28 +1024,6 @@
       }
     });
 
-    // 3e. Сентябрь (осень SW): уютный осенний дом Даши (Вечер у Даши)
-    const sepX = 620;
-    const sepY = 1765;
-    decorItems.push({ kind: "house", x: sepX, y: sepY, s: 3.1, roof: "red", winter: false, warmLit: true });
-    reservedZones.push({ x: sepX, y: sepY, r: 120 });
-    storyPoints.sepHome = { x: sepX, y: sepY };
-    spots.push({
-      id: "story-sep-home",
-      kind: "story",
-      storyId: "sep_home",
-      monthIdx: 8,
-      label: "Вечер у Даши",
-      place: "Уютный осенний вечер дома",
-      x: sepX,
-      y: sepY,
-      doorX: sepX,
-      doorY: sepY + 40,
-      s: 8000,
-      actionText: "Зайти",
-      radius: 70,
-    });
-
     // 3f. Октябрь (осень SW): 4 сюжетных фонаря вдоль изогнутой золотой южной аллеи!
     [780, 1120, 1420, 1710].forEach((lx, idx) => {
       const ly = Math.round(southRoadY(lx) + (idx % 2 === 0 ? -68 : 68));
@@ -1634,24 +1612,21 @@
           radius: 70,
         });
       } else if (it.kind === "house" || it.kind === "townhouse2" || it.kind === "midrise5") {
-        const isSep = storyPoints.sepHome && Math.hypot(it.x - storyPoints.sepHome.x, it.y - storyPoints.sepHome.y) < 16;
-        if (!isSep) {
-          spots.push({
-            id: `wi-house-${wiSeq}`,
-            kind: "world_interact",
-            interactKind: "doorbell",
-            label: it.kind === "midrise5" ? "Пятиэтажка" : (it.kind === "townhouse2" ? "Двухэтажный дом" : "Уютный домик"),
-            place: "Позвонить в домофон / заглянуть в гости",
-            x: it.x,
-            y: it.y,
-            doorX: it.x,
-            doorY: it.y + 24,
-            seatX: it.x,
-            seatY: it.y + 16,
-            actionText: "Домофон",
-            radius: 58,
-          });
-        }
+        spots.push({
+          id: `wi-house-${wiSeq}`,
+          kind: "world_interact",
+          interactKind: "doorbell",
+          label: it.kind === "midrise5" ? "Пятиэтажка" : (it.kind === "townhouse2" ? "Двухэтажный дом" : "Уютный домик"),
+          place: "Позвонить в домофон / заглянуть в гости",
+          x: it.x,
+          y: it.y,
+          doorX: it.x,
+          doorY: it.y + 24,
+          seatX: it.x,
+          seatY: it.y + 16,
+          actionText: "Домофон",
+          radius: 58,
+        });
       }
     });
 
@@ -2009,15 +1984,6 @@
               S.drawPixelHeart(c, sp.x - 8, sp.y - 42 + bob, 2, "#ff4d6d", "#ffe07d");
             },
           });
-        } else if (sp.storyId === "sep_home" && !(story && story.sep) && (o.activeQuestId === undefined || o.activeQuestId === "q-autumn")) {
-          renderList.push({
-            x: sp.x,
-            y: sp.y + 1,
-            draw: (c) => {
-              const bob = Math.round(Math.sin(t * 4.5) * 2);
-              S.drawPixelHeart(c, sp.x - 6, sp.y - 106 + bob, 2, "#ffe066", "#ffffff");
-            },
-          });
         }
       } else if (sp.kind === "finale") {
         renderList.push({
@@ -2246,10 +2212,9 @@
         const showLbl =
           (sp.storyId === "diary" && !(story && story.diaryFound))
           || (sp.storyId === "bonya" && !(story && story.bonya) && (aq === undefined || aq === "q-bonya"))
-          || (sp.storyId === "july_bench" && story && story.july === 2 && (aq === undefined || aq === "q-kb"))
-          || (sp.storyId === "sep_home" && !(story && story.sep) && (aq === undefined || aq === "q-autumn"));
+          || (sp.storyId === "july_bench" && story && story.july === 2 && (aq === undefined || aq === "q-kb"));
         if (showLbl) {
-          const ly = sp.storyId === "sep_home" ? sp.y - 164 : (sp.storyId === "diary" ? sp.y - 34 : sp.y - 44);
+          const ly = sp.storyId === "diary" ? sp.y - 34 : sp.y - 44;
           putLabel(sp.x, ly, sp.label, (isNear || sp.storyId === "diary") ? "#ffe066" : "#fff5db", 12);
         }
       } else if (sp.kind === "finale") {

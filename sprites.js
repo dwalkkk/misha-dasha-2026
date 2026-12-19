@@ -890,7 +890,6 @@
   function drawCharacter(ctx, who, x, y, scale, frame, seasonOrWinter, flipX, dir, opts) {
     const sheetKey = resolveSeasonalSheetKey(who, seasonOrWinter, opts);
     const unit32 = scale >= 1.95 ? 2 : 1;
-    const sheet = getMcpSheetCanvas(sheetKey);
     const { row, col } = resolveMcpCell(who, dir, frame, flipX, opts);
     const sx = col * 32;
     const sy = row * 32;
@@ -902,10 +901,17 @@
     const snap = (v) => Math.round(v / unit32) * unit32;
     const dx = snap(cx - 16 * unit32);
     const dy = snap(footY - 29 * unit32);
+    const maskArms = opts && opts.maskArms;
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(sheet, sx, sy, 32, 32, dx, dy, drawW, drawH);
+    if (maskArms && maskArms !== "none") {
+      const cellCanvas = getEmoteCharCanvas(sheetKey, row, col, maskArms);
+      ctx.drawImage(cellCanvas, 0, 0, 32, 32, dx, dy, drawW, drawH);
+    } else {
+      const sheet = getMcpSheetCanvas(sheetKey);
+      ctx.drawImage(sheet, sx, sy, 32, 32, dx, dy, drawW, drawH);
+    }
     ctx.restore();
   }
 
@@ -1054,24 +1060,30 @@
             }
           }
         } else if ((row === 0 || row === 3) && maskSide === "both") {
-          // Фронт и спина Миши во время кружения: аккуратно подбираем опущенные по бокам руки (x <= 10 и x >= 20, y = 18..24)
+          // Фронт и спина Миши (кружение + махи гирей у зеркала в «Астроне»):
+          // чисто убираем обе опущенные по бокам руки в памяти RLE, сохраняя чёрную футболку и пояс брюк.
+          if (col === 0 || col === 2) {
+            for (let x = 5; x <= 9; x++) if (isWarmArm(x, 17, 12)) setPx(x, 17, CLEAR);
+            for (let x = 21; x <= 26; x++) if (isWarmArm(x, 17, 12) || x >= 22) setPx(x, 17, CLEAR);
+            if (isWarmArm(10, 17, 12)) setPx(10, 17, OUT_DARK);
+            if (isWarmArm(20, 17, 12)) setPx(20, 17, OUT_DARK);
+          }
           for (let y = 18; y <= 24; y++) {
-            for (let x = 6; x <= 9; x++) setPx(x, y, CLEAR);
-            for (let x = 21; x <= 25; x++) setPx(x, y, CLEAR);
-            if (y === 18) {
-              setPx(7, 18, CLEAR);
-              setPx(8, 18, CLEAR);
-              setPx(22, 18, CLEAR);
-              setPx(23, 18, CLEAR);
-            }
+            for (let x = 5; x <= 9; x++) setPx(x, y, CLEAR);
+            for (let x = 21; x <= 26; x++) setPx(x, y, CLEAR);
             if (y <= 22) {
-              if (isWarmArm(11, y, 15)) setPx(11, y, COAT_M);
-              if (isWarmArm(19, y, 15)) setPx(19, y, COAT_M);
-              if (isOpaque(10, y)) setPx(10, y, OUT_DARK);
-              if (isOpaque(20, y)) setPx(20, y, OUT_DARK);
+              if (isSummer) {
+                if (isOpaque(11, y)) setPx(11, y, COAT_M);
+                if (isOpaque(19, y)) setPx(19, y, COAT_M);
+              } else {
+                if (isWarmArm(11, y, 15)) setPx(11, y, COAT_M);
+                if (isWarmArm(19, y, 15)) setPx(19, y, COAT_M);
+              }
+              if (isOpaque(10, y) || isOpaque(11, y)) setPx(10, y, OUT_DARK);
+              if (isOpaque(20, y) || isOpaque(19, y)) setPx(20, y, OUT_DARK);
             } else {
+              // На y = 23..24 x = 11..20 уже заняты поясом walkLegs (x = 20 — правый контур бедра), очищаем только x = 10!
               setPx(10, y, CLEAR);
-              setPx(20, y, CLEAR);
             }
           }
         }
@@ -1292,6 +1304,52 @@
       gap = outRaw > 0 ? lerp(6, 9, outE) : lerp(9, 6, inE);
       dLift = Math.sin(tt * 9) > 0.3 ? 2 : 0;
       mLift = Math.sin(tt * 9 + 1.6) > 0.3 ? 2 : 0;
+    } else if (em.kind === "slap") {
+      // Игривый комедийный «Шлёп» (1.9s): Миша слева подходит к Даше (смотрящей вправо), делает лёгкий хлопок + звёздочку, Даша подпрыгивает на 4px и поворачивается с румянцем!
+      let mOff = -8.4;
+      let dOff = 5.2;
+      let dDir = "right";
+      let slapLift = 0;
+      let slapExtra = "slap_windup";
+      if (tt < 0.42) {
+        const u = smooth(tt / 0.42);
+        mOff = lerp(-8.4, -4.0, u);
+        slapExtra = "slap_windup";
+      } else if (tt < 0.68) {
+        const u = clamp01((tt - 0.42) / 0.26);
+        mOff = lerp(-3.5, -4.4, u);
+        dOff = 5.2 + Math.sin(u * Math.PI) * 0.8;
+        slapExtra = "slap_hit";
+      } else {
+        dDir = "left";
+        const hopU = clamp01((tt - 0.68) / 0.36);
+        slapLift = Math.sin(hopU * Math.PI) * 2.2; // ~4.4px прыжок при scale=2!
+        const backU = smooth((tt - 0.68) / Math.max(0.1, dur - 0.68));
+        mOff = lerp(-4.4, -7.4, backU);
+        dOff = lerp(5.6, 6.6, backU);
+        slapExtra = "slap_react";
+      }
+      const dCxS = px + dOff * scale;
+      const mCxS = px + mOff * scale;
+      const dFootYS = py - slapLift * scale;
+      return {
+        dCx: dCxS,
+        dY: dFootYS - 23 * scale,
+        dFootY: dFootYS,
+        dGroundY: py,
+        mCx: mCxS,
+        mY: baseY,
+        mFootY: py,
+        dDir,
+        mDir: "right",
+        dFront: true,
+        liftK: 0,
+        ang: 0,
+        z: 0,
+        gap: Math.abs(dCxS - mCxS) / (2 * scale),
+        hugPeak: false,
+        extra: slapExtra,
+      };
     }
 
     const dCx = px - gap * scale + sway;
@@ -1453,7 +1511,7 @@
     }
 
     // Единая пиксельная SE-тень, плавно подстраивающаяся под сближение пары!
-    const halfSpanArt = Math.max(9, Math.round((lay.mCx - lay.dCx) / (2 * unit)) + 5);
+    const halfSpanArt = Math.max(9, Math.round(Math.abs(lay.mCx - lay.dCx) / (2 * unit)) + 5);
     drawUnifiedShadowWorld(ctx, snap((lay.dCx + lay.mCx) * 0.5), snap(py), unit, {
       kind: "box",
       xLeft: -halfSpanArt,
@@ -1546,6 +1604,86 @@
           const rise = Math.round(Math.sin((em.t || 0) * 5.2) * 1.5) * unit;
           drawPixelHeart(ctx, snap(cxMid - 3.5 * unit), snap(mDy - 6 * unit + rise), unit, "#ff4d6d", "#ffd0d9");
         }
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (em.kind === "slap") {
+      const tt0 = em.t || 0;
+      const isWindup = lay.extra === "slap_windup";
+      const isHit = lay.extra === "slap_hit";
+      const isReact = lay.extra === "slap_react";
+      const dRow = dirToRow(lay.dDir);
+      const mMask = (isWindup || isHit) ? "outer" : "none";
+      const mCell = getEmoteCharCanvas(mSheetKey, 2, 1, mMask);
+      const dCell = getEmoteCharCanvas(dSheetKey, dRow, 1, "none");
+
+      const mDx = snap(lay.mCx - 16 * unit);
+      const mDy = snap(lay.mFootY - 29 * unit);
+      const dDx = snap(lay.dCx - 16 * unit);
+      const dDy = snap(lay.dFootY - 29 * unit);
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(mCell, 0, 0, 32, 32, mDx, mDy, 32 * unit, 32 * unit);
+      ctx.drawImage(dCell, 0, 0, 32, 32, dDx, dDy, 32 * unit, 32 * unit);
+
+      const mOut = "#15141a";
+      const mSlv = sMode === "summer" ? "#fdcaa9" : "#242329";
+      const armOut = sMode === "summer" ? "#5e2920" : mOut;
+
+      if (isWindup) {
+        // 0..0.42s: Миша игриво приподнимает руку позади Даши
+        const u = Math.min(1, tt0 / 0.42);
+        const raise = Math.round(Math.sin(u * Math.PI * 0.75) * 3) * unit;
+        const sx0 = snap(lay.mCx + unit);
+        const sy0 = snap(lay.mFootY - 11 * unit);
+        const hx = snap(lay.mCx + 4 * unit);
+        const hy = snap(lay.mFootY - 10 * unit - raise);
+        drawRectArt(sx0, sy0 - unit, 3, 1, armOut);
+        drawRectArt(sx0, sy0, 3, 1, mSlv);
+        drawRectArt(sx0, sy0 + unit, 3, 1, armOut);
+        drawRectArt(hx - unit, hy, 4, 2, "#3b2318");
+        drawRectArt(hx, hy - unit, 2, 4, "#3b2318");
+        drawRectArt(hx, hy, 2, 1, "#fdccaa");
+        drawRectArt(hx, hy + unit, 2, 1, "#eea288");
+      } else if (isHit) {
+        // 0.42..0.68s: Лёгкий игривый хлопок + комичная бело-золотая 4-лучевая звёздочка и искры «*шлёп*»!
+        const sx0 = snap(lay.mCx + 2 * unit);
+        const sy0 = snap(lay.mFootY - 10 * unit);
+        const tapX = snap(lay.dCx - 4 * unit);
+        const tapY = snap(lay.dFootY - 8 * unit);
+        const span = Math.max(2, Math.round((tapX - sx0) / unit));
+        drawRectArt(sx0, sy0 - unit, span, 1, armOut);
+        drawRectArt(sx0, sy0, span, 1, mSlv);
+        drawRectArt(sx0, sy0 + unit, span, 1, armOut);
+        drawRectArt(tapX - unit, tapY - unit, 3, 3, "#3b2318");
+        drawRectArt(tapX, tapY, 2, 2, "#fdccaa");
+
+        // Комичная 4-лучевая бело-золотая вспышка-звезда!
+        const stX = snap(tapX + 2 * unit);
+        const stY = snap(tapY - 2 * unit);
+        drawRectArt(stX, stY - 4 * unit, 1, 9, "#ffe066");
+        drawRectArt(stX - 4 * unit, stY, 9, 1, "#ffe066");
+        drawRectArt(stX - unit, stY - 2 * unit, 3, 5, "#fff4bd");
+        drawRectArt(stX - 2 * unit, stY - unit, 5, 3, "#fff4bd");
+        drawRectArt(stX - unit, stY - unit, 3, 3, "#ffffff");
+        // Диагональные искорки «*шлёп*»
+        drawRectArt(stX - 3 * unit, stY - 3 * unit, 1, 1, "#ff6b9d");
+        drawRectArt(stX + 3 * unit, stY - 3 * unit, 1, 1, "#ff6b9d");
+        drawRectArt(stX + 4 * unit, stY + 2 * unit, 1, 1, "#ffe066");
+      } else if (isReact) {
+        // 0.68..1.90s: Даша повернулась к Мише с ярким розовым румянцем, Миша смущённо улыбается с румянцем!
+        drawRectArt(dDx + 12 * unit, dDy + 13 * unit, 2, 1, "#ff5c8a");
+        drawRectArt(mDx + 18 * unit, mDy + 12 * unit, 2, 1, "#eb8588");
+        // Искорка-восклицание в начале поворота + парящее сердечко!
+        if (tt0 < 1.05) {
+          drawRectArt(snap(lay.dCx), snap(dDy - 5 * unit), 1, 3, "#ff4d6d");
+          drawRectArt(snap(lay.dCx), snap(dDy - 1 * unit), 1, 1, "#ffe066");
+        }
+        const hRise = Math.round(((tt0 - 0.68) * 10) % 10) * unit;
+        drawPixelHeart(ctx, snap((lay.mCx + lay.dCx) * 0.5 - 3 * unit), snap(mDy - 5 * unit - hRise), unit, "#ff4d6d", "#ffd0d9");
       }
       ctx.restore();
       return;
@@ -2616,19 +2754,162 @@
     const sheet = hurtFlash ? getKorolevaFlashCanvas() : getKorolevaSheetCanvas();
     const drawW = 48 * unit;
     const drawH = 48 * unit;
-    const dx = Math.round((cx - 24 * unit) / unit) * unit;
+    const panicJitterX = o.panic ? ((Math.floor(t * 36) % 2 === 0 ? -2 : 2) * unit) : 0;
+    const panicRunBob = o.panicRun ? (-Math.abs(Math.round(Math.sin(t * 24) * 2)) * unit) : 0;
+    const dx = Math.round((cx - 24 * unit + panicJitterX) / unit) * unit;
     // Ступни всех 6 поз стоят на y=46 (0..46 -> 47px от верха ячейки) => 0 px зазора до тени!
-    const dy = Math.round((footY - 47 * unit + bob * unit) / unit) * unit;
+    const dy = Math.round((footY - 47 * unit + bob * unit + panicRunBob) / unit) * unit;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
+    if (o.facingLeft) {
+      ctx.translate(cx * 2, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(sheet, col * 48, row * 48, 48, 48, dx, dy, drawW, drawH);
     ctx.restore();
+
+    // Трещащая красно-золотая пиксельная аура молний вокруг Королёвой во 2-й фазе!
+    if (phase2 && state !== "defeated" && !o.panic) {
+      const tick = Math.floor(t * 16);
+      for (let b = 0; b < 4; b++) {
+        const side = b % 2 === 0 ? -1 : 1;
+        const seed = (tick * 7 + b * 13) % 11;
+        let lx = side * (13 + (seed % 5));
+        let ly = -38 + b * 8 + (seed % 3);
+        for (let seg = 0; seg < 5; seg++) {
+          const jx = ((tick + b * 3 + seg * 5) % 3) - 1;
+          px(lx - 1, ly, 3, 2, "rgba(255, 42, 75, 0.55)");
+          px(lx, ly, 1, 2, seg % 2 === 0 ? "#ffe066" : "#ff2a4b");
+          if (seg === 2) px(lx, ly, 1, 1, "#fff9d6");
+          lx += jx + (seg % 2 === 0 ? side : -side);
+          ly += 2;
+        }
+      }
+    }
+
+    // Панические капли пота и восклицательные искры при комичном поражении!
+    if (o.panic) {
+      const sw = Math.floor(t * 14) % 3;
+      px(-14 - sw, -36 + sw, 2, 3, "#8ce0ff");
+      px(13 + sw, -35 + sw, 2, 3, "#8ce0ff");
+      px(-2, -44 - (sw % 2), 2, 5, "#ff2a4b");
+      px(-2, -37 - (sw % 2), 2, 2, "#ffe066");
+      px(3, -43 + (sw % 2), 2, 5, "#ffe066");
+      px(3, -36 + (sw % 2), 2, 2, "#ff2a4b");
+    }
 
     if (state === "defeated") {
       const sx1 = Math.round(Math.cos(t * 6) * 6);
       const sx2 = Math.round(Math.cos(t * 6 + Math.PI) * 6);
       px(sx1 - 1, -30, 2, 2, "#ffe066");
       px(sx2 - 1, -28, 2, 2, "#72efdd");
+    }
+  }
+
+  // Комичная 16-битная пиксельная кучка с зелёными волнами запаха и 2 жужжащими 2px мушками (0 эмодзи!)
+  function drawComicPixelPoop(ctx, x, y, s, t) {
+    const unit = (s || 2) >= 1.5 ? 2 : 1;
+    const cx = Math.round(x);
+    const cy = Math.round(y);
+    const px = pxHelper(ctx, cx, cy, unit);
+    const now = t || 0;
+
+    drawUnifiedShadowWorld(ctx, cx, cy, unit, { kind: "oval", rx: 8, ry: 3, castY: 2, yBase: 0 });
+
+    const OUT = "#3b220d";
+    const DARK = "#5c3818";
+    const MID = "#7d4e24";
+    const HI = "#9e6836";
+    const SPEC = "#bf854e";
+
+    // Нижняя клякса на паркете + боковые капельки
+    px(-9, -1, 2, 2, OUT);
+    px(-8, 0, 1, 1, DARK);
+    px(8, 0, 2, 2, OUT);
+    px(8, 0, 1, 1, DARK);
+
+    px(-7, -2, 14, 4, OUT);
+    px(-6, -3, 12, 5, OUT);
+    px(-6, -2, 12, 3, DARK);
+    px(-5, -2, 9, 2, MID);
+
+    // 1-й виток кучки
+    px(-5, -5, 10, 4, OUT);
+    px(-6, -4, 12, 3, OUT);
+    px(-5, -4, 10, 2, DARK);
+    px(-4, -4, 7, 2, MID);
+    px(-3, -4, 3, 1, HI);
+
+    // 2-й виток кучки
+    px(-4, -8, 8, 4, OUT);
+    px(-3, -7, 6, 3, DARK);
+    px(-3, -7, 5, 2, MID);
+    px(-2, -7, 2, 1, HI);
+    px(-4, -5, 8, 1, OUT); // складка между витками
+
+    // 3-й верхний завиток-хвостик
+    px(-2, -10, 5, 3, OUT);
+    px(0, -12, 3, 3, OUT);
+    px(-1, -10, 3, 2, MID);
+    px(1, -11, 1, 2, MID);
+    px(-1, -9, 1, 1, SPEC);
+
+    // Извилистые зелёные пиксельные линии запаха
+    for (let sIdx = 0; sIdx < 2; sIdx++) {
+      const baseX = sIdx === 0 ? -4 : 3;
+      for (let ry = 0; ry < 6; ry++) {
+        const wave = Math.round(Math.sin(now * 5.4 + ry * 0.95 + sIdx * 2.2));
+        const wy = -14 - ry * 2 - (Math.floor(now * 4 + sIdx) % 2);
+        px(baseX + wave, wy, 1, 1, ry >= 4 ? "#a9f263" : "#6cc433");
+      }
+    }
+
+    // 2 крошечные жужжащие 2px пиксельные мушки!
+    for (let f = 0; f < 2; f++) {
+      const ph = now * (f === 0 ? 8.6 : -7.4) + f * 2.5;
+      const fx = Math.round(Math.cos(ph) * (f === 0 ? 7 : 8));
+      const fy = -9 - f * 4 + Math.round(Math.sin(ph * 1.7) * 2.5);
+      const wingUp = Math.floor(now * 28 + f) % 2 === 0;
+      px(fx, fy, 1, 1, "#181622");
+      px(fx + (wingUp ? -1 : 1), fy - 1, 1, 1, "#dceeff");
+    }
+  }
+
+  function drawSchoolVictoryTrophy(ctx, trophy, t) {
+    if (!trophy) return;
+    const splatters = trophy.splatters;
+    if (Array.isArray(splatters)) {
+      for (let i = 0; i < splatters.length; i++) {
+        const sp = splatters[i];
+        const sx = Math.round(sp.x / 2) * 2;
+        const sy = Math.round(sp.y / 2) * 2;
+        const r = sp.r || 4;
+        ctx.fillStyle = "#4f0815";
+        ctx.fillRect(sx - r, sy - 2, r * 2, 4);
+        ctx.fillStyle = sp.col || "#9e112a";
+        ctx.fillRect(sx - r + 2, sy - 2, Math.max(2, r * 2 - 4), 2);
+        if (sp.dotX) {
+          ctx.fillStyle = "#7a0c20";
+          ctx.fillRect(sx + sp.dotX, sy + 2, 2, 2);
+        }
+      }
+    }
+    const drops = trophy.drops;
+    if (Array.isArray(drops)) {
+      for (let i = 0; i < drops.length; i++) {
+        const dr = drops[i];
+        const dx = Math.round(dr.x / 2) * 2;
+        const dy = Math.round(dr.y / 2) * 2;
+        ctx.fillStyle = "#3b220d";
+        ctx.fillRect(dx - 4, dy - 2, 8, 6);
+        ctx.fillStyle = "#5c3818";
+        ctx.fillRect(dx - 2, dy, 4, 2);
+        ctx.fillStyle = "#7d4e24";
+        ctx.fillRect(dx - 2, dy - 2, 4, 2);
+      }
+    }
+    if (typeof trophy.x === "number" && typeof trophy.y === "number") {
+      drawComicPixelPoop(ctx, trophy.x, trophy.y, 2, t || 0);
     }
   }
   function drawCar(ctx, x, y, s, color, facingLeft) {
@@ -6570,6 +6851,8 @@
     drawStreetlamp,
     drawSnowman,
     drawKorolevaBoss,
+    drawComicPixelPoop,
+    drawSchoolVictoryTrophy,
     drawGopnik,
     drawPixelCat,
     drawLandmark,

@@ -2998,12 +2998,44 @@
     const { total, viewed } = getStats();
 
     if (state.interior && state.interior.landmark === "dasha_house") {
-      if (!state.gymDone.has("yard_gopniks") && !state.story.nov) {
-        txt.textContent = "Провожу тебя до подъезда №2 — я рядом!";
+      const activeQ = getActiveQuestId();
+      const isAutumnVisit = activeQ === "q-autumn";
+      window.__yardPeacefulAutumn = isAutumnVisit;
+      if (isAutumnVisit) {
+        if (!state.story.sep) {
+          window.__yardArrowTarget = "podiezd";
+          txt.textContent = "Шаг 6: зайди с Дашей в подъезд №2 (E у двери)";
+        } else {
+          window.__yardArrowTarget = "exit";
+          txt.textContent = "Выйди со двора на улицу — идём зажигать 4 осенних фонаря!";
+        }
+      } else if (!state.gymDone.has("yard_gopniks") && !state.story.nov) {
+        window.__yardArrowTarget = "";
+        txt.textContent = "Провожу тебя до подъезда №2 — защитим двор от гопников!";
       } else if (!state.story.nov) {
-        txt.textContent = "Подойди к подъезду №2 (E — зайти на минутку)";
+        window.__yardArrowTarget = "podiezd";
+        txt.textContent = "Двор чист · Зайди в подъезд №2 (E у двери)";
       } else {
-        txt.textContent = "Подъезд №2 · Можно зайти ещё раз (E) или идти к Финалу";
+        window.__yardArrowTarget = "exit";
+        txt.textContent = "Подъезд №2 · Все 7 страниц готовы — выходи к Финалу 2026!";
+      }
+      return;
+    }
+
+    if (state.interior && state.interior.landmark === "podiezd") {
+      const activeQ = getActiveQuestId();
+      if (!state.story.sep && activeQ === "q-autumn") {
+        window.__podiezdArrowTarget = "apt";
+        txt.textContent = "Поднимись по правой лестнице к двери квартиры Даши (E)";
+      } else if (state.story.sep && activeQ === "q-autumn") {
+        window.__podiezdArrowTarget = "exit";
+        txt.textContent = "Вечер у Даши прошёл тепло · Выйди во двор к осенним фонарям!";
+      } else if (!state.story.nov) {
+        window.__podiezdArrowTarget = "window";
+        txt.textContent = "Подойди в наш уголок у окна между лестницами (E)";
+      } else {
+        window.__podiezdArrowTarget = "exit";
+        txt.textContent = "Все 7 страниц Дневника пройдены · Выходи во двор и к Финалу 2026!";
       }
       return;
     }
@@ -3022,12 +3054,11 @@
     }
 
     if (state.interior && state.interior.landmark === "gym") {
+      window.__gymAllDone = gymDoneCount >= gymGamesCount;
       if (gymDoneCount < gymGamesCount) {
         txt.textContent = `Тренировка в «Астроне» (${gymDoneCount}/${gymGamesCount})`;
-      } else if (viewed < total) {
-        txt.textContent = `Подойди к нашему зеркалу (${viewed}/${total})`;
       } else {
-        txt.textContent = "Вся тренировка пройдена · Можно открыть Финал";
+        txt.textContent = "Все 5 тренажёров пройдены · Выйди из «Астрона» к следующему шагу!";
       }
       return;
     }
@@ -3371,7 +3402,7 @@
     }
     if (state.interior && state.porchScene) {
       const isTouch = touchControls();
-      return { target: isTouch ? 1.28 : 1.36, fx: state.porchScene.x, fy: state.porchScene.y - 16, speed: 3.4 };
+      return { target: isTouch ? 1.32 : 1.42, fx: state.porchScene.x, fy: state.porchScene.y - 22, speed: 3.4 };
     }
     if (state.interior && state.swing) {
       return { target: 1.18, fx: 182, fy: 318, speed: 3.6 };
@@ -3489,16 +3520,29 @@
       state.idleTime = 0;
       if (spot.landmark === "dasha_house") {
         window.__yardGopniksDefeated = state.gymDone.has("yard_gopniks");
+        window.__yardPeacefulAutumn = getActiveQuestId() === "q-autumn";
+      } else if (spot.landmark === "gym") {
+        window.__gymAllDone = GYM_GAMES.every((id) => state.gymDone.has(id));
       }
 
       const onEntered = () => {
         if (spot.landmark === "school") {
           setSpeech("Зайди в класс - Королёва уже ждёт у доски", 4, "misha", "happy");
         } else if (spot.landmark === "dasha_house") {
-          if (!state.gymDone.has("yard_gopniks")) {
+          const isAutumnStep = getActiveQuestId() === "q-autumn";
+          window.__yardPeacefulAutumn = isAutumnStep;
+          if (isAutumnStep) {
+            setSpeech("Твой родной дом на ул. Мира, 18! Пойдём скорее в подъезд №2 и к тебе в квартиру", 4.6, "misha", "love");
+          } else if (!state.gymDone.has("yard_gopniks")) {
             startYardScenario();
           } else {
-            setSpeech("Вот твой дом, ул. Мира, 18! Провожу тебя до подъезда №2", 4.5, "misha", "love");
+            setSpeech("Вот твой дом, ул. Мира, 18! Зайдём в подъезд №2 погреться у нашего окна", 4.5, "misha", "love");
+          }
+        } else if (spot.landmark === "podiezd") {
+          if (!state.story.sep && getActiveQuestId() === "q-autumn") {
+            setSpeech("Поднимаемся по правой лестнице к твоей квартире №24!", 4.2, "dasha", "love");
+          } else {
+            setSpeech("Тёплый подъезд №2… пойдём в наш уголок у окна между лестницами", 4.2, "misha", "love");
           }
         } else if (spot.landmark === "kb_shop") {
           setSpeech("Так, газява и хрумки - и на кассу!", 4.5, "dasha", "happy");
@@ -3583,8 +3627,131 @@
     }
   }
 
+  function enterPodiezdFromYard() {
+    if (!state.interior || state.interior.landmark !== "dasha_house") return false;
+    if (!window.PixelInteriors || !window.PixelInteriors.has("podiezd")) return false;
+    if (state.yardQuest) return false;
+    if (state.car) exitYardCar(true);
+    if (state.swing) stopSwing();
+    const podRoom = window.PixelInteriors.get("podiezd");
+    const parentSnap = {
+      spotId: state.interior.spotId,
+      landmark: "dasha_house",
+      monthIdx: state.interior.monthIdx,
+      room: state.interior.room,
+      returnX: state.interior.returnX,
+      returnY: state.interior.returnY,
+      doorX: state.interior.doorX,
+      doorY: state.interior.doorY,
+      returnS: state.interior.returnS,
+    };
+    clearInputs();
+    Sfx.foley("whoosh", 0.12);
+    runSceneTransition(() => {
+      state.actionCutscene = null;
+      state.cinematic = null;
+      state.porchScene = null;
+      window.__podiezdKissActive = false;
+      state.worldPose = null;
+      state.emote = null;
+      state.dialogueSeq = null;
+      hideDialogue();
+      state.camZoom = { cur: 1, target: 1, focusX: null, focusY: null, speed: 5.5 };
+      document.body.classList.remove("gym-live-open", "cinematic-open", "world-pose-open", "dialogue-open", "dialogue-seq-open");
+      state.interior = {
+        spotId: parentSnap.spotId,
+        landmark: "podiezd",
+        monthIdx: parentSnap.monthIdx,
+        room: podRoom,
+        returnX: parentSnap.returnX,
+        returnY: parentSnap.returnY,
+        doorX: parentSnap.doorX,
+        doorY: parentSnap.doorY,
+        returnS: parentSnap.returnS,
+        parentInterior: parentSnap,
+        autoKissGuided: false,
+      };
+      state.nearSpot = null;
+      if (window._mapResize) window._mapResize();
+      state.player.x = podRoom.spawnX;
+      state.player.y = podRoom.spawnY + 14;
+      state.player.dir = "up";
+      state.player.facingLeft = false;
+      state.footprints = [];
+      state.idleTime = 0;
+
+      const activeQ = getActiveQuestId();
+      if (!state.story.sep && activeQ === "q-autumn") {
+        state.player.target = { x: podRoom.spawnX, y: podRoom.spawnY - 14 };
+        state.player.path = [{ x: podRoom.spawnX, y: podRoom.spawnY - 14 }];
+        setSpeech("Поднимаемся по правой лестнице наверх — квартира №24 свободна!", 4.4, "dasha", "love");
+      } else if (!state.story.nov) {
+        // Мягко направляем пару от входной двери в уютный уголок у жёлтого окна между лестницами (можно перехватить стрелками в любой миг!)
+        state.player.path = [{ x: 468, y: 374 }, { x: 468, y: 174 }];
+        state.player.target = state.player.path[0];
+        setSpeech("Фух, в подъезде так тепло! Пойдём в наш уголок у окна между лестницами", 4.4, "misha", "love");
+      } else {
+        state.player.target = { x: podRoom.spawnX, y: podRoom.spawnY - 14 };
+        state.player.path = [{ x: podRoom.spawnX, y: podRoom.spawnY - 14 }];
+        setSpeech("Родной подъезд №2! Наш тёплый уголок у окна всегда ждёт нас", 4.0, "dasha", "love");
+      }
+
+      updateInteriorHud();
+      updateQuestPill();
+      $("btn-map-home").innerHTML = '<img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /> Во двор';
+      $("btn-map-places").textContent = "КАЛЕНДАРЬ";
+      $("minimap-wrap").classList.add("hidden");
+    });
+    return true;
+  }
+
   function exitInterior() {
     if (!state.interior) return;
+    // Если мы внутри подъезда №2 и зашли туда со двора Даши — выходим обратно во двор прямо к дверям подъезда №2!
+    if (state.interior.landmark === "podiezd" && state.interior.parentInterior) {
+      const parentSnap = state.interior.parentInterior;
+      Sfx.foley("whoosh", 0.11);
+      runSceneTransition(() => {
+        state.porchScene = null;
+        window.__podiezdKissActive = false;
+        state.cinematic = null;
+        state.emote = null;
+        state.worldPose = null;
+        state.dialogueSeq = null;
+        hideDialogue();
+        state.camZoom = { cur: 1, target: 1, focusX: null, focusY: null, speed: 5.5 };
+        document.body.classList.remove("gym-live-open", "cinematic-open", "world-pose-open", "dialogue-open", "dialogue-seq-open");
+        state.interior = { ...parentSnap };
+        state.nearSpot = null;
+        window.__yardGopniksDefeated = state.gymDone.has("yard_gopniks");
+        window.__yardPeacefulAutumn = getActiveQuestId() === "q-autumn";
+        if (window._mapResize) window._mapResize();
+        state.player.x = 463;
+        state.player.y = 246;
+        state.player.target = { x: 463, y: 264 };
+        state.player.path = [{ x: 463, y: 264 }];
+        state.player.dir = "down";
+        state.footprints = [];
+        state.idleTime = 0;
+        if (state.story.diaryFound && (!state.trail.waypoint || state.trail.waypoint.id !== "custom")) {
+          advanceChronologyHint(true);
+        }
+        renderTrailChaptersUI(true);
+        updateTrailNextButton();
+        updateInteriorHud();
+        updateQuestPill();
+        $("btn-map-home").innerHTML = '<img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /> На карту';
+        $("btn-map-places").textContent = "КАЛЕНДАРЬ";
+        $("minimap-wrap").classList.add("hidden");
+        if (state.story.sep && getActiveQuestId() === "q-autumn") {
+          setSpeech("А теперь выходим со двора на осеннюю аллею — зажжём все 4 фонаря!", 4.5, "dasha", "love");
+        } else if (state.story.nov) {
+          setSpeech("Все 7 страниц нашего 2026 собраны! Идём на площадь к финальному сердцу!", 4.8, "misha", "love");
+        }
+      });
+      return;
+    }
+    const prevLandmark = state.interior.landmark || null;
     const retX = typeof state.interior.returnX === "number" ? state.interior.returnX : null;
     const retY = typeof state.interior.returnY === "number" ? state.interior.returnY : null;
     const prevSpotId = state.interior.spotId || null;
@@ -3592,9 +3759,13 @@
     const prevDoorY = typeof state.interior.doorY === "number" ? state.interior.doorY : retY;
     runSceneTransition(() => {
       stopSchoolScenario();
+      if (prevLandmark === "school") {
+        window.__schoolPoopTrophy = null;
+      }
       stopYardScenario();
       stopGymLive();
       state.porchScene = null;
+      window.__podiezdKissActive = false;
       state.cinematic = null;
       state.camZoom = { cur: 1, target: 1, focusX: null, focusY: null, speed: 5.5 };
       document.body.classList.remove("gym-live-open", "cinematic-open", "world-pose-open");
@@ -3628,7 +3799,17 @@
           dur: 0.68,
         };
       }
-      if (state.story.diaryFound && (!state.trail.waypoint || state.trail.waypoint.id !== "custom")) {
+      const gymAllDone = GYM_GAMES.every((id) => state.gymDone.has(id));
+      if (prevLandmark === "gym" && gymAllDone) {
+        state.story.aug = true;
+        saveStory();
+        advanceChronologyHint(true);
+        if (!state.story.sep) {
+          setSpeech("Все 5 тренажёров «Астрона» позади! Шаг 6 — едем к дому Даши (ул. Мира, 18, подъезд №2)!", 5.2, "misha", "love");
+        } else {
+          setSpeech("Отличная тренировка в «Астроне»! Идём дальше по нашему 2026!", 4.2, "misha", "love");
+        }
+      } else if (state.story.diaryFound && (!state.trail.waypoint || state.trail.waypoint.id !== "custom")) {
         advanceChronologyHint(true);
       }
       renderTrailChaptersUI(true);
@@ -4758,7 +4939,6 @@
     const gym = byId("b-gym");
     const dasha = byId("b-dasha");
     const bonya = byId("story-bonya");
-    const sep = byId("story-sep-home");
     const jBench = byId("story-july-bench");
     const flowers = TW?.storyPoints?.flowers || [];
     const lamps = TW?.storyPoints?.octLamps || [];
@@ -4830,14 +5010,14 @@
       {
         id: "q-autumn",
         stepNum: 6,
-        label: st.sep ? `Огни ${st.octLamps.length}/4` : "Осень и огни",
-        navLabel: st.sep ? `Фонарь ${nextLampNum}/4` : "В гости к Даше",
+        label: st.sep ? `Огни ${st.octLamps.length}/4` : "К Даше домой",
+        navLabel: st.sep ? `Фонарь ${nextLampNum}/4` : "Дом Даши (Мира, 18)",
         tag: "Осень",
-        note: st.sep ? "Страница 6: зажжём все 4 осенних фонаря" : "Страница 6: заглянем к Даше домой и зажжём фонари",
+        note: st.sep ? "Страница 6: зажжём все 4 осенних фонаря" : "Страница 6: заглянем к Даше в квартиру (ул. Мира, 18, подъезд №2)",
         done: Boolean(st.sep && st.octLamps.length >= 4),
-        x: (!st.sep && sep) ? sep.doorX : octL.x,
-        y: (!st.sep && sep) ? sep.doorY : octL.y,
-        spot: !st.sep ? sep : null,
+        x: (!st.sep && dasha) ? dasha.doorX : octL.x,
+        y: (!st.sep && dasha) ? dasha.doorY : octL.y,
+        spot: !st.sep ? dasha : null,
       },
       {
         id: "q-dasha",
@@ -5151,43 +5331,6 @@
             walkToBenchThenSit("july_bench", pt.x, pt.y, 5.0);
           }
         }
-      } else if (spot.storyId === "sep_home" && !s.sep && activeId === "q-autumn") {
-        playSfx("click");
-        playDialogueSeq([
-          { who: "dasha", text: "Дома никого нет… пойдём ко мне в комнату?", expr: "love" },
-          { who: "misha", text: "Закрываю дверь на замок", expr: "love" },
-        ], () => {
-          playRomanceClosedDoorOverlay(() => {
-            s.sep = true;
-            saveStory();
-            playSfx("ach");
-            for (let k = 0; k < 18; k++) {
-              state.mapSparks.push({
-                x: spot.x + (Math.random() - 0.5) * 64,
-                y: spot.y - 56 - Math.random() * 44,
-                vx: (Math.random() - 0.5) * 34,
-                vy: -24 - Math.random() * 32,
-                col: k % 2 ? "#ff4d6d" : "#ffe066",
-                life: 1.4,
-                heart: true,
-                gravity: 10,
-              });
-            }
-            advanceChronologyHint(true);
-            renderTrailChaptersUI(true);
-            updateTrailNextButton();
-            updateQuestPill();
-            playDialogueSeq([
-              { who: "misha", text: "Лучший вечер этого сентября", expr: "love" },
-              { who: "dasha", text: "Иди ещё обниму… а теперь пойдём зажжём осенние фонари", expr: "love" },
-            ], () => {
-              advanceChronologyHint(true);
-              renderTrailChaptersUI(true);
-              updateTrailNextButton();
-              updateQuestPill();
-            });
-          });
-        });
       }
       renderTrailChaptersUI(false);
     } else if (spot.kind === "building") {
@@ -6550,6 +6693,7 @@
     }
 
     CrispText.begin(camX, camY, viewW, viewH);
+    drawSlapEmotePopText();
     if (state.debugCollisions) {
       const spdNow = Math.round(Math.hypot(tcar.vx || 0, tcar.vy || 0));
       const obsCnt = (TW.getObstacles && TW.getObstacles().length) || 0;
@@ -7067,6 +7211,8 @@
           updateSchoolScenario(dt);
         } else if (state.interior.landmark === "dasha_house") {
           updateYardScenario(dt);
+        } else if (state.interior.landmark === "podiezd") {
+          updatePodiezdScenario(dt);
         }
       } else {
         updateTrailWalker(dt);
@@ -7364,7 +7510,7 @@
           best = it;
         }
       }
-      const yardNpcsHidden = state.interior.landmark === "dasha_house" && !state.gymDone.has("yard_gopniks");
+      const yardNpcsHidden = state.interior.landmark === "dasha_house" && !state.gymDone.has("yard_gopniks") && getActiveQuestId() !== "q-autumn";
       if (!best && !state.gymLive && !state.worldPose && !yardNpcsHidden && window.PixelInteriors && window.PixelInteriors.findNearRoomNpc) {
         const npc = window.PixelInteriors.findNearRoomNpc(state.interior.landmark, state.player.x, state.player.y, false);
         if (npc) {
@@ -7512,7 +7658,6 @@
           if (sp.storyId === "diary" && st.diaryFound) continue;
           if (sp.storyId === "bonya" && (st.bonya || activeId !== "q-bonya")) continue;
           if (sp.storyId === "july_bench" && (st.july !== 2 || activeId !== "q-kb")) continue;
-          if (sp.storyId === "sep_home" && (st.sep || activeId !== "q-autumn")) continue;
         }
         const d = Math.hypot(state.player.x - sp.doorX, state.player.y - sp.doorY);
         if (d < bestDist) {
@@ -7691,9 +7836,15 @@
         startSchoolScenario("lesson");
       } else if (state.nearSpot.kind === "yard_scenario") {
         startYardScenario();
+      } else if (state.nearSpot.kind === "podiezd_enter") {
+        enterPodiezdFromYard();
+      } else if (state.nearSpot.kind === "dasha_apt") {
+        startDashaApartmentSepScene();
+      } else if (state.nearSpot.kind === "podiezd_window") {
+        startPorchMakeoutScene();
       } else if (state.nearSpot.kind === "calendar") {
         if (state.nearSpot.id === "dasha_door") {
-          startPorchMakeoutScene();
+          enterPodiezdFromYard();
           return;
         }
         state.currentMonthIdx = state.interior.monthIdx;
@@ -7922,7 +8073,6 @@
           if (sp.storyId === "diary" && st.diaryFound) continue;
           if (sp.storyId === "bonya" && (st.bonya || activeId !== "q-bonya")) continue;
           if (sp.storyId === "july_bench" && (st.july !== 2 || activeId !== "q-kb")) continue;
-          if (sp.storyId === "sep_home" && (st.sep || activeId !== "q-autumn")) continue;
         }
         const d = Math.hypot(state.player.x - sp.doorX, state.player.y - sp.doorY);
         if (d < bestDist) {
@@ -8240,8 +8390,22 @@
     { kind: "spin", label: "Покружить", dur: 2.6, say: ["Кружимся", "Держу крепко"] },
     { kind: "bump", label: "Лоб в лоб", dur: 1.9, say: ["Бум", "Тёплая"] },
     { kind: "hearts", label: "Тепло", dur: 2.4, say: ["Люблю тебя", "Ты лучшая"] },
+    { kind: "slap", label: "Шлёп", dur: 1.9, say: ["Ой! Миша!", "Ай, хулиган!"] },
   ];
   let emoteCycle = 0;
+
+  function drawSlapEmotePopText() {
+    const em = state.emote;
+    if (!em || em.kind !== "slap" || em.t < 0.42 || em.t > 1.05 || !window.CrispText) return;
+    const u = (em.t - 0.42) / 0.63;
+    const rise = Math.round(u * 14);
+    CrispText.label(state.player.x + 10, state.player.y - 46 - rise, "*шлёп*", {
+      color: "#ffe066",
+      size: 12,
+      outline: "#26141c",
+      alpha: Math.max(0, Math.min(1, (1 - u) * 1.6)),
+    });
+  }
 
   function updateEmoteLabel() {
     const el = $("emote-label");
@@ -8256,9 +8420,11 @@
     const e = EMOTES[useIdx % EMOTES.length];
     emoteCycle = (useIdx + 1) % EMOTES.length;
     clearInputs();
-    state.emote = { kind: e.kind, t: 0, dur: e.dur, sparkT: 0, bumped: false };
     const line = e.say[Math.floor(Math.random() * e.say.length)];
-    setSpeech(line, 1.8, e.kind === "spin" || e.kind === "kiss" ? "dasha" : "misha", "love");
+    state.emote = { kind: e.kind, t: 0, dur: e.dur, sparkT: 0, bumped: false, slapped: false, sayLine: line };
+    if (e.kind !== "slap") {
+      setSpeech(line, 1.8, e.kind === "spin" || e.kind === "kiss" ? "dasha" : "misha", "love");
+    }
     playSfx("blip");
     updateEmoteLabel();
   }
@@ -8268,9 +8434,9 @@
     if (!em) return;
     em.t += dt;
     em.sparkT += dt;
-      const p = state.player;
-    const every = em.kind === "hearts" ? 0.09 : (em.kind === "makeout" ? 0.11 : 0.24);
-    if (em.sparkT >= every) {
+    const p = state.player;
+    const every = em.kind === "hearts" ? 0.09 : (em.kind === "makeout" ? 0.11 : (em.kind === "slap" ? 0.28 : 0.24));
+    if (em.sparkT >= every && !(em.kind === "slap" && em.t < 0.42)) {
       em.sparkT = 0;
       const count = em.kind === "makeout" ? 2 : 1;
       for (let c = 0; c < count; c++) {
@@ -8283,6 +8449,25 @@
           life: 1.05,
           heart: true,
           gravity: 16,
+        });
+      }
+    }
+    if (em.kind === "slap" && !em.slapped && em.t >= 0.42) {
+      em.slapped = true;
+      state.camShake = Math.max(state.camShake, 2.2);
+      if (ambientMusic.on) Sfx.foley("punch", 0.14);
+      setSpeech(em.sayLine || "Ой! Миша!", 1.8, "dasha", "love");
+      for (let k = 0; k < 10; k++) {
+        const a = (Math.PI * 2 * k) / 10;
+        state.mapSparks.push({
+          x: p.x + 8,
+          y: p.y - 20,
+          vx: Math.cos(a) * (54 + (k % 2) * 20),
+          vy: Math.sin(a) * 42 - 26,
+          col: k % 3 === 0 ? "#ff6b9d" : (k % 2 === 0 ? "#ffe066" : "#ffffff"),
+          life: 0.48,
+          heart: k % 4 === 0,
+          gravity: 55,
         });
       }
     }
@@ -8477,8 +8662,12 @@
     const dir = p.dir || "down";
     const season = !forceIndoor
       ? (window.TrailWorld ? window.TrailWorld.seasonAt(p.x, p.y) : "winter")
-      : ((state.interior && state.interior.landmark === "dasha_house") ? "winter" : "summer");
-    const winter = season === "winter";
+      : ((state.interior && state.interior.landmark === "dasha_house")
+        ? "winter"
+        : ((state.interior && state.interior.landmark === "podiezd")
+          ? (getActiveQuestId() === "q-autumn" ? "autumn" : "winter")
+          : "summer"));
+    const winter = season === "winter" && !(state.interior && state.interior.landmark === "podiezd");
     const celebrateHop = state.celebrateTimer > 0 ? Math.round(Math.abs(Math.sin(t * 14)) * 5) * 2 : 0;
     const bob = celebrateHop;
     const bankShift = forceIndoor ? 0 : getCoupleBankShift(p.x, p.y, dir);
@@ -8580,7 +8769,7 @@
     if (!S || !S.drawCharacter) return;
     const sc = 2.2;
     const nowT = typeof t === "number" ? t : 0;
-    // 1. Живое отражение тренировки с гирей: жёстко привязано к координатам упражнения (Миша 686, Даша 732, лаймовая круглая гиря!)
+    // 1. Живое отражение тренировки с гирей: жёстко привязано к координатам упражнения (Миша 686 со скрытыми боковыми руками = строго 2 руки!, Даша 732, лаймовая гиря)
     if (state.gymLive && state.gymLive.gameId === "kettlebell" && (typeof mx !== "number" || mx < 900)) {
       const L = Math.max(0, Math.min(1, state.gymLive.lift || 0));
       const dip = Math.round((1 - L) * 2);
@@ -8588,11 +8777,26 @@
       const mX = Math.round((686 - 8 * sc) / 2) * 2;
       const dX = Math.round((732 - 8 * sc) / 2) * 2;
       const dy = Math.round((bottomY - 23 * sc) / 2) * 2;
-      S.drawCharacter(ctx, "misha", mX, dy + dip, sc, 0, "summer", false, "down", { t: nowT });
+      S.drawCharacter(ctx, "misha", mX, dy + dip, sc, 0, "summer", false, "down", { t: nowT, maskArms: "both" });
       S.drawCharacter(ctx, "dasha", dX, dy + cheer, sc, L > 0.5 ? 1 : 0, "summer", false, "left", { t: nowT });
-      // Округлая лаймово-зелёная гиря с дужкой (#66b820 / #98eb49), 1:1 к реальной гире!
+      // Округлая лаймово-зелёная гиря с дужкой (#66b820 / #98eb49) + 2 руки Миши на дужке (строго 2 руки в отражении!)
       const kx = 686;
       const ky = Math.round(bottomY - 12 - L * 18);
+      const shY = Math.round(bottomY - 24 + dip);
+      const drawReflArm = (sx0, ex0) => {
+        const steps = 6;
+        for (let st = 0; st <= steps; st++) {
+          const u = st / steps;
+          const ax = Math.round(sx0 + (ex0 - sx0) * u);
+          const ay = Math.round(shY + ((ky - 6) - shY) * u);
+          ctx.fillStyle = "#1e1622";
+          ctx.fillRect(ax - 2, ay - 1, 5, 4);
+          ctx.fillStyle = st <= 1 ? "#222125" : "#f3c5a2";
+          ctx.fillRect(ax - 1, ay, 3, 2);
+        }
+      };
+      drawReflArm(kx - 9, kx - 3);
+      drawReflArm(kx + 8, kx + 3);
       ctx.fillStyle = "#203d0c";
       ctx.fillRect(kx - 5, ky - 8, 10, 6);
       ctx.fillStyle = "#aebad1";
@@ -8609,6 +8813,13 @@
       ctx.fillRect(kx - 3, ky, 4, 3);
       ctx.fillStyle = "#f0ffd6";
       ctx.fillRect(kx - 3, ky, 2, 1);
+      // Кисти Миши на дужке гири в отражении
+      ctx.fillStyle = "#1e1622";
+      ctx.fillRect(kx - 5, ky - 8, 4, 4);
+      ctx.fillRect(kx + 1, ky - 8, 4, 4);
+      ctx.fillStyle = "#f5c4a1";
+      ctx.fillRect(kx - 4, ky - 7, 2, 2);
+      ctx.fillRect(kx + 2, ky - 7, 2, 2);
       return;
     }
     // 2. Живое отражение парной растяжки/танца в зеркале студии — точно в фазе по t и с сохранением профиля!
@@ -8660,6 +8871,7 @@
 
   function startSchoolScenario(startAt) {
     state.schoolQuestPlayed = true;
+    window.__schoolPoopTrophy = null;
     const isBoss = startAt !== "lesson";
     const sq = {
       stage: isBoss ? "boss_fight" : "lesson_notes",
@@ -8681,6 +8893,8 @@
       bossTimer: 0.9,
       phase2: false,
       hurtFlash: 0,
+      damageFlash: 0,
+      phase2Flash: 0,
       lastAttack: "",
       pendingAttack: null,
       quote: isBoss ? "К ДОСКЕ, ЖИВО!!" : "Тишина в классе! Пишем конспект!",
@@ -8703,6 +8917,17 @@
       gunAngle: -Math.PI / 2,
       shells: [], // вылетающие латунные гильзы!
       smokes: [], // дымок из ствола!
+      bloodDrops: [], // летящие пиксельные капли крови при попаданиях по Королёвой!
+      bloodSplatters: [], // стойкие алые кляксы на паркете кабинета!
+      hitSparks: [], // пиксельные искры при попадании по паре!
+
+      // Комичный финал поражения Королёвой (~4.2s)
+      defeatTimer: 0,
+      defeatDur: 4.2,
+      poopPile: null,
+      poopDrops: [],
+      nextPoopDropT: 1.7,
+      bossFled: false,
 
       enemyBullets: [],
       lasers: [],
@@ -8758,7 +8983,7 @@
     if (!sq || !hud) return;
 
     hud.classList.remove("hidden");
-    const isBoss = sq.stage === "boss_intro" || sq.stage === "boss_fight" || sq.stage === "boss_lost";
+    const isBoss = sq.stage === "boss_intro" || sq.stage === "boss_fight" || sq.stage === "boss_defeated" || sq.stage === "boss_lost";
     hud.classList.toggle("is-boss", isBoss);
     hud.classList.toggle("is-phase2", !!sq.phase2);
 
@@ -8798,6 +9023,17 @@
       }
       if (actIcon) actIcon.innerHTML = pxIconHtml(sq.ult >= 100 ? "crown" : "arrow_right");
       if (actLabel) actLabel.textContent = sq.ult >= 100 ? "Залп" : "Бросок";
+    } else if (sq.stage === "boss_defeated") {
+      $("ss-title").innerHTML = `${pxIconHtml("crown")} Королёва повержена · 5 автоматом!`;
+      $("ss-hearts").innerHTML = pxHeartsHtml(sq.hp, sq.maxHp);
+      $("ss-bar-fill").style.width = "0%";
+      $("ss-bar-mid").classList.add("hidden");
+      $("ss-quote").textContent = `Королёва: «${sq.quote}»`;
+      $("ss-ult").textContent = "Победа!";
+      if (dash) dash.classList.add("hidden");
+      if (act) { act.classList.remove("is-boss-ult-ready"); }
+      if (actIcon) actIcon.innerHTML = pxIconHtml("crown");
+      if (actLabel) actLabel.textContent = "Победа";
     } else if (sq.stage === "boss_lost") {
       $("ss-title").textContent = "Пересдача, попробуй ещё раз";
       $("ss-hearts").innerHTML = pxHeartsHtml(0, 5);
@@ -9009,6 +9245,99 @@
       return;
     }
 
+    // Физика пиксельных капель крови (оставляют стойкие алые кляксы на паркете кабинета!) и искр попадания
+    for (let i = sq.bloodDrops.length - 1; i >= 0; i--) {
+      const bd = sq.bloodDrops[i];
+      bd.x += bd.vx * dt;
+      bd.y += bd.vy * dt;
+      bd.vy += 410 * dt;
+      bd.life -= dt;
+      if (bd.y >= bd.floorY || bd.life <= 0) {
+        if (bd.x >= 366 && bd.x <= 924 && bd.floorY >= 146 && bd.floorY <= 512) {
+          if (sq.bloodSplatters.length < 64) {
+            sq.bloodSplatters.push({
+              x: Math.round(bd.x / 2) * 2,
+              y: Math.round(bd.floorY / 2) * 2,
+              r: bd.big ? 6 : 4,
+              col: bd.col || "#b5122b",
+              dotX: (sq.bloodSplatters.length % 2 === 0 ? 1 : -1) * 4,
+            });
+          }
+        }
+        sq.bloodDrops.splice(i, 1);
+      }
+    }
+    for (let i = sq.hitSparks.length - 1; i >= 0; i--) {
+      const hs = sq.hitSparks[i];
+      hs.x += hs.vx * dt;
+      hs.y += hs.vy * dt;
+      hs.life -= dt;
+      if (hs.life <= 0) sq.hitSparks.splice(i, 1);
+    }
+    sq.damageFlash = Math.max(0, sq.damageFlash - dt * 2.6);
+    sq.phase2Flash = Math.max(0, sq.phase2Flash - dt * 1.8);
+
+    /* ----- КОМИЧНАЯ СЦЕНА ПОРАЖЕНИЯ КОРОЛЁВОЙ (~4.2s) ----- */
+    if (sq.stage === "boss_defeated") {
+      sq.defeatTimer += dt;
+      sq.hurtFlash = sq.defeatTimer < 1.35 ? ((Math.floor(sq.defeatTimer * 18) % 2 === 0) ? 0.1 : 0) : 0;
+      for (let i = sq.shells.length - 1; i >= 0; i--) {
+        const sh = sq.shells[i];
+        sh.x += sh.vx * dt;
+        sh.y += sh.vy * dt;
+        sh.vy += 320 * dt;
+        if (sh.y > sh.floorY) { sh.y = sh.floorY; sh.vy *= -0.35; sh.vx *= 0.6; }
+        sh.life -= dt;
+        if (sh.life <= 0) sq.shells.splice(i, 1);
+      }
+      for (let i = sq.smokes.length - 1; i >= 0; i--) {
+        const sm = sq.smokes[i];
+        sm.x += sm.vx * dt;
+        sm.y += sm.vy * dt;
+        sm.life -= dt;
+        if (sm.life <= 0) sq.smokes.splice(i, 1);
+      }
+      for (let i = sq.shockwaves.length - 1; i >= 0; i--) {
+        const sw = sq.shockwaves[i];
+        sw.r += 245 * dt;
+        if (sw.r > sw.maxR) sq.shockwaves.splice(i, 1);
+      }
+      if (sq.defeatTimer >= 1.35 && !sq.bossFled) {
+        // Панический бег Королёвой в сторону угла / двери коридора (x -> 352, y -> 252) с маленькими капельками по пути!
+        const toDoorX = 352 - sq.bossX;
+        const toDoorY = 252 - sq.bossY;
+        const dist = Math.hypot(toDoorX, toDoorY);
+        if (dist > 8) {
+          const runSpd = 185;
+          sq.bossX += (toDoorX / dist) * runSpd * dt;
+          sq.bossY += (toDoorY / dist) * runSpd * dt;
+          if (sq.defeatTimer >= sq.nextPoopDropT && sq.poopDrops.length < 4 && sq.bossX > 384) {
+            sq.nextPoopDropT += 0.56;
+            sq.poopDrops.push({
+              x: Math.round(sq.bossX / 2) * 2,
+              y: Math.round((sq.bossY + 2) / 2) * 2,
+            });
+            Sfx.foley("punch", 0.11);
+          }
+        } else {
+          sq.bossFled = true;
+        }
+      }
+      if (sq.defeatTimer >= sq.defeatDur) {
+        stopSchoolScenario();
+        if (!canWalkTo(state.player.x, state.player.y)) {
+          state.player.x = 618;
+          state.player.y = 320;
+        }
+        state.player.target = null;
+        updateInteriorHud();
+        unlockAchievement("boss_win", "Гроза Королёвой");
+        updateQuestPill();
+        setSpeech("Ахахах, сбежала из класса! Ставит 5 автоматом — можем идти на 30-ку!", 5.2, "misha", "happy");
+      }
+      return;
+    }
+
     if (sq.stage !== "boss_fight") return;
 
     /* ----- АКТ 2: ИМПРОВИЗИРОВАННЫЙ БОЙ С БОССОМ КОРОЛЁВОЙ ПРЯМО В КАБИНЕТЕ ----- */
@@ -9101,7 +9430,10 @@
           }
           sq.bossTimer = 1.55;
         } else if (kind === "bell_shockwave") {
-          sq.shockwaves.push({ x: sq.bossX, y: sq.bossY, r: 22, maxR: 430, hitDone: false });
+          sq.shockwaves.push({ x: sq.bossX, y: sq.bossY, r: 22, maxR: 430, hitDone: false, epic: sq.phase2 });
+          if (sq.phase2) {
+            sq.shockwaves.push({ x: sq.bossX, y: sq.bossY, r: 6, maxR: 390, hitDone: true, visualOnly: true, epic: true });
+          }
           sqTone(150, 0.2, "sawtooth", 0.06, 95);
           sq.floats.push({ x: state.player.x, y: state.player.y - 44, text: " ЖМИ SHIFT / РЫВОК!", color: "#72efdd", life: 0.9 });
           sq.bossTimer = 1.45;
@@ -9158,19 +9490,31 @@
       if (sq.invuln > 0) return;
       sq.hp -= 1;
       sq.invuln = 1.35;
-      state.camShake = Math.max(state.camShake, 8);
+      state.camShake = Math.max(state.camShake, 8.5);
       state.damageVignette = 1;
+      sq.damageFlash = Math.max(sq.damageFlash, 0.34);
       state.hitstop = 0.04;
       sqTone(140, 0.18, "sawtooth", 0.06, 85);
-      sq.floats.push({ x: state.player.x, y: state.player.y - 36, text: "-1  ДВОЙКА!", color: "#ff4d6d", life: 0.95 });
+      sq.floats.push({ x: state.player.x, y: state.player.y - 36, text: "-1 ДВОЙКА!", color: "#ff4d6d", life: 0.95 });
+      for (let k = 0; k < 10; k++) {
+        const a = (Math.PI * 2 * k) / 10;
+        sq.hitSparks.push({
+          x: state.player.x,
+          y: state.player.y - 20,
+          vx: Math.cos(a) * (65 + (k % 3) * 28),
+          vy: Math.sin(a) * (55 + (k % 2) * 24) - 18,
+          col: k % 3 === 0 ? "#ffffff" : (k % 2 === 0 ? "#ffe066" : "#ff2a4b"),
+          life: 0.32,
+        });
+      }
       if (sq.hp <= 0) {
         sq.hp = 4;
         sq.invuln = 1.2;
         sq.enemyBullets = [];
         sq.lasers = [];
         sq.shockwaves = [];
-        sq.floats.push({ x: state.player.x, y: state.player.y - 44, text: "+4  НЕ СДАЁМСЯ!", color: "#7be088", life: 1.1 });
-        setSpeech("Даша, держись - мы её сделаем! ", 2.4, "misha", "battle");
+        sq.floats.push({ x: state.player.x, y: state.player.y - 44, text: "+4 НЕ СДАЁМСЯ!", color: "#7be088", life: 1.1 });
+        setSpeech("Даша, держись - мы её сделаем!", 2.4, "misha", "battle");
       }
       syncSchoolScenarioHud();
     }
@@ -9189,31 +9533,65 @@
       if (Math.abs(s.x - sq.bossX) < 40 && Math.abs(s.y - (sq.bossY - 32)) < 46) {
         const crit = sq.bossState === "vulnerable" || s.isUlt;
         sq.bossHp = Math.max(0, sq.bossHp - s.dmg);
-        sq.hurtFlash = 0.16;
+        sq.hurtFlash = 0.18;
+        sq.damageFlash = Math.max(sq.damageFlash, crit ? 0.28 : 0.13);
         if (crit) {
-          state.camShake = Math.max(state.camShake, 4.5);
-          state.hitstop = Math.max(state.hitstop, 0.025);
+          state.camShake = Math.max(state.camShake, 5.5);
+          state.hitstop = Math.max(state.hitstop, 0.035);
+        } else {
+          state.camShake = Math.max(state.camShake, 2.2);
+          state.hitstop = Math.max(state.hitstop, 0.014);
         }
         sq.ult = Math.min(100, sq.ult + (s.isUlt ? 0 : 10));
         sqTone(crit ? 820 : 520, 0.08, "square", 0.05, crit ? 1120 : 660);
         sq.floats.push({ x: sq.bossX + (Math.random() - 0.5) * 40, y: sq.bossY - 64, text: crit ? `КРИТ -${s.dmg}!` : `-${s.dmg}`, color: crit ? "#ffe066" : "#ff99ac", life: 0.85 });
-        for (let k = 0; k < (crit ? 10 : 5); k++) {
+        const dropCols = ["#e01e37", "#b5122b", "#8a0c20", "#ff3b5c"];
+        const dropCount = crit ? 14 : 8;
+        for (let k = 0; k < dropCount; k++) {
+          const ang = (Math.random() - 0.5) * Math.PI * 1.4 - Math.PI * 0.5;
+          const spdB = 55 + Math.random() * (crit ? 135 : 95);
+          sq.bloodDrops.push({
+            x: sq.bossX + (Math.random() - 0.5) * 20,
+            y: sq.bossY - 26 + (Math.random() - 0.5) * 14,
+            vx: Math.cos(ang) * spdB + (Math.random() - 0.5) * 45,
+            vy: Math.sin(ang) * spdB - 24,
+            floorY: Math.max(152, Math.min(496, sq.bossY + 2 + (Math.random() - 0.3) * 38)),
+            col: dropCols[k % dropCols.length],
+            big: crit && k % 3 === 0,
+            life: 0.72,
+          });
+        }
+        if (sq.bloodSplatters.length < 64) {
+          sq.bloodSplatters.push({
+            x: Math.round((sq.bossX + (Math.random() - 0.5) * 34) / 2) * 2,
+            y: Math.round((sq.bossY + (Math.random() - 0.25) * 18) / 2) * 2,
+            r: crit ? 6 : 4,
+            col: crit ? "#c91632" : "#9e112a",
+            dotX: crit ? 4 : 0,
+          });
+        }
+        for (let k = 0; k < (crit ? 8 : 4); k++) {
           state.mapSparks.push({ x: sq.bossX, y: sq.bossY - 26, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.5) * 120 - 40, col: k % 2 ? "#ffe066" : "#ff4d6d", life: 0.55 });
         }
         sq.playerShots.splice(i, 1);
 
         if (sq.bossHp > 0 && sq.bossHp <= sq.bossMaxHp * 0.5 && !sq.phase2) {
           sq.phase2 = true;
+          sq.phase2Flash = 0.68;
+          sq.damageFlash = 0.36;
+          state.camShake = Math.max(state.camShake, 12.5);
+          state.hitstop = Math.max(state.hitstop, 0.055);
           sq.bossState = "windup";
           sq.bossTimer = 0.8;
           sq.pendingAttack = "bell_shockwave";
+          sq.shockwaves.push({ x: sq.bossX, y: sq.bossY, r: 16, maxR: 460, hitDone: true, visualOnly: true, epic: true });
           sq.quote = "ДОСТАЁМ ДВОЙНЫЕ ЛИСТОЧКИ!!";
-          sq.floats.push({ x: 640, y: 260, text: "ФАЗА 2: РАССВИРЕПЕЛА! ", color: "#ff4d6d", life: 1.4 });
+          sq.floats.push({ x: 640, y: 260, text: "ФАЗА 2: РАССВИРЕПЕЛА!", color: "#ff4d6d", life: 1.5 });
           sqTone(150, 0.25, "sawtooth", 0.07, 80);
         }
 
         if (sq.bossHp <= 0) {
-          // ПОБЕДА НАД КОРОЛЁВОЙ ПРЯМО В КЛАССЕ!
+          // ЭПИЧНЫЙ И КОМИЧНЫЙ ФИНАЛ ПОРАЖЕНИЯ КОРОЛЁВОЙ (~4.2s)!
           window.__korolevaDefeated = true;
           state.gymDone.add("school_bell");
           state.gymDone.add("koroleva_boss");
@@ -9222,28 +9600,51 @@
           advanceChronologyHint(true);
           renderTrailChaptersUI(true);
           updateTrailNextButton();
-          state.celebrateTimer = 2.2;
-          state.camShake = 9;
-          state.hitstop = 0.08;
+          state.celebrateTimer = 2.6;
+          state.camShake = 13;
+          state.hitstop = 0.075;
+          sq.damageFlash = 0.42;
+          sq.stage = "boss_defeated";
+          sq.defeatTimer = 0;
+          sq.defeatDur = 4.2;
+          sq.bossState = "hurt";
+          sq.hurtFlash = 1.35;
+          sq.enemyBullets = [];
+          sq.lasers = [];
+          sq.shockwaves = [
+            { x: sq.bossX, y: sq.bossY, r: 14, maxR: 440, hitDone: true, visualOnly: true, epic: true },
+          ];
+          sq.playerShots = [];
+          sq.quote = "ОЙ-ОЙ-ОЙ!! НЕЕЕТ!! Я ОБОСРАЛАСЬ!! СТАВЛЮ 5 АВТОМАТОМ!!";
+          const poopX = Math.round(sq.bossX / 2) * 2;
+          const poopY = Math.round((sq.bossY + 4) / 2) * 2;
+          sq.poopPile = { x: poopX, y: poopY };
+          sq.poopDrops = [];
+          sq.nextPoopDropT = 1.65;
+          window.__schoolPoopTrophy = {
+            x: poopX,
+            y: poopY,
+            drops: sq.poopDrops,
+            splatters: sq.bloodSplatters,
+          };
+          sq.floats.push({ x: poopX, y: poopY - 68, text: "ОЙ-ОЙ-ОЙ!! Я ОБОСРАЛАСЬ!!", color: "#ffe066", life: 2.5 });
+          setSpeech("ОЙ-ОЙ-ОЙ!! НЕЕЕТ!! Я ОБОСРАЛАСЬ!! СТАВЛЮ 5 АВТОМАТОМ!!", 4.4, "koroleva", "defeated");
           sqTone(523, 0.14, "square", 0.06);
           setTimeout(() => sqTone(659, 0.14, "square", 0.06), 90);
           setTimeout(() => sqTone(784, 0.16, "square", 0.06), 180);
           setTimeout(() => sqTone(1046, 0.25, "square", 0.06), 270);
-          for (let k = 0; k < 28; k++) {
-            const ang = (Math.PI * 2 * k) / 28;
-            state.mapSparks.push({ x: sq.bossX, y: sq.bossY - 20, vx: Math.cos(ang) * 130, vy: Math.sin(ang) * 110 - 60, col: ["#ffe066", "#ff4d6d", "#7be088", "#72efdd"][k % 4], life: 1.0 });
+          for (let k = 0; k < 24; k++) {
+            const ang = (Math.PI * 2 * k) / 24;
+            state.mapSparks.push({
+              x: poopX,
+              y: poopY - 12,
+              vx: Math.cos(ang) * (95 + (k % 3) * 24),
+              vy: Math.sin(ang) * 75 - 48,
+              col: ["#7d4e24", "#5c3818", "#ffe066", "#8ce84b"][k % 4],
+              life: 0.95,
+            });
           }
-          stopSchoolScenario();
-          // Парты вернулись - сдвигаем пару ТОЛЬКО если она оказалась внутри парты
-          if (!canWalkTo(state.player.x, state.player.y)) {
-            state.player.x = 618;
-            state.player.y = 320;
-          }
-          state.player.target = null;
-          updateInteriorHud();
-          unlockAchievement("boss_win", "Гроза Королёвой ");
-          updateQuestPill();
-          setSpeech("Ладно, ставлю 5 автоматом!  Можете бежать на 30-ку в «Астрон»!", 6, "koroleva", "defeated");
+          syncSchoolScenarioHud();
           return;
         }
         syncSchoolScenarioHud();
@@ -9289,11 +9690,13 @@
     // Звуковые волны звонка (более честная скорость, чтобы успевать нажать рывок!)
     for (let i = sq.shockwaves.length - 1; i >= 0; i--) {
       const sw = sq.shockwaves[i];
-      sw.r += (sq.phase2 ? 210 : 175) * dt;
-      const dist = Math.hypot(state.player.x - sw.x, state.player.y - sw.y);
-      if (!sw.hitDone && Math.abs(dist - sw.r) < 14 && sq.dashTimer <= 0) {
-        sw.hitDone = true;
-        hitPlayer();
+      sw.r += (sw.epic ? 245 : (sq.phase2 ? 210 : 175)) * dt;
+      if (!sw.visualOnly) {
+        const dist = Math.hypot(state.player.x - sw.x, state.player.y - sw.y);
+        if (!sw.hitDone && Math.abs(dist - sw.r) < 14 && sq.dashTimer <= 0) {
+          sw.hitDone = true;
+          hitPlayer();
+        }
       }
       if (sw.r > sw.maxR) sq.shockwaves.splice(i, 1);
     }
@@ -9304,9 +9707,19 @@
     if (!sq) return;
 
     // Красный оттенок ярости в Фазе 2!
-    if (sq.phase2) {
-      ctx.fillStyle = "rgba(180, 18, 42, 0.16)";
+    if (sq.phase2 && sq.stage !== "boss_defeated") {
+      ctx.fillStyle = "rgba(180, 18, 42, 0.17)";
       ctx.fillRect(362, 136, 578, 384);
+    }
+
+    // Стойкие алые кляксы крови на деревянном паркете класса + комичная кучка и капельки Королёвой!
+    if (window.PixelSprites && window.PixelSprites.drawSchoolVictoryTrophy) {
+      window.PixelSprites.drawSchoolVictoryTrophy(ctx, {
+        x: sq.poopPile ? sq.poopPile.x : null,
+        y: sq.poopPile ? sq.poopPile.y : null,
+        drops: sq.poopDrops,
+        splatters: sq.bloodSplatters,
+      }, t);
     }
 
     // АКТ 1: Обычный учитель у доски + восклицательный знак + летящая записка!
@@ -9366,12 +9779,29 @@
     });
 
     sq.shockwaves.forEach((sw) => {
+      const fade = Math.max(0.18, 1 - sw.r / Math.max(1, sw.maxR));
+      const rx = Math.round(sw.x);
+      const ry = Math.round(sw.y);
+      const rr = Math.round(sw.r);
       ctx.save();
-      ctx.strokeStyle = sq.phase2 ? "#ff2a4b" : "#ffe066";
-      ctx.lineWidth = 6;
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = (sq.phase2 || sw.epic) ? "rgba(255, 24, 68, 0.55)" : "rgba(255, 180, 40, 0.48)";
+      ctx.lineWidth = sw.epic ? 12 : 9;
       ctx.beginPath();
-      ctx.arc(Math.round(sw.x), Math.round(sw.y), Math.round(sw.r), 0, Math.PI * 2);
+      ctx.arc(rx, ry, rr, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.strokeStyle = (sq.phase2 || sw.epic) ? "#ff2a4b" : "#ffe066";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(rx, ry, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      if (rr > 8) {
+        ctx.strokeStyle = "#fff8d6";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(rx, ry, rr - 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     });
 
@@ -9394,12 +9824,17 @@
       ctx.fillRect(Math.round(tr.x - 18), Math.round(tr.y - 36), 36, 40);
     });
 
-    if (window.PixelSprites && window.PixelSprites.drawKorolevaBoss) {
-      window.PixelSprites.drawKorolevaBoss(ctx, Math.round(sq.bossX), sq.bossY, 2, {
+    if (!sq.bossFled && window.PixelSprites && window.PixelSprites.drawKorolevaBoss) {
+      const isPanic = sq.stage === "boss_defeated";
+      const isRunning = isPanic && sq.defeatTimer >= 1.35;
+      window.PixelSprites.drawKorolevaBoss(ctx, Math.round(sq.bossX), Math.round(sq.bossY), 2, {
         t,
-        state: sq.bossState === "vulnerable" ? "hurt" : sq.bossState,
-        phase2: sq.phase2,
+        state: isPanic ? "hurt" : (sq.bossState === "vulnerable" ? "hurt" : sq.bossState),
+        phase2: sq.phase2 && !isPanic,
         hurtFlash: sq.hurtFlash > 0,
+        panic: isPanic,
+        panicRun: isRunning,
+        facingLeft: isRunning,
       });
     }
   }
@@ -9489,6 +9924,31 @@
       }
     });
 
+    // Летящие пиксельные капли крови и искры попадания!
+    sq.bloodDrops.forEach((bd) => {
+      const bx = Math.round(bd.x / 2) * 2;
+      const by = Math.round(bd.y / 2) * 2;
+      const sz = bd.big ? 4 : 2;
+      ctx.fillStyle = "#4f0815";
+      ctx.fillRect(bx - 1, by - 1, sz + 2, sz + 2);
+      ctx.fillStyle = bd.col || "#e01e37";
+      ctx.fillRect(bx, by, sz, sz);
+    });
+    sq.hitSparks.forEach((hs) => {
+      const hx = Math.round(hs.x / 2) * 2;
+      const hy = Math.round(hs.y / 2) * 2;
+      ctx.fillStyle = hs.col;
+      ctx.fillRect(hx - 2, hy - 2, 4, 4);
+    });
+
+    if (sq.damageFlash > 0) {
+      ctx.fillStyle = `rgba(235, 22, 54, ${Math.min(0.38, sq.damageFlash * 0.65).toFixed(3)})`;
+      ctx.fillRect(362, 136, 578, 384);
+    }
+    if (sq.phase2Flash > 0) {
+      ctx.fillStyle = `rgba(255, 68, 92, ${Math.min(0.42, sq.phase2Flash * 0.55).toFixed(3)})`;
+      ctx.fillRect(362, 136, 578, 384);
+    }
     if (sq.ultFlash > 0) {
       ctx.fillStyle = `rgba(255, 224, 102, ${(sq.ultFlash * 0.45).toFixed(2)})`;
       ctx.fillRect(362, 136, 578, 384);
@@ -9530,9 +9990,16 @@
     const doneY = g.y;
     stopGymLive();
     state.gymDone.add(doneId);
-    state.story.aug = true;
+    const gymDoneCount = GYM_GAMES.filter((id) => state.gymDone.has(id)).length;
+    const allGymDone = gymDoneCount >= GYM_GAMES.length;
+    window.__gymAllDone = allGymDone;
+    if (allGymDone) {
+      state.story.aug = true;
+    }
     saveStory();
-    advanceChronologyHint(true);
+    if (allGymDone) {
+      advanceChronologyHint(true);
+    }
     renderTrailChaptersUI(true);
     updateTrailNextButton();
     state.celebrateTimer = 1.4;
@@ -9551,11 +10018,9 @@
     }
     updateInteriorHud();
     updateQuestPill();
-    const roomGames = (state.interior && state.interior.room && state.interior.room.interactables || []).filter((i) => i.kind === "minigame");
-    const doneHere = roomGames.filter((it) => state.gymDone.has(it.gameId)).length;
-    if (state.interior && state.interior.room && state.interior.room.id === "gym" && doneHere >= roomGames.length && roomGames.length > 0) {
+    if (state.interior && state.interior.room && state.interior.room.id === "gym" && allGymDone) {
       unlockAchievement("gym_master", "Легенды «Астрона»");
-      setSpeech("Вся тренировка в «Астроне» пройдена! Пойдём к нашему зеркалу?", 5, "misha", "love");
+      setSpeech("Все 5 тренажёров пройдены! Выходим из «Астрона» к следующему шагу — стрелка над выходом!", 5.2, "misha", "love");
     } else {
       setSpeech(GYM_DONE_BUBBLES[doneId] || "Отличный подход!", 4, "misha", "happy");
     }
@@ -10210,7 +10675,7 @@
       return;
     }
 
-    // ПОБЕДА ВО ДВОРЕ ДАШИ -> РОМАНТИЧНАЯ СЦЕНА У ПОДЪЕЗДА №2!
+    // ПОБЕДА ВО ДВОРЕ ДАШИ -> СТРЕЛКА УКАЗЫВАЕТ ЗАЙТИ В ПОДЪЕЗД №2 (НИКАКИХ ПОЦЕЛУЕВ НА МОРОЗЕ В СНЕГУ!)
     window.__yardGopniksDefeated = true;
     state.gymDone.add("yard_gopniks");
     saveStory();
@@ -10218,25 +10683,87 @@
     state.camShake = 7;
     stopYardScenario();
     updateInteriorHud();
-    unlockAchievement("yard_hero", "Защитник Даши ");
+    unlockAchievement("yard_hero", "Защитник Даши");
     for (let k = 0; k < 24; k++) {
       const ang = (Math.PI * 2 * k) / 24;
       state.mapSparks.push({ x: state.player.x, y: state.player.y - 24, vx: Math.cos(ang) * 120, vy: Math.sin(ang) * 90 - 50, col: k % 2 ? "#ff4d6d" : "#ffe066", life: 0.9, heart: k % 3 === 0 });
     }
     updateQuestPill();
-    startPorchMakeoutScene();
+    setSpeech("Гопники разбежались! Пойдём скорее греться в твой подъезд №2 (нажми E у двери)!", 5.0, "misha", "love");
+  }
+
+  function startDashaApartmentSepScene() {
+    if (!state.interior || state.interior.landmark !== "podiezd") return;
+    if (state.porchScene || state.dialogueSeq || state.overlayActive) return;
+    clearInputs();
+    const aptX = 794;
+    const aptY = 160;
+    state.player.x = aptX;
+    state.player.y = aptY;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.target = null;
+    state.player.path = [];
+    state.player.frame = 0;
+    state.player.dir = "up";
+    state.emote = null;
+    playSfx("click");
+
+    if (state.story.sep) {
+      playDialogueSeq([
+        { who: "dasha", text: "Квартира №24 — тот самый наш тёплый сентябрьский вечер вдвоём", expr: "love" },
+        { who: "misha", text: "Идём обниму у окна между лестницами?", expr: "love" },
+      ], null, { focus: { x: aptX, y: aptY - 18, z: 1.34, zTouch: 1.24 } });
+      return;
+    }
+
+    playDialogueSeq([
+      { who: "dasha", text: "Дома никого нет… пойдём ко мне в комнату?", expr: "love" },
+      { who: "misha", text: "Закрываю дверь на замок", expr: "love" },
+    ], () => {
+      playRomanceClosedDoorOverlay(() => {
+        state.story.sep = true;
+        saveStory();
+        playSfx("ach");
+        for (let k = 0; k < 20; k++) {
+          state.mapSparks.push({
+            x: aptX + (Math.random() - 0.5) * 56,
+            y: aptY - 36 - Math.random() * 34,
+            vx: (Math.random() - 0.5) * 34,
+            vy: -24 - Math.random() * 32,
+            col: k % 2 ? "#ff4d6d" : "#ffe066",
+            life: 1.4,
+            heart: true,
+            gravity: 10,
+          });
+        }
+        advanceChronologyHint(true);
+        renderTrailChaptersUI(true);
+        updateTrailNextButton();
+        updateInteriorHud();
+        updateQuestPill();
+        playDialogueSeq([
+          { who: "misha", text: "Лучший вечер этого сентября", expr: "love" },
+          { who: "dasha", text: "Иди ещё обниму… а теперь пойдём зажжём осенние фонари", expr: "love" },
+        ], () => {
+          advanceChronologyHint(true);
+          renderTrailChaptersUI(true);
+          updateTrailNextButton();
+          updateInteriorHud();
+          updateQuestPill();
+        }, { focus: { x: aptX, y: aptY - 18, z: 1.32, zTouch: 1.22 } });
+      });
+    }, { focus: { x: aptX, y: aptY - 18, z: 1.34, zTouch: 1.24 } });
   }
 
   function startPorchMakeoutScene() {
-    if (!state.interior || state.interior.landmark !== "dasha_house") return;
-    if (state.yardQuest || state.porchScene) return;
-    if (state.car) exitYardCar(true);
-    if (state.swing) stopSwing();
+    if (!state.interior || state.interior.landmark !== "podiezd") return;
+    if (state.yardQuest || state.porchScene || state.dialogueSeq || state.overlayActive) return;
     clearInputs();
-    const doorX = 463;
-    const doorY = 228;
-    state.player.x = doorX;
-    state.player.y = doorY;
+    const nookX = 468;
+    const nookY = 172;
+    state.player.x = nookX;
+    state.player.y = nookY;
     state.player.vx = 0;
     state.player.vy = 0;
     state.player.target = null;
@@ -10244,28 +10771,31 @@
     state.player.frame = 0;
     state.player.dir = "down";
     state.emote = null;
+    if (state.interior) state.interior.autoKissGuided = true;
     playDialogueSeq([
-      { who: "dasha", text: "Ну всё, я дома… спасибо что проводил", expr: "love" },
-      { who: "misha", text: "Подожди, зайдём на минутку в подъезд — просто так не отпущу", expr: "love" },
+      { who: "dasha", text: "Ну всё, я дома…", expr: "love" },
+      { who: "misha", text: "Пойдём в наш уголок у окна между лестницами — без долгого поцелуя не отпущу", expr: "love" },
     ], () => {
-      if (!state.interior || state.interior.landmark !== "dasha_house") return;
+      if (!state.interior || state.interior.landmark !== "podiezd") return;
       clearInputs();
       hideDialogue();
-      state.porchScene = { x: doorX, y: doorY, t: 0, dur: 3.2 };
-      state.emote = { kind: "makeout", t: 0, dur: 3.35, sparkT: 0, bumped: false };
+      window.__podiezdKissActive = true;
+      state.porchScene = { x: nookX, y: nookY, t: 0, dur: 4.0 };
+      state.emote = { kind: "makeout", t: 0, dur: 4.15, sparkT: 0, bumped: false };
       const capEl = $("cine-caption");
-      if (capEl) capEl.textContent = "В подъезде №2 — ещё минутку вдвоём";
+      if (capEl) capEl.textContent = "Подъезд №2 · Наш тёплый уголок у окна между лестницами";
       document.body.classList.add("cinematic-open");
       $("map-prompt").classList.add("hidden");
       playSfx("ach");
-    }, { focus: { x: doorX, y: doorY - 14, z: 1.28, zTouch: 1.20 } });
+    }, { focus: { x: nookX, y: nookY - 22, z: 1.40, zTouch: 1.30 } });
   }
 
   function finishPorchMakeoutScene() {
     if (!state.porchScene) return;
-    const doorX = state.porchScene.x;
-    const doorY = state.porchScene.y;
+    const nookX = state.porchScene.x;
+    const nookY = state.porchScene.y;
     state.porchScene = null;
+    window.__podiezdKissActive = false;
     state.emote = null;
     if (!state.cinematic && !state.storyCutscene) {
       document.body.classList.remove("cinematic-open");
@@ -10279,7 +10809,7 @@
     updateInteriorHud();
     updateQuestPill();
     playDialogueSeq([
-      { who: "dasha", text: "Как всегда, зависли в подъезде на полчаса… люблю тебя", expr: "love" },
+      { who: "dasha", text: "Как всегда, простояли в подъезде у окна полчаса… люблю тебя", expr: "love" },
       { who: "misha", text: "Каждый раз, когда провожаю тебя — лучший момент дня", expr: "love" },
     ], () => {
       state.story.nov = true;
@@ -10289,10 +10819,11 @@
       updateTrailNextButton();
       updateInteriorHud();
       updateQuestPill();
-    }, { focus: { x: doorX, y: doorY - 14, z: 1.26, zTouch: 1.18 } });
+    }, { focus: { x: nookX, y: nookY - 20, z: 1.34, zTouch: 1.24 } });
   }
 
-  function updateYardScenario(dt) {
+  function updatePodiezdScenario(dt) {
+    updateQuestPill();
     if (state.porchScene) {
       state.porchScene.t += dt;
       if (state.porchScene.t >= state.porchScene.dur) {
@@ -10300,8 +10831,27 @@
       }
       return;
     }
+    if (!state.interior || state.interior.landmark !== "podiezd") return;
+    const activeQ = getActiveQuestId();
+    // На Шаге 7 подход в уютный уголок у окна между лестницами автоматически запускает долгий романтичный поцелуй!
+    if (!state.story.nov && activeQ !== "q-autumn" && !state.interior.autoKissGuided && !state.dialogueSeq && !state.overlayActive) {
+      if (Math.hypot(state.player.x - 468, state.player.y - 172) < 42) {
+        state.interior.autoKissGuided = true;
+        startPorchMakeoutScene();
+      }
+    }
+  }
+
+  function updateYardScenario(dt) {
+    const isAutumnVisit = getActiveQuestId() === "q-autumn";
+    window.__yardPeacefulAutumn = isAutumnVisit;
+    if (isAutumnVisit) {
+      updateQuestPill();
+      return;
+    }
     if (!state.yardQuest) {
-      if (!state.yardQuestPlayed && !state.car && !state.swing && state.player.y < 410) {
+      updateQuestPill();
+      if (!state.gymDone.has("yard_gopniks") && !state.yardQuestPlayed && !state.car && !state.swing && state.player.y < 410) {
         startYardScenario();
       }
       return;
@@ -10561,12 +11111,12 @@
     }
 
     // Пиксельные интерактивные площадки внутри помещения (скрываем во время gymLive, кат-сцен, поз отдыха и школьного сценария!)
-    if (!state.schoolQuest && !state.gymLive && !state.cinematic && !state.worldPose) {
+    if (!state.schoolQuest && !state.gymLive && !state.cinematic && !state.porchScene && !state.worldPose) {
       (room.interactables || []).forEach((it) => {
         const isNear = state.nearSpot && state.nearSpot.id === it.id;
         const pulse = Math.round(Math.sin(t * 4.5) * 2) * 2;
-        if (it.kind === "calendar") {
-          drawPixelPad(pctx, it.x, it.y, 18 + pulse, 14 + Math.round(pulse * 0.5), isNear ? "rgba(255, 224, 125, 0.34)" : "rgba(255, 77, 109, 0.22)", isNear ? "#ffe07d" : "#ff4d6d");
+        if (it.kind === "calendar" || it.kind === "podiezd_enter" || it.kind === "dasha_apt" || it.kind === "podiezd_window") {
+          drawPixelPad(pctx, it.x, it.y, 18 + pulse, 14 + Math.round(pulse * 0.5), isNear ? "rgba(255, 224, 125, 0.36)" : "rgba(255, 77, 109, 0.24)", isNear ? "#ffe07d" : "#ff4d6d");
           window.PixelSprites.drawPixelHeart(pctx, it.x - 6, it.y - 6, 2, isNear ? "#ffe07d" : "#ff4d6d", "#fff0f3");
         } else if (it.kind === "minigame" || it.kind === "school_scenario") {
           const completed = it.kind === "school_scenario" ? state.gymDone.has("koroleva_boss") : state.gymDone.has(it.gameId);
@@ -10660,7 +11210,7 @@
     const hideRoomNpcs = Boolean(
       state.schoolQuest
       || state.yardQuest
-      || (state.interior.landmark === "dasha_house" && !state.gymDone.has("yard_gopniks"))
+      || (state.interior.landmark === "dasha_house" && !state.gymDone.has("yard_gopniks") && getActiveQuestId() !== "q-autumn")
       || (state.cinematic && state.cinematic.hideNpcs)
     );
     const depthList = [];
@@ -10747,6 +11297,7 @@
     }
 
     CrispText.begin(camX, camY, viewW, viewH);
+    drawSlapEmotePopText();
     if (state.gymLive) {
       const g = state.gymLive;
       const tagTxt = window.GymCanvasGames
@@ -10773,11 +11324,11 @@
       });
     }
 
-    if (!state.schoolQuest && !state.yardQuest && !state.cinematic && !state.gymLive && !state.worldPose) {
+    if (!state.schoolQuest && !state.yardQuest && !state.cinematic && !state.porchScene && !state.gymLive && !state.worldPose) {
       (room.interactables || []).forEach((it) => {
         const isNear = state.nearSpot && state.nearSpot.id === it.id;
         const bobY = Math.round(Math.sin(t * 4.2 + it.x * 0.02) * 2.5);
-        if (it.kind === "calendar" && it.shortLabel) {
+        if ((it.kind === "calendar" || it.kind === "podiezd_enter" || it.kind === "dasha_apt" || it.kind === "podiezd_window") && it.shortLabel) {
           CrispText.tag(it.x, it.y - 25 + bobY, it.shortLabel, isNear ? "#ffe07d" : "#ff4d6d", "#fff8ea");
         } else if (it.kind === "swing" && it.shortLabel && !state.swing) {
           CrispText.tag(it.x, it.y - 25 + bobY, it.shortLabel, isNear ? "#ffe07d" : "#3b8ce0", "#ffffff");
@@ -12022,10 +12573,13 @@
     else if (memVideo.webkitEnterFullscreen) memVideo.webkitEnterFullscreen();
   });
 
-  /* ==================== ЭКРАН 4: ФИНАЛ ==================== */
+  /* ==================== ЭКРАН 4: ФИНАЛ (ЖИВОЕ СЕРДЦЕ + УПРУГИЙ DRAG & SPRING-BACK) ==================== */
   let finaleBeatTimer = null;
   let finaleHeart = null;
   let finaleCycleStart = 0;
+  let finaleOrbitPhase = 0;
+  let finaleElapsed = 0;
+  let finaleCardStates = [];
 
   function sampleHeartPoint(hc, u) {
     const nu = ((u % 1) + 1) % 1;
@@ -12044,6 +12598,16 @@
     return { x: hc.cx + hx * hc.scale, y: hc.cy + hy * hc.scale };
   }
 
+  function getHeartOrbitTarget(hc, idx, phase, elapsedSec, baseRot) {
+    const u = ((((idx / Math.max(1, hc.n)) + phase) % 1) + 1) % 1;
+    const pt = sampleHeartPoint(hc, u);
+    const breath = 1 + 0.028 * Math.sin(elapsedSec * 2.2);
+    const tx = hc.centerX + (pt.x - hc.centerX) * breath;
+    const ty = hc.centerY + (pt.y - hc.centerY) * breath;
+    const tilt = (baseRot || 0) + Math.sin(elapsedSec * 1.65 + idx * 0.62) * 3.1;
+    return { x: tx, y: ty, tilt, breath };
+  }
+
   function renderFinale() {
     applyMetaUI();
     const stage = $("heart-stage");
@@ -12051,35 +12615,55 @@
     stage.classList.remove("is-beating", "is-cycling");
     finaleHeart = null;
     finaleCycleStart = 0;
+    finaleOrbitPhase = 0;
+    finaleElapsed = 0;
+    finaleCardStates = [];
     if (finaleBeatTimer) {
       clearTimeout(finaleBeatTimer);
       finaleBeatTimer = null;
     }
 
+    // Все 59 воспоминаний 2026 года (45 фото + 14 видео-кружочков с превью в media/thumbs/)!
     const photos = [
-      ...getAllMemories().filter((m) => m.type !== "video" && m.src),
+      ...getAllMemories().filter((m) => m && m.src),
       ...(DATA.extraPhotos || []).filter((p) => p && p.src).map((p) => ({ ...p, type: "photo", monthIndex: -1 })),
     ];
     if (!photos.length) {
-      stage.innerHTML = `<p style="color:#fff;text-align:center;margin-top:30vh;font-size:24px;">Добавь фото в месяцы, чтобы собрать сердце </p>`;
+      stage.innerHTML = `<p style="color:#fff;text-align:center;margin-top:30vh;font-size:24px;">Добавь фото в месяцы, чтобы собрать сердце</p>`;
       return;
     }
 
     const total = photos.length;
-    const stepDelayMs = Math.max(24, Math.min(58, Math.round(2100 / Math.max(1, total))));
+    const stepDelayMs = Math.max(20, Math.min(48, Math.round(1800 / Math.max(1, total))));
 
     photos.forEach((mem, i) => {
       const card = document.createElement("div");
-      card.className = "heart-polaroid is-entering";
+      card.className = "heart-polaroid heart-card is-entering";
       card.dataset.idx = String(i);
-      card.style.setProperty("--rot", `${((i * 19) % 18) - 9}deg`);
-      card.style.left = `${-100 - (i % 4) * 28}px`;
-      card.style.top = `${24 + ((i * 23) % 52)}%`;
+      card.draggable = false;
+      const baseRot = ((i * 19) % 16) - 8;
+      card.style.setProperty("--rot", `${baseRot}deg`);
+      const initX = -100 - (i % 4) * 28;
+      const initY = Math.round(((24 + ((i * 23) % 52)) / 100) * (stage.clientHeight || window.innerHeight * 0.7));
+      card.style.left = `${initX}px`;
+      card.style.top = `${initY}px`;
       card.style.transitionDelay = `${i * stepDelayMs}ms`;
       const thumb = getMemoryThumb(mem) || resolveMediaSrc(mem.src);
-      card.innerHTML = `<img src="${escapeHtml(thumb)}" alt="" />`;
+      card.innerHTML = `<img src="${escapeHtml(thumb)}" alt="" draggable="false" />`;
+      const st = {
+        card,
+        mem,
+        idx: i,
+        baseRot,
+        x: initX,
+        y: initY,
+        dragging: false,
+        spring: null,
+        suppressClickUntil: 0,
+      };
+      finaleCardStates.push(st);
       card.addEventListener("click", () => {
-        if (card.dataset.dragged === "1") return;
+        if (performance.now() < st.suppressClickUntil || st.dragging) return;
         openMemoryList(mem.monthIndex, [mem], 0);
       });
       stage.appendChild(card);
@@ -12090,12 +12674,12 @@
         layoutHeartPolaroids(false);
         finaleBeatTimer = setTimeout(() => {
           if (state.screen === "finale") {
-            stage.querySelectorAll(".heart-polaroid").forEach((c) => { c.style.transitionDelay = "0ms"; });
+            finaleCardStates.forEach((st) => { st.card.style.transitionDelay = "0ms"; });
             finaleCycleStart = performance.now();
             stage.classList.add("is-cycling");
           }
-        }, total * stepDelayMs + 900);
-      }, 60);
+        }, total * stepDelayMs + 780);
+      }, 50);
     });
   }
 
@@ -12107,8 +12691,9 @@
     const w = stage.clientWidth || window.innerWidth;
     const h = stage.clientHeight || window.innerHeight * 0.7;
 
-    // Равномерная параметризация кривой сердца по длине дуги с раскрытыми стыками (степень 1.8)
-    const SAMPLES = 2000;
+    // Классическая гладкая параметрическая кривая сердца x(u)=16 sin^3(u), y(u)=-(13 cos u - 5 cos 2u - 2 cos 3u - cos 4u),
+    // передискретизированная по равной длине дуги (800 точек -> 0 скучивания в верхней ложбинке и нижнем кончике!)
+    const SAMPLES = 800;
     const xs = new Float64Array(SAMPLES + 1);
     const ys = new Float64Array(SAMPLES + 1);
     const cum = new Float64Array(SAMPLES + 1);
@@ -12117,10 +12702,10 @@
     let minY = Infinity;
     let maxY = -Infinity;
     for (let k = 0; k <= SAMPLES; k++) {
-      const t = (k / SAMPLES) * Math.PI * 2;
-      const sn = Math.sin(t);
-      const hx = 16 * Math.sign(sn) * Math.pow(Math.abs(sn), 1.8);
-      const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+      const u = (k / SAMPLES) * Math.PI * 2;
+      const sn = Math.sin(u);
+      const hx = 16 * sn * sn * sn;
+      const hy = -(13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u));
       xs[k] = hx;
       ys[k] = hy;
       if (hx < minX) minX = hx;
@@ -12132,34 +12717,56 @@
       }
     }
     const L = cum[SAMPLES];
-    let pad = 40;
+    let pad = 38;
     let scale = Math.min((w - 2 * pad) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
-    let polW = Math.max(20, Math.min(54, Math.round((L * scale / n) * 0.92)));
-    pad = polW * 0.75 + 12;
+    let polW = Math.max(19, Math.min(52, Math.round((L * scale / n) * 0.90)));
+    pad = polW * 0.78 + 12;
     scale = Math.min((w - 2 * pad) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
-    polW = Math.max(20, Math.min(54, Math.round((L * scale / n) * 0.92)));
+    polW = Math.max(19, Math.min(52, Math.round((L * scale / n) * 0.90)));
 
-    const cx = w / 2 - ((minX + maxX) / 2) * scale;
-    const cy = h / 2 - ((minY + maxY) / 2) * scale;
-    finaleHeart = { xs, ys, cum, L, samples: SAMPLES, cx, cy, scale, polW, w, h, n };
+    const midHx = (minX + maxX) * 0.5;
+    const midHy = (minY + maxY) * 0.5;
+    const cx = w * 0.5 - midHx * scale;
+    const cy = h * 0.5 - midHy * scale;
+    const centerX = w * 0.5;
+    const centerY = h * 0.5;
+    const stageTop = stage.offsetTop || 0;
+    const stageLeft = stage.offsetLeft || 0;
+    finaleHeart = {
+      xs,
+      ys,
+      cum,
+      L,
+      samples: SAMPLES,
+      cx,
+      cy,
+      centerX,
+      centerY,
+      stageLeft,
+      stageTop,
+      radiusApprox: Math.max((maxX - minX) * scale, (maxY - minY) * scale) * 0.54,
+      scale,
+      polW,
+      w,
+      h,
+      n,
+    };
 
     cards.forEach((card, i) => {
       if (instant) card.style.transitionDelay = "0ms";
       card.style.setProperty("--pol-w", `${polW}px`);
-      // Оттащенные пользователем карточки остаются там, куда их положили!
-      if (card.dataset.pinned === "1") {
-        const rx = parseFloat(card.dataset.rx);
-        const ry = parseFloat(card.dataset.ry);
-        if (Number.isFinite(rx) && Number.isFinite(ry)) {
-          card.style.left = `${Math.round(rx * w)}px`;
-          card.style.top = `${Math.round(ry * h)}px`;
-        }
+      const st = finaleCardStates[i];
+      if (st && st.dragging) {
         card.classList.remove("is-entering");
         return;
       }
-      const pt = sampleHeartPoint(finaleHeart, i / n);
-      card.style.left = `${Math.round(pt.x)}px`;
-      card.style.top = `${Math.round(pt.y)}px`;
+      const tgt = getHeartOrbitTarget(finaleHeart, i, finaleOrbitPhase, finaleElapsed, st ? st.baseRot : 0);
+      if (st) {
+        st.x = tgt.x;
+        st.y = tgt.y;
+      }
+      card.style.left = `${tgt.x.toFixed(1)}px`;
+      card.style.top = `${tgt.y.toFixed(1)}px`;
       card.classList.remove("is-entering");
     });
   }
@@ -12278,16 +12885,32 @@
       const card = e.target.closest(".heart-polaroid");
       if (card) {
         e.preventDefault();
+        const idx = parseInt(card.dataset.idx || "-1", 10);
+        const st = finaleCardStates[idx];
+        const stage = $("heart-stage");
+        if (!st || !stage) return;
+        const stRect = stage.getBoundingClientRect();
+        const cRect = card.getBoundingClientRect();
+        // Берём реальный экранный центр карточки (безупречно даже во время анимации прилёта или пружины!)
+        const curCx = (cRect.left + cRect.width * 0.5) - stRect.left;
+        const curCy = (cRect.top + cRect.height * 0.5) - stRect.top;
+        const ptrX = e.clientX - stRect.left;
+        const ptrY = e.clientY - stRect.top;
+        st.x = curCx;
+        st.y = curCy;
+        st.spring = null;
+        card.classList.remove("is-springing");
         drag = {
+          st,
           card,
           id: e.pointerId,
           sx: e.clientX,
           sy: e.clientY,
-          left: parseFloat(card.style.left) || 0,
-          top: parseFloat(card.style.top) || 0,
-          moved: false,
+          grabOffX: curCx - ptrX,
+          grabOffY: curCy - ptrY,
+          dragDist: 0,
+          isDrag: false,
         };
-        card.classList.add("is-dragging");
         try { scr.setPointerCapture(e.pointerId); } catch {}
         return;
       }
@@ -12300,10 +12923,30 @@
       if (drag && e.pointerId === drag.id) {
         const dx = e.clientX - drag.sx;
         const dy = e.clientY - drag.sy;
-        if (Math.hypot(dx, dy) > 6) drag.moved = true;
-        drag.card.style.left = `${Math.round(drag.left + dx)}px`;
-        drag.card.style.top = `${Math.round(drag.top + dy)}px`;
-        if (drag.moved && Math.random() < 0.5) fwSparkle(e.clientX, e.clientY, 1);
+        drag.dragDist = Math.hypot(dx, dy);
+        if (!drag.isDrag && drag.dragDist >= 8) {
+          drag.isDrag = true;
+          drag.st.dragging = true;
+          drag.card.style.transitionDelay = "0ms";
+          drag.card.classList.remove("is-entering", "is-springing");
+          drag.card.classList.add("is-dragging");
+          const stage = $("heart-stage");
+          if (stage && !stage.classList.contains("is-cycling")) {
+            finaleCardStates.forEach((s) => { s.card.style.transitionDelay = "0ms"; });
+            stage.classList.add("is-cycling");
+          }
+        }
+        if (drag.isDrag) {
+          const stage = $("heart-stage");
+          const stRect = stage ? stage.getBoundingClientRect() : { left: 0, top: 0 };
+          const nx = (e.clientX - stRect.left) + drag.grabOffX;
+          const ny = (e.clientY - stRect.top) + drag.grabOffY;
+          drag.st.x = nx;
+          drag.st.y = ny;
+          drag.card.style.left = `${nx.toFixed(1)}px`;
+          drag.card.style.top = `${ny.toFixed(1)}px`;
+          if (Math.random() < 0.55) fwSparkle(e.clientX, e.clientY, 1);
+        }
         return;
       }
       if (sparklePtr && e.pointerId === sparklePtr.id) {
@@ -12321,24 +12964,34 @@
 
     const end = (e) => {
       if (drag && e.pointerId === drag.id) {
-        const c = drag.card;
-        c.classList.remove("is-dragging");
-        if (drag.moved) {
-          // Закрепляем карточку на новом месте - назад в сердце она больше не прыгнет!
-          const stage = $("heart-stage");
-          const sw = (stage && stage.clientWidth) || window.innerWidth;
-          const sh = (stage && stage.clientHeight) || window.innerHeight * 0.7;
-          c.dataset.pinned = "1";
-          c.classList.add("is-pinned");
-          c.dataset.rx = String((parseFloat(c.style.left) || 0) / Math.max(1, sw));
-          c.dataset.ry = String((parseFloat(c.style.top) || 0) / Math.max(1, sh));
-          c.dataset.dragged = "1";
-          setTimeout(() => { c.dataset.dragged = ""; }, 120);
-        }
+        const { st, card, isDrag } = drag;
+        try { scr.releasePointerCapture(e.pointerId); } catch {}
         drag = null;
+        card.classList.remove("is-dragging");
+        st.dragging = false;
+        if (isDrag) {
+          // Был перетащен (dragDist >= 8px): модалку НЕ открываем — запускаем упругую пружину возврата ровно в движущуюся точку орбиты!
+          st.suppressClickUntil = performance.now() + 360;
+          if (finaleHeart) {
+            const tgt = getHeartOrbitTarget(finaleHeart, st.idx, finaleOrbitPhase, finaleElapsed, st.baseRot);
+            st.spring = {
+              t: 0,
+              dur: 0.56,
+              offX: st.x - tgt.x,
+              offY: st.y - tgt.y,
+            };
+            card.classList.add("is-springing");
+          }
+          fwSparkle(e.clientX, e.clientY, 6);
+        } else if (e.type === "pointerup") {
+          // Быстрый клик / тап (< 8px): открываем фото или видео-воспоминание!
+          st.suppressClickUntil = performance.now() + 360;
+          openMemoryList(st.mem.monthIndex, [st.mem], 0);
+        }
         return;
       }
       if (sparklePtr && e.pointerId === sparklePtr.id) {
+        try { scr.releasePointerCapture(e.pointerId); } catch {}
         if (!sparklePtr.moved && e.type === "pointerup") {
           fwLaunch(e.clientX, e.clientY, null);
           const r = fw.rockets[fw.rockets.length - 1];
@@ -12385,37 +13038,87 @@
       const dt = Math.min((ts - lastTs) / 1000, 0.05);
       lastTs = ts;
       elapsed += dt;
+      finaleElapsed = elapsed;
       const w = canvas.clientWidth || window.innerWidth;
       const h = canvas.clientHeight || window.innerHeight;
       ctx.clearRect(0, 0, w, h);
 
-      stars.forEach((st) => {
-        const tw = 0.35 + 0.65 * Math.sin(elapsed * 2 + st.phase);
-        ctx.fillStyle = `rgba(255, 240, 200, ${tw.toFixed(2)})`;
-        ctx.fillRect(Math.round(st.x * w), Math.round(st.y * 2.2 * h), st.big ? 3 : 2, st.big ? 3 : 2);
+      // 1. Мерцающие пиксельные звёзды в ночном небе позади сердца
+      stars.forEach((st, sIdx) => {
+        const tw = 0.30 + 0.70 * (0.5 + 0.5 * Math.sin(elapsed * 2.4 + st.phase));
+        const sx = Math.round(st.x * w);
+        const sy = Math.round(((st.y * 2.2) % 1) * h);
+        ctx.fillStyle = sIdx % 5 === 0
+          ? `rgba(255, 205, 224, ${tw.toFixed(2)})`
+          : `rgba(255, 242, 204, ${tw.toFixed(2)})`;
+        const sz = st.big ? 3 : 2;
+        ctx.fillRect(sx, sy, sz, sz);
+        if (st.big && tw > 0.78) {
+          ctx.fillStyle = `rgba(255, 248, 225, ${(tw * 0.55).toFixed(2)})`;
+          ctx.fillRect(sx - 2, sy + 1, 7, 1);
+          ctx.fillRect(sx + 1, sy - 2, 1, 7);
+        }
       });
+
+      // 2. Тёплая розово-золотая дышащая аура и контурное сияние позади сердца из воспоминаний!
+      const stage = $("heart-stage");
+      if (finaleHeart && stage) {
+        const breath = 1 + 0.028 * Math.sin(elapsed * 2.2);
+        const stTop = stage.offsetTop || finaleHeart.stageTop || 0;
+        const stLeft = stage.offsetLeft || finaleHeart.stageLeft || 0;
+        const hCx = stLeft + finaleHeart.centerX;
+        const hCy = stTop + finaleHeart.centerY;
+        const auraR = Math.max(120, (finaleHeart.radiusApprox || 180) * 1.18 * breath);
+        const grad = ctx.createRadialGradient(hCx, hCy, auraR * 0.08, hCx, hCy, auraR);
+        grad.addColorStop(0, "rgba(255, 118, 158, 0.22)");
+        grad.addColorStop(0.48, "rgba(255, 188, 134, 0.11)");
+        grad.addColorStop(1, "rgba(24, 14, 28, 0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(Math.max(0, hCx - auraR), Math.max(0, hCy - auraR), auraR * 2, auraR * 2);
+
+        // Мягкие пиксельные искорки розового золота вдоль самого контура сердца
+        for (let k = 0; k < 36; k++) {
+          const uSpark = ((k / 36) + finaleOrbitPhase * 0.5) % 1;
+          const ptS = sampleHeartPoint(finaleHeart, uSpark);
+          const pxS = Math.round(stLeft + finaleHeart.centerX + (ptS.x - finaleHeart.centerX) * breath);
+          const pyS = Math.round(stTop + finaleHeart.centerY + (ptS.y - finaleHeart.centerY) * breath);
+          const pulseA = 0.14 + 0.16 * (0.5 + 0.5 * Math.sin(elapsed * 3.1 + k * 0.9));
+          ctx.fillStyle = k % 2 === 0
+            ? `rgba(255, 214, 153, ${pulseA.toFixed(2)})`
+            : `rgba(255, 138, 174, ${pulseA.toFixed(2)})`;
+          ctx.fillRect(pxS - 1, pyS - 1, 3, 3);
+        }
+      }
 
       updateDrawFireworks(ctx, dt, w, h, elapsed);
 
-      // Плавное цикличное «перепрыгивание» фоток вдоль контура сердца по стрелке (верхняя выемка → левая дуга → вниз → кончик → правая дуга)
-      const stage = $("heart-stage");
+      // 3. Плавное непрерывное скольжение всех 59 карточек вдоль контура сердца + дыхание + упругий spring-back!
       if (stage && finaleHeart && stage.classList.contains("is-cycling")) {
-        const cycleT = Math.max(0, (ts - finaleCycleStart) / 1000);
-        const hopBeat = cycleT * 0.78;
-        const stepIdx = Math.floor(hopBeat);
-        const f = hopBeat - stepIdx;
-        const fc = Math.min(1, f / 0.80);
-        const sf = fc * fc * (3 - 2 * fc);
-        const hopY = Math.sin(fc * Math.PI) * 8;
-        const cards = stage.children;
-        const n = finaleHeart.n;
-        for (let i = 0; i < cards.length; i++) {
-          const card = cards[i];
-          if (card.dataset.pinned === "1" || card.classList.contains("is-dragging")) continue;
-          const u = ((((i - (stepIdx + sf)) / n) % 1) + 1) % 1;
-          const pt = sampleHeartPoint(finaleHeart, u);
-          card.style.left = `${Math.round(pt.x)}px`;
-          card.style.top = `${Math.round(pt.y - hopY)}px`;
+        finaleOrbitPhase = (finaleOrbitPhase + dt * 0.032) % 1;
+        for (let i = 0; i < finaleCardStates.length; i++) {
+          const st = finaleCardStates[i];
+          if (!st || st.dragging) continue;
+          const tgt = getHeartOrbitTarget(finaleHeart, st.idx, finaleOrbitPhase, elapsed, st.baseRot);
+          let nx = tgt.x;
+          let ny = tgt.y;
+          if (st.spring) {
+            st.spring.t += dt;
+            const u = Math.min(1, st.spring.t / st.spring.dur);
+            if (u >= 1) {
+              st.spring = null;
+              st.card.classList.remove("is-springing");
+            } else {
+              // Затухающая упругая пружина прямо в движущуюся точку орбиты (0px скачка при захвате и при возврате!)
+              const elastic = Math.exp(-5.2 * u) * Math.cos(u * Math.PI * 1.85) * (1 - u);
+              nx += st.spring.offX * elastic;
+              ny += st.spring.offY * elastic;
+            }
+          }
+          st.x = nx;
+          st.y = ny;
+          st.card.style.left = `${nx.toFixed(1)}px`;
+          st.card.style.top = `${ny.toFixed(1)}px`;
+          st.card.style.setProperty("--rot", `${tgt.tilt.toFixed(2)}deg`);
         }
       }
 
@@ -13127,7 +13830,11 @@
         startTitleCanvas();
       }
       if (scr === "map" && interiorId && window.TrailWorld && window.PixelInteriors && window.PixelInteriors.has(interiorId)) {
-        const bSpot = window.TrailWorld.spots.find((sp) => sp.kind === "building" && sp.landmark === interiorId);
+        let bSpot = window.TrailWorld.spots.find((sp) => sp.kind === "building" && sp.landmark === interiorId);
+        if (!bSpot && interiorId === "podiezd") {
+          const dSpot = window.TrailWorld.spots.find((sp) => sp.id === "b-dasha");
+          if (dSpot) bSpot = { ...dSpot, id: "b-podiezd", landmark: "podiezd" };
+        }
         if (bSpot) {
           enterInterior(bSpot, { instant: true, skipIntro: q.get("cine") !== "1" });
           const ix = parseFloat(ixStr);

@@ -13388,8 +13388,9 @@
       }
       tries += 1;
       if (tries === 1 && !document.querySelector("script[data-epilogue-retry]")) {
+        const existingTag = document.querySelector('script[src^="epilogue.js"]');
         const s = document.createElement("script");
-        s.src = "epilogue.js?v=85";
+        s.src = (existingTag && existingTag.getAttribute("src")) || "epilogue.js?v=93";
         s.async = true;
         s.dataset.epilogueRetry = "1";
         document.head.appendChild(s);

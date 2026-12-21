@@ -608,6 +608,9 @@
   function syncRotationPause() {
     // WebKit can dispatch resize before updating matchMedia's orientation value.
     const next = isPortraitGameViewport() && !isIosInstallRequired();
+    // Keep the visual prompt in lockstep with the input pause even when WebKit
+    // has not yet updated the orientation media query.
+    $("rotate-overlay").style.display = next ? "flex" : "none";
     if (next === rotationPaused) return;
     rotationPaused = next;
     clearInputs();
@@ -1511,6 +1514,10 @@
       // Prime the first touch, the prologue ticks, and frequent UI before longer ambience.
       const priority = ["ui_confirm", "ui_browse", "ui_back", "ui_dialogue", "ui_page", "ui_pickup", "type_click", "step_snow", "step_wood", "step_stone", "step_carpet", "trees_wind"];
       const loadEntry = (k) => (Array.isArray(cat[k]) ? cat[k] : cat[k] ? [cat[k]] : []).forEach(load);
+      // Boarding can be the first gesture after loading a save. Prime the door
+      // before the long ambience and all the surface variants.
+      loadEntry("bus_door_open");
+      loadEntry("car_door_open");
       priority.forEach(loadEntry);
       Object.keys(cat).forEach((k) => { if (k !== "nature_pond" && !priority.includes(k)) loadEntry(k); });
     }
@@ -9136,7 +9143,7 @@
     }
     const notes = {
       hug: [330, 392, 494], kiss: [659, 988], spin: [392, 494, 587, 784],
-      bump: [294, 220], hearts: [494, 587, 740, 988], slap: [196],
+      bump: [294], hearts: [494, 587, 740, 988], slap: [196],
     }[e.kind];
     if (ambientMusic.ctx?.state === "running") {
       notes.forEach((hz, i) => Sfx.chip(hz, 0.26, "triangle", 0.065, hz, i * 0.085));

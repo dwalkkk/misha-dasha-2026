@@ -38,6 +38,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler) as server, sync_playwri
     for count in (3,2,4,2,4,1):
         before = page.evaluate("pitches.length")
         page.tap("#btn-emote")
+        # The second bump note is triggered at contact after 450 ms, not on tap.
         page.wait_for_function("n=>pitches.length>=n", arg=before+count, timeout=2500)
         assert page.evaluate("pitches.length") == before+count
         page.wait_for_function("window.peak && peak()>0.001")

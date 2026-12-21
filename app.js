@@ -534,6 +534,8 @@
       Sfx.stopEngine();
     }
     closeSoundSettingsPanel();
+    if (typeof closeWardrobeModal === "function") closeWardrobeModal();
+    if (typeof closeGameSettingsModal === "function") closeGameSettingsModal();
     clearInputs();
     state.screen = name;
     $("app").classList.toggle("on-map", name === "map");
@@ -6781,8 +6783,9 @@
       story: state.story,
       activeQuestId: curActiveQuestId,
       isChestLocked: () => false,
-      waypoint: state.cinematic ? null : state.trail.waypoint,
+      waypoint: (state.cinematic || !gameSettings.showHints) ? null : state.trail.waypoint,
       skipCrispText: Boolean(state.cinematic),
+      weatherStep: gameSettings.weather === "low" ? 4 : (gameSettings.weather === "medium" ? 2 : 1),
     });
     ctx.restore();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -6804,7 +6807,7 @@
       }
     }
 
-    if (!cs && !tcar.driving && !isCarCutscene) {
+    if (!cs && !tcar.driving && !isCarCutscene && gameSettings.showNames) {
       // Белые пиксельные имена «Миша» и «Даша» над парой через CrispText!
       const p = state.player;
       const wp = state.worldPose;
@@ -7500,7 +7503,8 @@
   }
 
   function updateCamera(vw, vh, dt) {
-    const desired = getDesiredCameraZoom();
+    const rawDesired = getDesiredCameraZoom();
+    const desired = gameSettings.camZoom ? rawDesired : { target: 1, fx: null, fy: null, speed: 6 };
     state.camZoom.target = desired.target;
     state.camZoom.focusX = desired.fx;
     state.camZoom.focusY = desired.fy;
@@ -13384,10 +13388,16 @@
   });
 
   function isAnyModalOpen() {
-    return !$("memory-modal").classList.contains("hidden")
-      || !$("letter-modal").classList.contains("hidden")
-      || !$("editor-modal").classList.contains("hidden")
-      || !$("places-modal").classList.contains("hidden");
+    const isOpen = (id) => {
+      const el = $(id);
+      return Boolean(el && !el.classList.contains("hidden"));
+    };
+    return isOpen("memory-modal")
+      || isOpen("letter-modal")
+      || isOpen("editor-modal")
+      || isOpen("places-modal")
+      || isOpen("wardrobe-modal")
+      || isOpen("game-settings-modal");
   }
 
   window.addEventListener("keydown", (e) => {
@@ -13409,6 +13419,8 @@
     }
     if (e.key === "Escape") {
       if (isSoundSettingsPanelOpen()) { e.preventDefault(); closeSoundSettingsPanel(); }
+      else if ($("wardrobe-modal") && !$("wardrobe-modal").classList.contains("hidden")) closeWardrobeModal();
+      else if ($("game-settings-modal") && !$("game-settings-modal").classList.contains("hidden")) closeGameSettingsModal();
       else if (!$("memory-modal").classList.contains("hidden")) closeMemoryModal();
       else if (!$("letter-modal").classList.contains("hidden")) $("letter-modal").classList.add("hidden");
       else if (!$("editor-modal").classList.contains("hidden")) $("editor-modal").classList.add("hidden");
@@ -13730,6 +13742,365 @@
     renderEditorChecklist();
     applyMetaUI();
   });
+
+  /* ==================== НАСТРОЙКИ ИГРЫ И ИНТЕРАКТИВНЫЙ ГАРДЕРОБ (v98) ==================== */
+  const STORAGE_GAME_SETTINGS = "md2026_settings_v98";
+  const gameSettings = (() => {
+    const def = {
+      weather: "high",
+      showNames: true,
+      showHints: true,
+      camZoom: true,
+      joySize: "medium",
+    };
+    try {
+      const raw = localStorage.getItem(STORAGE_GAME_SETTINGS);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && (p.weather === "high" || p.weather === "medium" || p.weather === "low")) def.weather = p.weather;
+        if (p && typeof p.showNames === "boolean") def.showNames = p.showNames;
+        if (p && typeof p.showHints === "boolean") def.showHints = p.showHints;
+        if (p && typeof p.camZoom === "boolean") def.camZoom = p.camZoom;
+        if (p && (p.joySize === "small" || p.joySize === "medium" || p.joySize === "large")) def.joySize = p.joySize;
+      }
+    } catch {}
+    return def;
+  })();
+
+  function saveAndApplyGameSettings() {
+    try { localStorage.setItem(STORAGE_GAME_SETTINGS, JSON.stringify(gameSettings)); } catch {}
+    document.body.classList.toggle("hide-hints", !gameSettings.showHints);
+    document.body.classList.toggle("joy-sm", gameSettings.joySize === "small");
+    document.body.classList.toggle("joy-lg", gameSettings.joySize === "large");
+  }
+  saveAndApplyGameSettings();
+
+  const WD_DIRS8 = [
+    { id: "down", label: "Спереди" },
+    { id: "down_right", label: "Вперёд-право" },
+    { id: "right", label: "Справа" },
+    { id: "up_right", label: "Назад-право" },
+    { id: "up", label: "Со спины" },
+    { id: "up_left", label: "Назад-лево" },
+    { id: "left", label: "Слева" },
+    { id: "down_left", label: "Вперёд-лево" },
+  ];
+  const WD_SWATCHES = {
+    auto: "#e8b858",
+    summer: "#232128",
+    crop_white: "#eeecf2",
+    autumn: "#64321d",
+    coat_cream: "#d8c4ae",
+    winter: "#14131b",
+    jeans: "#4c4d59",
+    boots: "#5e2b24",
+    jeans_black: "#181822",
+    tee_white: "#eeeef4",
+    tee_olive: "#3a5038",
+    joggers: "#aeb0b5",
+    trousers: "#23222b",
+    winter_pants: "#434553",
+    none: "#cfc2a8",
+    bow: "#e63556",
+    shades: "#1f2330",
+    pin: "#ff4d6d",
+    beanie: "#2b2c3a",
+    cap: "#262838",
+  };
+
+  const wdUi = {
+    hero: "dasha",
+    slot: "top",
+    season: "winter",
+    dirIdx: 0,
+    walking: false,
+    rafId: 0,
+  };
+
+  function renderWardrobeItems() {
+    const grid = $("wardrobe-items-grid");
+    const S = window.PixelSprites;
+    if (!grid || !S || !S.WARDROBE_CATALOG || !S.getWardrobe) return;
+    const cat = S.WARDROBE_CATALOG[wdUi.hero];
+    const list = (cat && cat[wdUi.slot]) || [];
+    const cur = S.getWardrobe()[wdUi.hero][wdUi.slot];
+    grid.innerHTML = "";
+    list.forEach((item) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "wd-item-card" + (item.id === cur ? " is-selected" : "");
+      const sw = document.createElement("span");
+      sw.className = "wd-swatch";
+      sw.style.backgroundColor = WD_SWATCHES[item.id] || "#d6be96";
+      const lbl = document.createElement("span");
+      lbl.textContent = item.label;
+      btn.appendChild(sw);
+      btn.appendChild(lbl);
+      btn.addEventListener("click", () => {
+        playSfx("click");
+        S.setWardrobe(wdUi.hero, { [wdUi.slot]: item.id });
+        const bp = $("btn-dasha-pants");
+        if (bp && S.getDashaAutumnPants) {
+          const isJeans = S.getDashaAutumnPants() === "jeans";
+          bp.textContent = isJeans ? "Джинсы" : "Сапоги";
+          bp.classList.toggle("is-hd-active", isJeans);
+        }
+        renderWardrobeItems();
+      });
+      grid.appendChild(btn);
+    });
+
+    if ($("btn-wardrobe-dasha")) {
+      $("btn-wardrobe-dasha").classList.toggle("is-active", wdUi.hero === "dasha");
+      $("btn-wardrobe-dasha").setAttribute("aria-selected", wdUi.hero === "dasha" ? "true" : "false");
+    }
+    if ($("btn-wardrobe-misha")) {
+      $("btn-wardrobe-misha").classList.toggle("is-active", wdUi.hero === "misha");
+      $("btn-wardrobe-misha").setAttribute("aria-selected", wdUi.hero === "misha" ? "true" : "false");
+    }
+    document.querySelectorAll(".wd-slot-tab").forEach((el) => {
+      const active = el.getAttribute("data-wd-slot") === wdUi.slot;
+      el.classList.toggle("is-active", active);
+      el.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    document.querySelectorAll(".wd-season-btn").forEach((el) => {
+      el.classList.toggle("is-active", el.getAttribute("data-wd-season") === wdUi.season);
+    });
+    if ($("wd-dir-label")) $("wd-dir-label").textContent = WD_DIRS8[wdUi.dirIdx].label;
+    if ($("btn-wd-walk-toggle")) {
+      $("btn-wd-walk-toggle").classList.toggle("is-active", wdUi.walking);
+      $("btn-wd-walk-toggle").textContent = wdUi.walking ? "Стоять" : "Идти";
+    }
+  }
+
+  function drawWardrobePreviewLoop(ts) {
+    const modal = $("wardrobe-modal");
+    const cv = $("wardrobe-preview-canvas");
+    const S = window.PixelSprites;
+    if (!modal || modal.classList.contains("hidden") || !cv || !S || !S.drawCharacter) {
+      wdUi.rafId = 0;
+      return;
+    }
+    const ctx = cv.getContext("2d");
+    const w = cv.width, h = cv.height;
+    const t = (ts || performance.now()) * 0.001;
+    ctx.imageSmoothingEnabled = false;
+    const bgSky = wdUi.season === "winter" ? "#263452" : (wdUi.season === "summer" ? "#2c4c48" : "#3a2e3e");
+    const bgFloor = wdUi.season === "winter" ? "#c8d9ee" : (wdUi.season === "summer" ? "#548a42" : "#9c6d42");
+    ctx.fillStyle = bgSky;
+    ctx.fillRect(0, 0, w, 78);
+    ctx.fillStyle = bgFloor;
+    ctx.fillRect(0, 78, w, h - 78);
+    ctx.fillStyle = "rgba(24, 18, 28, 0.25)";
+    ctx.fillRect(0, 78, w, 4);
+
+    const activeCx = wdUi.hero === "dasha" ? 54 : 114;
+    ctx.fillStyle = "rgba(255, 224, 125, 0.42)";
+    ctx.fillRect(activeCx - 24, 98, 48, 12);
+    ctx.fillStyle = "rgba(24, 18, 28, 0.28)";
+    ctx.fillRect(34, 102, 40, 6);
+    ctx.fillRect(94, 102, 40, 6);
+
+    const dir = WD_DIRS8[wdUi.dirIdx].id;
+    const frame = wdUi.walking ? ((Math.floor(t * 7.5) % 4) + 1) : 0;
+    const sc = 2;
+    S.drawCharacter(ctx, "dasha", 54 - 8 * sc, 104 - 23 * sc, sc, frame, wdUi.season, false, dir, { t });
+    S.drawCharacter(ctx, "misha", 114 - 8 * sc, 104 - 23 * sc, sc, frame, wdUi.season, false, dir, { t });
+
+    wdUi.rafId = requestAnimationFrame(drawWardrobePreviewLoop);
+  }
+
+  function openWardrobeModal(initialHero) {
+    const modal = $("wardrobe-modal");
+    if (!modal) return;
+    closeSoundSettingsPanel();
+    closeGameSettingsModal();
+    clearInputs();
+    if (initialHero === "dasha" || initialHero === "misha") wdUi.hero = initialHero;
+    if (state.screen === "map" && window.TrailWorld && !state.interior) {
+      const sNow = window.TrailWorld.seasonAt(state.player.x, state.player.y);
+      wdUi.season = sNow === "winter" ? "winter" : (sNow === "summer" ? "summer" : "autumn");
+    }
+    renderWardrobeItems();
+    modal.classList.remove("hidden");
+    if (!wdUi.rafId) wdUi.rafId = requestAnimationFrame(drawWardrobePreviewLoop);
+  }
+
+  function closeWardrobeModal() {
+    const modal = $("wardrobe-modal");
+    if (!modal || modal.classList.contains("hidden")) return false;
+    modal.classList.add("hidden");
+    if (wdUi.rafId) {
+      cancelAnimationFrame(wdUi.rafId);
+      wdUi.rafId = 0;
+    }
+    return true;
+  }
+
+  let gsetResetArmTimer = 0;
+  function syncGameSettingsUI() {
+    document.querySelectorAll("[data-gset-group]").forEach((grp) => {
+      const key = grp.getAttribute("data-gset-group");
+      grp.querySelectorAll("[data-gset-val]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.getAttribute("data-gset-val") === gameSettings[key]);
+      });
+    });
+    const setTgl = (id, on) => {
+      const el = $(id);
+      if (!el) return;
+      el.classList.toggle("is-on", Boolean(on));
+      el.setAttribute("aria-pressed", on ? "true" : "false");
+      el.textContent = on ? "Вкл" : "Выкл";
+    };
+    setTgl("btn-gset-names", gameSettings.showNames);
+    setTgl("btn-gset-hints", gameSettings.showHints);
+    setTgl("btn-gset-zoom", gameSettings.camZoom);
+    const s = Sfx.getSettings();
+    setTgl("btn-gset-sound", ambientMusic.on);
+    const setSl = (rngId, valId, v) => {
+      const pct = Math.round(Math.max(0, Math.min(1, v)) * 100);
+      if ($(rngId)) $(rngId).value = String(pct);
+      if ($(valId)) $(valId).textContent = `${pct}%`;
+    };
+    setSl("rng-gset-steps", "val-gset-steps", s.steps);
+    setSl("rng-gset-trees", "val-gset-trees", s.trees);
+    setSl("rng-gset-nature", "val-gset-nature", s.nature);
+    setSl("rng-gset-typing", "val-gset-typing", s.typingVol);
+    if ($("btn-gset-reset-prog")) {
+      $("btn-gset-reset-prog").textContent = "Сброс игры";
+      $("btn-gset-reset-prog").dataset.armed = "";
+    }
+  }
+
+  function openGameSettingsModal() {
+    const modal = $("game-settings-modal");
+    if (!modal) return;
+    closeSoundSettingsPanel();
+    closeWardrobeModal();
+    clearInputs();
+    syncGameSettingsUI();
+    modal.classList.remove("hidden");
+  }
+
+  function closeGameSettingsModal() {
+    const modal = $("game-settings-modal");
+    if (!modal || modal.classList.contains("hidden")) return false;
+    modal.classList.add("hidden");
+    if (gsetResetArmTimer) { clearTimeout(gsetResetArmTimer); gsetResetArmTimer = 0; }
+    return true;
+  }
+
+  ["btn-title-wardrobe", "btn-trail-wardrobe", "btn-map-wardrobe"].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("click", () => { playSfx("click"); openWardrobeModal(); });
+  });
+  ["btn-wardrobe-close", "btn-wardrobe-done"].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("click", () => { playSfx("click"); closeWardrobeModal(); });
+  });
+  if ($("wardrobe-modal")) {
+    $("wardrobe-modal").addEventListener("click", (e) => {
+      if (e.target === $("wardrobe-modal")) closeWardrobeModal();
+    });
+  }
+  if ($("btn-wardrobe-dasha")) $("btn-wardrobe-dasha").addEventListener("click", () => { playSfx("click"); wdUi.hero = "dasha"; renderWardrobeItems(); });
+  if ($("btn-wardrobe-misha")) $("btn-wardrobe-misha").addEventListener("click", () => { playSfx("click"); wdUi.hero = "misha"; renderWardrobeItems(); });
+  document.querySelectorAll(".wd-slot-tab").forEach((el) => {
+    el.addEventListener("click", () => {
+      playSfx("click");
+      wdUi.slot = el.getAttribute("data-wd-slot") || "top";
+      renderWardrobeItems();
+    });
+  });
+  document.querySelectorAll(".wd-season-btn").forEach((el) => {
+    el.addEventListener("click", () => {
+      playSfx("click");
+      wdUi.season = el.getAttribute("data-wd-season") || "winter";
+      renderWardrobeItems();
+    });
+  });
+  if ($("btn-wd-turn-left")) $("btn-wd-turn-left").addEventListener("click", () => { playSfx("click"); wdUi.dirIdx = (wdUi.dirIdx + WD_DIRS8.length - 1) % WD_DIRS8.length; renderWardrobeItems(); });
+  if ($("btn-wd-turn-right")) $("btn-wd-turn-right").addEventListener("click", () => { playSfx("click"); wdUi.dirIdx = (wdUi.dirIdx + 1) % WD_DIRS8.length; renderWardrobeItems(); });
+  if ($("btn-wd-walk-toggle")) $("btn-wd-walk-toggle").addEventListener("click", () => { playSfx("click"); wdUi.walking = !wdUi.walking; renderWardrobeItems(); });
+  if ($("btn-wardrobe-reset")) {
+    $("btn-wardrobe-reset").addEventListener("click", () => {
+      playSfx("click");
+      if (window.PixelSprites && window.PixelSprites.resetWardrobe) window.PixelSprites.resetWardrobe();
+      renderWardrobeItems();
+    });
+  }
+
+  ["btn-title-settings", "btn-trail-settings", "btn-map-settings"].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("click", () => { playSfx("click"); openGameSettingsModal(); });
+  });
+  if ($("btn-gset-close")) $("btn-gset-close").addEventListener("click", () => { playSfx("click"); closeGameSettingsModal(); });
+  if ($("game-settings-modal")) {
+    $("game-settings-modal").addEventListener("click", (e) => {
+      if (e.target === $("game-settings-modal")) closeGameSettingsModal();
+    });
+  }
+  document.querySelectorAll("[data-gset-group]").forEach((grp) => {
+    const key = grp.getAttribute("data-gset-group");
+    grp.querySelectorAll("[data-gset-val]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        playSfx("click");
+        gameSettings[key] = btn.getAttribute("data-gset-val");
+        saveAndApplyGameSettings();
+        syncGameSettingsUI();
+      });
+    });
+  });
+  if ($("btn-gset-names")) $("btn-gset-names").addEventListener("click", () => { playSfx("click"); gameSettings.showNames = !gameSettings.showNames; saveAndApplyGameSettings(); syncGameSettingsUI(); });
+  if ($("btn-gset-hints")) $("btn-gset-hints").addEventListener("click", () => { playSfx("click"); gameSettings.showHints = !gameSettings.showHints; saveAndApplyGameSettings(); syncGameSettingsUI(); });
+  if ($("btn-gset-zoom")) $("btn-gset-zoom").addEventListener("click", () => { playSfx("click"); gameSettings.camZoom = !gameSettings.camZoom; saveAndApplyGameSettings(); syncGameSettingsUI(); });
+  if ($("btn-gset-sound")) {
+    $("btn-gset-sound").addEventListener("click", () => {
+      ensureAudioUnlocked();
+      toggleAmbientMusic();
+      syncSoundSettingsPanelUI();
+      syncGameSettingsUI();
+    });
+  }
+  [
+    ["rng-gset-steps", "val-gset-steps", "steps"],
+    ["rng-gset-trees", "val-gset-trees", "trees"],
+    ["rng-gset-nature", "val-gset-nature", "nature"],
+    ["rng-gset-typing", "val-gset-typing", "typingVol"],
+  ].forEach(([rngId, valId, sKey]) => {
+    const rng = $(rngId);
+    if (!rng) return;
+    rng.addEventListener("input", () => {
+      const pct = Math.max(0, Math.min(100, Number(rng.value) || 0));
+      if ($(valId)) $(valId).textContent = `${pct}%`;
+      Sfx.setSettings({ [sKey]: pct / 100 });
+      syncSoundSettingsPanelUI();
+    });
+  });
+  if ($("btn-gset-open-wardrobe")) {
+    $("btn-gset-open-wardrobe").addEventListener("click", () => {
+      playSfx("click");
+      openWardrobeModal();
+    });
+  }
+  if ($("btn-gset-reset-prog")) {
+    $("btn-gset-reset-prog").addEventListener("click", () => {
+      const btn = $("btn-gset-reset-prog");
+      playSfx("click");
+      if (btn.dataset.armed !== "1") {
+        btn.dataset.armed = "1";
+        btn.textContent = "Точно сбросить?";
+        if (gsetResetArmTimer) clearTimeout(gsetResetArmTimer);
+        gsetResetArmTimer = setTimeout(() => {
+          btn.dataset.armed = "";
+          btn.textContent = "Сброс игры";
+        }, 4000);
+        return;
+      }
+      closeGameSettingsModal();
+      resetAllProgress(false);
+    });
+  }
 
   /* --------------------------- Инициализация --------------------------- */
   try {

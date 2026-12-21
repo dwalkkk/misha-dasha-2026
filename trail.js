@@ -2252,10 +2252,12 @@
       }
     }
 
-    // Атмосферные сезонные частицы по текущему району камеры
+    // Атмосферные сезонные частицы по текущему району камеры (с поддержкой настройки плотности погоды)
     const curSeason = seasonAt(snapCamX + vw / 2, snapCamY + vh / 2);
     const camPar = 0.00024;
-    WEATHER.forEach((p) => {
+    const weatherStep = Math.max(1, (o && o.weatherStep) || 1);
+    WEATHER.forEach((p, wIdx) => {
+      if (weatherStep > 1 && (wIdx % weatherStep !== 0)) return;
       const parScale = 0.45 + p.layer * 0.35;
       const swayAmp = curSeason === "autumn" ? 0.026 : (curSeason === "spring" ? 0.022 : 0.015);
       const camShiftX = -(snapCamX * camPar * parScale);

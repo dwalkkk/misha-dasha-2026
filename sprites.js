@@ -659,6 +659,126 @@
   const emoteCharCellCache = new Map();
 
   const STORAGE_DASHA_PANTS = "md2026_dasha_pants_v2";
+  const STORAGE_WARDROBE = "md2026_wardrobe_v98";
+
+  const WARDROBE_CATALOG = {
+    dasha: {
+      top: [
+        { id: "auto", label: "По сезону" },
+        { id: "summer", label: "Чёрный кроп-топ" },
+        { id: "crop_white", label: "Белый кроп-топ" },
+        { id: "autumn", label: "Коричневое пальто" },
+        { id: "coat_cream", label: "Кремовое пальто" },
+        { id: "winter", label: "Чёрная шубка" },
+      ],
+      bottom: [
+        { id: "auto", label: "По сезону" },
+        { id: "jeans", label: "Джинсы с черепами" },
+        { id: "boots", label: "Юбка и сапоги" },
+        { id: "jeans_black", label: "Чёрные джинсы" },
+      ],
+      acc: [
+        { id: "none", label: "Нет" },
+        { id: "bow", label: "Красный бантик" },
+        { id: "shades", label: "Чёрные очки" },
+        { id: "pin", label: "Заколка-сердечко" },
+      ],
+    },
+    misha: {
+      top: [
+        { id: "auto", label: "По сезону" },
+        { id: "summer", label: "Чёрная футболка" },
+        { id: "tee_white", label: "Белая футболка" },
+        { id: "tee_olive", label: "Футболка хаки" },
+        { id: "autumn", label: "Полупальто + шарф" },
+        { id: "winter", label: "Зимний пуховик" },
+      ],
+      bottom: [
+        { id: "auto", label: "По сезону" },
+        { id: "joggers", label: "Серые спортивки" },
+        { id: "trousers", label: "Чёрные брюки" },
+        { id: "winter_pants", label: "Графитовые штаны" },
+      ],
+      acc: [
+        { id: "none", label: "Нет" },
+        { id: "shades", label: "Чёрные очки" },
+        { id: "beanie", label: "Шапка бини" },
+        { id: "cap", label: "Чёрная кепка" },
+      ],
+    },
+  };
+
+  function sanitizeWardrobeSlot(who, slot, val) {
+    const list = WARDROBE_CATALOG[who] && WARDROBE_CATALOG[who][slot];
+    if (!list) return "auto";
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === val) return val;
+    }
+    return list[0].id;
+  }
+
+  function initWardrobePrefs() {
+    const def = {
+      dasha: { top: "auto", bottom: "auto", acc: "none" },
+      misha: { top: "auto", bottom: "auto", acc: "none" },
+    };
+    try {
+      const raw = localStorage.getItem(STORAGE_WARDROBE);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.dasha) {
+          def.dasha.top = sanitizeWardrobeSlot("dasha", "top", parsed.dasha.top);
+          def.dasha.bottom = sanitizeWardrobeSlot("dasha", "bottom", parsed.dasha.bottom);
+          def.dasha.acc = sanitizeWardrobeSlot("dasha", "acc", parsed.dasha.acc);
+        }
+        if (parsed && parsed.misha) {
+          def.misha.top = sanitizeWardrobeSlot("misha", "top", parsed.misha.top);
+          def.misha.bottom = sanitizeWardrobeSlot("misha", "bottom", parsed.misha.bottom);
+          def.misha.acc = sanitizeWardrobeSlot("misha", "acc", parsed.misha.acc);
+        }
+      }
+    } catch {}
+    return def;
+  }
+
+  const wardrobePrefs = initWardrobePrefs();
+
+  function saveWardrobePrefs() {
+    try { localStorage.setItem(STORAGE_WARDROBE, JSON.stringify(wardrobePrefs)); } catch {}
+  }
+
+  function getWardrobe() {
+    return {
+      dasha: { ...wardrobePrefs.dasha },
+      misha: { ...wardrobePrefs.misha },
+    };
+  }
+
+  function setWardrobe(who, patch) {
+    if ((who !== "dasha" && who !== "misha") || !patch) return getWardrobe();
+    ["top", "bottom", "acc"].forEach((slot) => {
+      if (patch[slot] !== undefined) {
+        wardrobePrefs[who][slot] = sanitizeWardrobeSlot(who, slot, patch[slot]);
+      }
+    });
+    if (who === "dasha" && (wardrobePrefs.dasha.bottom === "boots" || wardrobePrefs.dasha.bottom === "jeans")) {
+      charPrefs.pants = wardrobePrefs.dasha.bottom;
+      try { localStorage.setItem(STORAGE_DASHA_PANTS, charPrefs.pants); } catch {}
+    }
+    dataUrlCache.clear();
+    saveWardrobePrefs();
+    return getWardrobe();
+  }
+
+  function resetWardrobe() {
+    wardrobePrefs.dasha = { top: "auto", bottom: "auto", acc: "none" };
+    wardrobePrefs.misha = { top: "auto", bottom: "auto", acc: "none" };
+    charPrefs.pants = "jeans";
+    try { localStorage.setItem(STORAGE_DASHA_PANTS, "jeans"); } catch {}
+    dataUrlCache.clear();
+    saveWardrobePrefs();
+    return getWardrobe();
+  }
 
   function initCharPrefs() {
     let res = "32";
@@ -695,6 +815,10 @@
 
   function setDashaAutumnPants(mode) {
     charPrefs.pants = mode === "boots" ? "boots" : "jeans";
+    if (wardrobePrefs.dasha.bottom === "jeans" || wardrobePrefs.dasha.bottom === "boots") {
+      wardrobePrefs.dasha.bottom = charPrefs.pants;
+      saveWardrobePrefs();
+    }
     dataUrlCache.clear();
     try { localStorage.setItem(STORAGE_DASHA_PANTS, charPrefs.pants); } catch {}
     return charPrefs.pants;
@@ -827,6 +951,11 @@
     "dasha_autumn_jeans",
     "dasha_autumn_boots",
     "dasha_winter",
+    "misha_tee_white",
+    "misha_tee_olive",
+    "dasha_crop_white",
+    "dasha_coat_cream",
+    "dasha_jeans_black",
   ];
   const diagSheetImgs32 = new Map();
 
@@ -835,19 +964,112 @@
     if (diagSheetImgs32.has(key)) return diagSheetImgs32.get(key);
     const img = new Image();
     img.decoding = "async";
-    img.src = `media/sprites/characters/${key}_diag_32.png?v=97`;
+    img.src = `media/sprites/characters/${key}_diag_32.png?v=98`;
     diagSheetImgs32.set(key, img);
     return img;
   }
 
   if (typeof Image !== "undefined") {
-    for (let i = 0; i < DIAG_SHEET_KEYS.length; i++) {
+    for (let i = 0; i < 7; i++) {
       getDiagSheetImg(DIAG_SHEET_KEYS[i]);
     }
   }
 
+  // Генерация дополнительных вариантов гардероба строго в памяти JS по RLE (совместимо с LibreWolf RFP)
+  function buildWardrobeVariantCanvas(sheetKey) {
+    const baseMap = {
+      misha_tee_white: "misha_summer",
+      misha_tee_olive: "misha_summer",
+      dasha_crop_white: "dasha_summer",
+      dasha_coat_cream: "dasha_autumn_jeans",
+      dasha_jeans_black: "dasha_summer",
+    };
+    const baseKey = baseMap[sheetKey];
+    if (!baseKey || !MCP_SHEET_DATA_32[baseKey]) return null;
+    const raw = getRawMcpSheetRgba(baseKey);
+    const w = (MCP_SHEET_DATA_32[baseKey] && MCP_SHEET_DATA_32[baseKey].w) || 256;
+    const h = (MCP_SHEET_DATA_32[baseKey] && MCP_SHEET_DATA_32[baseKey].h) || 128;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    const img = ctx.createImageData(w, h);
+    const dst = img.data;
+    dst.set(raw);
+
+    for (let cy = 0; cy < 4; cy++) {
+      for (let cx = 0; cx < 8; cx++) {
+        const ox = cx * 32;
+        const oy = cy * 32;
+        for (let ly = 0; ly < 32; ly++) {
+          for (let lx = 0; lx < 32; lx++) {
+            const idx = ((oy + ly) * w + (ox + lx)) * 4;
+            if (dst[idx + 3] === 0) continue;
+            const r = dst[idx], g = dst[idx + 1], b = dst[idx + 2];
+            const lum = (r + g + b) / 3;
+
+            if (sheetKey === "misha_tee_white" || sheetKey === "misha_tee_olive") {
+              if (ly >= 15 && ly <= 22 && lx >= 8 && lx <= 23 && r < 48 && g < 48 && b < 58) {
+                const isDark = lum < 25;
+                if (sheetKey === "misha_tee_white") {
+                  dst[idx] = isDark ? 104 : 238;
+                  dst[idx + 1] = isDark ? 102 : 238;
+                  dst[idx + 2] = isDark ? 116 : 244;
+                } else {
+                  dst[idx] = isDark ? 24 : 58;
+                  dst[idx + 1] = isDark ? 34 : 80;
+                  dst[idx + 2] = isDark ? 26 : 56;
+                }
+              }
+            } else if (sheetKey === "dasha_crop_white") {
+              if (ly >= 15 && ly <= 19 && lx >= 12 && lx <= 19 && r < 45 && g < 45 && b < 55) {
+                if (cy === 3 && ly < 17) continue;
+                dst[idx] = ly <= 17 ? 238 : 208;
+                dst[idx + 1] = ly <= 17 ? 236 : 204;
+                dst[idx + 2] = ly <= 17 ? 242 : 216;
+              }
+            } else if (sheetKey === "dasha_coat_cream") {
+              if (ly >= 14 && ly <= 21 && lx >= 9 && lx <= 23) {
+                const isHand = ly >= 18 && r > 195 && g > 135 && b > 105 && (lx <= 11 || lx >= 20);
+                if (isHand) continue;
+                if (lum < 32 && Math.abs(r - b) < 10) continue;
+                if (r > 150 && g > 110 && b > 90 && lum > 130) {
+                  dst[idx] = lum > 180 ? 148 : 112;
+                  dst[idx + 1] = lum > 180 ? 52 : 36;
+                  dst[idx + 2] = lum > 180 ? 66 : 48;
+                } else if (r > b + 8) {
+                  if (lum < 45) { dst[idx] = 110; dst[idx + 1] = 96; dst[idx + 2] = 86; }
+                  else if (lum < 62) { dst[idx] = 164; dst[idx + 1] = 146; dst[idx + 2] = 128; }
+                  else if (lum < 82) { dst[idx] = 204; dst[idx + 1] = 186; dst[idx + 2] = 166; }
+                  else { dst[idx] = 228; dst[idx + 1] = 214; dst[idx + 2] = 196; }
+                }
+              }
+            } else if (sheetKey === "dasha_jeans_black") {
+              if (ly >= 21 && ly <= 27 && lx >= 9 && lx <= 23) {
+                if (r > b + 28 && r > 150) continue;
+                if (lum >= 85) { dst[idx] = 44; dst[idx + 1] = 44; dst[idx + 2] = 54; }
+                else if (lum >= 50) { dst[idx] = 28; dst[idx + 1] = 28; dst[idx + 2] = 36; }
+                else { dst[idx] = 16; dst[idx + 1] = 15; dst[idx + 2] = 22; }
+              }
+            }
+          }
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    if (baseKey.startsWith("misha_")) drawMishaWalkLayers(c, baseKey);
+    return c;
+  }
+
   function getMcpSheetCanvas(sheetKey) {
     if (mcpSheetCanvases32.has(sheetKey)) return mcpSheetCanvases32.get(sheetKey);
+    if (!MCP_SHEET_DATA_32[sheetKey]) {
+      const variant = buildWardrobeVariantCanvas(sheetKey);
+      if (variant) {
+        mcpSheetCanvases32.set(sheetKey, variant);
+        return variant;
+      }
+    }
     const data = MCP_SHEET_DATA_32[sheetKey] || MCP_SHEET_DATA_32.misha_autumn;
     const c = decodeRleSheet(data, 256, 128);
     if (sheetKey.startsWith("misha_")) drawMishaWalkLayers(c, sheetKey);
@@ -922,8 +1144,146 @@
     return { row, col };
   }
 
+  function resolveWardrobeSheets(who, seasonOrWinter, opts) {
+    const seasonalKey = resolveSeasonalSheetKey(who, seasonOrWinter, opts);
+    if (opts && opts.ignoreWardrobe) {
+      return { topKey: seasonalKey, bottomKey: seasonalKey, splitY: 0, acc: "none" };
+    }
+    const w = (opts && opts.wardrobeOverride) || wardrobePrefs[who];
+    if (!w) return { topKey: seasonalKey, bottomKey: seasonalKey, splitY: 0, acc: "none" };
+
+    let topKey = seasonalKey;
+    let bottomKey = seasonalKey;
+    if (who === "dasha") {
+      if (w.top === "summer") topKey = "dasha_summer";
+      else if (w.top === "crop_white") topKey = "dasha_crop_white";
+      else if (w.top === "autumn") topKey = "dasha_autumn_jeans";
+      else if (w.top === "coat_cream") topKey = "dasha_coat_cream";
+      else if (w.top === "winter") topKey = "dasha_winter";
+
+      if (w.bottom === "jeans") bottomKey = "dasha_summer";
+      else if (w.bottom === "boots") bottomKey = "dasha_autumn_boots";
+      else if (w.bottom === "jeans_black") bottomKey = "dasha_jeans_black";
+      else if (w.bottom === "auto" && topKey !== seasonalKey) {
+        // Когда верх зафиксирован вручную, а низ "По сезону", сохраняем сезонный низ
+        bottomKey = seasonalKey;
+      }
+      const splitY = topKey === bottomKey ? 0 : ((topKey === "dasha_summer" || topKey === "dasha_crop_white") ? 21 : 22);
+      return { topKey, bottomKey, splitY, acc: w.acc || "none" };
+    }
+
+    if (w.top === "summer") topKey = "misha_summer";
+    else if (w.top === "tee_white") topKey = "misha_tee_white";
+    else if (w.top === "tee_olive") topKey = "misha_tee_olive";
+    else if (w.top === "autumn") topKey = "misha_autumn";
+    else if (w.top === "winter") topKey = "misha_winter";
+
+    if (w.bottom === "joggers") bottomKey = "misha_summer";
+    else if (w.bottom === "trousers") bottomKey = "misha_autumn";
+    else if (w.bottom === "winter_pants") bottomKey = "misha_winter";
+
+    const splitY = topKey === bottomKey ? 0 : 23;
+    return { topKey, bottomKey, splitY, acc: w.acc || "none" };
+  }
+
+  function drawWardrobeAccessory(ctx, who, acc, dir, dx, dy, unit32, bobPx) {
+    if (!acc || acc === "none") return;
+    const u = unit32;
+    const isDasha = who === "dasha";
+    const d = dir || "down";
+    const by = dy + (bobPx || 0) * u;
+    const p = (x, y, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(dx + x * u, by + y * u, w * u, h * u);
+    };
+
+    const isUp = d === "up" || d === "up_left" || d === "up_right";
+    if (acc === "shades") {
+      if (isUp) return;
+      const ey = isDasha ? 11 : 11;
+      if (d === "down") {
+        p(11, ey, 10, 2, "#12101a");
+        p(12, ey, 3, 2, "#242838");
+        p(17, ey, 3, 2, "#242838");
+        p(12, ey, 1, 1, "#9cc8ff");
+        p(17, ey, 1, 1, "#9cc8ff");
+      } else if (d === "right") {
+        p(15, ey, 6, 2, "#12101a");
+        p(17, ey, 3, 2, "#242838");
+        p(18, ey, 1, 1, "#9cc8ff");
+      } else if (d === "left") {
+        p(11, ey, 6, 2, "#12101a");
+        p(12, ey, 3, 2, "#242838");
+        p(13, ey, 1, 1, "#9cc8ff");
+      } else if (d === "down_right") {
+        const sx = isDasha ? 14 : 14;
+        p(sx, ey, 7, 2, "#12101a");
+        p(sx + 1, ey, 2, 2, "#242838");
+        p(sx + 5, ey, 2, 2, "#242838");
+        p(sx + 1, ey, 1, 1, "#9cc8ff");
+        p(sx + 5, ey, 1, 1, "#9cc8ff");
+      } else if (d === "down_left") {
+        const sx = isDasha ? 11 : 11;
+        p(sx, ey, 7, 2, "#12101a");
+        p(sx, ey, 2, 2, "#242838");
+        p(sx + 4, ey, 2, 2, "#242838");
+        p(sx + 1, ey, 1, 1, "#9cc8ff");
+        p(sx + 5, ey, 1, 1, "#9cc8ff");
+      }
+      return;
+    }
+
+    if (acc === "bow" && isDasha) {
+      const bx = (d === "right" || d === "down_right" || d === "up_right") ? 13 : ((d === "left" || d === "down_left" || d === "up_left") ? 12 : 13);
+      p(bx, 3, 2, 3, "#6b1124");
+      p(bx + 4, 3, 2, 3, "#6b1124");
+      p(bx + 2, 4, 2, 2, "#6b1124");
+      p(bx, 4, 2, 1, "#e63556");
+      p(bx + 4, 4, 2, 1, "#e63556");
+      p(bx + 2, 4, 2, 1, "#ff7894");
+      return;
+    }
+
+    if (acc === "pin" && isDasha) {
+      if (isUp) return;
+      const px0 = (d === "left" || d === "down_left") ? 17 : 12;
+      p(px0, 8, 3, 2, "#24141c");
+      p(px0, 8, 1, 1, "#ff4d6d");
+      p(px0 + 2, 8, 1, 1, "#ff4d6d");
+      p(px0 + 1, 9, 1, 1, "#ffe07d");
+      return;
+    }
+
+    if (acc === "beanie" && !isDasha) {
+      p(10, 2, 12, 4, "#15141e");
+      p(11, 1, 10, 4, "#242636");
+      p(12, 2, 8, 2, "#35384c");
+      p(10, 4, 12, 2, "#1b1c28");
+      p(11, 4, 10, 1, "#454860");
+      return;
+    }
+
+    if (acc === "cap" && !isDasha) {
+      p(10, 2, 12, 4, "#14141d");
+      p(11, 2, 10, 3, "#262838");
+      p(12, 3, 8, 1, "#383b50");
+      if (d === "right" || d === "down_right" || d === "up_right") {
+        p(18, 5, 6, 1, "#14141d");
+        p(19, 4, 4, 1, "#383b50");
+      } else if (d === "left" || d === "down_left" || d === "up_left") {
+        p(8, 5, 6, 1, "#14141d");
+        p(9, 4, 4, 1, "#383b50");
+      } else if (d === "down") {
+        p(10, 5, 12, 1, "#14141d");
+        p(15, 3, 2, 1, "#e8b858");
+      } else {
+        p(14, 5, 4, 1, "#383b50");
+      }
+    }
+  }
+
   function drawCharacter(ctx, who, x, y, scale, frame, seasonOrWinter, flipX, dir, opts) {
-    const sheetKey = resolveSeasonalSheetKey(who, seasonOrWinter, opts);
+    const { topKey, bottomKey, splitY, acc } = resolveWardrobeSheets(who, seasonOrWinter, opts);
     const unit32 = scale >= 1.95 ? 2 : 1;
     const drawW = 32 * unit32;
     const drawH = 32 * unit32;
@@ -937,8 +1297,11 @@
 
     // 4 диагональных перспективы (3/4 вперёд-влево/вправо и 3/4 назад-влево/вправо) из 128x128 Nano Banana листов
     if (dir && Object.prototype.hasOwnProperty.call(DIAG_DIR_ROW, dir) && (!maskArms || maskArms === "none") && !hasPose) {
-      const diagImg = getDiagSheetImg(sheetKey);
-      if (diagImg && diagImg.complete && diagImg.naturalWidth >= 128 && diagImg.naturalHeight >= 128) {
+      const topImg = getDiagSheetImg(topKey);
+      const botImg = splitY ? getDiagSheetImg(bottomKey) : topImg;
+      const topOk = topImg && topImg.complete && topImg.naturalWidth >= 128 && topImg.naturalHeight >= 128;
+      const botOk = botImg && botImg.complete && botImg.naturalWidth >= 128 && botImg.naturalHeight >= 128;
+      if (topOk && botOk) {
         const diagRow = DIAG_DIR_ROW[dir];
         const f = frame || 0;
         let diagCol = 1;
@@ -955,9 +1318,19 @@
         else if (f === 3) diagCol = 2;
         else if (f === 4) diagCol = 3;
 
+        const dsx = diagCol * 32;
+        const dsy = diagRow * 32;
         ctx.save();
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(diagImg, diagCol * 32, diagRow * 32, 32, 32, dx, dy, drawW, drawH);
+        if (splitY) {
+          const botStart = Math.max(0, splitY - 1);
+          const botH = 32 - botStart;
+          ctx.drawImage(botImg, dsx, dsy + botStart, 32, botH, dx, dy + botStart * unit32, drawW, botH * unit32);
+          ctx.drawImage(topImg, dsx, dsy, 32, splitY, dx, dy, drawW, splitY * unit32);
+        } else {
+          ctx.drawImage(topImg, dsx, dsy, 32, 32, dx, dy, drawW, drawH);
+        }
+        drawWardrobeAccessory(ctx, who, acc, dir, dx, dy, unit32, diagCol === 3 ? -1 : 0);
         ctx.restore();
         return;
       }
@@ -970,12 +1343,22 @@
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     if (maskArms && maskArms !== "none") {
-      const cellCanvas = getEmoteCharCanvas(sheetKey, row, col, maskArms);
+      const baseMaskKey = MCP_SHEET_DATA_32[topKey] ? topKey : resolveSeasonalSheetKey(who, seasonOrWinter, opts);
+      const cellCanvas = getEmoteCharCanvas(baseMaskKey, row, col, maskArms);
       ctx.drawImage(cellCanvas, 0, 0, 32, 32, dx, dy, drawW, drawH);
+    } else if (splitY) {
+      const botSheet = getMcpSheetCanvas(bottomKey);
+      const topSheet = getMcpSheetCanvas(topKey);
+      const botStart = Math.max(0, splitY - 1);
+      const botH = 32 - botStart;
+      ctx.drawImage(botSheet, sx, sy + botStart, 32, botH, dx, dy + botStart * unit32, drawW, botH * unit32);
+      ctx.drawImage(topSheet, sx, sy, 32, splitY, dx, dy, drawW, splitY * unit32);
     } else {
-      const sheet = getMcpSheetCanvas(sheetKey);
+      const sheet = getMcpSheetCanvas(topKey);
       ctx.drawImage(sheet, sx, sy, 32, 32, dx, dy, drawW, drawH);
     }
+    const cardDir = (row === 0 ? "down" : row === 1 ? "left" : row === 2 ? "right" : "up");
+    if (!hasPose) drawWardrobeAccessory(ctx, who, acc, cardDir, dx, dy, unit32, (col === 0 || col === 2) ? -1 : 0);
     ctx.restore();
   }
 
@@ -6906,6 +7289,10 @@
     setCharRes,
     getDashaAutumnPants,
     setDashaAutumnPants,
+    getWardrobe,
+    setWardrobe,
+    resetWardrobe,
+    WARDROBE_CATALOG,
     getDashaSlim,
     setDashaSlim,
     drawStage1AutumnTree,

@@ -13,10 +13,10 @@
   <meta name="theme-color" content="#24191e" />
   <title>Даша и Миша - Игра о нашем 2026</title>
 
-  <link rel="manifest" href="manifest.json?v=97" />
+  <link rel="manifest" href="manifest.json?v=98" />
   <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=97" />
+  <link rel="stylesheet" href="styles.css?v=98" />
 </head>
 <body class="app-loading">
   <!-- Обязательный экран установки PWA на экран «Домой» (только для iOS вне standalone) -->
@@ -87,6 +87,8 @@
               <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /> <span id="btn-start-label">Загрузка...</span>
             </button>
             <div class="title-sub-actions">
+              <button id="btn-title-wardrobe" class="pixel-btn pixel-btn-light pixel-btn-sm title-wardrobe-btn" type="button" title="Выбрать одежду для Даши и Миши"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" /> Гардероб</button>
+              <button id="btn-title-settings" class="pixel-btn pixel-btn-light pixel-btn-sm title-settings-btn" type="button" title="Настройки игры"><img class="px-ui-icon" src="media/sprites/ui/settings.png?v=98" alt="" draggable="false" /> Настройки</button>
               <button id="btn-title-music" class="pixel-btn pixel-btn-light pixel-btn-sm title-music-btn is-music-on" type="button" title="Звуки природы"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /> Звук</button>
               <button id="btn-reset-progress" class="pixel-btn pixel-btn-dark pixel-btn-sm title-reset-btn hidden" type="button" title="Сбросить прогресс и начать с дневника">Начать заново</button>
             </div>
@@ -143,6 +145,8 @@
 
       <div id="trail-top-right" class="trail-top-right">
         <button id="btn-dasha-pants" class="trail-sq-btn trail-pill-btn is-hd-active" type="button" title="Осень и весна у Даши: джинсы с черепами или сапоги">Джинсы</button>
+        <button id="btn-trail-wardrobe" class="trail-sq-btn" type="button" title="Гардероб" aria-label="Гардероб"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" /></button>
+        <button id="btn-trail-settings" class="trail-sq-btn" type="button" title="Настройки" aria-label="Настройки"><img class="px-ui-icon" src="media/sprites/ui/settings.png?v=98" alt="" draggable="false" /></button>
         <button id="btn-trail-music" class="trail-sq-btn is-music-on" type="button" title="Звук" aria-label="Звук"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /></button>
         <button id="btn-trail-finale" class="trail-sq-btn" type="button" title="Финал" aria-label="Финал"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" draggable="false" /></button>
         <button id="btn-trail-home" class="trail-sq-btn" type="button" title="На стартовый экран" aria-label="На старт"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /></button>
@@ -182,6 +186,8 @@
           </div>
         </div>
         <div class="hud-right">
+          <button id="btn-map-wardrobe" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button" title="Гардероб" aria-label="Гардероб"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" /></button>
+          <button id="btn-map-settings" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button" title="Настройки" aria-label="Настройки"><img class="px-ui-icon" src="media/sprites/ui/settings.png?v=98" alt="" draggable="false" /></button>
           <button id="btn-music-toggle" class="pixel-btn pixel-btn-xs pixel-btn-dark is-music-on" type="button" title="Звуки природы"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /> Звук</button>
           <button id="btn-map-places" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button">Места</button>
           <button id="btn-map-finale" class="pixel-btn pixel-btn-xs pixel-btn-gold" type="button"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" draggable="false" /> Финал</button>
@@ -235,8 +241,8 @@
       <!-- Сенсорные и экранные элементы управления (пиксельный джойстик в стиле Minecraft Bedrock + кнопки действия) -->
       <div class="gamepad-controls" aria-label="Управление персонажем">
         <div id="touch-dpad" class="mc-joystick" role="application" aria-label="Джойстик движения">
-          <img class="mc-joy-base" src="media/sprites/ui/mc_joy_base.png?v=97" alt="" draggable="false" aria-hidden="true" />
-          <img id="mc-joy-knob" class="mc-joy-knob" src="media/sprites/ui/mc_joy_knob.png?v=97" alt="" draggable="false" aria-hidden="true" />
+          <img class="mc-joy-base" src="media/sprites/ui/mc_joy_base.png?v=98" alt="" draggable="false" aria-hidden="true" />
+          <img id="mc-joy-knob" class="mc-joy-knob" src="media/sprites/ui/mc_joy_knob.png?v=98" alt="" draggable="false" aria-hidden="true" />
         </div>
 
         <div class="gamepad-hint" id="gamepad-hint">
@@ -503,6 +509,145 @@
 
     <audio id="voice-audio" preload="metadata"></audio>
 
+    <!-- ======================== МОДАЛКА ГАРДЕРОБА (v98) ======================== -->
+    <div id="wardrobe-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Гардероб Даши и Миши">
+      <div class="wardrobe-card">
+        <header class="wardrobe-header">
+          <div class="wardrobe-title-wrap">
+            <img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" />
+            <h2 class="wardrobe-title">Гардероб</h2>
+          </div>
+          <div class="wardrobe-hero-switch" role="tablist" aria-label="Выбор героя">
+            <button id="btn-wardrobe-dasha" class="wd-seg-btn is-active" type="button" role="tab" aria-selected="true">Даша</button>
+            <button id="btn-wardrobe-misha" class="wd-seg-btn" type="button" role="tab" aria-selected="false">Миша</button>
+          </div>
+          <button id="btn-wardrobe-close" class="ssp-close-btn" type="button" aria-label="Закрыть гардероб">
+            <img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" />
+          </button>
+        </header>
+
+        <div class="wardrobe-body">
+          <div class="wardrobe-stage-col">
+            <div class="wardrobe-canvas-frame">
+              <canvas id="wardrobe-preview-canvas" width="168" height="132" aria-label="Предпросмотр персонажей"></canvas>
+            </div>
+            <div class="wardrobe-stage-controls">
+              <button id="btn-wd-turn-left" class="wd-ctrl-btn" type="button" title="Повернуть влево" aria-label="Повернуть влево"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /></button>
+              <span id="wd-dir-label" class="wd-dir-label">Спереди</span>
+              <button id="btn-wd-turn-right" class="wd-ctrl-btn" type="button" title="Повернуть вправо" aria-label="Повернуть вправо"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /></button>
+              <button id="btn-wd-walk-toggle" class="wd-ctrl-btn wd-walk-btn" type="button">Идти</button>
+            </div>
+            <div class="wardrobe-season-row" aria-label="Сезон предпросмотра">
+              <button class="wd-season-btn is-active" data-wd-season="winter" type="button">Зима</button>
+              <button class="wd-season-btn" data-wd-season="autumn" type="button">Осень</button>
+              <button class="wd-season-btn" data-wd-season="summer" type="button">Лето</button>
+            </div>
+          </div>
+
+          <div class="wardrobe-picker-col">
+            <div class="wardrobe-slot-tabs" role="tablist" aria-label="Категория одежды">
+              <button class="wd-slot-tab is-active" data-wd-slot="top" type="button" role="tab" aria-selected="true">Верх</button>
+              <button class="wd-slot-tab" data-wd-slot="bottom" type="button" role="tab" aria-selected="false">Низ</button>
+              <button class="wd-slot-tab" data-wd-slot="acc" type="button" role="tab" aria-selected="false">Аксессуары</button>
+            </div>
+            <div id="wardrobe-items-grid" class="wardrobe-items-grid"></div>
+            <div class="wardrobe-footer">
+              <button id="btn-wardrobe-reset" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button">Сбросить</button>
+              <button id="btn-wardrobe-done" class="pixel-btn pixel-btn-xs pixel-btn-gold" type="button">Готово</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================== МОДАЛКА НАСТРОЕК ИГРЫ (v98) ======================== -->
+    <div id="game-settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Настройки игры">
+      <div class="gset-card">
+        <header class="wardrobe-header">
+          <div class="wardrobe-title-wrap">
+            <img class="px-ui-icon" src="media/sprites/ui/settings.png?v=98" alt="" draggable="false" />
+            <h2 class="wardrobe-title">Настройки</h2>
+          </div>
+          <button id="btn-gset-close" class="ssp-close-btn" type="button" aria-label="Закрыть настройки">
+            <img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" />
+          </button>
+        </header>
+
+        <div class="gset-body">
+          <div class="gset-col">
+            <h3 class="gset-section-title">Игра и графика</h3>
+
+            <div class="gset-row">
+              <span class="gset-label">Погода и частицы</span>
+              <div class="gset-seg" data-gset-group="weather">
+                <button class="wd-seg-btn" data-gset-val="high" type="button">Макс</button>
+                <button class="wd-seg-btn" data-gset-val="medium" type="button">Сред.</button>
+                <button class="wd-seg-btn" data-gset-val="low" type="button">Эконом</button>
+              </div>
+            </div>
+
+            <div class="gset-row">
+              <span class="gset-label">Размер джойстика</span>
+              <div class="gset-seg" data-gset-group="joySize">
+                <button class="wd-seg-btn" data-gset-val="small" type="button">Мал.</button>
+                <button class="wd-seg-btn" data-gset-val="medium" type="button">Сред.</button>
+                <button class="wd-seg-btn" data-gset-val="large" type="button">Бол.</button>
+              </div>
+            </div>
+
+            <div class="gset-row">
+              <span class="gset-label">Имена над героями</span>
+              <button id="btn-gset-names" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
+            </div>
+
+            <div class="gset-row">
+              <span class="gset-label">Подсказки и стрелка</span>
+              <button id="btn-gset-hints" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
+            </div>
+
+            <div class="gset-row">
+              <span class="gset-label">Динамический зум</span>
+              <button id="btn-gset-zoom" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
+            </div>
+          </div>
+
+          <div class="gset-col">
+            <h3 class="gset-section-title">Звук и действия</h3>
+
+            <div class="gset-row">
+              <span class="gset-label">Общий звук</span>
+              <button id="btn-gset-sound" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
+            </div>
+
+            <div class="gset-slider-row">
+              <div class="ssp-row-head"><label class="ssp-label" for="rng-gset-steps">Шаги</label><span id="val-gset-steps" class="ssp-val">85%</span></div>
+              <input id="rng-gset-steps" class="ssp-slider" type="range" min="0" max="100" step="1" value="85" />
+            </div>
+
+            <div class="gset-slider-row">
+              <div class="ssp-row-head"><label class="ssp-label" for="rng-gset-trees">Шум деревьев</label><span id="val-gset-trees" class="ssp-val">70%</span></div>
+              <input id="rng-gset-trees" class="ssp-slider" type="range" min="0" max="100" step="1" value="70" />
+            </div>
+
+            <div class="gset-slider-row">
+              <div class="ssp-row-head"><label class="ssp-label" for="rng-gset-nature">Звуки природы</label><span id="val-gset-nature" class="ssp-val">75%</span></div>
+              <input id="rng-gset-nature" class="ssp-slider" type="range" min="0" max="100" step="1" value="75" />
+            </div>
+
+            <div class="gset-slider-row">
+              <div class="ssp-row-head"><label class="ssp-label" for="rng-gset-typing">Печать текста</label><span id="val-gset-typing" class="ssp-val">75%</span></div>
+              <input id="rng-gset-typing" class="ssp-slider" type="range" min="0" max="100" step="1" value="75" />
+            </div>
+
+            <div class="gset-actions">
+              <button id="btn-gset-open-wardrobe" class="pixel-btn pixel-btn-xs pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" /> Гардероб</button>
+              <button id="btn-gset-reset-prog" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button">Сброс игры</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Компактная 16-битная пиксельная панель настроек звука (v86) -->
     <div id="sound-settings-panel" class="sound-settings-panel hidden" role="dialog" aria-modal="false" aria-label="Настройки звука">
       <header class="ssp-header">
@@ -608,14 +753,14 @@
       }, 10000);
     })();
   </script>
-  <script src="pixelkit.js?v=97" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="sprites.js?v=97" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="interiors.js?v=97" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="minigames.js?v=97" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="trail.js?v=97" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="data.js?v=97" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="media/sfx/sfx-data.js?v=97" async></script>
-  <script src="epilogue.js?v=97" async></script>
-  <script src="app.js?v=97" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="pixelkit.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="sprites.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="interiors.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="minigames.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="trail.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="data.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="media/sfx/sfx-data.js?v=98" async></script>
+  <script src="epilogue.js?v=98" async></script>
+  <script src="app.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
 </body>
 </html>

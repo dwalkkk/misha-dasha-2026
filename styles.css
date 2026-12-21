@@ -4195,3 +4195,417 @@ body.cinematic-open .gamepad-controls {
     margin-top: -6px;
   }
 }
+
+/* ==================== НАСТРОЙКИ РАЗМЕРА ДЖОЙСТИКА И ПОДСКАЗОК (v98) ==================== */
+body.hide-hints #quest-pill {
+  display: none !important;
+}
+
+body.joy-sm .mc-joystick {
+  width: 90px;
+  height: 90px;
+}
+body.joy-sm .mc-joy-knob {
+  width: 38px;
+  height: 38px;
+}
+body.joy-lg .mc-joystick {
+  width: 124px;
+  height: 124px;
+}
+body.joy-lg .mc-joy-knob {
+  width: 54px;
+  height: 54px;
+}
+@media (max-height: 520px) {
+  body.joy-sm .mc-joystick {
+    width: 82px;
+    height: 82px;
+  }
+  body.joy-sm .mc-joy-knob {
+    width: 35px;
+    height: 35px;
+  }
+  body.joy-lg .mc-joystick {
+    width: 112px;
+    height: 112px;
+  }
+  body.joy-lg .mc-joy-knob {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+/* ==================== КНОПКИ ГАРДЕРОБА И НАСТРОЕК НА СТАРТЕ ==================== */
+.title-wardrobe-btn,
+.title-settings-btn {
+  min-width: 118px;
+  padding: 7px 14px;
+  font-size: 8px;
+  border-radius: 3px;
+}
+.title-wardrobe-btn {
+  background: #ffe6d0;
+  color: #24171c;
+}
+.title-settings-btn {
+  background: #f5f2e8;
+  color: #17141a;
+}
+
+/* ==================== 16-БИТНЫЙ ГАРДЕРОБ И НАСТРОЙКИ ИГРЫ (v98) ==================== */
+.wardrobe-card,
+.gset-card {
+  width: min(640px, calc(100vw - max(24px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px) + 20px)));
+  max-height: calc(100dvh - max(24px, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px) + 18px));
+  background: #f6ead4;
+  border: 3px solid #2b1d18;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 2px #fff8ea,
+    inset 0 0 0 4px #d6be96,
+    0 12px 30px rgba(0, 0, 0, 0.56);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #2b1d18;
+}
+
+.wardrobe-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+  background: #4e3124;
+  border-bottom: 3px solid #2b1d18;
+  flex-shrink: 0;
+}
+
+.wardrobe-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wardrobe-title {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.2;
+  color: #ffe083;
+  text-shadow: 0 2px 0 #1b110d;
+}
+
+.wardrobe-hero-switch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wd-seg-btn {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  line-height: 1.2;
+  padding: 6px 10px;
+  border: 2px solid #2b1d18;
+  border-radius: 2px;
+  background: #efe2c8;
+  color: #3b281c;
+  cursor: pointer;
+  box-shadow: inset 0 2px 0 #fff9ec;
+  touch-action: manipulation;
+}
+.wd-seg-btn.is-active {
+  background: #ffd44d;
+  color: #24171c;
+  box-shadow: inset 0 2px 0 #fff3bc;
+}
+
+.wardrobe-body {
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.wardrobe-stage-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.wardrobe-canvas-frame {
+  width: 100%;
+  background: #232a3d;
+  border: 3px solid #2b1d18;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 2px #3b4766;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+#wardrobe-preview-canvas {
+  width: 168px;
+  height: 132px;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.wardrobe-stage-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.wd-ctrl-btn {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  padding: 5px 7px;
+  border: 2px solid #2b1d18;
+  border-radius: 2px;
+  background: #efe2c8;
+  color: #2b1d18;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 2px 0 #fff9ec;
+  touch-action: manipulation;
+}
+.wd-ctrl-btn.is-active {
+  background: #ffd44d;
+}
+
+.wd-dir-label {
+  flex: 1;
+  text-align: center;
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  color: #3b281c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wardrobe-season-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+
+.wd-season-btn {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  padding: 5px 4px;
+  border: 2px solid #2b1d18;
+  border-radius: 2px;
+  background: #e6d5b8;
+  color: #3b281c;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.wd-season-btn.is-active {
+  background: #5c7ea8;
+  color: #ffffff;
+}
+
+.wardrobe-picker-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wardrobe-slot-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.wd-slot-tab {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  padding: 7px 6px;
+  border: 2px solid #2b1d18;
+  border-radius: 2px;
+  background: #e6d5b8;
+  color: #3b281c;
+  cursor: pointer;
+  box-shadow: inset 0 2px 0 #f8eedc;
+  touch-action: manipulation;
+}
+.wd-slot-tab.is-active {
+  background: #ffd44d;
+  color: #24171c;
+  box-shadow: inset 0 2px 0 #fff4c2;
+}
+
+.wardrobe-items-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  flex: 1;
+  align-content: start;
+}
+
+.wd-item-card {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  line-height: 1.35;
+  text-align: left;
+  padding: 8px 9px;
+  border: 2px solid #4a3529;
+  border-radius: 3px;
+  background: #fff7e6;
+  color: #2b1d18;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: inset 0 2px 0 #ffffff;
+  touch-action: manipulation;
+}
+.wd-item-card.is-selected {
+  border-color: #2b1d18;
+  background: #ffe07d;
+  box-shadow: inset 0 2px 0 #fff7cc, 0 0 0 2px #d98c2b;
+}
+
+.wd-swatch {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #2b1d18;
+  border-radius: 2px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.wardrobe-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 2px solid #d6be96;
+}
+
+/* Модалка общих настроек */
+.gset-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.gset-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #efe2c8;
+  border: 2px solid #c9b18c;
+  border-radius: 3px;
+  padding: 9px 10px;
+}
+
+.gset-section-title {
+  margin: 0 0 2px;
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  color: #6b4228;
+  text-transform: uppercase;
+  border-bottom: 2px solid #d6be96;
+  padding-bottom: 4px;
+}
+
+.gset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.gset-label {
+  font-family: var(--font-pixel);
+  font-weight: 400;
+  font-size: 8px;
+  line-height: 1.3;
+  color: #2b1d18;
+}
+
+.gset-seg {
+  display: flex;
+  gap: 3px;
+}
+.gset-seg .wd-seg-btn {
+  padding: 4px 6px;
+}
+
+.gset-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gset-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 2px solid #d6be96;
+}
+
+/* Компактная адаптация Гардероба и Настроек под iPhone Landscape (844x390, 844x285, 667x270) */
+@media (max-height: 520px) {
+  .wardrobe-card,
+  .gset-card {
+    max-height: calc(100dvh - 10px);
+  }
+  .wardrobe-header {
+    padding: 5px 8px;
+  }
+  .wardrobe-title {
+    font-size: 16px;
+  }
+  .wardrobe-body {
+    grid-template-columns: 168px minmax(0, 1fr);
+    gap: 8px;
+    padding: 8px;
+  }
+  #wardrobe-preview-canvas {
+    width: 146px;
+    height: 112px;
+  }
+  .wd-item-card {
+    padding: 6px 7px;
+  }
+  .gset-body {
+    gap: 8px;
+    padding: 8px;
+  }
+  .gset-col {
+    gap: 5px;
+    padding: 6px 8px;
+  }
+}

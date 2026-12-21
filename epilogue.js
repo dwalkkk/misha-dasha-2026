@@ -1210,7 +1210,7 @@
     var sc = SCENES[S.scene];
     var t = S.sceneT;
 
-    var closeReserve = Math.round((compact ? 116 : 136) * dpr + Math.max(sa.r, sa.l) * dpr);
+    var closeReserve = Math.round((compact ? 144 : 160) * dpr + Math.max(sa.r, sa.l) * dpr);
     var titleMaxW = Math.max(120 * dpr, W - closeReserve * 2);
     var topY = Math.round(Math.max(sa.t * dpr, 0) + (compact ? 10 : 18) * dpr);
     var cx = Math.round(W * 0.5);
@@ -1219,8 +1219,8 @@
     var fadeOut = S.autoAdvance ? (1 - smoothstep(sc.dur - 0.65, sc.dur, t)) : 1;
     var alpha = clamp(fadeIn * fadeOut, 0, 1);
 
-    var tSize = compact ? snap8(clamp(H * 0.055, 16, 24)) : snap8(clamp(H * 0.036, 16, 32));
-    var sSize = compact ? snap8(clamp(H * 0.036, 8, 16)) : snap8(clamp(H * 0.024, 16, 24));
+    var tSize = snap8((compact ? 16 : clamp(S.cssH * 0.036, 16, 32)) * dpr);
+    var sSize = snap8((compact ? 11 : clamp(S.cssH * 0.024, 12, 24)) * dpr);
 
     var res = drawCrispText(ctx, sc.title, cx, topY, tSize, {
       col: "#fff8ee",
@@ -1290,7 +1290,7 @@
   function updateUiLayout() {
     if (!S || !S.closeBtn || !S.dock) return;
     var compact = S.cssH <= 330;
-    var btnH = compact ? 34 : 44;
+    var btnH = 44;
     var edgeV = compact ? 6 : 12;
     var edgeH = compact ? 8 : 14;
 
@@ -1301,6 +1301,8 @@
     S.closeBtn.style.fontSize = "16px";
 
     S.dock.style.bottom = "max(" + edgeV + "px, calc(env(safe-area-inset-bottom) + " + (edgeV - 2) + "px))";
+    S.dock.style.left = "calc(50% + (env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / 2)";
+    S.dock.style.transform = "translateX(-50%)";
     S.prevBtn.style.minHeight = btnH + "px";
     S.prevBtn.style.minWidth = btnH + "px";
     S.nextBtn.style.minHeight = btnH + "px";
@@ -1313,9 +1315,8 @@
       var d = S.dots[i];
       var active = i === S.scene;
       d.btn.setAttribute("aria-pressed", active ? "true" : "false");
-      d.btn.style.width = active ? "28px" : "12px";
-      d.btn.style.borderColor = active ? "#ffd866" : "rgba(255,244,230,0.48)";
-      d.btn.style.background = active ? "rgba(22,16,38,0.88)" : "rgba(22,16,38,0.62)";
+      d.btn.style.borderColor = active ? "#ffd866" : "rgba(255,244,230,0.50)";
+      d.btn.style.background = active ? "rgba(67,36,64,0.95)" : "rgba(22,16,38,0.84)";
       d.fill.style.width = active ? "0%" : (i < S.scene ? "100%" : "0%");
       d.fill.style.background = active ? "#ff5c93" : "rgba(255,216,102,0.55)";
     }
@@ -1332,10 +1333,12 @@
     if (!S) return;
     var cssW = S.root.clientWidth || window.innerWidth || 1;
     var cssH = S.root.clientHeight || window.innerHeight || 1;
-    var dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+    var dpr = Math.max(1, window.devicePixelRatio || 1);
     var W = Math.max(1, Math.round(cssW * dpr));
     var H = Math.max(1, Math.round(cssH * dpr));
-    if (S.W === W && S.H === H && S.dpr === dpr) return;
+    var safe = readSafeArea();
+    if (S.W === W && S.H === H && S.dpr === dpr && S.safe &&
+        safe.l === S.safe.l && safe.r === S.safe.r && safe.t === S.safe.t && safe.b === S.safe.b) return;
     S.cssW = cssW;
     S.cssH = cssH;
     S.W = W;
@@ -1345,14 +1348,14 @@
     S.canvas.height = H;
     S.ctx.imageSmoothingEnabled = false;
 
-    // Strict integer pixel scale s so that W <= 444*s and H <= 248*s:
-    // Guarantees VW = ceil(W/s) <= 448 and VH = ceil(H/s) <= 252 on EVERY aspect ratio (PC 16:9, LibreWolf 110%, iPhone 844x390 & 844x285)!
-    var s = Math.max(1, Math.ceil(Math.max(W / 442, H / 246)));
+    S.safe = safe;
+    // Give the navigation its own band. Even a notch or a shallow viewport cannot put it over the art.
+    var bandH = Math.round(((cssH <= 330 ? 56 : 64) + S.safe.b) * dpr);
+    var artH = Math.max(1, H - bandH);
+    var s = Math.max(1, Math.ceil(Math.max(W / 442, artH / 246)));
     var VW = Math.min(WW, Math.ceil(W / s));
-    var VH = Math.min(WH, Math.ceil(H / s));
-    S.L = { s: s, VW: VW, VH: VH };
-
-    S.safe = readSafeArea();
+    var VH = Math.min(WH, Math.ceil(artH / s));
+    S.L = { s: s, VW: VW, VH: VH, artH: artH };
     updateUiLayout();
   }
 
@@ -1366,7 +1369,7 @@
       S.trans = { t: 0, dur: 0.72, dir: dir || 1 };
     }
     resetSceneState(target);
-    if (playSound) playFoley("paper", 0.08);
+    if (playSound) window.__playUiCue?.("page");
   }
 
   /* ------------------------------------------------------------------ *
@@ -1375,6 +1378,10 @@
   function frame(now) {
     if (!S) return;
     S.raf = requestAnimationFrame(frame);
+    if (S.portraitPause.matches) {
+      S.last = now;
+      return; // the existing rotation screen owns this viewport; don't skip content under it
+    }
     var dt = S.last ? (now - S.last) / 1000 : 0.016;
     S.last = now;
     if (!(dt > 0)) dt = 0.016;
@@ -1417,13 +1424,22 @@
     var wobX = maxCamX >= 4 ? Math.round(Math.sin(S.totalT * 0.65) * 1.2) : 0;
     var camX = clamp(Math.round(maxCamX * 0.5) + wobX, 0, maxCamX);
     var focusY = curSc.focusY || Math.round(WH * 0.62);
-    var camY = clamp(Math.round(focusY - L.VH * 0.58), 0, maxCamY);
+    // Keep the walk and terrace actors' feet in frame even under a shallow landscape viewport.
+    // Leaving a bottom margin also protects the walk past the corner navigation on small screens.
+    var actorFeet = S.scene === 1 ? 227 : S.scene === 2 ? 232 : S.scene === 3 ? 226 : 0;
+    var actorMargin = Math.ceil(9 * S.dpr / s);
+    if (S.scene === 3 && S.sceneT > 5.05) {
+      var swimmersRight = lerp(298, 394, clamp((S.sceneT - 5.05) / 6.2, 0, 1)) + 37;
+      camX = clamp(Math.max(camX, Math.ceil(swimmersRight - L.VW)), 0, maxCamX);
+    }
+    var keepActorsY = actorFeet ? actorFeet + actorMargin - L.VH : 0;
+    var camY = clamp(Math.max(keepActorsY, Math.round(focusY - L.VH * 0.58)), 0, maxCamY);
 
     // Center sub-art-pixel remainder cleanly so canvas is 100% covered edge-to-edge
     var drawW = WW * s;
     var drawH = WH * s;
     var remX = Math.round((S.W - L.VW * s) * 0.5);
-    var remY = Math.round((S.H - L.VH * s) * 0.5);
+    var remY = Math.round((L.artH - L.VH * s) * 0.5);
     var dx = -camX * s + Math.min(0, remX);
     var dy = -camY * s + Math.min(0, remY);
 
@@ -1432,7 +1448,18 @@
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, S.W, L.artH);
+    ctx.clip();
     ctx.drawImage(S.worldBuf, dx, dy, drawW, drawH);
+    ctx.restore();
+    // A crisp divider keeps the film frame and the transport controls visually distinct.
+    var seam = Math.max(1, Math.round(S.dpr));
+    ctx.fillStyle = "#191324";
+    ctx.fillRect(0, L.artH, S.W, S.H - L.artH);
+    ctx.fillStyle = "#aa6b79";
+    ctx.fillRect(0, L.artH, S.W, seam);
 
     drawHud();
   }
@@ -1447,6 +1474,19 @@
       e.preventDefault(); e.stopPropagation();
       exit();
       return;
+    }
+    if (k === "Tab") {
+      var buttons = Array.from(S.root.querySelectorAll("button"));
+      var first = buttons[0], last = buttons[buttons.length - 1];
+      if (!S.root.contains(document.activeElement) || (e.shiftKey && document.activeElement === first) || (!e.shiftKey && document.activeElement === last)) {
+        e.preventDefault(); e.stopPropagation();
+        (e.shiftKey ? last : first).focus();
+      }
+      return;
+    }
+    if ((k === " " || k === "Spacebar" || c === "Space") && e.target && e.target.closest && e.target.closest(".epilogue-overlay button")) {
+      e.stopPropagation();
+      return; // Native button activation: Space must not change the scene while focusing Close.
     }
     if (k === "ArrowRight" || c === "ArrowRight" || k === " " || k === "Spacebar" || c === "Space") {
       e.preventDefault(); e.stopPropagation();
@@ -1513,6 +1553,7 @@
 
   function exit() {
     if (!S) return;
+    window.__playUiCue?.("back");
     var cb = S.onExit;
     stop();
     if (typeof cb === "function") {
@@ -1563,7 +1604,9 @@
 
     S = {
       onExit: typeof onExit === "function" ? onExit : null,
+      priorFocus: document.activeElement,
       font: fontFamily(),
+      portraitPause: window.matchMedia("(orientation: portrait) and (max-width: 900px)"),
       autoAdvance: opts.autoAdvance !== false,
       scene: startScene,
       sceneT: t0,
@@ -1595,7 +1638,11 @@
     var root = document.createElement("div");
     root.className = "epilogue-overlay";
     root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
     root.setAttribute("aria-label", "Эпилог 2035");
+    var focusStyle = document.createElement("style");
+    focusStyle.textContent = ".epilogue-overlay button:focus-visible{outline:2px solid #8febed!important;outline-offset:2px}";
+    root.appendChild(focusStyle);
     root.style.cssText =
       "position:fixed;inset:0;left:0;top:0;right:0;bottom:0;z-index:80;background:#161124;overflow:hidden;" +
       "touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;";
@@ -1631,7 +1678,7 @@
     var dock = document.createElement("div");
     dock.style.cssText =
       "position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:3;" +
-      "display:inline-flex;align-items:center;gap:10px;pointer-events:auto;";
+      "display:inline-flex;align-items:center;gap:4px;pointer-events:auto;";
 
     var prevBtn = stylePixelBtn(document.createElement("button"));
     prevBtn.style.padding = "0 10px";
@@ -1646,7 +1693,7 @@
 
     var dotsWrap = document.createElement("div");
     dotsWrap.style.cssText =
-      "display:inline-flex;align-items:center;gap:8px;padding:6px 10px;" +
+      "display:inline-flex;align-items:center;gap:3px;padding:0 2px;" +
       "background:rgba(22,16,38,0.78);border:2px solid rgba(255,208,112,0.72);" +
       "box-shadow:0 0 0 2px #161124;";
     var dots = [];
@@ -1657,19 +1704,23 @@
         db.setAttribute("aria-label", "Сцена " + (idx + 1) + ": " + SCENES[idx].title);
         db.title = SCENES[idx].title;
         db.style.cssText =
-          "position:relative;height:12px;width:12px;padding:0;margin:0;border:2px solid rgba(255,244,230,0.48);" +
-          "border-radius:0;background:rgba(22,16,38,0.62);cursor:pointer;overflow:hidden;" +
-          "transition:width 0.2s ease;touch-action:manipulation;outline:none;";
+          "position:relative;display:grid;place-items:center;box-sizing:border-box;height:44px;width:44px;padding:0;margin:0;border:2px solid rgba(255,244,230,0.48);" +
+          "border-radius:0;background:rgba(22,16,38,0.62);color:#fff3dc;cursor:pointer;overflow:hidden;" +
+          "font:400 16px " + S.font + ";touch-action:manipulation;";
+        var numeral = document.createElement("span");
+        numeral.textContent = String(idx + 1);
+        numeral.style.pointerEvents = "none";
+        db.appendChild(numeral);
         var fill = document.createElement("span");
         fill.style.cssText =
-          "position:absolute;left:0;top:0;bottom:0;width:0%;background:#ff5c93;pointer-events:none;";
+          "position:absolute;left:0;bottom:0;height:4px;width:0%;background:#ff5c93;pointer-events:none;";
         db.appendChild(fill);
         db.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
         db.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
         db.addEventListener("click", function (e) {
           e.preventDefault(); e.stopPropagation();
           if (idx !== S.scene) goScene(idx, idx > S.scene ? 1 : -1, true);
-          else { S.sceneT = 0; resetSceneState(idx); }
+          else { window.__playUiCue?.("confirm"); S.sceneT = 0; resetSceneState(idx); }
         });
         dotsWrap.appendChild(db);
         dots.push({ btn: db, fill: fill });
@@ -1697,6 +1748,7 @@
     S.dots = dots;
 
     (document.body || document.documentElement).appendChild(root);
+    closeBtn.focus({ preventScroll: true });
 
     S.glowRed = glowSprite(32, "255,44,72", 0.85);
     S.glowWhite = glowSprite(32, "232,248,255", 0.82);
@@ -1742,6 +1794,9 @@
       }
     }
     if (st.root && st.root.parentNode) st.root.parentNode.removeChild(st.root);
+    if (st.priorFocus && st.priorFocus.isConnected && typeof st.priorFocus.focus === "function") {
+      st.priorFocus.focus({ preventScroll: true });
+    }
   }
 
   function isOpen() { return !!S; }

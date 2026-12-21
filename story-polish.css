@@ -1,0 +1,210 @@
+/* The month stays anchored while six calendar weeks can scroll on a short screen. */
+#screen-calendar .calendar-stage {
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: calc(env(safe-area-inset-top) + max(20px, (100dvh - 774px) / 2));
+}
+#screen-calendar .calendar-book { margin: 0; }
+#screen-calendar .cal-title-row { flex-wrap: nowrap; align-items: flex-start; }
+#screen-calendar .cal-heading-group { display: block; min-width: 0; }
+#screen-calendar .cal-month-title { white-space: nowrap; }
+#screen-calendar .cal-subtitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#screen-calendar .cal-weekdays { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+#screen-calendar .cal-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(54px, 1fr)); }
+#screen-calendar .cal-cell { min-width: 0; min-height: 0; padding: 3px 4px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 2px; }
+#screen-calendar .cal-cell:focus-visible { outline: 3px solid #772c79; outline-offset: -2px; z-index: 4; }
+#screen-calendar .cal-cell.has-memory { grid-template-columns: minmax(0, 1fr) minmax(28px, 48%); }
+#screen-calendar .cell-top { grid-column: 1; grid-row: 1; align-items: center; justify-content: flex-start; gap: 3px; min-width: 0; }
+#screen-calendar .cell-day { flex: 0 0 auto; font-size: 8px; }
+#screen-calendar .cell-dot { width: 5px; height: 5px; }
+#screen-calendar .cell-multi-tag { position: static; padding: 0 1px; border: 0; margin: 0; font-size: 8px; line-height: 1; }
+#screen-calendar .cell-thumb-strip, #screen-calendar .cell-circle-preview {
+  grid-column: 2; grid-row: 1 / span 2; position: relative; inset: auto; margin: 0;
+  width: 100%; max-width: none; height: 100%; min-height: 0; aspect-ratio: auto;
+  background: #e7d9a8; border: 1px solid #544529; border-radius: 0; box-shadow: none;
+}
+#screen-calendar .cell-photo-thumb, #screen-calendar .cell-circle-img {
+  object-fit: contain; object-position: center; width: 100%; height: 100%; display: block;
+}
+#screen-calendar .cell-badge, #screen-calendar .cell-viewed-ribbon {
+  grid-column: 1; grid-row: 2; align-self: end; position: static; max-width: 100%;
+  margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; padding: 1px 2px;
+}
+#screen-calendar .cal-walker { z-index: 2; opacity: .8; }
+#screen-calendar .cal-cell.is-cursor { z-index: 3; }
+#screen-calendar .cal-nav-arrows .pixel-btn { min-width: 44px; min-height: 38px; }
+#screen-calendar .cal-scroll-hint { display: none; font-size: 8px; color: #624266; }
+#screen-calendar #calendar-book[data-cal-scroll] .cal-scroll-hint { display: inline; }
+#screen-calendar #calendar-book[data-cal-scroll] .cal-hint-desktop { display: none; }
+@media (max-height: 760px) and (orientation: landscape) {
+  #screen-calendar .calendar-stage { padding-top: calc(env(safe-area-inset-top) + 12px); overflow: hidden; }
+  #screen-calendar .cal-grid-wrap { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #976a47 #e8dcc5; touch-action: pan-y; }
+  #screen-calendar .cal-grid { grid-template-rows: repeat(6, minmax(46px, 1fr)); gap: 3px; }
+  #screen-calendar .cal-weekdays { gap: 3px; padding-right: 7px; }
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  #screen-calendar .calendar-book { padding-top: 12px; }
+  #screen-calendar .cal-heading-group { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  #screen-calendar .cal-subtitle { min-width: 0; font-size: 16px; }
+  #screen-calendar .cal-title-row { align-items: center; gap: 4px; }
+  #screen-calendar .cal-grid { grid-template-rows: repeat(6, minmax(44px, 1fr)); }
+  #screen-calendar .cal-header { gap: 4px; }
+  #screen-calendar .voice-bar { min-height: 28px; }
+  #screen-calendar .cal-walker { display: none; }
+  #screen-calendar .cal-nav-arrows { gap: 4px; }
+  #screen-calendar .cal-nav-arrows .pixel-btn { min-height: 34px; }
+}
+
+/* Finale: an immobile 15×11 pixel mosaic and an unmistakably large preview. */
+#screen-finale .finale-footer {
+  align-items: center; gap: 8px; padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+}
+#screen-finale .finale-footer .pixel-btn { min-height: 44px; }
+#btn-open-finale-gallery { display: inline-flex; align-items: center; gap: 7px; border-color: #ffe095; }
+#finale-gallery-total {
+  display: inline-flex; align-items: center; min-height: 20px; padding: 0 4px; color: #ffe998;
+  background: #522945; border: 1px solid #9a5b74; font-size: 8px;
+}
+#finale-gallery-modal {
+  z-index: 49; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  background: rgba(8, 8, 18, .8);
+}
+.finale-gallery {
+  display: flex; flex-direction: column; width: min(940px,100%); max-height: min(88dvh, 880px); min-height: 0;
+  border: 3px solid #e8bb67; outline: 3px solid #1a1125; box-shadow: 0 7px #130e22, 0 18px 45px #0e0a19;
+  background: #20192d; color: #f8eedc; font-family: var(--font-pixel);
+}
+.finale-gallery-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px;
+  border-bottom: 2px solid #a47752; background: #32253d; min-height: 50px;
+}
+.finale-gallery-heading { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.finale-gallery-heading h2 { margin: 0; font: inherit; font-size: 16px; color: #ffd97b; line-height: 1.15; }
+#finale-gallery-count { font-size: 8px; color: #ead9c5; }
+.finale-gallery-controls { display: flex; gap: 8px; align-items: center; }
+#finale-gallery-filter { font-family: inherit; font-size: 12px; min-height: 44px; max-width: 185px; color: #fff2dd; background: #20192d; border: 2px solid #ab7f63; border-radius: 0; padding: 0 6px; }
+#btn-close-finale-gallery { min-width: 44px; min-height: 44px; padding: 0 6px; }
+#btn-close-finale-gallery .px-ui-icon { width: 16px; height: 16px; }
+.finale-gallery-scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; touch-action: pan-y; padding: 12px; scrollbar-color: #ae7f68 #30263c; }
+#finale-gallery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+.finale-gallery-tile {
+  position: relative; display: grid; grid-template-rows: 1fr auto; gap: 4px; min-width: 0; width: 100%; min-height: 114px; padding: 4px; border: 2px solid #e1bf8d; border-radius: 0;
+  color: #201625; background: #f4e3bf; font: inherit; box-shadow: 2px 3px #100b17; cursor: pointer; touch-action: manipulation;
+}
+.finale-gallery-tile:hover { border-color: #ff8296; background: #ffe8c3; }
+.finale-gallery :focus-visible, #btn-open-finale-gallery:focus-visible { outline: 3px solid #6be4e2; outline-offset: 2px; }
+.finale-gallery-preview {
+  position: relative; display: block; height: clamp(72px, 14dvh, 132px); border: 1px solid #4f3a4b;
+  background: #1a1826; overflow: hidden;
+}
+.finale-gallery-preview img { width: 100%; height: 100%; display: block; object-fit: contain; image-rendering: auto; }
+.finale-gallery-kind {
+  position: absolute; left: 3px; top: 3px; display: grid; place-items: center; min-width: 20px; min-height: 18px;
+  background: #291c36; color: #ffe19a; border: 1px solid #d5aa80; font-size: 8px;
+}
+.finale-gallery-tile.is-seen .finale-gallery-kind { background: #224333; color: #a0f1bb; border-color: #67b28e; }
+.finale-gallery-tileline { display: flex; justify-content: space-between; align-items: center; gap: 2px; font: inherit; font-size: 8px; }
+.finale-gallery-index { color: #795160; }
+@media (max-height: 440px) {
+  .finale-gallery { max-height: 94dvh; }
+  .finale-gallery-head { padding: 3px 8px; min-height: 47px; }
+  .finale-gallery-scroll { padding: 6px 8px; }
+  #finale-gallery-grid { gap: 7px; }
+  #finale-gallery-filter, #btn-close-finale-gallery { min-height: 40px; }
+}
+
+/* Original-resolution contain viewer for both landscape and portrait media. */
+#memory-modal.finale-memory .memory-card {
+  width: min(940px, 100%); max-width: none; min-height: 0; max-height: 94dvh;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; align-items: center;
+  transform: none; overflow: hidden; padding: 12px; border: 3px solid #e8bb67;
+  background: #241a30; color: #faebd1; box-shadow: 0 0 0 3px #120e1c, 0 10px 0 #120e1c, 0 18px 48px #0a0710;
+}
+#memory-modal.finale-memory .tape-strip { display: none; }
+#memory-modal.finale-memory .mem-media-frame { max-height: 76dvh; min-height: 0; background: #100e19; }
+#memory-modal.finale-memory .mem-media { height: min(70dvh, 660px); max-height: unset; min-height: 0; object-fit: contain; border-radius: 0; image-rendering: auto; }
+#memory-modal.finale-memory .mem-media-col { min-width: 0; gap: 4px; }
+#memory-modal.finale-memory .mem-text-col { min-width: 0; padding: 30px 4px 10px; max-height: 76dvh; overflow-y: auto; touch-action: pan-y; }
+#memory-modal.finale-memory .mem-caption, #memory-modal.finale-memory .mem-date { color: #faebd1; }
+#memory-modal.finale-memory .mem-counter { color: #ffe19a; }
+#memory-modal.finale-memory .mem-nav-row .pixel-btn, #memory-modal.finale-memory .mem-close-btn, #memory-modal.finale-memory .vid-ctrl-btn { min-width: 44px; min-height: 44px; }
+@media (min-height: 441px) and (max-width: 600px) {
+  #memory-modal.finale-memory .memory-card { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  #memory-modal.finale-memory .mem-media { height: min(61dvh, 660px); }
+  #memory-modal.finale-memory .mem-text-col { padding: 0 4px 4px; }
+}
+@media (max-height: 440px) {
+  #memory-modal.finale-memory .memory-card { padding: 6px; gap: 8px; }
+  #memory-modal.finale-memory .mem-media { height: min(68dvh, 265px); }
+  #memory-modal.finale-memory .mem-text-col { padding: 40px 4px 4px; }
+}
+#screen-finale[data-quiet-motion] .heart-polaroid { transition: none !important; }
+#screen-finale[data-quiet-motion] .heart-stage { animation: none; }
+
+/* iPhone landscape: the real source image is the leading element, without crop or cover. */
+@media (max-width: 950px) and (max-height: 520px) and (orientation: landscape) {
+  #memory-modal.finale-memory {
+    padding: calc(env(safe-area-inset-top) + 6px) max(10px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 6px) max(10px, env(safe-area-inset-left));
+  }
+  #memory-modal.finale-memory .memory-card {
+    display: grid; grid-template-columns: minmax(0, 1.95fr) minmax(146px, 1fr);
+    grid-template-areas: "media detail" "media navigation"; grid-template-rows: minmax(0, 1fr) auto;
+    align-items: stretch; padding: 6px; gap: 4px 8px;
+  }
+  #memory-modal.finale-memory .mem-media-col { display: contents; }
+  #memory-modal.finale-memory .mem-media-frame { grid-area: media; max-height: none; align-self: stretch; }
+  #memory-modal.finale-memory .mem-media {
+    height: min(85dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 36px));
+  }
+  #memory-modal.finale-memory .mem-text-col {
+    grid-area: detail; max-height: none; min-height: 0; align-self: stretch;
+    padding: 45px 5px 4px; overscroll-behavior: contain;
+  }
+  #memory-modal.finale-memory .mem-nav-row { grid-area: navigation; justify-content: center; padding: 0 2px 2px; gap: 5px; }
+  #memory-modal.finale-memory .mem-nav-row .pixel-btn, #memory-modal.finale-memory .mem-close-btn,
+  #memory-modal.finale-memory .vid-ctrl-btn { min-height: 44px; min-width: 44px; }
+  #finale-gallery-filter, #btn-close-finale-gallery { min-height: 44px; }
+  #finale-gallery-filter { font-size: 16px; }
+  #screen-calendar .cal-nav-arrows .pixel-btn, #screen-calendar #btn-to-map { min-height: 44px; min-width: 44px; }
+  #screen-calendar .voice-bar { min-height: 50px; padding-block: 0; }
+  #screen-calendar #btn-voice-play { width: 44px; height: 44px; flex: 0 0 44px; }
+  #screen-calendar #voice-wave { min-height: 44px; }
+}
+@media (max-width: 950px) and (max-height: 330px) and (orientation: landscape) {
+  #screen-calendar .calendar-book { padding-block-start: 9px; padding-block-end: 5px; }
+  #screen-calendar .cal-header { gap: 2px; margin-bottom: 2px; }
+  #screen-calendar .cal-footer { margin-top: 3px; }
+  #screen-calendar .cal-weekdays { margin-bottom: 1px; }
+}
+
+/* Safari's short landscape viewport: the diary binding leaves room for full-height weeks. */
+@media (min-width: 780px) and (max-width: 950px) and (max-height: 330px) and (orientation: landscape) {
+  #screen-calendar .calendar-book {
+    display: grid;
+    grid-template: "header weekdays" auto "header weeks" minmax(0, 1fr) "note weeks" auto "footer weeks" auto
+      / minmax(174px, 28%) minmax(0, 1fr);
+    gap: 3px 11px;
+  }
+  #screen-calendar .cal-header { grid-area: header; min-width: 0; gap: 5px; margin: 0; }
+  #screen-calendar .cal-title-row { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 4px; }
+  #screen-calendar .cal-heading-group { display: block; min-width: 0; }
+  #screen-calendar .cal-subtitle {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal;
+    font-size: 13px; line-height: 13px; height: 26px; margin-top: 3px;
+  }
+  #screen-calendar .cal-nav-arrows { justify-content: flex-start; }
+  #screen-calendar .voice-bar:not(.hidden) {
+    display: grid; grid-template: "play title time" auto "play wave wave" minmax(0, 1fr) / 44px minmax(0, 1fr) auto;
+    align-content: center; gap: 2px 4px; padding: 3px 4px; min-width: 0;
+  }
+  #screen-calendar #btn-voice-play { grid-area: play; }
+  #screen-calendar #voice-label { grid-area: title; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #screen-calendar #voice-time { grid-area: time; }
+  #screen-calendar #voice-wave { grid-area: wave; min-height: 31px; min-width: 0; }
+  #screen-calendar .cal-weekdays { grid-area: weekdays; }
+  #screen-calendar .cal-grid-wrap { grid-area: weeks; }
+  #screen-calendar .cal-empty-note { grid-area: note; margin: 0; font-size: 12px; }
+  #screen-calendar .cal-footer { grid-area: footer; display: grid; gap: 2px; margin: 0; align-self: end; }
+  #screen-calendar .cal-footer-left { gap: 3px 7px; }
+  #screen-calendar #btn-to-map { justify-self: start; margin-top: 1px; }
+}

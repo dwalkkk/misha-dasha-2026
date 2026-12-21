@@ -44,7 +44,8 @@
       speed: id === "kettlebell" ? 1.18 : 1.24,
       lift: 0,
       flash: 0,
-      pace: id === "treadmill" ? 0.22 : 0,
+      pace: id === "treadmill" ? 0.28 : 0,
+      treadmillStarted: false,
       stumbleCd: 0,
       stumbleVisual: 0,
       beatPhase: 0.2,
@@ -102,14 +103,15 @@
       if (g.stumbleCd > 0) g.stumbleCd = Math.max(0, g.stumbleCd - dt);
       if (g.stumbleVisual > 0) g.stumbleVisual = Math.max(0, g.stumbleVisual - dt);
 
-      // Мягкая контролируемая механика удержания темпа: прирост за нажатие снижен на ~42%, широкая зелёная зона
-      g.pace = Math.max(0, g.pace - dt * 0.44);
+      // A regular 4 Hz cadence settles inside the green band, not just below it.
+      // High pace naturally decays faster, while a burst still causes the -8m penalty.
+      g.pace = Math.max(0, g.pace - dt * (0.28 + 0.24 * g.pace));
       if (g.pace > 0.85 && g.stumbleCd <= 0) {
         triggerTreadmillStumble(g);
       }
 
       let speedMps = 0;
-      if (g.stumbleVisual > 0) {
+      if (!g.treadmillStarted || g.stumbleVisual > 0) {
         speedMps = 0;
       } else if (g.pace >= 0.45 && g.pace <= 0.70) {
         speedMps = 24.5; // Золотой идеальный ритм
@@ -184,7 +186,7 @@
           colors: ["#ff4d4d"],
         };
       }
-      // Прирост каденса/пульса за нажатие E снижен на ~42% (+0.098..0.125 вместо +0.17..0.22)
+      g.treadmillStarted = true;
       g.pace = Math.min(1, g.pace + (g.pace < 0.34 ? 0.125 : 0.098));
       if (g.pace > 0.85) {
         if (g.stumbleCd <= 0) {
@@ -510,8 +512,8 @@
       return {
         badge: `БЕГ 100М · ${m}/${g.goal} М`,
         title: isTouch
-          ? "Держи стрелку в зелёной зоне, не загоняй в красную (-8м)!"
-          : "Жми ритмично: держи зелёную зону, не загоняй в красную (-8м)!",
+          ? "Тапай около 4 раз в секунду и держись зелёной зоны. Красная: −8 м."
+          : "Пробел около 4 раз в секунду. Зелёная зона — темп, красная: −8 м.",
         actionText: `ТЕМП ${m}М`,
       };
     }

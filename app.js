@@ -537,6 +537,7 @@
     if (typeof closeWardrobeModal === "function") closeWardrobeModal();
     if (typeof closeGameSettingsModal === "function") closeGameSettingsModal();
     clearInputs();
+    if (state.screen === "finale" && name !== "finale") finalePaused = false;
     state.screen = name;
     $("app").classList.toggle("on-map", name === "map");
     $("app").classList.toggle("on-trail", name === "map" && !state.interior);
@@ -595,7 +596,45 @@
     }
   }
 
+  const releaseHeldMapInputs = new Set();
+  const narrowPortrait = window.matchMedia("(orientation: portrait) and (max-width: 900px)");
+  let rotationPaused = false;
+  let portraitFocusReturn = null;
+
+  function isPortraitGameViewport() {
+    return window.innerWidth <= 900 && window.innerHeight > window.innerWidth;
+  }
+
+  function syncRotationPause() {
+    // WebKit can dispatch resize before updating matchMedia's orientation value.
+    const next = isPortraitGameViewport() && !isIosInstallRequired();
+    if (next === rotationPaused) return;
+    rotationPaused = next;
+    clearInputs();
+    const app = $("app");
+    if (next) {
+      // The rotate card covers the game; don't let held directions or momentum keep driving it.
+      portraitFocusReturn = document.activeElement;
+      for (const mover of [state.player, state.trailCar, state.car]) {
+        if (!mover) continue;
+        mover.vx = 0;
+        mover.vy = 0;
+      }
+      app.inert = true;
+      Sfx.stopEngine();
+    } else {
+      app.inert = false;
+      if (portraitFocusReturn?.getClientRects().length) portraitFocusReturn.focus({ preventScroll: true });
+      portraitFocusReturn = null;
+    }
+  }
+
+  window.addEventListener("resize", syncRotationPause);
+  if (narrowPortrait.addEventListener) narrowPortrait.addEventListener("change", syncRotationPause);
+  else if (narrowPortrait.addListener) narrowPortrait.addListener(syncRotationPause);
+
   function clearInputs() {
+    for (const release of releaseHeldMapInputs) release();
     state.input.up = false;
     state.input.down = false;
     state.input.left = false;
@@ -815,7 +854,13 @@
           skipVignette: true,
           skipCrispText: true,
         });
-        ctx.fillStyle = "rgba(18, 22, 34, 0.34)";
+        ctx.fillStyle = "rgba(43, 26, 51, 0.29)";
+        ctx.fillRect(0, 0, vw + 4, vh + 4);
+        const dusk = ctx.createLinearGradient(0, 0, 0, vh);
+        dusk.addColorStop(0, "rgba(255,174,90,0.22)");
+        dusk.addColorStop(0.58, "rgba(252,149,106,0.03)");
+        dusk.addColorStop(1, "rgba(41,24,64,0.24)");
+        ctx.fillStyle = dusk;
         ctx.fillRect(0, 0, vw + 4, vh + 4);
         ctx.restore();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1236,13 +1281,16 @@
     paper: "media/sfx/foley_paper.mp3",
   };
 
+  // The nature mixer looks up five layers per frame. Merge only when a source changes.
+  let catalogCache;
   function getSfxCatalog() {
-    return Object.assign(
-      {},
-      DEFAULT_SFX_FILES,
-      window.SFX_CATALOG || {},
-      (localOverrideActive && isLocalhostHost()) ? localSfxCatalog : {}
-    );
+    const base = window.SFX_CATALOG;
+    const cozy = location.protocol === "file:" ? null : window.SFX_COZY_CATALOG;
+    const local = localOverrideActive && isLocalhostHost() ? localSfxCatalog : null;
+    if (!catalogCache || catalogCache.base !== base || catalogCache.cozy !== cozy || catalogCache.local !== local) {
+      catalogCache = { base, cozy, local, files: Object.assign({}, DEFAULT_SFX_FILES, base, cozy, local) };
+    }
+    return catalogCache.files;
   }
 
   function dataUriToArrayBuffer(uri) {
@@ -1268,11 +1316,38 @@
     let footstepBus = null;
     let dialogueBus = null;
     let sfxBus = null;
+    let uiBus = null;
+    let transportBus = null;
     let engineNode = null;
     let engineGain = null;
     let lastStep = 0;
     let lastTypeTick = 0;
     let typeTickCount = 0;
+    let uiCueCount = 0;
+    let lastUiCue = "";
+    let lastUiCueFile = "";
+    let lastUiCueAt = -Infinity;
+    let inputSequence = 0;
+    let activeInput = 0;
+    let lastUiInput = 0;
+    let cueGeneration = 0;
+    let catalogSignature = "";
+    const transportAttempts = new Map();
+    const storyAttempts = new Map();
+    const recentCueEvents = [];
+    let mediaFallbackArmed = false;
+    const mediaShots = new Set();
+    const uiSounds = {
+      click: ["ui_browse", 0.21], browse: ["ui_browse", 0.21],
+      back: ["ui_back", 0.22], confirm: ["ui_confirm", 0.24],
+      dialogue: ["ui_dialogue", 0.16], page: ["ui_page", 0.22],
+      pickup: ["ui_pickup", 0.26], achievement: ["ui_achievement", 0.23],
+    };
+    const transportSounds = {
+      car_door_open: [0.15, "clink"],
+      car_door_close: [0.10, "punch"],
+      room_door_open: [0.14, "clink"],
+    };
     let lastStepSurface = "";
     let currentDuck = 1.0;
 
@@ -1284,10 +1359,12 @@
       natureBus: sliderToGain(audioSettings.nature),
       dialogueBus: audioSettings.typingOn ? sliderToGain(audioSettings.typing) : 0.0,
       sfxBus: 1.0,
+      uiBus: 1.0,
+      transportBus: 1.0,
     };
 
     function ac() { return ambientMusic.ctx; }
-    function enabled() { return Boolean(ambientMusic.on && audioSettings.enabled && ac()); }
+    function enabled() { return Boolean(ambientMusic.on && audioSettings.enabled && (ac() || mediaFallbackArmed) && !document.hidden); }
 
     function applyParamSmooth(param, target, immediate) {
       const c = ac();
@@ -1312,6 +1389,10 @@
       busGainTargets.natureBus = sliderToGain(audioSettings.nature);
       busGainTargets.dialogueBus = audioSettings.typingOn ? sliderToGain(audioSettings.typing) : 0.0;
       busGainTargets.sfxBus = 1.0;
+      const underVoice = currentDuck < 0.99;
+      busGainTargets.uiBus = underVoice ? 0.66 : 1.0;
+      busGainTargets.transportBus = underVoice ? 0.53 : 1.0;
+      for (const entry of mediaShots) applyMediaVolume(entry);
 
       if (!masterBus) return;
       applyParamSmooth(masterBus.gain, busGainTargets.masterBus, immediate);
@@ -1321,6 +1402,8 @@
       applyParamSmooth(natureBus.gain, busGainTargets.natureBus, immediate);
       applyParamSmooth(dialogueBus.gain, busGainTargets.dialogueBus, immediate);
       applyParamSmooth(sfxBus.gain, busGainTargets.sfxBus, immediate);
+      applyParamSmooth(uiBus.gain, busGainTargets.uiBus, immediate);
+      applyParamSmooth(transportBus.gain, busGainTargets.transportBus, immediate);
     }
 
     function ensureBuses() {
@@ -1362,6 +1445,10 @@
 
         sfxBus = c.createGain();
         sfxBus.connect(masterBus);
+        uiBus = c.createGain();
+        uiBus.connect(sfxBus);
+        transportBus = c.createGain();
+        transportBus.connect(sfxBus);
 
         syncBuses(true);
       }
@@ -1377,9 +1464,10 @@
 
       let abPromise;
       const isLocalOverrideUrl = url.indexOf("media/sfx/local/") === 0;
-      if (!isLocalOverrideUrl && window.SFX_DATA && window.SFX_DATA[url]) {
+      const embedded = !isLocalOverrideUrl && (window.SFX_COZY_PRIME?.[url] || window.SFX_DATA?.[url]);
+      if (embedded) {
         try {
-          abPromise = Promise.resolve(dataUriToArrayBuffer(window.SFX_DATA[url]));
+          abPromise = Promise.resolve(dataUriToArrayBuffer(embedded));
         } catch {
           abPromise = Promise.reject(new Error("b64"));
         }
@@ -1412,14 +1500,19 @@
       return Array.isArray(v) ? v : [v];
     }
 
+    let primed = false;
     function preloadAll() {
+      if (!ac() || !audioSettings.enabled) return;
       const cat = getSfxCatalog();
-      // В первую очередь декодируем клики субтитров и шаги, чтобы пролог звучал с первой же буквы
-      const priority = ["type_click", "step_snow", "step_wood", "step_stone", "step_carpet", "trees_wind"];
-      priority.forEach((k) => list(k).forEach((u) => load(u)));
-      Object.keys(cat).forEach((k) => {
-        if (!priority.includes(k)) list(k).forEach((u) => load(u));
-      });
+      const signature = JSON.stringify(cat);
+      if (signature === catalogSignature) return;
+      catalogSignature = signature;
+      primed = true;
+      // Prime the first touch, the prologue ticks, and frequent UI before longer ambience.
+      const priority = ["ui_confirm", "ui_browse", "ui_back", "ui_dialogue", "ui_page", "ui_pickup", "type_click", "step_snow", "step_wood", "step_stone", "step_carpet", "trees_wind"];
+      const loadEntry = (k) => (Array.isArray(cat[k]) ? cat[k] : cat[k] ? [cat[k]] : []).forEach(load);
+      priority.forEach(loadEntry);
+      Object.keys(cat).forEach((k) => { if (k !== "nature_pond" && !priority.includes(k)) loadEntry(k); });
     }
 
     function pickNoRepeat(name) {
@@ -1427,15 +1520,15 @@
       if (!l.length) return null;
       if (l.length === 1) return l[0];
       const prev = lastPickIdx.get(name);
-      let idx = Math.floor(Math.random() * l.length);
-      if (idx === prev) idx = (idx + 1) % l.length;
+      let idx = Math.floor(Math.random() * (l.length - (prev == null ? 0 : 1)));
+      if (prev != null && idx >= prev) idx++;
       lastPickIdx.set(name, idx);
       return l[idx];
     }
 
-    function playUrl(url, vol, rate, bus) {
+    function playUrl(url, vol, rate, bus, offset = 0) {
       const c = ac();
-      if (!c || !ensureBuses()) return null;
+      if (!enabled() || !c || c.state !== "running" || !ensureBuses()) return null;
       const b = buffers.get(url);
       if (!b) { load(url); return null; }
       const src = c.createBufferSource();
@@ -1445,13 +1538,132 @@
       g.gain.value = vol;
       src.connect(g);
       g.connect(bus || sfxBus);
-      src.start();
+      src.onended = () => { src.disconnect(); g.disconnect(); };
+      src.start(0, Math.min(Math.max(0, offset), Math.max(0, b.duration - 0.03)));
       return src;
+    }
+
+    function recordCue(kind, group, file, backend) {
+      if (group === "ui") {
+        lastUiCue = kind;
+        lastUiCueFile = file;
+        uiCueCount += 1;
+      }
+      recentCueEvents.push({ kind, group, file, backend, ms: Math.round(performance.now()) });
+      if (recentCueEvents.length > 48) recentCueEvents.shift();
+    }
+
+    function applyMediaVolume(entry) {
+      const gainByGroup = {
+        transport: busGainTargets.transportBus, ui: busGainTargets.uiBus, story: busGainTargets.uiBus,
+        steps: busGainTargets.footstepBus, typing: busGainTargets.dialogueBus, effects: busGainTargets.sfxBus,
+      };
+      const gain = gainByGroup[entry.group] ?? 1;
+      entry.audio.volume = Math.min(1, Math.max(0, entry.volume * gain));
+    }
+
+    function cancelMediaShots() {
+      for (const entry of mediaShots) {
+        try { entry.audio.pause(); } catch {}
+      }
+      mediaShots.clear();
+    }
+
+    function playMediaCue(kind, group, file, vol, rate, offset) {
+      if (!mediaFallbackArmed || !enabled() || !file || mediaShots.size >= 12) return false;
+      // Linux/Windows WebKit builds may have HTMLAudio but omit Web Audio entirely.
+      // This remains a real sample, is armed only by a trusted gesture, and does not touch the voice/video elements.
+      if (group === "ui") {
+        for (const entry of mediaShots) {
+          if (entry.group === "ui" && !entry.started) {
+            entry.cancelled = true;
+            entry.audio.pause();
+            mediaShots.delete(entry);
+          }
+        }
+      }
+      const audio = new Audio();
+      const entry = { audio, group, volume: vol, started: false, cancelled: false };
+      const generation = cueGeneration;
+      const deadline = performance.now() + (group === "ui" ? 500 : 545);
+      const release = () => mediaShots.delete(entry);
+      audio.preload = "auto";
+      audio.playbackRate = rate;
+      if ("preservesPitch" in audio) audio.preservesPitch = false;
+      applyMediaVolume(entry);
+      if (offset > 0) audio.addEventListener("loadedmetadata", () => {
+        if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(offset, Math.max(0, audio.duration - 0.03));
+      }, { once: true });
+      audio.addEventListener("error", release, { once: true });
+      audio.addEventListener("ended", release, { once: true });
+      audio.addEventListener("playing", () => {
+        if (entry.cancelled || !enabled() || generation !== cueGeneration || performance.now() > deadline) {
+          audio.pause(); release(); return;
+        }
+        entry.started = true;
+        recordCue(kind, group, file, "html-audio");
+      }, { once: true });
+      // Some media engines accept MP3 files but reject data: MP3 URIs. Use the actual source here.
+      audio.src = file;
+      mediaShots.add(entry);
+      try {
+        const promise = audio.play();
+        if (promise) promise.catch(release);
+      } catch {
+        release();
+        return false;
+      }
+      return true;
+    }
+
+    function dispatchCue(kind, group, url, vol, rate, fallback, offset = 0) {
+      const c = ac();
+      if (!enabled()) return false;
+      if (!c) {
+        const mediaFile = url || (fallback ? pickNoRepeat(fallback) : null);
+        return playMediaCue(kind, group, mediaFile, vol, rate, url ? offset : 0);
+      }
+      if (c.state === "closed" || !ensureBuses()) return false;
+      const alternate = fallback ? pickNoRepeat(fallback) : null;
+      const generation = cueGeneration;
+      const deadline = performance.now() + (group === "transport" ? 260 : 205);
+      const busByGroup = { transport: transportBus, ui: uiBus, story: uiBus, steps: footstepBus, typing: dialogueBus, effects: sfxBus };
+      const bus = busByGroup[group] || sfxBus;
+      const soundUrl = url || alternate;
+      if (!soundUrl) return false;
+
+      const submit = (target) => {
+        if (!enabled() || ac() !== c || generation !== cueGeneration || performance.now() > deadline) return;
+        // A genuine touch already requested resume. Wait briefly for its promise, never for a later gesture.
+        if (c.state === "suspended" || c.state === "interrupted") {
+          setTimeout(() => submit(target), 18);
+          return;
+        }
+        if (!playUrl(target, vol, rate, bus, target === url ? offset : 0)) return;
+        recordCue(kind, group, target, "webaudio");
+      };
+      if (buffers.has(soundUrl)) submit(soundUrl);
+      else load(soundUrl).then((decoded) => {
+        if (decoded) submit(soundUrl);
+        else if (alternate && alternate !== soundUrl) {
+          if (buffers.has(alternate)) submit(alternate);
+          else load(alternate).then((ok) => { if (ok) submit(alternate); });
+        }
+      });
+      return true;
+    }
+
+    function syncMediaDucking() {
+      const want = (state.voicePlaying || (memVideo && !memVideo.paused && !memVideo.muted)) ? 0.22 : 1;
+      if (Math.abs(want - currentDuck) > 0.001) {
+        currentDuck = want;
+        syncBuses(false);
+      }
     }
 
     function makeLoop(url, bus) {
       const c = ac();
-      if (!c || !ensureBuses()) return null;
+      if (!enabled() || !c || c.state !== "running" || !ensureBuses()) return null;
       const b = buffers.get(url);
       if (!b) { load(url); return null; }
       const node = c.createBufferSource();
@@ -1466,6 +1678,11 @@
     }
 
     function setMasterMute(muted) {
+      cueGeneration++;
+      if (muted) cancelMediaShots();
+      lastUiCueAt = -Infinity;
+      transportAttempts.clear();
+      storyAttempts.clear();
       audioSettings.enabled = !muted;
       ambientMusic.on = !muted;
       syncBuses(false);
@@ -1473,9 +1690,66 @@
 
     return {
       preloadAll,
+      primeGesture() { if (!primed) preloadAll(); },
+      chip(freq, dur, type, vol, end = freq, delay = 0) {
+        const c = ac();
+        if (!enabled() || !c || c.state !== "running" || !ensureBuses()) return false;
+        const start = c.currentTime + delay;
+        const osc = c.createOscillator(), env = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, start);
+        osc.frequency.exponentialRampToValueAtTime(end || freq, start + dur * 0.8);
+        env.gain.setValueAtTime(0, start);
+        env.gain.linearRampToValueAtTime(vol * (type === "triangle" ? 1 : 0.48), start + 0.004);
+        env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+        osc.connect(env);
+        env.connect(sfxBus);
+        osc.start(start);
+        osc.stop(start + dur);
+        return true;
+      },
       setMasterMute,
       syncBuses,
       has(name) { return list(name).some((u) => buffers.has(u)); },
+      syncMediaDucking,
+      noteTrustedInput() {
+        const input = ++inputSequence;
+        activeInput = input;
+        setTimeout(() => { if (activeInput === input) activeInput = 0; }, 0);
+      },
+      armMediaFallback() { mediaFallbackArmed = true; },
+      cancelPending() { cueGeneration++; cancelMediaShots(); },
+      ui(kind = "click") {
+        if (!enabled()) return false;
+        const now = performance.now();
+        // Separate quick taps remain separate. Only layers sharing the same native event,
+        // or duplicate programmatic calls in its absence, are coalesced.
+        if (activeInput ? activeInput === lastUiInput : now - lastUiCueAt < 55) return false;
+        const [key, level] = uiSounds[kind] || uiSounds.click;
+        lastUiInput = activeInput;
+        lastUiCueAt = now;
+        return dispatchCue(kind, "ui", pickNoRepeat(key), level * (0.95 + Math.random() * 0.10),
+          0.98 + Math.random() * 0.04, kind === "page" ? "paper" : "step_wood");
+      },
+      story(kind) {
+        if (!enabled() || !uiSounds[kind]) return false;
+        const now = performance.now();
+        const previous = storyAttempts.get(kind) ?? -Infinity;
+        if (now - previous < 100) return false;
+        storyAttempts.set(kind, now);
+        const [key, level] = uiSounds[kind];
+        return dispatchCue(kind, "story", pickNoRepeat(key), level, 0.985 + Math.random() * 0.03, "clink");
+      },
+      transport(kind, volume, fallback) {
+        if (!enabled()) return false;
+        const now = performance.now();
+        const previous = transportAttempts.get(kind) ?? -Infinity;
+        if (now - previous < 70) return false;
+        transportAttempts.set(kind, now);
+        const [level, defaultFallback, offset] = transportSounds[kind] || [0.18, null, 0];
+        return dispatchCue(kind, "transport", pickNoRepeat(kind), volume == null ? level : volume,
+          0.985 + Math.random() * 0.03, fallback ?? defaultFallback, offset || 0);
+      },
       step(surface) {
         const resolved = list(`step_${surface}`).length ? String(surface) : "grass";
         lastStepSurface = resolved;
@@ -1486,15 +1760,16 @@
         const u = pickNoRepeat(`step_${resolved}`);
         // Тактильная 16-bit Stardew вариация высоты (±5.5%) и громкости (±1.5 dB) без эффекта «пулемёта»
         const rate = 0.945 + Math.random() * 0.11;
-        const vol = 0.24 * (0.84 + Math.random() * 0.35);
-        if (u) playUrl(u, vol, rate, footstepBus);
+        const contact = { snow: 0.87, grass: 0.94, dirt: 0.96, stone: 1.0, wood: 0.95, leaves: 0.84, carpet: 0.78 }[resolved] ?? 0.94;
+        const vol = 0.24 * contact * (0.85 + Math.random() * 0.31);
+        if (u) dispatchCue("step_" + resolved, "steps", u, vol, rate);
       },
       previewStep() {
         if (!enabled() || audioSettings.steps <= 0.001) return;
         const surf = state.interior ? interiorSurface() : (state.screen === "map" ? trailSurfaceAt(state.player.x, state.player.y) : "wood");
         const resolved = list(`step_${surf}`).length ? surf : "wood";
         const u = pickNoRepeat(`step_${resolved}`);
-        if (u) playUrl(u, 0.22, 1.0, footstepBus);
+        if (u) dispatchCue("step_" + resolved, "steps", u, 0.22, 1.0);
       },
       typeTick() {
         if (!ambientMusic.on || !audioSettings.enabled || !audioSettings.typingOn || audioSettings.typing <= 0.001) return false;
@@ -1502,35 +1777,31 @@
         if (now - lastTypeTick < 58) return false;
         lastTypeTick = now;
         typeTickCount += 1;
-        if (!ac()) return true;
         const u = pickNoRepeat("type_click");
         const rate = 0.95 + Math.random() * 0.10;
         const vol = 0.19 * (0.90 + Math.random() * 0.18);
-        if (u) playUrl(u, vol, rate, dialogueBus);
+        if (u) dispatchCue("type_click", "typing", u, vol, rate);
         return true;
       },
       previewTypeTick() {
         if (!enabled() || !audioSettings.typingOn || audioSettings.typing <= 0.001) return;
         const u = pickNoRepeat("type_click");
-        if (u) playUrl(u, 0.19, 1.0, dialogueBus);
+        if (u) dispatchCue("type_click", "typing", u, 0.19, 1.0);
       },
       play(name, vol) {
         if (!enabled()) return;
         const u = pickNoRepeat(name);
-        if (u) playUrl(u, vol == null ? 0.16 : vol, 0.95 + Math.random() * 0.1, sfxBus);
+        if (u) dispatchCue(name, "effects", u, vol == null ? 0.16 : vol, 0.95 + Math.random() * 0.1);
       },
       foley(name, vol) {
         if (!enabled()) return;
+        if (name === "page") name = "paper";
         const key = list(name).length ? name : (list(`step_${name}`).length ? `step_${name}` : "step_leaves");
         const u = pickNoRepeat(key);
-        if (u) playUrl(u, vol == null ? 0.14 : vol, 0.93 + Math.random() * 0.14, sfxBus);
+        if (u) dispatchCue(key, "effects", u, vol == null ? 0.14 : vol, 0.93 + Math.random() * 0.14);
       },
       updateNature(mode, baseLevel, pondWeight, treesFactor) {
-        const wantDuck = (state.voicePlaying || (memVideo && !memVideo.paused && !memVideo.muted)) ? 0.22 : 1.0;
-        if (Math.abs(wantDuck - currentDuck) > 0.001) {
-          currentDuck = wantDuck;
-          syncBuses(false);
-        }
+        syncMediaDucking();
         const c = ac();
         if (!c || !ensureBuses()) return;
 
@@ -1596,7 +1867,7 @@
         const c = ac();
         const url = list("engine")[0];
         if (!enabled() || engineNode || !url) return;
-        const lp = makeLoop(url, sfxBus);
+        const lp = makeLoop(url, transportBus);
         if (!lp) return;
         engineNode = lp.node;
         engineGain = lp.gain;
@@ -1616,6 +1887,7 @@
       },
       invalidateKeys(keysIterable) {
         const keys = Array.from(keysIterable || []);
+        catalogSignature = "";
         buffers.forEach((_, u) => {
           if (String(u).indexOf("media/sfx/local/") === 0) {
             buffers.delete(u);
@@ -1668,10 +1940,17 @@
             natureBus: Math.round(busGainTargets.natureBus * 10000) / 10000,
             dialogueBus: Math.round(busGainTargets.dialogueBus * 10000) / 10000,
             sfxBus: Math.round(busGainTargets.sfxBus * 10000) / 10000,
+            uiBus: Math.round(busGainTargets.uiBus * 10000) / 10000,
+            transportBus: Math.round(busGainTargets.transportBus * 10000) / 10000,
           },
           activeLoops,
           loadedCount: buffers.size,
           typeTickCount,
+          uiCueCount,
+          lastUiCue,
+          lastUiCueFile,
+          contextState: ac()?.state || (mediaFallbackArmed ? "html-audio" : "not-created"),
+          recentCueEvents: recentCueEvents.slice(),
           lastStepSurface,
           localOverrideActive: Boolean(localOverrideActive && isLocalhostHost()),
           localOverrideKeys: [...localOverrideKeys],
@@ -1680,6 +1959,7 @@
     };
   })();
   window.__playFoley = (name, vol) => Sfx.foley(name, vol);
+  window.__playUiCue = kind => Sfx.ui(kind);
   window.__sfxState = () => Object.assign(Sfx.getState(), {
     catalogFor: (k) => Sfx.listKey(k),
   });
@@ -1691,9 +1971,9 @@
     if (!ambientMusic.on || !audioSettings.enabled) return;
     if (kind === "horn") {
       Sfx.play("horn", 0.14);
-    } else if (kind === "ach") {
-      Sfx.foley("paper", 0.16);
-    }
+    } else if (kind === "ach" || kind === "pickup") {
+      Sfx.story(kind === "ach" ? "achievement" : kind);
+    } else Sfx.ui(kind === "blip" ? "dialogue" : kind);
   }
 
   function trailSurfaceAt(x, y) {
@@ -1888,20 +2168,32 @@
     syncSoundSettingsPanelUI();
   }
 
-  function ensureAudioUnlocked() {
-    if (isIosInstallRequired()) return;
+  function ensureAudioUnlocked(event) {
+    if (!audioSettings.enabled || isIosInstallRequired() || (event && !event.isTrusted)) return;
+    if (event) Sfx.noteTrustedInput();
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
+      if (!AC) {
+        if (typeof Audio === "function" && (event?.isTrusted || navigator.userActivation?.isActive)) Sfx.armMediaFallback();
+        return;
+      }
       if (!ambientMusic.ctx) ambientMusic.ctx = new AC();
-      if (ambientMusic.ctx.state === "suspended") ambientMusic.ctx.resume();
-      Sfx.preloadAll();
+      const ctx = ambientMusic.ctx;
+      if (ctx.state === "suspended" || ctx.state === "interrupted") ctx.resume().catch(() => {});
+      Sfx.primeGesture();
       Sfx.syncBuses(false);
     } catch {}
   }
 
-  ["pointerdown", "keydown", "touchstart", "click"].forEach((ev) => {
+  ["pointerdown", "pointerup", "keydown", "touchstart", "touchend", "click"].forEach((ev) => {
     window.addEventListener(ev, ensureAudioUnlocked, { capture: true, passive: true });
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      Sfx.cancelPending();
+      Sfx.stopEngine();
+      Sfx.updateNature("none", 0, 0, 0);
+    }
   });
 
   function setMasterSoundEnabled(nextOn) {
@@ -1925,10 +2217,16 @@
     return Boolean(panel && !panel.classList.contains("hidden"));
   }
 
-  function closeSoundSettingsPanel() {
+  let soundSettingsOpener = null;
+
+  function closeSoundSettingsPanel(restoreFocus = true) {
     const panel = $("sound-settings-panel");
     if (!panel || panel.classList.contains("hidden")) return false;
     panel.classList.add("hidden");
+    if (restoreFocus && soundSettingsOpener && soundSettingsOpener.getClientRects().length) {
+      soundSettingsOpener.focus({ preventScroll: true });
+    }
+    soundSettingsOpener = null;
     return true;
   }
 
@@ -1936,15 +2234,21 @@
     const panel = $("sound-settings-panel");
     if (!panel) return;
     if (!panel.classList.contains("hidden")) {
-      panel.classList.add("hidden");
+      closeSoundSettingsPanel();
       return;
     }
+    soundSettingsOpener = triggerEl || document.activeElement;
     clearInputs();
     ensureAudioUnlocked();
     const fromTitle = Boolean((triggerEl && triggerEl.id === "btn-title-music") || state.screen === "title");
+    playSfx("click");
     panel.classList.toggle("is-from-title", fromTitle);
     syncSoundSettingsPanelUI();
     panel.classList.remove("hidden");
+    // The Settings dialog releases its inert siblings in a mutation microtask.
+    queueMicrotask(() => {
+      if (isSoundSettingsPanelOpen()) $("btn-sound-close")?.focus({ preventScroll: true });
+    });
   }
 
   ["btn-music-toggle", "btn-title-music", "btn-trail-music"].forEach((id) => {
@@ -1960,12 +2264,14 @@
   if ($("btn-sound-close")) {
     $("btn-sound-close").addEventListener("click", (e) => {
       e.stopPropagation();
+      playSfx("back");
       closeSoundSettingsPanel();
     });
   }
   if ($("btn-sound-master")) {
     $("btn-sound-master").addEventListener("click", () => {
       setMasterSoundEnabled(!audioSettings.enabled);
+      if (audioSettings.enabled) playSfx("confirm");
     });
   }
   if ($("btn-sound-typing")) {
@@ -2031,7 +2337,7 @@
     const t = e.target;
     if (panel && panel.contains(t)) return;
     if (t && t.closest && t.closest("#btn-title-music, #btn-trail-music, #btn-music-toggle")) return;
-    closeSoundSettingsPanel();
+    closeSoundSettingsPanel(false);
   });
 
   syncMusicButtons();
@@ -2679,9 +2985,10 @@
     });
   }
 
-  function advanceDialogueSeq() {
+  function advanceDialogueSeq(userTurn = false) {
     const seq = state.dialogueSeq;
     if (!seq) return false;
+    if (userTurn) playSfx("blip");
     const d = state.dialogue;
     if (d.active && d.shownLen < d.fullText.length) {
       d.shownLen = d.fullText.length;
@@ -2757,7 +3064,7 @@
     }
     const baseCaption = customText || "Зашли к Даше домой и занялись сексом";
     txtEl.textContent = baseCaption;
-    if (subEl) subEl.textContent = "Пробел или тап — далее";
+    if (subEl) subEl.textContent = touchControls() ? "Коснись экрана, чтобы продолжить" : "Пробел или тап — далее";
     Sfx.foley("whoosh", 0.10);
     storyOverlayBeatTimer = setTimeout(() => {
       if (finished) return;
@@ -2947,7 +3254,7 @@
   if ($("rpg-dialogue")) {
     $("rpg-dialogue").addEventListener("click", () => {
       if (state.dialogueSeq) {
-        advanceDialogueSeq();
+        advanceDialogueSeq(true);
         return;
       }
       const d = state.dialogue;
@@ -3077,6 +3384,16 @@
       return;
     }
 
+    const shop = state.interior?.landmark;
+    if (shop === "coffee_shop" || shop === "bakery_shop" || shop === "flower_shop") {
+      const flowers = shop === "flower_shop";
+      const item = flowers ? "bouquet" : shop === "coffee_shop" ? "coffee" : "croissant";
+      txt.textContent = state.carryingTreat === item
+        ? (flowers ? "Букет у нас · Присядем под аркой?" : "Заказ готов · Выбирай столик")
+        : (flowers ? "Выбери букет у прилавка" : "Подойди к прилавку за заказом");
+      return;
+    }
+
     // Открытый 2D-мир 2026: тёплая хронология через найденный «Дневник 2026» + свобода открытого мира!
     const TW = window.TrailWorld;
     const distInfo = TW && typeof TW.districtAt === "function"
@@ -3128,7 +3445,8 @@
     clearInputs();
     state.bus.active = true;
     state.bus.timer = 0;
-    playSfx("horn");
+    if (direction === "to_astron") Sfx.transport("bus_door_open");
+    else Sfx.transport("bus_pullaway");
     if (direction === "to_astron") {
       state.bus.phase = "board_misha";
       state.bus.x = WORLD.stopMedvedevoX;
@@ -3166,9 +3484,11 @@
       b.timer += dt;
       state.player.x = b.x;
       state.player.y = b.y;
+      if (b.timer - dt < 0.52 && b.timer >= 0.52) Sfx.transport("bus_door_close");
       if (b.timer > 0.75) {
         b.phase = "to_dasha";
         b.timer = 0;
+        Sfx.transport("bus_pullaway");
       }
     } else if (b.phase === "to_dasha") {
       b.x += 340 * dt;
@@ -3178,6 +3498,7 @@
         b.x = WORLD.stopDashaX;
         b.phase = "pickup_dasha";
         b.timer = 0;
+        Sfx.transport("bus_door_open");
         setSpeech("Я уже здесь! Бегу к тебе в 30-ю ", 2.8, "dasha", "love");
       }
     } else if (b.phase === "pickup_dasha") {
@@ -3186,7 +3507,10 @@
       b.dashaRunY = Math.min(600, b.dashaRunY + 95 * dt);
       state.player.x = b.x;
       state.player.y = b.y;
+      if (b.timer - dt < 0.52 && b.timer >= 0.52) Sfx.transport("bus_signal");
+      if (b.timer - dt < 0.72 && b.timer >= 0.72) Sfx.transport("bus_door_close");
       if (b.timer > 0.95) {
+        Sfx.transport("bus_pullaway");
         b.hasDasha = true;
         b.dashaWaiting = false;
         b.phase = "to_astron";
@@ -3201,6 +3525,7 @@
         b.x = WORLD.stopAstronX;
         b.active = false;
         b.phase = "idle";
+        Sfx.transport("bus_air_brake");
         b.hasMisha = false;
         b.hasDasha = false;
         state.player.x = WORLD.stopAstronX;
@@ -3217,6 +3542,7 @@
         b.x = WORLD.stopMedvedevoX;
         b.active = false;
         b.phase = "idle";
+        Sfx.transport("bus_air_brake");
         b.hasMisha = false;
         b.hasDasha = false;
         b.facingLeft = false;
@@ -3534,7 +3860,7 @@
 
       const onEntered = () => {
         if (spot.landmark === "school") {
-          setSpeech("Зайди в класс - Королёва уже ждёт у доски", 4, "misha", "happy");
+          setSpeech(state.story.febLesson ? "Помнишь нашу парту на Камчатке?" : "Зайди в класс — Королёва уже ждёт у доски", 4, "misha", "happy");
         } else if (spot.landmark === "dasha_house") {
           const isAutumnStep = getActiveQuestId() === "q-autumn";
           window.__yardPeacefulAutumn = isAutumnStep;
@@ -3552,7 +3878,7 @@
             setSpeech("Тёплый подъезд №2… пойдём в наш уголок у окна между лестницами", 4.2, "misha", "love");
           }
         } else if (spot.landmark === "kb_shop") {
-          setSpeech("Так, газява и хрумки - и на кассу!", 4.5, "dasha", "happy");
+          setSpeech(state.story.july >= 2 ? "Всё купили! Пойдём на нашу лавочку?" : "Так, газява и хрумки — и на кассу!", 4.5, "dasha", "happy");
         } else if (spot.landmark === "coffee_shop") {
           setSpeech("Как уютно пахнет свежемолотым кофе! Возьмём раф и какао?", 4.2, "dasha", "love");
         } else if (spot.landmark === "bakery_shop") {
@@ -3630,7 +3956,8 @@
     if (games.length > 0) {
       $("hud-city").textContent = `${room.title || "ВНУТРИ"} • ${doneHere}/${games.length}`;
     } else {
-      $("hud-city").textContent = room.title || "ВНУТРИ";
+      const shortTitle = { coffee_shop: "КОФЕ С СОБОЙ", bakery_shop: "ПЕКАРНЯ", flower_shop: "ЦВЕТЫ", kb_shop: "КРАСНОЕ & БЕЛОЕ", school: "ГИМНАЗИЯ", dasha_house: "МИРА, 18" };
+      $("hud-city").textContent = (touchControls() && shortTitle[state.interior.landmark]) || room.title || "ВНУТРИ";
     }
   }
 
@@ -3986,7 +4313,7 @@
   }
 
   function openMonthAlbum(idx) {
-    playSfx("click");
+    playSfx("page");
     state.currentMonthIdx = idx;
     const mems = (DATA.months[idx] && DATA.months[idx].memories) || [];
     state.cursorDay = mems.length ? mems[0].day : 1;
@@ -3996,7 +4323,7 @@
 
   function goToFinale() {
     // Открытый мир: финал доступен на Центральной площади или по кнопке в любой момент!
-    playSfx("ach");
+    playSfx("confirm");
     runSceneTransition(() => showScreen("finale"));
   }
 
@@ -4184,13 +4511,29 @@
     return { dx: bestAx * (bestOverlap + 0.15), dy: bestAy * (bestOverlap + 0.15), nx: bestAx, ny: bestAy, overlap: bestOverlap };
   }
 
+  function kioskSideBumperClearance(angle) {
+    // At right-hand kiosk walls, the side-view bumper projects ahead of the
+    // wheel footprint: west 76 vs 62 px, east 78 vs 62 px. Fade into the
+    // diagonal to avoid a collider jump while turning. No change to the OBB.
+    const facing = Math.cos(angle || 0);
+    return (facing < 0 ? 14 : 16) * Math.max(0, (Math.abs(facing) - 0.88) / 0.12);
+  }
+
+  function carVsTrailObstacle(corners, obstacle, cx, cy, rightSideClearance) {
+    if (obstacle.kind !== "kiosk" || rightSideClearance < 0.01
+        || cx <= obstacle.x1 || cx - obstacle.x1 > 86
+        || cy < obstacle.y0 - 50 || cy > obstacle.y1 + 70) return obbVsAabbMtv(corners, obstacle);
+    return obbVsAabbMtv(corners, {...obstacle, x1: obstacle.x1 + rightSideClearance});
+  }
+
   function carHitsAnyObstacle(cx, cy, angle) {
     const TW = window.TrailWorld;
     if (!TW || typeof TW.getObstacles !== "function") return false;
     const obs = TW.getObstacles();
     const corners = getCarObbCorners(cx, cy, angle);
+    const clearance = kioskSideBumperClearance(angle);
     for (let i = 0; i < obs.length; i++) {
-      if (obbVsAabbMtv(corners, obs[i])) return true;
+      if (carVsTrailObstacle(corners, obs[i], cx, cy, clearance)) return true;
     }
     return false;
   }
@@ -4224,9 +4567,10 @@
       // До 4 итераций мягкого MTV-выталкивания для скольжения вдоль углов и стен
       for (let iter = 0; iter < 4; iter++) {
         const corners = getCarObbCorners(nx, ny, na);
+        const clearance = kioskSideBumperClearance(na);
         let collided = false;
         for (let i = 0; i < obs.length; i++) {
-          const mtv = obbVsAabbMtv(corners, obs[i]);
+          const mtv = carVsTrailObstacle(corners, obs[i], nx, ny, clearance);
           if (mtv) {
             nx = Math.max(minX, Math.min(maxX, nx + mtv.dx));
             ny = Math.max(minY, Math.min(maxY, ny + mtv.dy));
@@ -4306,20 +4650,176 @@
     return { x: curX, y: curY };
   }
 
-  function pickCarExitSpot(carX, carY, sideDir) {
+  function getTrailCarTransferPlan(x, y, angle, dir, party, exiting) {
     const TW = window.TrailWorld;
-    const minX = 115, maxX = (TW ? TW.W : 3840) - 115;
-    const minY = 125, maxY = (TW ? TW.H : 2560) - 115;
-    // Для леворульной машины при взгляде влево (sideDir === 4) пассажирская сторона Даши — сверху (cy - 48)
-    const candidates = sideDir === 4
-      ? [[0, -48], [-76, 12], [0, 38], [76, 12], [-56, -42], [-56, 36], [56, 36], [0, -64], [0, 54]]
-      : [[0, 38], [0, -48], [-76, 12], [76, 12], [-56, 36], [56, 36], [0, 54], [0, -64]];
-    for (let i = 0; i < candidates.length; i++) {
-      const tx = Math.max(minX, Math.min(maxX, carX + candidates[i][0]));
-      const ty = Math.max(minY, Math.min(maxY, carY + candidates[i][1]));
-      if (!footHitsObstacle(tx, ty, 13, 8, false)) return { x: tx, y: ty };
+    const S = window.PixelSprites;
+    if (!TW || !S || !S.getAudiDoorLayout) return null;
+    const snapX = Math.round(x / 2) * 2, snapY = Math.round(y / 2) * 2;
+    const drawDoors = S.getAudiDoorLayout(dir);
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const project = (u, v) => ({
+      x: x + c * u - s * v, y: y + CAR_CENTER_Y_OFF + CAR_FORESHORTEN_Y * (s * u + c * v),
+    });
+    const corners = getCarObbCorners(x, y, angle);
+    const obs = TW.getObstacles().filter((o) => o.x1 >= x - 227 && o.x0 <= x + 227 && o.y1 >= y - 180 && o.y0 <= y + 180);
+    const safeFoot = (p) => {
+      if (p.x < 115 || p.x > TW.W - 115 || p.y < 125 || p.y > TW.H - 116) return false;
+      const foot = {x0: p.x - 8, x1: p.x + 8, y0: p.y - 6, y1: p.y + 6};
+      if (obs.some((b) => foot.x0 < b.x1 && foot.x1 > b.x0 && foot.y0 < b.y1 && foot.y1 > b.y0)) return false;
+      return !obbVsAabbMtv(corners, foot);
+    };
+    const between = (a, b) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 5));
+      for (let i = 0; i <= n; i++) {
+        const f = i / n;
+        if (!safeFoot({x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f})) return false;
+      }
+      return true;
+    };
+    const pivots = [
+      [-98, 0], [-91, -64], [-91, 64], [-47, -67], [-47, 67], [18, -67], [18, 67],
+      [89, -65], [89, 65], [99, 0], [-116, -79], [-116, 79], [107, -80], [107, 80],
+    ].map(([u, v]) => project(u, v)).filter(safeFoot);
+    const path = (from, to) => {
+      if (!safeFoot(from) || !safeFoot(to)) return null;
+      const pts = [from, to, ...pivots];
+      const cost = pts.map((_, i) => i ? Infinity : 0), previous = pts.map(() => -1);
+      const done = new Set();
+      for (;;) {
+        let cur = -1;
+        for (let i = 0; i < pts.length; i++) if (!done.has(i) && (cur < 0 || cost[i] < cost[cur])) cur = i;
+        if (cur < 0 || !Number.isFinite(cost[cur])) return null;
+        if (cur === 1) break;
+        done.add(cur);
+        for (let i = 1; i < pts.length; i++) {
+          if (done.has(i) || i === cur) continue;
+          const d = Math.hypot(pts[i].x - pts[cur].x, pts[i].y - pts[cur].y);
+          if (cost[cur] + d < cost[i] && between(pts[cur], pts[i])) {
+            previous[i] = cur;
+            cost[i] = cost[cur] + d;
+          }
+        }
+      }
+      const result = [];
+      for (let i = 1; i >= 0; i = previous[i]) result.unshift(pts[i]);
+      return {points: result, length: cost[1]};
+    };
+    const doorway = (who) => {
+      const d = drawDoors[who], sill = {x: snapX + d.x, y: snapY + d.y};
+      for (const spread of [21, 28, 36, 44]) {
+        const apron = {x: sill.x + d.ox * spread, y: sill.y + d.oy * spread};
+        if (!safeFoot(apron)) continue;
+        let outsideObstruction = false;
+        for (let i = 0; i <= 8; i++) {
+          const u = i / 8;
+          const px = sill.x + (apron.x - sill.x) * u, py = sill.y + (apron.y - sill.y) * u;
+          if (obs.some((o) => px + 6 > o.x0 && px - 6 < o.x1 && py + 4 > o.y0 && py - 4 < o.y1)) {
+            outsideObstruction = true;
+            break;
+          }
+        }
+        if (!outsideObstruction) return {sill, apron, far: d.far};
+      }
+      return null;
+    };
+    const mDoor = doorway("misha"), dDoor = doorway("dasha");
+    if (!mDoor || !dDoor) return null;
+    const standPoints = exiting ? [
+      [-96, 0], [-99, -27], [-99, 27], [-49, -77], [-49, 77],
+      [14, -82], [14, 82], [96, 0], [-122, 0], [-78, -99], [-78, 99],
+    ].map(([u, v]) => project(u, v)) : [party];
+    const walkingAnchors = (p) => {
+      const a = getCoupleWalkingAnchors(p.x, p.y, false);
+      return {misha: {x: a.mX, y: a.mY}, dasha: {x: a.dX, y: a.dY}};
+    };
+    for (const stand of standPoints) {
+      const a = walkingAnchors(stand);
+      // The centre as well as both foot contacts must be clear when input resumes.
+      // Finish inside the normal E prompt radius, not past the far bumper.
+      if (exiting && (!safeFoot(stand) || Math.hypot(stand.x - x, stand.y - (y + 10)) >= 81)) continue;
+      const m = exiting ? path(mDoor.apron, a.misha) : path(a.misha, mDoor.apron);
+      const d = exiting ? path(dDoor.apron, a.dasha) : path(a.dasha, dDoor.apron);
+      if (!m || !d) continue;
+      const walkSpeed = 190;
+      const cross = 0.39;
+      const transfer = {exiting, stand, walkers: {}};
+      const dStart = exiting ? 0.66 : Math.max(0.26, d.length / walkSpeed + 0.10);
+      const mStart = exiting ? 0.20 : Math.max(m.length / walkSpeed + 0.10, dStart + cross + 0.15);
+      for (const [who, route, door, start] of [["misha", m, mDoor, mStart], ["dasha", d, dDoor, dStart]]) {
+        const walkTime = route.length / walkSpeed;
+        transfer.walkers[who] = {route, door, start, end: start + cross, walkTime};
+      }
+      transfer.duration = Math.max(...Object.values(transfer.walkers).map((w) => w.end + (exiting ? w.walkTime : 0))) + 0.19;
+      return transfer;
     }
     return null;
+  }
+
+  function getTrailCarTransferFrame(ac) {
+    const info = ac.transfer;
+    const ease = (u) => u * u * (3 - 2 * u);
+    const sat = (u) => Math.max(0, Math.min(1, u));
+    const result = {kind: ac.kind, t: ac.t, doors: {}, occupants: {}, poses: {}};
+    const walk = (route, ratio) => {
+      let left = sat(ratio) * route.length;
+      const pts = route.points;
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y;
+        const len = Math.hypot(dx, dy);
+        if (left <= len || i === pts.length - 1) {
+          const f = len > 0.001 ? sat(left / len) : 1;
+          return {x: a.x + dx * f, y: a.y + dy * f, dir: vecToDir8(dx, dy)};
+        }
+        left -= len;
+      }
+      return {x: pts[0].x, y: pts[0].y, dir: "down"};
+    };
+    for (const who of ["misha", "dasha"]) {
+      const w = info.walkers[who], t = ac.t, {sill, apron, far} = w.door;
+      result.doors[who] = ease(sat((t - w.start + 0.13) / 0.13)) * ease(sat((w.end + 0.15 - t) / 0.15));
+      result.occupants[who] = info.exiting ? t < w.start : t >= w.end;
+      const groundWalk = (ratio) => {
+        const pose = walk(w.route, ratio);
+        if (ratio >= 1 && info.exiting) pose.dir = "down";
+        return {...pose, phase: ratio < 1 ? "walk" : "wait", draw: true, tuck: 0};
+      };
+      if (result.occupants[who]) {
+        result.poses[who] = {...sill, draw: false, phase: "seat"};
+      } else if (t >= w.start && t < w.end) {
+        const k = ease(sat((t - w.start) / (w.end - w.start)));
+        const inside = info.exiting ? 1 - k : k;
+        result.poses[who] = {
+          x: apron.x + (sill.x - apron.x) * inside,
+          y: apron.y + (sill.y - apron.y) * inside,
+          dir: vecToDir8(info.exiting ? apron.x - sill.x : sill.x - apron.x,
+            info.exiting ? apron.y - sill.y : sill.y - apron.y),
+          phase: "door", draw: inside < 0.94, tuck: sat((inside - 0.22) / 0.72), far,
+        };
+      } else {
+        const time = info.exiting ? t - w.end : t;
+        result.poses[who] = groundWalk(time / Math.max(0.001, w.walkTime));
+        if (!info.exiting && result.poses[who].phase === "wait") {
+          result.poses[who].dir = vecToDir8(sill.x - apron.x, sill.y - apron.y);
+        }
+      }
+    }
+    return result;
+  }
+
+  function playTrailCarTransferSfx(ac) {
+    if (!ac.audioDone) ac.audioDone = new Set();
+    const cue = (id, when, key, legacy) => {
+      if (ac.t < when || ac.audioDone.has(id)) return;
+      ac.audioDone.add(id);
+      if (Sfx.transport) Sfx.transport(key);
+      else if (legacy) Sfx.foley(legacy, 0.13);
+    };
+    for (const who of ["misha", "dasha"]) {
+      const w = ac.transfer.walkers[who];
+      cue(who + "Open", w.start - 0.10, "car_door_open", "clink");
+      cue(who + "Close", w.end - 0.02, "car_door_close", "punch");
+      if (!ac.transfer.exiting) cue(who + "Belt", w.end + 0.04, "car_belt");
+    }
   }
 
   function pickSafeCarParkSpot(wantX, wantY, angle) {
@@ -4362,46 +4862,36 @@
       return;
     }
     const wheels = getCarRearWheels(cx, cy, angle);
-    const surf = classifyTireSurface(cx, cy);
     const heavy = driftAmt > 0.16 || Boolean(braking);
-    // На асфальте/брусчатке следы остаются в дрифте и на торможении, а на снегу, траве и грунте — всегда по реальной колее!
-    const shouldLeave = heavy || surf === "snow" || surf === "grass" || surf === "grass_autumn" || surf === "dirt";
-    if (!shouldLeave) {
-      car.lastRearL = wheels.left;
-      car.lastRearR = wheels.right;
-      return;
-    }
-    if (!car.lastRearL || !car.lastRearR) {
-      car.lastRearL = wheels.left;
-      car.lastRearR = wheels.right;
-      return;
-    }
-    const dL = Math.hypot(wheels.left.x - car.lastRearL.x, wheels.left.y - car.lastRearL.y);
-    const dR = Math.hypot(wheels.right.x - car.lastRearR.x, wheels.right.y - car.lastRearR.y);
-    if (Math.max(dL, dR) < 3.0) return;
-    if (Math.max(dL, dR) > 64) {
-      car.lastRearL = wheels.left;
-      car.lastRearR = wheels.right;
-      return;
-    }
     const now = performance.now() / 1000;
     state.tireTracks = state.tireTracks || [];
-    state.tireTracks.push({
-      lx0: car.lastRearL.x, ly0: car.lastRearL.y,
-      lx1: wheels.left.x,   ly1: wheels.left.y,
-      rx0: car.lastRearR.x, ry0: car.lastRearR.y,
-      rx1: wheels.right.x,  ry1: wheels.right.y,
-      surf,
-      heavy,
-      intensity: Math.min(1, heavy ? (0.62 + driftAmt * 0.38) : 0.42),
-      born: now,
-      life: heavy ? 7.0 : 5.8, // плавно исчезают за 5.8–7.0 секунд!
-    });
-    if (state.tireTracks.length > 520) {
-      state.tireTracks.splice(0, state.tireTracks.length - 520);
-    }
-    car.lastRearL = wheels.left;
-    car.lastRearR = wheels.right;
+    const sampleWheel = (key, w) => {
+      const prev = car[key];
+      if (!prev) { car[key] = w; return; }
+      const dist = Math.hypot(w.x - prev.x, w.y - prev.y);
+      if (dist < 3) return;
+      car[key] = w;
+      if (dist > 64) return;
+      // Split long steps across boundaries; a track never borrows the other wheel's material.
+      const pieces = Math.max(1, Math.ceil(dist / 4));
+      for (let i = 0; i < pieces; i++) {
+        const a = i / pieces, b = (i + 1) / pieces;
+        const x0 = prev.x + (w.x - prev.x) * a, y0 = prev.y + (w.y - prev.y) * a;
+        const x1 = prev.x + (w.x - prev.x) * b, y1 = prev.y + (w.y - prev.y) * b;
+        const surf = classifyTireSurface((x0 + x1) * 0.5, (y0 + y1) * 0.5);
+        if (!heavy && (surf === "road" || surf === "road_winter")) continue;
+        state.tireTracks.push({
+          x0, y0, x1, y1, surf, heavy,
+          intensity: Math.min(1, heavy ? 0.62 + driftAmt * 0.38 : 0.42),
+          born: now,
+          life: heavy ? 7.0 : 5.8,
+        });
+      }
+    };
+    sampleWheel("lastRearL", wheels.left);
+    sampleWheel("lastRearR", wheels.right);
+    // Keep room for two independent segments for each former pair.
+    if (state.tireTracks.length > 1800) state.tireTracks.splice(0, state.tireTracks.length - 1800);
   }
 
   function drawPixelTrackLine(ctx, x0, y0, x1, y1, widthPx) {
@@ -4415,7 +4905,7 @@
     }
   }
 
-  function drawAllTireTracks(ctx) {
+  function drawAllTireTracks(ctx, camX, camY, viewW, viewH) {
     const list = state.tireTracks;
     if (!list || !list.length) return;
     const now = performance.now() / 1000;
@@ -4426,6 +4916,8 @@
         list.splice(i, 1);
         continue;
       }
+      if (Math.max(tr.x0, tr.x1) < camX - 6 || Math.min(tr.x0, tr.x1) > camX + viewW + 6
+          || Math.max(tr.y0, tr.y1) < camY - 6 || Math.min(tr.y0, tr.y1) > camY + viewH + 6) continue;
       const fade = Math.max(0, 1 - age / tr.life);
       const a = Math.min(1, fade * 1.18) * tr.intensity;
       if (a <= 0.02) continue;
@@ -4448,16 +4940,14 @@
       const w = tr.heavy ? 4 : 2;
       if (rimCol) {
         ctx.fillStyle = rimCol;
-        drawPixelTrackLine(ctx, tr.lx0, tr.ly0 + 2, tr.lx1, tr.ly1 + 2, 2);
-        drawPixelTrackLine(ctx, tr.rx0, tr.ry0 + 2, tr.rx1, tr.ry1 + 2, 2);
+        drawPixelTrackLine(ctx, tr.x0, tr.y0 + 2, tr.x1, tr.y1 + 2, 2);
       }
       ctx.fillStyle = col;
-      drawPixelTrackLine(ctx, tr.lx0, tr.ly0, tr.lx1, tr.ly1, w);
-      drawPixelTrackLine(ctx, tr.rx0, tr.ry0, tr.rx1, tr.ry1, w);
+      drawPixelTrackLine(ctx, tr.x0, tr.y0, tr.x1, tr.y1, w);
     }
   }
 
-  function spawnCarPuffs(x, y, angle, speed, season, dt, carObj) {
+  function spawnCarPuffs(x, y, angle, speed, dt, carObj) {
     const ang = typeof angle === "number" ? angle : 0;
     const driftAmt = carObj.driftAmount || 0;
     if (speed < 45 && driftAmt < 0.1) return;
@@ -4467,37 +4957,31 @@
     carObj.exhaustT = 0;
 
     const wheels = getCarRearWheels(x, y, ang);
-    const surf = classifyTireSurface(x, y);
     const bx = -Math.cos(ang);
     const by = -Math.sin(ang);
-
-    // Сдержанная лёгкая пыль или снежная крошка из-под задних колёс (без перегруза!)
-    if (driftAmt > 0.18 || (speed > 155 && (surf === "snow" || surf === "dirt" || surf === "grass" || surf === "grass_autumn"))) {
-      let pCol;
-      if (surf === "snow" || season === "winter") {
-        pCol = Math.random() > 0.4 ? "rgba(242, 249, 255, 0.78)" : "rgba(196, 218, 246, 0.66)";
-      } else if (surf === "grass") {
-        pCol = Math.random() > 0.5 ? "rgba(92, 148, 56, 0.62)" : "rgba(156, 134, 96, 0.52)";
-      } else if (surf === "grass_autumn") {
-        pCol = Math.random() > 0.5 ? "rgba(198, 124, 42, 0.64)" : "rgba(156, 118, 78, 0.52)";
-      } else {
-        pCol = Math.random() > 0.4 ? "rgba(210, 204, 194, 0.56)" : "rgba(176, 170, 162, 0.46)";
-      }
-      const pts = driftAmt > 0.22 ? [wheels.left, wheels.right] : [Math.random() > 0.5 ? wheels.left : wheels.right];
-      pts.forEach((w) => {
-        state.mapSparks.push({
-          x: w.x + (Math.random() - 0.5) * 3,
-          y: w.y + (Math.random() - 0.5) * 2,
-          vx: bx * (18 + speed * 0.07) + (Math.random() - 0.5) * 16,
-          vy: by * (10 + speed * 0.05) - 8 - Math.random() * 10,
-          col: pCol,
-          life: 0.26 + Math.random() * 0.14,
-          gravity: 12,
-          size: driftAmt > 0.35 ? 4 : 2,
-        });
+    const pts = driftAmt > 0.22 ? [wheels.left, wheels.right] : [Math.random() > 0.5 ? wheels.left : wheels.right];
+    pts.forEach((w) => {
+      const surf = classifyTireSurface(w.x, w.y);
+      if (driftAmt <= 0.18 && !(speed > 155 && (surf === "snow" || surf === "dirt" || surf === "grass" || surf === "grass_autumn"))) return;
+      const colors = {
+        snow: ["rgba(242, 249, 255, 0.78)", "rgba(196, 218, 246, 0.66)"],
+        grass: ["rgba(92, 148, 56, 0.62)", "rgba(156, 134, 96, 0.52)"],
+        grass_autumn: ["rgba(198, 124, 42, 0.64)", "rgba(156, 118, 78, 0.52)"],
+        dirt: ["rgba(178, 139, 94, 0.57)", "rgba(141, 103, 70, 0.52)"],
+      };
+      const palette = colors[surf] || ["rgba(210, 204, 194, 0.56)", "rgba(176, 170, 162, 0.46)"];
+      state.mapSparks.push({
+        x: w.x + (Math.random() - 0.5) * 3,
+        y: w.y + (Math.random() - 0.5) * 2,
+        vx: bx * (18 + speed * 0.07) + (Math.random() - 0.5) * 16,
+        vy: by * (10 + speed * 0.05) - 8 - Math.random() * 10,
+        col: palette[Math.random() > 0.5 ? 0 : 1],
+        life: 0.26 + Math.random() * 0.14,
+        gravity: 12,
+        size: driftAmt > 0.35 ? 4 : 2,
       });
-      if (state.mapSparks.length > 90) state.mapSparks.splice(0, state.mapSparks.length - 90);
-    }
+    });
+    if (state.mapSparks.length > 90) state.mapSparks.splice(0, state.mapSparks.length - 90);
   }
 
   // Пиксельный отпечаток ботинка: подошва + каблук (по направлению шага)
@@ -4760,6 +5244,7 @@
       setSpeech(
         ik === "log"
           ? "Присели на тёплое лесное брёвнышко… слышишь, как шумит листва?"
+          : touchControls() ? "Ещё одно нажатие — поцелуй. Чтобы встать, сдвинь джойстик."
           : "Присели отдохнуть вдвоём на лавочку (нажми E ещё раз - поцеловаться, стрелки - встать)",
         4.2, "dasha", "love"
       );
@@ -4845,17 +5330,7 @@
         state.busDestIdx = (state.busDestIdx + 1) % stops.length;
       }
       const targetStop = stops[state.busDestIdx];
-      playSfx("horn");
-      runSceneTransition(() => {
-        state.worldPose = null;
-        state.player.x = targetStop.x;
-        state.player.y = targetStop.y;
-        state.trail.x = targetStop.x;
-        state.trail.y = targetStop.y;
-        syncPlayerToTrail();
-        setSpeech(`Доехали вдвоём на маршрутке №30: ${targetStop.name}!`, 4.0, "dasha", "love");
-        updateQuestPill();
-      });
+      startTrailBusBoarding(spot, targetStop);
     } else if (ik === "doorbell") {
       Sfx.foley("clink", 0.14);
       const replies = [
@@ -4865,6 +5340,49 @@
       ];
       setSpeech(replies[(Math.round(spot.x + spot.y)) % replies.length], 3.8, "misha", "happy");
     }
+  }
+
+  function startTrailBusBoarding(spot, destination) {
+    if (state.actionCutscene || state.transitioning || state.player.y < spot.boardY + 12) return;
+    clearInputs();
+    state.emote = null;
+    state.worldPose = null;
+    state.player.path = [];
+    state.player.target = null;
+    state.trail.route = [];
+    state.trail.targetX = null;
+    state.trail.targetY = null;
+    state.trail.pendingSpot = null;
+    state.trail.pendingSit = null;
+    state.actionCutscene = {
+      kind: "bus_board", t: 0, dur: 1.65,
+      startX: state.player.x, startY: state.player.y,
+      standX: spot.doorX, standY: spot.doorY,
+      doorX: spot.boardX, doorY: spot.boardY, destination,
+    };
+  }
+
+  function getTrailBusBoardPose(ac) {
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const pose = (side, enterAt) => {
+      const walk = clamp01(ac.t / 0.56);
+      const step = clamp01((ac.t - enterAt) / 0.38);
+      const wx = ac.startX + side + (ac.standX - ac.startX) * walk;
+      const wy = ac.startY + (ac.standY - ac.startY) * walk;
+      return {
+        x: wx + (ac.doorX - wx) * step,
+        y: wy + (ac.doorY - wy) * step,
+        alpha: clamp01((1 - step) / 0.34),
+        walking: walk < 1 || (step > 0 && step < 1),
+      };
+    };
+    const dasha = pose(-16, 0.56), misha = pose(16, 0.95);
+    return {
+      dasha, misha,
+      hasDasha: dasha.alpha === 0,
+      hasMisha: misha.alpha === 0,
+      doorOpen: Math.min(clamp01((ac.t - 0.18) / 0.22), clamp01((1.58 - ac.t) / 0.22)),
+    };
   }
 
   function toggleTrailCar() {
@@ -4891,15 +5409,21 @@
         ? Math.max(150, Math.min((window.TrailWorld ? window.TrailWorld.H : 2560) - 150, p.y - 22))
         : car.y;
       const sideDir = (car.dir8 === 3 || car.dir8 === 4 || car.dir8 === 5) ? 4 : 0;
-      const sideAng = sideDir === 4 ? Math.PI : 0;
-      const safePark = needPullUp ? pickSafeCarParkSpot(parkX, parkY, sideAng) : { x: parkX, y: parkY };
-      if (!safePark || carHitsAnyObstacle(safePark.x, safePark.y, sideAng)) {
+      const parkAngle = needPullUp ? (sideDir === 4 ? Math.PI : 0) : (car.angle || 0);
+      const parkDir = needPullUp ? sideDir : ((car.dir8 || 0) % 8);
+      const safePark = needPullUp ? pickSafeCarParkSpot(parkX, parkY, parkAngle) : { x: parkX, y: parkY };
+      if (!safePark || carHitsAnyObstacle(safePark.x, safePark.y, parkAngle)) {
         setSpeech("Тут машине тесно. Давай выйдем на дорогу!", 2.6, "misha");
         return;
       }
-      car.dir8 = sideDir;
-      car.angle = sideAng;
-      car.facingLeft = sideDir === 4;
+      const transfer = needPullUp ? null : getTrailCarTransferPlan(safePark.x, safePark.y, parkAngle, parkDir, p, false);
+      if (!needPullUp && !transfer) {
+        setSpeech("Для дверей мало места. Подойдём со свободной стороны?", 2.6, "misha");
+        return;
+      }
+      car.dir8 = parkDir;
+      car.angle = parkAngle;
+      car.facingLeft = parkDir >= 3 && parkDir <= 5;
       car.drifting = false;
       car.driftAmount = 0;
       car.lastRearL = null;
@@ -4908,12 +5432,13 @@
         kind: "car_board",
         t: 0,
         pullDur: needPullUp ? 0.48 : 0,
-        dur: (needPullUp ? 0.48 : 0) + 2.55,
+        dur: transfer ? transfer.duration : (needPullUp ? 0.48 : 0) + 2.55,
         fromCarX: needPullUp ? (safePark.x - (sideDir === 4 ? -140 : 140)) : safePark.x,
         fromCarY: safePark.y,
         carX: safePark.x,
         carY: safePark.y,
         sideDir,
+        transfer,
         startPX: p.x,
         startPY: p.y,
         openedPassSfx: false,
@@ -4922,32 +5447,28 @@
       };
       if (needPullUp) playSfx("horn");
     } else {
-      // Реалистичная кат-сцена высадки: Миша выходит, обходит капот и открывает дверь Даше!
-      const sideDir = (car.dir8 === 3 || car.dir8 === 4 || car.dir8 === 5) ? 4 : 0;
-      const sideAng = sideDir === 4 ? Math.PI : 0;
-      // Проверяем повёрнутый кузов и место для обоих до начала высадки.
-      if (carHitsAnyObstacle(state.player.x, state.player.y, sideAng)) {
+      const heading = car.angle || 0;
+      const dir = (car.dir8 || 0) % 8;
+      const sideDir = (dir >= 3 && dir <= 5) ? 4 : 0;
+      const {x, y} = state.player;
+      // Keep the parked car's exact angle; test that same footprint.
+      if (carHitsAnyObstacle(x, y, heading)) {
         setSpeech("Для парковки мало места. Отъедем чуть дальше?", 2.6, "dasha");
         return;
       }
-      car.driving = false;
-      const oldAngle = car.angle;
-      car.angle = sideAng;
-      car.x = state.player.x;
-      car.y = state.player.y;
-      const exitPos = pickCarExitSpot(car.x, car.y, sideDir);
-      if (!exitPos) {
-        car.angle = oldAngle;
-        car.driving = true;
+      const transfer = getTrailCarTransferPlan(x, y, heading, dir, null, true);
+      if (!transfer) {
         setSpeech("Дверь не открыть. Отъедем чуть дальше?", 2.6, "dasha");
         return;
       }
+      car.driving = false;
+      car.x = x;
+      car.y = y;
       car.vx = 0;
       car.vy = 0;
       car.brake = false;
       Sfx.stopEngine();
-      car.dir8 = sideDir;
-      car.facingLeft = sideDir === 4;
+      car.facingLeft = dir >= 3 && dir <= 5;
       car.drifting = false;
       car.driftAmount = 0;
       car.lastRearL = null;
@@ -4959,12 +5480,13 @@
       state.actionCutscene = {
         kind: "car_exit",
         t: 0,
-        dur: 1.65,
+        dur: transfer.duration,
         carX: car.x,
         carY: car.y,
         sideDir,
-        endX: exitPos.x,
-        endY: exitPos.y,
+        transfer,
+        endX: transfer.stand.x,
+        endY: transfer.stand.y,
         openedSfx: false,
       };
     }
@@ -5128,7 +5650,7 @@
     if (state.story.diaryFound) return;
     state.story.diaryFound = true;
     saveStory();
-    playSfx("ach");
+    playSfx("pickup");
     const dp = (window.TrailWorld && window.TrailWorld.DIARY_POS) || { x: state.player.x, y: state.player.y };
     for (let k = 0; k < 18; k++) {
       const ang = (Math.PI * 2 * k) / 18;
@@ -5184,6 +5706,8 @@
     const lbl = $("trail-next-label");
     const prevBtn = $("btn-trail-prev");
     if (!lbl || !window.TrailWorld) return;
+    const nextBtn = $("btn-trail-next");
+    if (nextBtn) nextBtn.classList.remove("hidden");
     if (prevBtn) {
       prevBtn.disabled = false;
       prevBtn.textContent = state.trailCar.driving ? "Выйти" : "Машина";
@@ -5204,7 +5728,8 @@
     } else if (nextQ) {
       lbl.textContent = `Шаг ${nextQ.stepNum}/${qs.length}: ${nextQ.navLabel || nextQ.label}`;
     } else {
-      lbl.textContent = "Финал 2026";
+      // The heart in the top toolbar is already the direct action for the finale.
+      if (nextBtn) nextBtn.classList.add("hidden");
     }
   }
 
@@ -5212,12 +5737,30 @@
     return window.innerHeight <= 500 || document.documentElement.classList.contains("force-touch");
   }
 
+  function isDiaryReading() {
+    return $("app").classList.contains("is-diary-reading");
+  }
+
   function setDiaryMobileOpen(open) {
     const panel = $("trail-chapters-panel");
     const toggleBtn = $("btn-diary-toggle");
     if (!panel) return;
     const next = Boolean(open) && isCollapsibleDiaryMode();
+    const wasOpen = panel.classList.contains("is-diary-open");
+    if (next && !wasOpen) clearInputs();
     panel.classList.toggle("is-diary-open", next);
+    $("app").classList.toggle("is-diary-reading", next);
+    const drawer = $("diary-panel-body");
+    if (drawer) {
+      if (next) {
+        drawer.setAttribute("role", "dialog");
+        drawer.setAttribute("aria-modal", "true");
+        drawer.setAttribute("aria-label", "Дневник 2026");
+        drawer.setAttribute("aria-describedby", "diary-pause-note");
+      } else {
+        for (const attr of ["role", "aria-modal", "aria-label", "aria-describedby"]) drawer.removeAttribute(attr);
+      }
+    }
     if (toggleBtn) {
       toggleBtn.setAttribute("aria-expanded", next ? "true" : "false");
     }
@@ -5296,12 +5839,12 @@
         btn.innerHTML = `<span>${MONTHS_SHORT[i]}</span><span class="trail-ch-dot"></span>`;
         btn.addEventListener("click", () => {
           if (!window.TrailWorld) return;
-          playSfx("click");
           setDiaryMobileOpen(false);
           if (state.trail.opened.has(i)) {
             openMonthAlbum(i);
             return;
           }
+          playSfx("click");
           const chest = window.TrailWorld.getChestSpot(i);
           const mName = (DATA.months[i] && DATA.months[i].name) || MONTHS_SHORT[i];
           if (chest) {
@@ -5469,6 +6012,39 @@
     if (state.actionCutscene) {
       const ac = state.actionCutscene;
       ac.t += dt;
+      if (ac.kind === "bus_board") {
+        // The sliding leaf starts at .18, closes from 1.36 to 1.58.
+        // The closing sample enters 145 ms into the recording, putting its latch on the final contact.
+        if (ac.t >= 0.18 && !ac.openedSfx) {
+          ac.openedSfx = true;
+          Sfx.transport("bus_door_open");
+        }
+        if (ac.t >= 0.96 && !ac.validatorSfx) {
+          ac.validatorSfx = true;
+          Sfx.transport("bus_signal");
+        }
+        if (ac.t >= 1.36 && !ac.closedSfx) {
+          ac.closedSfx = true;
+          Sfx.transport("bus_door_close");
+        }
+        if (ac.t >= ac.dur && !ac.departing) {
+          ac.departing = true;
+          Sfx.transport("bus_pullaway");
+          runSceneTransition(() => {
+            if (state.actionCutscene !== ac) return;
+            state.actionCutscene = null;
+            state.trail.x = ac.destination.x;
+            state.trail.y = ac.destination.y;
+            syncPlayerToTrail();
+            state.player.dir = "down";
+            state.player.frame = 0;
+            saveTrailState();
+            setSpeech(`Доехали вдвоём на маршрутке №30: ${ac.destination.name}!`, 4.0, "dasha", "love");
+            updateQuestPill();
+          });
+        }
+        return;
+      }
       if (ac.kind === "car_board") {
         const car = ensureTrailCar();
         if (ac.t < ac.pullDur) {
@@ -5481,19 +6057,32 @@
           car.x = ac.carX;
           car.y = ac.carY;
           const bt = ac.t - ac.pullDur;
-          if (bt >= 0.52 && !ac.openedPassSfx) {
+          if (ac.transfer) playTrailCarTransferSfx(ac);
+          if (!ac.transfer && bt >= 0.52 && !ac.openedPassSfx) {
             ac.openedPassSfx = true;
-            Sfx.foley("clink", 0.16);
+            Sfx.transport("car_door_open");
             setSpeech("Прошу, принцесса - пристёгивайся!", 2.4, "misha", "love");
             state.mapSparks.push({ x: ac.carX, y: ac.carY - 34, vx: 0, vy: -22, col: "#ff4d6d", life: 0.9, heart: true, gravity: 10 });
           }
-          if (bt >= 1.48 && !ac.closedPassSfx) {
+          if (!ac.transfer && bt >= 1.27 && !ac.closedPassSfx) {
             ac.closedPassSfx = true;
-            Sfx.foley("punch", 0.10);
+            Sfx.transport("car_door_close");
           }
-          if (bt >= 2.12 && !ac.openedDrvSfx) {
+          if (!ac.transfer && bt >= 1.43 && !ac.beltPassSfx) {
+            ac.beltPassSfx = true;
+            Sfx.transport("car_belt");
+          }
+          if (!ac.transfer && bt >= 2.12 && !ac.openedDrvSfx) {
             ac.openedDrvSfx = true;
-            Sfx.foley("clink", 0.13);
+            Sfx.transport("car_door_open");
+          }
+          if (!ac.transfer && bt >= 2.32 && !ac.closedDrvSfx) {
+            ac.closedDrvSfx = true;
+            Sfx.transport("car_door_close");
+          }
+          if (!ac.transfer && bt >= 2.49 && !ac.beltDrvSfx) {
+            ac.beltDrvSfx = true;
+            Sfx.transport("car_belt");
           }
         }
         // Камера мягко держит машину и пару в центре
@@ -5514,7 +6103,6 @@
           p.y = car.y;
           tr.x = p.x;
           tr.y = p.y;
-          Sfx.foley("punch", 0.11);
           Sfx.startEngine();
           setSpeech("Погнали кататься по городу!", 3.0, "dasha", "happy");
           updateTrailNextButton();
@@ -5526,9 +6114,10 @@
         const car = ensureTrailCar();
         car.x = ac.carX;
         car.y = ac.carY;
+        if (ac.transfer) playTrailCarTransferSfx(ac);
         if (ac.t >= 0.55 && !ac.openedSfx) {
           ac.openedSfx = true;
-          Sfx.foley("clink", 0.15);
+          if (!ac.transfer) Sfx.transport("car_door_open");
           setSpeech("Осторожно, подай руку", 2.4, "misha", "love");
         }
         p.x = ac.endX;
@@ -5540,7 +6129,7 @@
           p.dir = "down";
           p.frame = 0;
           saveTrailState();
-          Sfx.foley("punch", 0.09);
+          if (!ac.transfer) Sfx.transport("car_door_close");
           updateTrailNextButton();
           updateQuestPill();
         }
@@ -5549,7 +6138,7 @@
       if (ac.kind === "door_enter") {
         if (ac.t >= 0.42 && !ac.openedSfx) {
           ac.openedSfx = true;
-          Sfx.foley("clink", 0.14);
+          Sfx.transport("room_door_open");
           setSpeech(ac.lineText, 2.5, ac.lineWho, "love");
         }
         p.x = ac.doorX;
@@ -5565,6 +6154,10 @@
       }
       if (ac.kind === "door_exit_out") {
         const k = Math.min(1, ac.t / Math.max(0.01, ac.dur));
+        if (k >= 0.80 && !ac.closedSfx) {
+          ac.closedSfx = true;
+          Sfx.transport("room_door_close");
+        }
         p.x = ac.doorX + (ac.endX - ac.doorX) * k;
         p.y = (ac.doorY - 8) + (ac.endY - (ac.doorY - 8)) * k;
         p.dir = "down";
@@ -6010,8 +6603,13 @@
       tcar.facingLeft = (tcar.dir8 === 3 || tcar.dir8 === 4 || tcar.dir8 === 5);
       tcar.wheelPhase = (tcar.wheelPhase || 0) + movedDist * 0.14;
       Sfx.setEngineSpeed(Math.min(1, carSpd / Math.max(1, TRAIL_CAR_SPEED)));
+      if (tcar.driftAmount > 0.48 && carSpd > 85 && !tcar.skidSound) {
+        tcar.skidSound = true;
+        Sfx.foley("whoosh", 0.12);
+        Sfx.chip(410, 0.19, "sawtooth", 0.029, 165);
+      } else if (tcar.driftAmount < 0.18 || carSpd < 40) tcar.skidSound = false;
       recordRearTireTracks(p.x, p.y, tcar.angle || 0, carSpd, tcar.driftAmount || 0, tcar.brake, false);
-      spawnCarPuffs(p.x, p.y, tcar.angle || 0, carSpd, TW.seasonAt(p.x, p.y), dt, tcar);
+      spawnCarPuffs(p.x, p.y, tcar.angle || 0, carSpd, dt, tcar);
     } else if (tcar.lastRearL) {
       tcar.lastRearL = null;
       tcar.lastRearR = null;
@@ -6171,7 +6769,7 @@
               S.drawSnowAngelImprint(c, sa.x, sa.y, 2, sa.progress, sa, isSnowAt);
             }
           }
-          drawAllTireTracks(c);
+          drawAllTireTracks(c, camX, camY, viewW, viewH);
           if (state.trailPrints && state.trailPrints.length) {
             const now = performance.now() / 1000;
             for (let i = state.trailPrints.length - 1; i >= 0; i--) {
@@ -6215,7 +6813,53 @@
       openDoorInfo = { id: ac.spotId, progress: dp };
     }
 
-    if (isCarCutscene) {
+    const busBoard = ac && ac.kind === "bus_board" ? getTrailBusBoardPose(ac) : null;
+    if (busBoard) {
+      const season = TW.seasonAt(ac.standX, ac.standY);
+      const frame = 1 + (Math.floor(ac.t * 11) % 4);
+      for (const who of ["dasha", "misha"]) {
+        const p = busBoard[who];
+        if (p.alpha <= 0) continue;
+        actors.push({
+          x: p.x, y: Math.max(ac.doorY + 9, p.y),
+          draw: (c) => {
+            c.save();
+            c.globalAlpha *= p.alpha;
+            S.drawCharacter(c, who, p.x - 16, p.y - 46, 2, p.walking ? frame : 0, season, false, "up", {t});
+            c.restore();
+          },
+        });
+      }
+    } else if (isCarCutscene && ac.transfer) {
+      const cx = Math.round(tcar.x / 2) * 2, cy = Math.round(tcar.y / 2) * 2;
+      const view = getTrailCarTransferFrame(ac);
+      const season = TW.seasonAt(cx, cy);
+      const sortY = getCarSortY(cy, tcar.angle);
+      const both = view.occupants.misha && view.occupants.dasha;
+      actors.push({x: cx, y: sortY, draw: (c) => S.drawCar8(c, cx, cy, 2.4, tcar.col, tcar.dir8, {
+        people: both, occupants: view.occupants, doors: view.doors, angle: tcar.angle, t,
+      })});
+      for (const who of ["misha", "dasha"]) {
+        const p = view.poses[who];
+        if (!p.draw) continue;
+        const wf = p.phase === "walk" || p.phase === "door" ? 1 + (Math.floor(ac.t * 11) % 4) : 0;
+        actors.push({
+          x: p.x, y: p.phase === "door" ? sortY + (p.far ? -1 : 1) : p.y,
+          draw: (c) => {
+            c.save();
+            if (p.phase === "door" && p.tuck > 0) {
+              // The sill / door hides the lower pixels as the body ducks into
+              // the seat. No alpha fade through the roof or bodywork.
+              c.beginPath();
+              c.rect(p.x - 34, p.y - 65, 68, 67 - 55 * p.tuck);
+              c.clip();
+            }
+            S.drawCharacter(c, who, p.x - 16, p.y - 46 + 10 * p.tuck, 2, wf, season, false, p.dir, {t});
+            c.restore();
+          },
+        });
+      }
+    } else if (isCarCutscene) {
       // РЕАЛИСТИЧНАЯ ЛЕВОРУЛЬНАЯ КАТ-СЦЕНА AUDI RS:
       // - sideDir === 0 (вправо, sgn=+1): ближняя дверь (cy+22) пассажирская (Даша), дальняя (cy-22) водительская (Миша).
       // - sideDir === 4 (влево, sgn=-1): дальняя дверь (cy-22) пассажирская (Даша), ближняя (cy+22) водительская (Миша).
@@ -6536,6 +7180,7 @@
         y: cy + 2,
         draw: (c) => S.drawCar8(c, cx, cy, 2.4, tcar.col, ac.sideDir, {
           snow: season === "winter",
+          angle: tcar.angle,
           people: doorState === "both_in",
           doorState,
           suspBounce,
@@ -6690,10 +7335,16 @@
     } else {
       const drawCoupleFn = (c) => drawCoupleOnMap(c, t, false);
       if (isHdChars) hiResDrawList.push(drawCoupleFn);
+      const p = state.player;
+      const ax = Math.round((p.x + getCoupleBankShift(p.x, p.y)) / 2) * 2;
+      const ay = Math.round(p.y / 2) * 2;
+      const anchors = getCoupleWalkingAnchors(ax, ay, false);
       actors.push({
-        x: state.player.x,
-        y: state.player.y + 1,
+        x: p.x,
+        y: p.y + 1,
         hiRes: isHdChars,
+        revealAnchors: !state.cinematic && !state.dialogueSeq
+          ? [{ x: anchors.dX, y: anchors.dY }, { x: anchors.mX, y: anchors.mY }] : null,
         draw: drawCoupleFn,
       });
       if (state.story.bonya && S && S.drawPuppy) {
@@ -6740,6 +7391,7 @@
       isChestLocked: () => false,
       waypoint: state.trail.waypoint,
       openDoor: openDoorInfo,
+      busBoard,
       hideNpcs: Boolean(state.cinematic && state.cinematic.hideNpcs),
       scaleX: zx,
       scaleY: zy,
@@ -6807,25 +7459,30 @@
       }
     }
 
-    if (!cs && !tcar.driving && !isCarCutscene && gameSettings.showNames) {
+    if (!cs && !tcar.driving && !isCarCutscene && !busBoard && gameSettings.showNames) {
       // Белые пиксельные имена «Миша» и «Даша» над парой через CrispText!
       const p = state.player;
       const wp = state.worldPose;
+      const nameDepth = wp && !state.interior ? playerSortY : p.y + 1;
+      const nameLabel = (x, y, text) => {
+        if (!TW.isNameOccluded || !TW.isNameOccluded(x, y, nameDepth)) {
+          CrispText.label(x, y, text, { color: "#ffffff", size: 12 });
+        }
+      };
       if (wp && !state.interior) {
         const wx = Math.round(wp.x / 2) * 2;
         const wy = Math.round(wp.y / 2) * 2 - (wp.kind === "lawn_lie" || wp.kind === "snow_angels" ? 42 : 54);
         if (wp.kind === "snow_angels" && S && S.getSnowAngelOffsets) {
           const saOff = S.getSnowAngelOffsets(wp.imprint || wp);
-          CrispText.label(wx + saOff.dOx * 2, wy + saOff.dOy * 2, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
-          CrispText.label(wx + saOff.mOx * 2, wy + saOff.mOy * 2, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
+          nameLabel(wx + saOff.dOx * 2, wy + saOff.dOy * 2, DATA.meta.girlName || "Даша");
+          nameLabel(wx + saOff.mOx * 2, wy + saOff.mOy * 2, DATA.meta.boyName || "Миша");
         } else {
           const dxLbl = wp.kind === "snow_angels" ? 34 : 20;
-          CrispText.label(wx - dxLbl, wy, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
-          CrispText.label(wx + dxLbl, wy, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
+          nameLabel(wx - dxLbl, wy, DATA.meta.girlName || "Даша");
+          nameLabel(wx + dxLbl, wy, DATA.meta.boyName || "Миша");
         }
       } else if (state.emote && S && S.getEmoteCoupleLayout) {
-        const dir = p.dir || "down";
-        const bShift = getCoupleBankShift(p.x, p.y, dir);
+        const bShift = getCoupleBankShift(p.x, p.y);
         const wx = Math.round((p.x + bShift) / 2) * 2;
         const py = Math.round(p.y / 2) * 2;
         const lay = S.getEmoteCoupleLayout(wx, py, 2, state.emote);
@@ -6837,26 +7494,14 @@
           dLx = midX + dSign * 21;
           mLx = midX - dSign * 21;
         }
-        CrispText.label(Math.round(dLx), Math.round(lay.dFootY) - 56, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
-        CrispText.label(Math.round(mLx), Math.round(lay.mFootY) - 56, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
+        nameLabel(Math.round(dLx), Math.round(lay.dFootY) - 56, DATA.meta.girlName || "Даша");
+        nameLabel(Math.round(mLx), Math.round(lay.mFootY) - 56, DATA.meta.boyName || "Миша");
       } else {
-        const dir = p.dir || "down";
-        const bShift = getCoupleBankShift(p.x, p.y, dir);
-        const wx = Math.round((p.x + bShift) / 2) * 2;
-        const wy = Math.round(p.y / 2) * 2 - 56;
-        if (!state.dialogueSeq && (dir === "left" || dir === "right")) {
-          const lead = dir === "right" ? 1 : -1;
-          CrispText.label(wx + lead * 22, wy - 4, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
-          CrispText.label(wx - lead * 22, wy + 4, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
-        } else if (!state.dialogueSeq && isDiagDir(dir)) {
-          const leadX = isRightDir(dir) ? 1 : -1;
-          const leadY = isDownDir(dir) ? 1 : -1;
-          CrispText.label(wx + leadX * 20, wy + leadY * 4, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
-          CrispText.label(wx - leadX * 20, wy - leadY * 4, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
-        } else {
-          CrispText.label(wx - 22, wy, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
-          CrispText.label(wx + 22, wy, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
-        }
+        const wx = Math.round((p.x + getCoupleBankShift(p.x, p.y)) / 2) * 2;
+        const wy = Math.round(p.y / 2) * 2;
+        const a = getCoupleWalkingAnchors(wx, wy, false);
+        nameLabel(a.dX - 5, a.dY - 59, DATA.meta.girlName || "Даша");
+        nameLabel(a.mX + 5, a.mY - 63, DATA.meta.boyName || "Миша");
       }
     }
   }
@@ -6881,8 +7526,8 @@
       }
       renderTrailChaptersUI(true);
     };
-    if (tabQuests) tabQuests.addEventListener("click", () => { playSfx("click"); setTab("quests"); });
-    if (tabAlbums) tabAlbums.addEventListener("click", () => { playSfx("click"); setTab("albums"); });
+    if (tabQuests) tabQuests.addEventListener("click", () => { if (state.trail.panelTab !== "quests") playSfx("page"); setTab("quests"); });
+    if (tabAlbums) tabAlbums.addEventListener("click", () => { if (state.trail.panelTab !== "albums") playSfx("page"); setTab("albums"); });
 
     // Клик по мини-карте ставит золотую GPS-метку в любой точке города!
     const mini = $("minimap-canvas");
@@ -6903,12 +7548,11 @@
 
     const btnDiaryToggle = $("btn-diary-toggle");
     const btnDiaryClose = $("btn-diary-close");
-    const diaryHead = $("trail-chapters-head");
     if (btnDiaryToggle) {
       btnDiaryToggle.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        playSfx("click");
+        playSfx("page");
         setDiaryMobileOpen(true);
       });
     }
@@ -6916,19 +7560,10 @@
       btnDiaryClose.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        playSfx("click");
+        playSfx("back");
         setDiaryMobileOpen(false);
       });
     }
-    if (diaryHead) {
-      diaryHead.addEventListener("click", (e) => {
-        if (!isCollapsibleDiaryMode()) return;
-        e.preventDefault();
-        playSfx("click");
-        setDiaryMobileOpen(false);
-      });
-    }
-
     const guideNote = $("diary-guide-note");
     if (guideNote) {
       guideNote.addEventListener("click", () => {
@@ -7005,7 +7640,6 @@
       const S = window.PixelSprites;
       if (!S || !S.getCharRes) return;
       const is64 = S.getCharRes() === "64";
-      const isJeans = S.getDashaAutumnPants && S.getDashaAutumnPants() === "jeans";
       const isSlim = S.getDashaSlim ? S.getDashaSlim() : true;
       ["btn-char-res", "btn-int-char-res"].forEach((id) => {
         const el = $(id);
@@ -7019,11 +7653,6 @@
         el.textContent = isSlim ? "Стройн." : "Обычн.";
         el.classList.toggle("is-hd-active", isSlim);
       });
-      const bp = $("btn-dasha-pants");
-      if (bp) {
-        bp.textContent = isJeans ? "Джинсы" : "Сапоги";
-        bp.classList.toggle("is-hd-active", isJeans);
-      }
       if ($("rotate-couple") && S.renderRotateCouple) {
         S.renderRotateCouple($("rotate-couple"), 0, "winter");
       }
@@ -7053,18 +7682,6 @@
         syncCharModeButtons();
       });
     });
-
-    const btnPants = $("btn-dasha-pants");
-    if (btnPants) {
-      btnPants.addEventListener("click", () => {
-        const S = window.PixelSprites;
-        if (!S || !S.setDashaAutumnPants) return;
-        playSfx("click");
-        const next = S.getDashaAutumnPants() === "jeans" ? "boots" : "jeans";
-        S.setDashaAutumnPants(next);
-        syncCharModeButtons();
-      });
-    }
 
     syncCharModeButtons();
   }
@@ -7248,6 +7865,10 @@
       // В первом RAF метка начала кадра может предшествовать запуску цикла.
       const dt = Math.max(0, Math.min((ts - lastTs) / 1000, 0.05));
       lastTs = ts;
+      if (rotationPaused) {
+        state.mapAnimId = requestAnimationFrame(step);
+        return;
+      }
       elapsed += dt;
 
       const vw = state.mapBaseVW || (isInt ? canvas.width : canvas.width * 2);
@@ -7257,7 +7878,9 @@
       state.camShake = Math.max(0, state.camShake - dt * 28);
       state.damageVignette = Math.max(0, state.damageVignette - dt * 2.4);
 
-      if (state.hitstop > 0) {
+      if (isDiaryReading()) {
+        // Reading pauses movement and world interactions, but keeps painting the backdrop.
+      } else if (state.hitstop > 0) {
         state.hitstop -= dt;
       } else if (state.cinematic) {
         updateCinematic(dt);
@@ -7563,6 +8186,9 @@
     const prompt = $("map-prompt");
     const actionBtn = $("btn-map-action");
     const actionLabel = $("action-label");
+    const hasTouch = touchControls();
+    $("app").classList.toggle("is-touch-hud", hasTouch);
+    if (prompt && prompt.tabIndex !== (hasTouch ? -1 : 0)) prompt.tabIndex = hasTouch ? -1 : 0;
 
     if (state.dialogueSeq) {
       state.nearSpot = null;
@@ -7704,8 +8330,6 @@
     }
 
     if (window.TrailWorld) {
-      const season = window.TrailWorld.seasonAt(state.player.x, state.player.y);
-      $("btn-dasha-pants").classList.toggle("hidden", state.trailCar.driving || (season !== "spring" && season !== "autumn"));
       if (state.trail.bannerActive || state.overlayActive || state.storyCutscene || state.actionCutscene || state.dialogueSeq || state.cinematic) {
         state.nearSpot = null;
         prompt.classList.add("hidden");
@@ -7730,6 +8354,7 @@
       }
       const activeId = getActiveQuestId();
       for (const sp of (bestDist < 0 ? [] : spots)) {
+        if (sp.interactKind === "bus30" && state.player.y < sp.boardY + 12) continue;
         if (sp.kind === "story") {
           if (sp.storyId === "diary" && st.diaryFound) continue;
           if (sp.storyId === "bonya" && (st.bonya || activeId !== "q-bonya")) continue;
@@ -7758,6 +8383,8 @@
         }
       }
       state.nearSpot = best;
+      // The contextual touch action already covers the same lawn/snow pose when no other target is near.
+      $("trail-quick-poses").classList.toggle("is-same-action", !best);
       if (best) {
         prompt.classList.remove("hidden");
         $("prompt-month").textContent = best.label;
@@ -7938,7 +8565,7 @@
           t: 0,
         };
         document.body.classList.add("world-pose-open");
-        setSpeech("Отдыхаем вдвоём на красном диване лаунжа со смузи и кофе! (стрелки или E — встать)", 4.2, "dasha", "love");
+        setSpeech("Кофе тебе, смузи мне. Посидим ещё немного? Чтобы встать, начни движение.", 4.2, "dasha", "love");
       } else if (state.nearSpot.kind === "gym_studio") {
         Sfx.foley("whoosh", 0.11);
         state.worldPose = {
@@ -7950,13 +8577,13 @@
         document.body.classList.add("world-pose-open");
         state.player.x = 1065;
         state.player.y = 238;
-        setSpeech("Тянемся и танцуем вдвоём перед большим зеркалом студии! (стрелки или E — встать)", 4.2, "dasha", "love");
+        setSpeech("Танцуем перед зеркалом! Чтобы закончить, просто отойди.", 4.2, "dasha", "love");
       } else if (state.nearSpot.kind === "npc_chat" && state.nearSpot.npc) {
         playSfx("click");
         setSpeech(state.nearSpot.npc.quote || "Хорошего вам дня, ребята!", 3.8, "dasha", "happy");
       } else if (state.nearSpot.kind === "cafe_order") {
         const sh = state.nearSpot.shop;
-        playSfx("ach");
+        playSfx("pickup");
         if (sh === "coffee") {
           state.carryingTreat = "coffee";
           playDialogueSeq([
@@ -7988,6 +8615,7 @@
             { who: "dasha", text: "Миша… они невероятно пахнут, спасибо!", expr: "love" },
           ]);
         }
+        updateQuestPill();
       } else if (state.nearSpot.kind === "cafe_treat") {
         const trKind = state.nearSpot.treat;
         playSfx("click");
@@ -8012,25 +8640,29 @@
         }
       } else if (state.nearSpot.kind === "cafe_sit") {
         Sfx.foley("whoosh", 0.11);
+        const seat = state.nearSpot;
+        state.player.target = null;
+        state.player.path = [];
         state.worldPose = {
           kind: "indoor_sit",
-          x: state.nearSpot.x,
-          y: state.nearSpot.seatY || (state.nearSpot.y - 12),
-          standX: Math.min(state.nearSpot.x - 86, state.player.x),
+          x: seat.seatX ?? seat.x,
+          y: seat.seatY ?? (seat.y - 12),
+          standX: state.player.x,
           standY: state.player.y,
-          seatKind: state.nearSpot.seatKind,
+          seatKind: seat.seatKind,
           t: 0,
         };
         document.body.classList.add("world-pose-open");
-        state.player.x = state.nearSpot.x;
-        state.player.y = state.nearSpot.y;
+        state.player.x = state.worldPose.x;
+        state.player.y = state.worldPose.y;
         const msg = state.nearSpot.seatKind === "bakery_table"
           ? "Сидим за чайным столиком и кормим друг друга тёплыми круассанами!"
           : (state.nearSpot.seatKind === "flower_bench"
             ? "Сидим вдвоём под цветущей аркой из роз…"
-            : "Уютное свидание у окна с горячим кофе (стрелки - встать)");
+            : "Как хорошо вдвоём у окна. Чтобы встать, начни движение.");
         setSpeech(msg, 4.2, "dasha", "love");
       } else if (state.nearSpot.kind === "flavor") {
+        playSfx("blip");
         setSpeech(state.nearSpot.bubble || "Классное место ", 3.6, "dasha", "happy");
       }
       return;
@@ -8145,6 +8777,7 @@
       }
       const activeId = getActiveQuestId();
       for (const sp of (bestDist < 0 ? [] : spots)) {
+        if (sp.interactKind === "bus30" && state.player.y < sp.boardY + 12) continue;
         if (sp.kind === "story") {
           if (sp.storyId === "diary" && st.diaryFound) continue;
           if (sp.storyId === "bonya" && (st.bonya || activeId !== "q-bonya")) continue;
@@ -8501,7 +9134,13 @@
     if (e.kind !== "slap") {
       setSpeech(line, 1.8, e.kind === "spin" || e.kind === "kiss" ? "dasha" : "misha", "love");
     }
-    playSfx("blip");
+    const notes = {
+      hug: [330, 392, 494], kiss: [659, 988], spin: [392, 494, 587, 784],
+      bump: [294, 220], hearts: [494, 587, 740, 988], slap: [196],
+    }[e.kind];
+    if (ambientMusic.ctx?.state === "running") {
+      notes.forEach((hz, i) => Sfx.chip(hz, 0.26, "triangle", 0.065, hz, i * 0.085));
+    } else playSfx("blip");
     updateEmoteLabel();
   }
 
@@ -8742,10 +9381,16 @@
     return d === "down" || d === "down_left" || d === "down_right";
   }
 
-  function getCoupleBankShift(x, y, dir) {
+  function getCoupleWalkingAnchors(x, y, indoor) {
+    // Walking direction rotates the sprites, not who occupies each lane.
+    const spacing = indoor ? 14 : 16;
+    return { dX: x - spacing, dY: y + 2, mX: x + spacing, mY: y - 2 };
+  }
+
+  function getCoupleBankShift(x, y) {
     const TW = window.TrailWorld;
     if (!TW || !TW.isWaterAt) return 0;
-    const span = (dir === "left" || dir === "right") ? 14 : 20;
+    const span = 18;
     const wetL = TW.isWaterAt(x - span, y, 6);
     const wetR = TW.isWaterAt(x + span, y, 6);
     if (wetL && !wetR && !TW.isWaterAt(x + span + 18, y, 4)) return 18;
@@ -8767,7 +9412,7 @@
     const winter = season === "winter" && !(state.interior && state.interior.landmark === "podiezd");
     const celebrateHop = state.celebrateTimer > 0 ? Math.round(Math.abs(Math.sin(t * 14)) * 5) * 2 : 0;
     const bob = celebrateHop;
-    const bankShift = forceIndoor ? 0 : getCoupleBankShift(p.x, p.y, dir);
+    const bankShift = forceIndoor ? 0 : getCoupleBankShift(p.x, p.y);
     const px = Math.round((p.x + bankShift) / 2) * 2;
     const py = Math.round(p.y / 2) * 2;
 
@@ -8783,10 +9428,13 @@
 
     // Единая пиксельная SE-тень вплотную от подошв обуви Даши и Миши (0px просвета, единый цвет и функция!)
     if (window.PixelSprites && window.PixelSprites.drawUnifiedShadowWorld && !state.emote && !(forceIndoor && state.worldPose && state.worldPose.kind === "indoor_sit")) {
-      if (!state.dialogueSeq && (dir === "left" || dir === "right")) {
-        window.PixelSprites.drawUnifiedShadowWorld(ctx, px, py, 2, { kind: "oval", rx: 10, ry: 2, castY: 4, yBase: -1 });
-      } else {
+      if (state.dialogueSeq) {
         window.PixelSprites.drawUnifiedShadowWorld(ctx, px, py, 2, { kind: "box", xLeft: -15, xRight: 15, yBase: 0, height: 18, scale: 0.22 });
+      } else {
+        const a = getCoupleWalkingAnchors(px, py, forceIndoor);
+        const contact = { kind: "oval", rx: 6, ry: 2, castY: 3, yBase: 0 };
+        window.PixelSprites.drawUnifiedShadowWorld(ctx, a.mX, a.mY, 2, contact);
+        window.PixelSprites.drawUnifiedShadowWorld(ctx, a.dX, a.dY, 2, contact);
       }
     }
 
@@ -8824,37 +9472,12 @@
       const mBob = (typing && state.dialogue.who === "misha") ? talkBob : 0;
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy - dBob, sc, 0, season, false, "right", { t });
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - mBob, sc, 0, season, false, "left", { t });
-    } else if (dir === "left" || dir === "right") {
-      const lead = dir === "right" ? 1 : -1;
-      const sep = 14;
-      const mishaX = Math.round((px - 8 * sc + lead * sep) / 2) * 2;
-      const dashaX = Math.round((px - 8 * sc - lead * sep) / 2) * 2;
-      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - 2, sc, mishaFrame, season, false, dir);
-      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + 2, sc, p.frame, season, false, dir);
-    } else if (isDiagDir(dir)) {
-      const leadX = isRightDir(dir) ? 1 : -1;
-      const leadY = isDownDir(dir) ? 1 : -1;
-      const sepX = forceIndoor ? Math.round(6 * sc) : 14;
-      const sepY = forceIndoor ? 4 : 3;
-      const mishaX = Math.round((px - 8 * sc + leadX * sepX) / 2) * 2;
-      const dashaX = Math.round((px - 8 * sc - leadX * sepX) / 2) * 2;
-      const mishaY = dy + leadY * sepY;
-      const dashaY = dy - leadY * sepY;
-      if (dashaY <= mishaY) {
-        window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dashaY, sc, p.frame, season, false, dir);
-        window.PixelSprites.drawCharacter(ctx, "misha", mishaX, mishaY, sc, mishaFrame, season, false, dir);
-      } else {
-        window.PixelSprites.drawCharacter(ctx, "misha", mishaX, mishaY, sc, mishaFrame, season, false, dir);
-        window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dashaY, sc, p.frame, season, false, dir);
-      }
     } else {
-      const is32 = !window.PixelSprites || !window.PixelSprites.getCharRes || window.PixelSprites.getCharRes() === "32";
-      const dOff = forceIndoor ? 14 * sc : (is32 ? 32 : 28);
-      const mOff = forceIndoor ? 2 * sc : (is32 ? 0 : 4);
-      const dashaX = Math.round((px - dOff) / 2) * 2;
-      const mishaX = Math.round((px - mOff) / 2) * 2;
-      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy, sc, p.frame, season, false, dir);
-      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy, sc, mishaFrame, season, false, dir);
+      const a = getCoupleWalkingAnchors(px, py, forceIndoor);
+      const mishaX = Math.round((a.mX - 8 * sc) / 2) * 2;
+      const dashaX = Math.round((a.dX - 8 * sc) / 2) * 2;
+      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy + a.mY - py, sc, mishaFrame, season, false, dir);
+      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + a.dY - py, sc, p.frame, season, false, dir);
     }
     if (state.carryingTreat && window.PixelSprites.drawHeldTreat && !isUpDir(dir)) {
       window.PixelSprites.drawHeldTreat(ctx, px - 20, dy + 34, 2, state.carryingTreat, t);
@@ -8955,26 +9578,11 @@
     const reflDir = REFL_DIR[p.dir] || p.dir || "down";
     const mishaFrame = p.frame === 0 ? 0 : (p.frame === 1 ? 3 : p.frame === 3 ? 1 : p.frame);
     const dy = Math.round((bottomY - 23 * sc) / 2) * 2;
-    if (p.dir === "left" || p.dir === "right") {
-      const lead = p.dir === "right" ? 1 : -1;
-      const sep = 14;
-      const mishaX = Math.round((cx - 8 * sc + lead * sep) / 2) * 2;
-      const dashaX = Math.round((cx - 8 * sc - lead * sep) / 2) * 2;
-      S.drawCharacter(ctx, "misha", mishaX, dy - 1, sc, mishaFrame, false, false, reflDir);
-      S.drawCharacter(ctx, "dasha", dashaX, dy + 1, sc, p.frame, false, false, reflDir);
-    } else if (isDiagDir(p.dir)) {
-      const leadX = isRightDir(p.dir) ? 1 : -1;
-      const sepX = Math.round(6 * sc);
-      const mishaX = Math.round((cx - 8 * sc + leadX * sepX) / 2) * 2;
-      const dashaX = Math.round((cx - 8 * sc - leadX * sepX) / 2) * 2;
-      S.drawCharacter(ctx, "dasha", dashaX, dy, sc, p.frame, false, false, reflDir);
-      S.drawCharacter(ctx, "misha", mishaX, dy, sc, mishaFrame, false, false, reflDir);
-    } else {
-      const dashaX = Math.round((cx - 14 * sc) / 2) * 2;
-      const mishaX = Math.round((cx - 2 * sc) / 2) * 2;
-      S.drawCharacter(ctx, "dasha", dashaX, dy, sc, p.frame, false, false, reflDir);
-      S.drawCharacter(ctx, "misha", mishaX, dy, sc, mishaFrame, false, false, reflDir);
-    }
+    const a = getCoupleWalkingAnchors(cx, bottomY, true);
+    const mishaX = Math.round((a.mX - 8 * sc) / 2) * 2;
+    const dashaX = Math.round((a.dX - 8 * sc) / 2) * 2;
+    S.drawCharacter(ctx, "dasha", dashaX, dy + bottomY - a.dY, sc, p.frame, false, false, reflDir);
+    S.drawCharacter(ctx, "misha", mishaX, dy + bottomY - a.mY, sc, mishaFrame, false, false, reflDir);
   }
 
   /* ==========================================================================
@@ -8982,8 +9590,7 @@
      Акт 1: Урок (передай записки за партой!) -> Кат-сцена -> Акт 2: Босс КОРОЛЁВА!
      ========================================================================== */
   function sqTone(freq, dur, type, vol, slideTo) {
-    // 0 синтетических 8-битных осцилляторов - только живые органичные фоли-звуки!
-    if (!ambientMusic.on) return;
+    if (Sfx.chip(freq, dur, type, vol, slideTo)) return;
     if (freq >= 400) Sfx.foley("clink", 0.13);
     else if (slideTo && slideTo > freq) Sfx.foley("whoosh", 0.13);
     else Sfx.foley("punch", 0.14);
@@ -9080,7 +9687,7 @@
       state.player.x = 712;
       state.player.y = 468;
       state.player.dir = "up";
-      setSpeech("Пока учитель пишет, передавай записки! Жми пробел или кнопку действия.", 4, "dasha", "happy");
+      setSpeech(touchControls() ? "Пока учитель пишет, жми кнопку справа, чтобы передать записку!" : "Пока учитель пишет, передавай записки! Жми пробел или кнопку действия.", 4, "dasha", "happy");
     }
     updateQuestPill();
     syncSchoolScenarioHud();
@@ -9855,30 +10462,14 @@
     if (sq.stage === "lesson_notes") {
       const tx = 604;
       const ty = 152;
-      const bob = sq.teacherState === "write" ? Math.round(Math.sin(t * 10) * 2) : 0;
-      ctx.fillStyle = "rgba(0,0,0,0.28)";
-      ctx.fillRect(tx - 16, ty + 48, 32, 8);
-      ctx.fillStyle = "#161924"; ctx.fillRect(tx - 14, ty + 18 + bob, 28, 30);
-      ctx.fillStyle = "#3b4863"; ctx.fillRect(tx - 12, ty + 20 + bob, 24, 24);
+      window.PixelInteriors?.drawSchoolTeacher?.(ctx, t, sq.teacherState);
       if (sq.teacherState !== "write") {
-        ctx.fillStyle = "#f2f5fa"; ctx.fillRect(tx - 4, ty + 20 + bob, 8, 14);
-        ctx.fillStyle = "#b52b38"; ctx.fillRect(tx - 2, ty + 22 + bob, 4, 12);
-      }
-      ctx.fillStyle = "#161924"; ctx.fillRect(tx - 12, ty - 2 + bob, 24, 22);
-      ctx.fillStyle = sq.teacherState === "write" ? "#63534a" : "#f2cbb0";
-      ctx.fillRect(tx - 10, ty + bob, 20, 18);
-      ctx.fillStyle = "#6b5a52"; ctx.fillRect(tx - 12, ty - 4 + bob, 24, 8);
-      if (sq.teacherState === "look") {
-        ctx.fillStyle = "#14161e"; ctx.fillRect(tx - 8, ty + 6 + bob, 6, 4); ctx.fillRect(tx + 2, ty + 6 + bob, 6, 4);
-        ctx.fillStyle = "#e63946"; ctx.fillRect(tx + 18, ty - 18, 16, 22);
-        ctx.fillStyle = "#ffffff"; ctx.fillRect(tx + 24, ty - 14, 4, 10); ctx.fillRect(tx + 24, ty - 2, 4, 4);
-      } else if (sq.teacherState === "warn") {
-        ctx.fillStyle = "#f2c54b"; ctx.fillRect(tx + 18, ty - 18, 16, 22);
-        ctx.fillStyle = "#14161e"; ctx.fillRect(tx + 24, ty - 14, 4, 10); ctx.fillRect(tx + 24, ty - 2, 4, 4);
-      } else {
-        const cy = ty + 16 + Math.round(Math.sin(t * 16) * 4);
-        ctx.fillStyle = "#f2cbb0"; ctx.fillRect(tx - 20, cy, 8, 6);
-        ctx.fillStyle = "#ffffff"; ctx.fillRect(tx - 24, cy, 4, 2);
+        const warning = sq.teacherState === "warn";
+        ctx.fillStyle = warning ? "#f2c54b" : "#e63946";
+        ctx.fillRect(tx + 18, ty - 18, 16, 22);
+        ctx.fillStyle = warning ? "#14161e" : "#ffffff";
+        ctx.fillRect(tx + 24, ty - 14, 4, 10);
+        ctx.fillRect(tx + 24, ty - 2, 4, 4);
       }
       if (sq.noteFly > 0.05) {
         const nx = Math.round(730 - (1 - sq.noteFly) * 44);
@@ -10200,6 +10791,7 @@
       : { ok: g.cursor >= 0.22 && g.cursor <= 0.78, done: false, tone: 440, colors: ["#7be088", "#ffe07d"] };
     if (res.ok) {
       sqTone(res.tone || 460, 0.055, "triangle", 0.012);
+      if (res.perfect) Sfx.chip((res.tone || 460) * 1.5, 0.15, "triangle", 0.032, undefined, 0.045);
       const cols = res.colors || ["#7be088", "#ffe07d"];
       const sparkCount = res.perfect ? 11 : 7;
       for (let i = 0; i < sparkCount; i++) {
@@ -10856,7 +11448,7 @@
       state.mapSparks.push({ x: state.player.x, y: state.player.y - 24, vx: Math.cos(ang) * 120, vy: Math.sin(ang) * 90 - 50, col: k % 2 ? "#ff4d6d" : "#ffe066", life: 0.9, heart: k % 3 === 0 });
     }
     updateQuestPill();
-    setSpeech("Гопники разбежались! Пойдём скорее греться в твой подъезд №2 (нажми E у двери)!", 5.0, "misha", "love");
+    setSpeech("Гопники разбежались! Пойдём греться в подъезд №2. " + (touchControls() ? "У двери нажми кнопку справа." : "Нажми E у двери."), 5.0, "misha", "love");
   }
 
   function startPorchMakeoutScene() {
@@ -11268,8 +11860,8 @@
         } else if (it.kind === "cafe_order" || it.kind === "cafe_treat" || it.kind === "cafe_sit") {
           drawPixelPad(
             pctx,
-            it.x,
-            it.y,
+            it.padX ?? it.x,
+            it.padY ?? it.y,
             15 + pulse,
             12 + Math.round(pulse * 0.5),
             isNear ? "rgba(255, 224, 125, 0.44)" : "rgba(255, 168, 96, 0.26)",
@@ -11435,7 +12027,7 @@
       (room.interactables || []).forEach((it) => {
         const isNear = state.nearSpot && state.nearSpot.id === it.id;
         const bobY = Math.round(Math.sin(t * 4.2 + it.x * 0.02) * 2.5);
-        if ((it.kind === "calendar" || it.kind === "podiezd_enter" || it.kind === "dasha_apt" || it.kind === "podiezd_window") && it.shortLabel) {
+        if ((it.kind === "calendar" || it.kind === "dasha_apt" || it.kind === "podiezd_window") && it.shortLabel) {
           CrispText.tag(it.x, it.y - 25 + bobY, it.shortLabel, isNear ? "#ffe07d" : "#ff4d6d", "#fff8ea");
         } else if (it.kind === "swing" && it.shortLabel && !state.swing) {
           CrispText.tag(it.x, it.y - 25 + bobY, it.shortLabel, isNear ? "#ffe07d" : "#3b8ce0", "#ffffff");
@@ -11494,9 +12086,8 @@
               "#ffffff"
             );
           }
-        } else if ((it.kind === "cafe_order" || it.kind === "cafe_treat" || it.kind === "cafe_sit") && it.shortLabel) {
-          CrispText.tag(it.x, it.y - 24 + bobY, it.shortLabel, isNear ? "#ffe07d" : "#ff9b54", "#ffffff");
         }
+        // В павильонах подпись действия показывается в HUD, не поверх лица и мебели.
       });
     }
 
@@ -11563,18 +12154,28 @@
 
   /* -------------------- Пиксельный джойстик в стиле Minecraft Bedrock и тап по карте -------------------- */
   function bindGamepad() {
+    const canUseMapTouch = () => state.screen === "map" && !rotationPaused
+      && !isIosInstallRequired() && !isDiaryReading() && !isAnyModalOpen() && !isSoundSettingsPanelOpen();
     const joy = $("touch-dpad");
     const knob = $("mc-joy-knob");
     if (joy && knob) {
       let joyPointerId = null;
       let joyTouchId = null;
-      const DEAD = 7;
-
       const resetJoystick = () => {
         state.joyVec = null;
         joy.classList.remove("is-active");
         knob.style.transform = "translate3d(0px, 0px, 0)";
       };
+
+      releaseHeldMapInputs.add(() => {
+        const captured = joyPointerId;
+        joyPointerId = null;
+        joyTouchId = null;
+        resetJoystick();
+        if (captured !== null && joy.hasPointerCapture?.(captured)) {
+          try { joy.releasePointerCapture(captured); } catch {}
+        }
+      });
 
       const applyJoyPoint = (clientX, clientY) => {
         const rect = joy.getBoundingClientRect();
@@ -11583,7 +12184,9 @@
         const cy = rect.top + rect.height * 0.5;
         const dx = clientX - cx;
         const dy = clientY - cy;
-        const maxTravel = Math.max(20, Math.round((rect.width - kRect.width) * 0.5 - 4));
+        const radius = Math.min(rect.width, rect.height) * 0.5;
+        const dead = Math.max(6, Math.round(radius * 0.14));
+        const maxTravel = Math.max(16, Math.round((rect.width - kRect.width) * 0.5 - 4));
 
         // Квадратное ограничение ползунка внутри квадратной рамки (1-в-1 как в Minecraft Bedrock)
         const kx = Math.max(-maxTravel, Math.min(maxTravel, dx));
@@ -11591,13 +12194,14 @@
         knob.style.transform = `translate3d(${Math.round(kx)}px, ${Math.round(ky)}px, 0)`;
 
         const dist = Math.hypot(dx, dy);
-        if (dist < DEAD) {
+        if (dist <= dead) {
           state.joyVec = null;
           return;
         }
 
-        const fullR = Math.max(14, maxTravel * 0.80);
-        const mag = Math.min(1, (dist - DEAD) / Math.max(1, fullR - DEAD));
+        // Keep a useful slow band between the dead zone and full movement.
+        const fullR = Math.max(dead + 12, Math.round(radius * 0.7));
+        const mag = Math.min(1, (dist - dead) / (fullR - dead));
         state.joyVec = { x: (dx / dist) * mag, y: (dy / dist) * mag };
 
         state.trail.targetS = null;
@@ -11622,7 +12226,7 @@
 
       joy.addEventListener("touchstart", (e) => {
         e.preventDefault();
-        if (state.screen !== "map" || isIosInstallRequired()) return;
+        if (!canUseMapTouch()) return;
         if (joyTouchId === null && e.changedTouches && e.changedTouches.length > 0) {
           const t = e.changedTouches[0];
           joyTouchId = t.identifier;
@@ -11652,7 +12256,7 @@
 
       joy.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "touch" && "ontouchstart" in window) return;
-        if (joyTouchId !== null || state.screen !== "map") return;
+        if (joyTouchId !== null || !canUseMapTouch()) return;
         e.preventDefault();
         e.stopPropagation();
         joyPointerId = e.pointerId;
@@ -11685,11 +12289,12 @@
     }
 
     // Тап/клик по канвасу обрабатывает сюжетные диалоги и активные встроенные мини-игры/бои (передвижение по нажатию отключено — Вариант 3А)
+    // The backdrop belongs to the screen, not to the inert game canvas.
+    $("screen-map").addEventListener("click", (event) => {
+      if (isDiaryReading() && event.target === $("screen-map")) setDiaryMobileOpen(false);
+    });
     $("map-canvas").addEventListener("pointerdown", () => {
-      if ($("trail-chapters-panel") && $("trail-chapters-panel").classList.contains("is-diary-open")) {
-        setDiaryMobileOpen(false);
-        return;
-      }
+      if (isDiaryReading()) return;
       if (state.screen !== "map") return;
       if (state.dialogueSeq) {
         playSfx("blip");
@@ -11719,12 +12324,12 @@
       let lastTouchActionAt = 0;
       mapActionBtn.addEventListener("touchstart", (e) => {
         e.preventDefault();
-        if (isIosInstallRequired()) return;
+        if (!canUseMapTouch()) return;
         lastTouchActionAt = performance.now();
         triggerMapAction();
       }, { passive: false });
       mapActionBtn.addEventListener("click", (e) => {
-        if (isIosInstallRequired()) return;
+        if (!canUseMapTouch()) return;
         if (lastTouchActionAt && performance.now() - lastTouchActionAt < 500 && e.detail !== 0) {
           return;
         }
@@ -11801,9 +12406,14 @@
         state.input.drift = Boolean(on);
         driftBtn.classList.toggle("is-drifting", Boolean(on));
       };
+      releaseHeldMapInputs.add(() => {
+        driftTouchId = null;
+        setTouchDrift(false, null);
+      });
       driftBtn.addEventListener("touchstart", (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (!canUseMapTouch()) return;
         if (driftTouchId === null && e.changedTouches && e.changedTouches.length > 0) {
           driftTouchId = e.changedTouches[0].identifier;
           setTouchDrift(true, null);
@@ -11823,7 +12433,7 @@
       driftBtn.addEventListener("touchend", endDriftTouch, { passive: false });
       driftBtn.addEventListener("touchcancel", endDriftTouch, { passive: false });
       driftBtn.addEventListener("pointerdown", (e) => {
-        if ((e.pointerType === "touch" && "ontouchstart" in window) || driftTouchId !== null) return;
+        if (!canUseMapTouch() || (e.pointerType === "touch" && "ontouchstart" in window) || driftTouchId !== null) return;
         try { driftBtn.setPointerCapture(e.pointerId); } catch {}
         setTouchDrift(true, e);
       });
@@ -11860,12 +12470,11 @@
       },
       {
         tag: " МАРШРУТ №30",
-        name: "Сесть в 30-ю в Медведево",
-        sub: "Едем на 30-й за тобой и дальше в «Астрон»!",
+        name: "Найти остановку №30",
+        sub: "Маршрутка на посадочной площадке рядом с «Астроном»",
         onClick: () => {
-          state.player.x = WORLD.stopMedvedevoX;
-          state.player.y = 530;
-          startMarshrutkaRide("to_astron");
+          const bus = window.TrailWorld && window.TrailWorld.spots.find((s) => s.interactKind === "bus30");
+          if (bus) pinWaypoint(bus.doorX, bus.doorY, bus.label, bus.id);
         },
       },
       {
@@ -12168,13 +12777,23 @@
     if (!grid) return;
     grid.querySelectorAll(".cal-cell.is-cursor").forEach((el) => el.classList.remove("is-cursor"));
     const target = grid.querySelector(`.cal-cell[data-day="${day}"]`);
-    if (target) target.classList.add("is-cursor");
+    if (target) {
+      target.classList.add("is-cursor");
+      const viewport = $("cal-grid-wrap");
+      if (viewport && viewport.scrollHeight > viewport.clientHeight) {
+        const top = target.offsetTop;
+        const bottom = top + target.offsetHeight;
+        if (top < viewport.scrollTop) viewport.scrollTop = top;
+        if (bottom > viewport.scrollTop + viewport.clientHeight) viewport.scrollTop = bottom - viewport.clientHeight;
+      }
+    }
   }
 
   function placeWalkerAtDay(day, monthIdx) {
     const rc = dayToRC(day);
     const pos = getCalGridSlotPos(rc.r, rc.c);
     if (!pos) return;
+    window.FinaleGallery?.syncCalendarHint();
     calWalker.day = day;
     calWalker.monthIdx = monthIdx;
     calWalker.x = pos.x;
@@ -12269,6 +12888,8 @@
     if (calWalker.monthIdx !== monthIdx) {
       stopCalWalker();
       calWalker.monthIdx = monthIdx;
+      const viewport = $("cal-grid-wrap");
+      if (viewport) viewport.scrollTop = 0;
     }
 
     if (state.cursorDay < 1 || state.cursorDay > daysInMonth) {
@@ -12281,6 +12902,7 @@
     for (let i = 0; i < offset; i++) {
       const empty = document.createElement("div");
       empty.className = "cal-cell is-empty";
+      empty.setAttribute("aria-hidden", "true");
       grid.appendChild(empty);
     }
 
@@ -12299,6 +12921,12 @@
 
       const firstBadgeMem = dayMems.find((m) => m.badge);
       if (firstBadgeMem) cell.classList.add("has-badge");
+      if (hasMem) {
+        cell.tabIndex = 0;
+        cell.setAttribute("role", "button");
+        cell.setAttribute("aria-label", `${formatRuDate(monthIdx, day)}. ${dayMems.length} ${pluralMemories(dayMems.length)}${firstBadgeMem ? ". " + firstBadgeMem.badge : ""}${allViewed ? ". Просмотрено" : ""}`);
+        if (firstBadgeMem) cell.title = firstBadgeMem.badge;
+      }
       const badgeHtml = firstBadgeMem
         ? `<span class="cell-badge badge-${firstBadgeMem.badgeColor || "pink"}">${escapeHtml(firstBadgeMem.badge)}</span>`
         : "";
@@ -12328,17 +12956,30 @@
         <div class="cell-top">
           <span class="cell-day">${day}</span>
           ${hasMem ? `<span class="cell-dot ${allViewed ? "is-viewed" : ""}" aria-hidden="true"></span>` : ""}
+          ${countTag}
         </div>
         ${thumbHtml}
-        ${countTag}
         ${viewedRibbon || badgeHtml}
       `;
 
       cell.addEventListener("click", () => {
         walkCalToDay(day, hasMem);
       });
+      if (hasMem) cell.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) walkCalToDay(day, true);
+      });
 
       grid.appendChild(cell);
+    }
+
+    for (let i = offset + daysInMonth; i < 42; i++) {
+      const blank = document.createElement("div");
+      blank.className = "cal-cell is-empty";
+      blank.setAttribute("aria-hidden", "true");
+      grid.appendChild(blank);
     }
 
     const viewedCount = memories.filter((m) => state.viewedIds.has(m.id)).length;
@@ -12426,6 +13067,7 @@
     if (!src) {
       return;
     }
+    playSfx("blip");
     $("voice-hint").textContent = "";
     if (voiceAudio.getAttribute("data-active-src") !== src) {
       voiceAudio.src = src;
@@ -12447,6 +13089,15 @@
   });
 
   voiceAudio.addEventListener("timeupdate", updateVoiceVisual);
+  ["play", "playing", "pause", "ended"].forEach((type) => {
+    voiceAudio.addEventListener(type, () => {
+      state.voicePlaying = !voiceAudio.paused && !voiceAudio.ended;
+      Sfx.syncMediaDucking();
+    });
+  });
+  ["play", "playing", "pause", "ended", "volumechange"].forEach((type) => {
+    memVideo.addEventListener(type, Sfx.syncMediaDucking);
+  });
   voiceAudio.addEventListener("ended", () => {
     state.voicePlaying = false;
     voiceAudio.currentTime = 0;
@@ -12463,9 +13114,12 @@
 
   /* ==================== МОДАЛКА ВОСПОМИНАНИЯ ==================== */
   function openMemoryList(monthIdx, list, index) {
-    state.activeMemList = list.map((item) => ({ ...item, monthIndex: monthIdx }));
+    playSfx("confirm");
+    state.activeMemList = list.map((item) => ({ ...item, monthIndex: item.monthIndex ?? monthIdx }));
     state.activeMemIndex = index || 0;
-    $("memory-modal").classList.remove("hidden");
+    const modal = $("memory-modal");
+    modal.classList.toggle("finale-memory", state.screen === "finale");
+    modal.classList.remove("hidden");
     renderActiveMemory();
   }
 
@@ -12475,6 +13129,7 @@
 
     state.viewedIds.add(mem.id);
     saveViewedSet();
+    window.FinaleGallery?.setViewed(mem.id);
 
     const img = $("mem-img");
     const frame = $("mem-media-frame");
@@ -12484,7 +13139,7 @@
     memVideo.pause();
     memVideo.removeAttribute("src");
     memVideo.load();
-    if (frame) frame.classList.toggle("is-circle", !!(mem.type === "video" && mem.isCircle));
+    if (frame) frame.classList.toggle("is-circle", !!(state.screen !== "finale" && mem.type === "video" && mem.isCircle));
 
     if (mem.type === "video") {
       stopVoice();
@@ -12513,7 +13168,7 @@
     }
 
     $("mem-caption").textContent = mem.caption || "";
-    $("mem-date").textContent = mem.day ? formatRuDate(mem.monthIndex, mem.day) : "";
+    $("mem-date").textContent = mem.day && mem.monthIndex >= 0 ? formatRuDate(mem.monthIndex, mem.day) : "";
 
     const many = state.activeMemList.length > 1;
     $("mem-nav-row").classList.toggle("hidden", !many);
@@ -12528,7 +13183,10 @@
   }
 
   function closeMemoryModal() {
+    if ($("memory-modal").classList.contains("hidden")) return;
     memVideo.pause();
+    Sfx.syncMediaDucking();
+    playSfx("back");
     $("memory-modal").classList.add("hidden");
   }
 
@@ -12539,11 +13197,13 @@
 
   $("btn-mem-prev").addEventListener("click", () => {
     if (state.activeMemList.length < 2) return;
+    playSfx("page");
     state.activeMemIndex = (state.activeMemIndex - 1 + state.activeMemList.length) % state.activeMemList.length;
     renderActiveMemory();
   });
   $("btn-mem-next").addEventListener("click", () => {
     if (state.activeMemList.length < 2) return;
+    playSfx("page");
     state.activeMemIndex = (state.activeMemIndex + 1) % state.activeMemList.length;
     renderActiveMemory();
   });
@@ -12562,6 +13222,7 @@
   }, { passive: true });
 
   $("btn-vid-play").addEventListener("click", () => {
+    playSfx("blip");
     if (memVideo.paused) {
       memVideo.play().then(() => { $("btn-vid-play").textContent = "||"; }).catch(() => {});
     } else {
@@ -12573,17 +13234,24 @@
   memVideo.addEventListener("ended", () => { $("btn-vid-play").innerHTML = pxIconHtml("arrow_right"); });
   $("btn-vid-mute").addEventListener("click", () => {
     memVideo.muted = !memVideo.muted;
+    if (!memVideo.muted) playSfx("blip");
     $("btn-vid-mute").innerHTML = pxIconHtml(memVideo.muted ? "sound_off" : "sound_on");
   });
   $("btn-vid-fs").addEventListener("click", () => {
+    playSfx("click");
     if (memVideo.requestFullscreen) memVideo.requestFullscreen();
     else if (memVideo.webkitEnterFullscreen) memVideo.webkitEnterFullscreen();
   });
 
-  /* ==================== ЭКРАН 4: ФИНАЛ (ЖИВОЕ СЕРДЦЕ + УПРУГИЙ DRAG & SPRING-BACK) ==================== */
-  let finaleBeatTimer = null;
+  let finaleIntro = { age: 0, layout: false, readyAt: 0, cue: 0 };
+  let finalePaused = false;
+  const finaleCalm = () => finalePaused;
+  const finaleSoft = () => finaleReducedMotion.matches;
+  const finaleCovered = () => rotationPaused || document.hidden || isAnyModalOpen()
+    || window.FinaleGallery?.isOpen() || Boolean(document.querySelector(".epilogue-overlay"));
+  const finaleReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const finalePhoneLayout = window.matchMedia("(orientation: landscape) and (max-width: 950px) and (max-height: 520px)");
   let finaleHeart = null;
-  let finaleCycleStart = 0;
   let finaleOrbitPhase = 0;
   let finaleElapsed = 0;
   let finaleCardStates = [];
@@ -12621,20 +13289,28 @@
     stage.innerHTML = "";
     stage.classList.remove("is-beating", "is-cycling");
     finaleHeart = null;
-    finaleCycleStart = 0;
     finaleOrbitPhase = 0;
     finaleElapsed = 0;
     finaleCardStates = [];
-    if (finaleBeatTimer) {
-      clearTimeout(finaleBeatTimer);
-      finaleBeatTimer = null;
-    }
+    finaleIntro = { age: 0, layout: false, readyAt: 0, cue: 0 };
+    fw.rockets.length = fw.parts.length = fw.interactive.length = 0;
+    fw.autoT = 2.8;
+    fw.side = 0;
+    syncFinaleMotion();
 
     // Все 59 воспоминаний 2026 года (45 фото + 14 видео-кружочков с превью в media/thumbs/)!
     const photos = [
       ...getAllMemories().filter((m) => m && m.src),
       ...(DATA.extraPhotos || []).filter((p) => p && p.src).map((p) => ({ ...p, type: "photo", monthIndex: -1 })),
     ];
+    window.FinaleGallery?.configure(photos, {
+      thumb: getMemoryThumb,
+      original: (mem) => resolveMediaSrc(mem.src),
+      viewed: (id) => state.viewedIds.has(id),
+      date: (mem) => mem.day && mem.monthIndex >= 0 ? formatRuDate(mem.monthIndex, mem.day).split(",")[0] : "Без даты",
+      month: (mem) => DATA.months[mem.monthIndex]?.name || "Дополнительно",
+      select: (list, index) => openMemoryList(list[index].monthIndex, list, index),
+    });
     if (!photos.length) {
       stage.innerHTML = `<p style="color:#fff;text-align:center;margin-top:30vh;font-size:24px;">Добавь фото в месяцы, чтобы собрать сердце</p>`;
       return;
@@ -12647,6 +13323,10 @@
       const card = document.createElement("div");
       card.className = "heart-polaroid heart-card is-entering";
       card.dataset.idx = String(i);
+      card.dataset.memoryId = String(mem.id);
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", (mem.type === "video" ? "Видео " : "Фото ") + (i + 1));
+      card.tabIndex = 0;
       card.draggable = false;
       const baseRot = ((i * 19) % 16) - 8;
       card.style.setProperty("--rot", `${baseRot}deg`);
@@ -12673,21 +13353,23 @@
         if (performance.now() < st.suppressClickUntil || st.dragging) return;
         openMemoryList(mem.monthIndex, [mem], 0);
       });
+      card.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        e.stopPropagation();
+        card.click();
+      });
       stage.appendChild(card);
     });
 
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        layoutHeartPolaroids(false);
-        finaleBeatTimer = setTimeout(() => {
-          if (state.screen === "finale") {
-            finaleCardStates.forEach((st) => { st.card.style.transitionDelay = "0ms"; });
-            finaleCycleStart = performance.now();
-            stage.classList.add("is-cycling");
-          }
-        }, total * stepDelayMs + 780);
-      }, 50);
-    });
+    finaleIntro.readyAt = (Math.max(0, total - 1) * stepDelayMs) / 1000 + 0.94;
+  }
+
+  function finishFinaleAssembly(stage) {
+    if (!finaleIntro.layout) layoutHeartPolaroids(true);
+    finaleIntro.layout = true;
+    finaleCardStates.forEach(({ card }) => { card.style.transitionDelay = "0ms"; });
+    stage.classList.add("is-cycling");
   }
 
   function layoutHeartPolaroids(instant) {
@@ -12730,6 +13412,18 @@
     pad = polW * 0.78 + 12;
     scale = Math.min((w - 2 * pad) / Math.max(1, maxX - minX), (h - 2 * pad) / Math.max(1, maxY - minY));
     polW = Math.max(19, Math.min(52, Math.round((L * scale / n) * 0.90)));
+
+    if (finalePhoneLayout.matches) {
+      // The side controls leave the whole safe height to the original curve.
+      // Reserve enough room for the corners of a tilted print plus the 2.8% pulse.
+      const fit = (inset) => Math.min(
+        (w - inset * 2) / ((maxX - minX) * 1.028),
+        (h - inset * 2) / ((maxY - minY) * 1.028)
+      );
+      const mobileWidth = Math.max(19, Math.min(37, Math.round(h * 0.075)));
+      polW = mobileWidth;
+      scale = Math.max(0.01, fit(Math.ceil(mobileWidth * 0.63 + 6)));
+    }
 
     const midHx = (minX + maxX) * 0.5;
     const midHy = (minY + maxY) * 0.5;
@@ -12779,25 +13473,90 @@
   }
 
   /* ==================== ИНТЕРАКТИВНЫЙ САЛЮТ ФИНАЛА ==================== */
-  const fw = { rockets: [], parts: [], autoT: 0.2, pointer: null };
+  const fw = { rockets: [], parts: [], interactive: [], autoT: 2.8, side: 0, touchHue: 0 };
+  const FW_TOUCH = ["#ff88c4", "#86f4df", "#ffd882", "#c5a5ff"];
+  const FW_HEART_PIXELS = [
+    "0110110", "1111111", "1111111", "0111110", "0011100", "0001000",
+  ];
+  function finaleRipple(x, y, heart, brush = false) {
+    if (finaleCalm()) return;
+    if (!brush) Sfx.ui(heart ? "pickup" : "dialogue");
+    if (fw.interactive.length >= 32) fw.interactive.shift();
+    fw.interactive.push({
+      x, y, heart, brush, age: 0, life: brush ? 0.66 : 0.82,
+      col: FW_TOUCH[fw.touchHue++ % FW_TOUCH.length],
+      spin: fw.touchHue * 0.71,
+    });
+  }
+
+  function drawFinaleTouches(ctx, dt, soft) {
+    for (let i = fw.interactive.length - 1; i >= 0; i--) {
+      const fx = fw.interactive[i];
+      fx.age += dt;
+      const t = fx.age / fx.life;
+      if (t >= 1) { fw.interactive.splice(i, 1); continue; }
+      const lift = fx.brush ? 18 : fx.heart ? 26 : 4;
+      const y = fx.y - t * lift;
+      ctx.fillStyle = fx.col;
+      ctx.globalAlpha = (soft ? 0.66 : 0.94) * (1 - t);
+      if (fx.heart) {
+        const unit = fx.brush ? 2 : 3;
+        const x0 = Math.round(fx.x - 3.5 * unit), y0 = Math.round(y - 3 * unit);
+        FW_HEART_PIXELS.forEach((row, ry) => {
+          for (let x = 0; x < row.length; x++) {
+            if (row[x] === "1") ctx.fillRect(x0 + x * unit, y0 + ry * unit, unit, unit);
+          }
+        });
+      }
+      if (!fx.brush) {
+        const radius = 7 + (soft ? 26 : 47) * (1 - Math.pow(1 - t, 2));
+        for (let k = 0; k < (soft ? 12 : 20); k++) {
+          const ang = fx.spin + k * Math.PI / (soft ? 6 : 10);
+          const x = Math.round(fx.x + Math.cos(ang) * radius);
+          const py = Math.round(y + Math.sin(ang) * radius * 0.82);
+          ctx.fillRect(x, py, 3, 3);
+          if (!soft && k % 5 === 0) {
+            ctx.fillRect(x - 2, py + 1, 7, 1);
+            ctx.fillRect(x + 1, py - 2, 1, 7);
+          }
+        }
+      } else if (!fx.heart) {
+        const x = Math.round(fx.x), py = Math.round(y);
+        ctx.fillRect(x - 3, py, 7, 1);
+        ctx.fillRect(x, py - 3, 1, 7);
+        ctx.fillRect(x - 1, py - 1, 3, 3);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  const FW_OPENING = [
+    { time: 0.16, x: 0.255, y: 0.28, color: "#ff71a0", heart: true },
+    { time: 0.48, x: 0.745, y: 0.28, color: "#ffd95e", heart: false },
+    { time: 1.33, x: 0.74, y: 0.64, color: "#72efdd", heart: true },
+    { time: 1.83, x: 0.26, y: 0.60, color: "#c77dff", heart: false },
+  ];
   const FW_COLORS = ["#ff4d6d", "#ffd95e", "#72efdd", "#c77dff", "#ffffff", "#ff9e3d", "#7be088"];
 
-  function fwLaunch(x, targetY, col) {
+  function fwLaunch(x, targetY, col, { startY, feature = false, heart = false } = {}) {
     const h = window.innerHeight;
     fw.rockets.push({
       x,
-      y: h + 10,
+      y: startY ?? h + 10,
+      feature, heart,
       vx: (Math.random() - 0.5) * 30,
-      vy: -(360 + Math.random() * 140),
+      vy: -(startY == null ? 360 + Math.random() * 140 : 270 + h * 0.24),
       targetY: targetY != null ? targetY : h * (0.12 + Math.random() * 0.35),
       col: col || FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)],
       trail: 0,
     });
   }
 
-  function fwExplode(x, y, col, big) {
-    const n = big ? 70 : 48;
-    const shape = Math.random();
+  function fwExplode(x, y, col, big, feature, heart = false) {
+    const soft = finaleSoft();
+    const n = soft ? (feature ? 46 : 32) : feature ? 84 : big ? 70 : 48;
+    const shape = heart ? 0 : feature ? 1 : Math.random();
+    const scale = Math.max(0.7, Math.min(1.25, window.innerHeight / 400));
     for (let i = 0; i < n; i++) {
       const a = (Math.PI * 2 * i) / n + Math.random() * 0.08;
       let sp = (big ? 150 : 110) + Math.random() * 70;
@@ -12811,13 +13570,14 @@
         vx = hx * 7.5;
         vy = hy * 7.5;
       }
+      const core = !soft && i % 4 === 0;
+      const life = (feature ? 1.25 : 0.95) + Math.random() * 0.55;
+      const gain = scale * (feature ? 1.18 : 1) * (soft ? 0.73 : 1);
       fw.parts.push({
-        x, y, vx, vy,
-        life: 1.1 + Math.random() * 0.7,
-        max: 1.8,
-        col: Math.random() < 0.15 ? "#ffffff" : col,
-        size: Math.random() < 0.25 ? 4 : 3,
-        twinkle: Math.random() < 0.4,
+        x, y, vx: vx * gain, vy: vy * gain,
+        life, max: life, col,
+        core, size: feature ? (core ? 4 : 3) : (core ? 3 : 2),
+        twinkle: !soft && !feature && Math.random() < 0.25,
       });
     }
     Sfx.play("firework", big ? 0.055 : 0.038);
@@ -12842,9 +13602,15 @@
   function updateDrawFireworks(ctx, dt, w, h, elapsed) {
     fw.autoT -= dt;
     if (fw.autoT <= 0) {
-      fw.autoT = 0.45 + Math.random() * 0.75;
-      fwLaunch(w * (0.12 + Math.random() * 0.76));
-      if (Math.random() < 0.25) fwLaunch(w * (0.12 + Math.random() * 0.76));
+      fw.autoT = 0.85 + Math.random() * 0.67;
+      const beat = fw.side++;
+      const side = beat % 2;
+      const x = w * ((side ? 0.25 : 0.75) + (Math.random() - 0.5) * 0.08);
+      // Bring the opening palette back between spontaneous bursts, alternating sides.
+      const accent = beat % 3 === 0 ? FW_OPENING[(beat / 3) % FW_OPENING.length] : null;
+      fwLaunch(x, h * (0.25 + Math.random() * 0.33), accent?.color, {
+        startY: h * 0.83, feature: !!accent, heart: !!accent?.heart,
+      });
     }
     for (let i = fw.rockets.length - 1; i >= 0; i--) {
       const r = fw.rockets[i];
@@ -12859,7 +13625,7 @@
       ctx.fillStyle = "#fff3c4";
       ctx.fillRect(Math.round(r.x) - 2, Math.round(r.y) - 2, 4, 6);
       if (r.y <= r.targetY || r.vy > -40) {
-        fwExplode(r.x, r.y, r.col, Math.random() < 0.3);
+        fwExplode(r.x, r.y, r.col, r.feature || Math.random() < 0.3, r.feature, r.heart);
         fw.rockets.splice(i, 1);
       }
     }
@@ -12872,12 +13638,27 @@
       p.life -= dt;
       if (p.life <= 0) { fw.parts.splice(i, 1); continue; }
       if (p.twinkle && Math.sin(elapsed * 40 + i) > 0.6) continue;
-      ctx.globalAlpha = Math.max(0, Math.min(1, p.life / (p.max * 0.6)));
+      ctx.globalAlpha = (finaleSoft() ? 0.73 : 1) * Math.max(0, Math.min(1, p.life / (p.max * 0.6)));
+      const px = Math.round(p.x), py = Math.round(p.y);
       ctx.fillStyle = p.col;
-      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+      ctx.fillRect(px, py, p.size, p.size);
+      if (p.core && p.life > p.max * 0.45) {
+        ctx.fillStyle = "#fff2ce";
+        ctx.fillRect(px + 1, py + 1, 2, 2);
+      }
     }
     ctx.globalAlpha = 1;
-    if (fw.parts.length > 1400) fw.parts.splice(0, fw.parts.length - 1400);
+    if (fw.parts.length > 720) fw.parts.splice(0, fw.parts.length - 720);
+  }
+
+  function syncFinaleMotion() {
+    const button = $("btn-finale-motion");
+    $("screen-finale").toggleAttribute("data-quiet-motion", finaleCalm());
+    $("screen-finale").toggleAttribute("data-soft-motion", finaleSoft());
+    if (button) {
+      button.setAttribute("aria-pressed", String(finaleCalm()));
+      button.textContent = finaleCalm() ? "Продолжить" : "Пауза";
+    }
   }
 
   function bindFinaleInteractions() {
@@ -12885,10 +13666,23 @@
     if (!scr) return;
     let drag = null;
     let sparklePtr = null;
+    $("btn-replay-finale")?.addEventListener("click", () => {
+      if (state.screen !== "finale" || finaleCovered()) return;
+      playSfx("confirm");
+      finalePaused = false;
+      renderFinale();
+      startFinaleCanvas();
+    });
 
+    $("btn-finale-motion")?.addEventListener("click", () => {
+      if (state.screen !== "finale" || finaleCovered()) return;
+      finalePaused = !finalePaused;
+      playSfx(finalePaused ? "back" : "confirm");
+      syncFinaleMotion();
+    });
     scr.addEventListener("pointerdown", (e) => {
-      if (state.screen !== "finale") return;
-      if (e.target.closest("button")) return;
+      if (state.screen !== "finale" || finaleCovered()) return;
+      if (e.target.closest("button") || !e.isPrimary) return;
       const card = e.target.closest(".heart-polaroid");
       if (card) {
         e.preventDefault();
@@ -12916,13 +13710,17 @@
           grabOffX: curCx - ptrX,
           grabOffY: curCy - ptrY,
           dragDist: 0,
+          lastFxX: e.clientX,
+          lastFxY: e.clientY,
           isDrag: false,
         };
         try { scr.setPointerCapture(e.pointerId); } catch {}
         return;
       }
+      if (finaleCalm()) return;
       sparklePtr = { id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false, lx: e.clientX, ly: e.clientY };
       try { scr.setPointerCapture(e.pointerId); } catch {}
+      finaleRipple(e.clientX, e.clientY, false);
       fwSparkle(e.clientX, e.clientY, 8);
     });
 
@@ -12938,7 +13736,7 @@
           drag.card.classList.remove("is-entering", "is-springing");
           drag.card.classList.add("is-dragging");
           const stage = $("heart-stage");
-          if (stage && !stage.classList.contains("is-cycling")) {
+          if (stage && !stage.classList.contains("is-cycling") && !finaleCalm()) {
             finaleCardStates.forEach((s) => { s.card.style.transitionDelay = "0ms"; });
             stage.classList.add("is-cycling");
           }
@@ -12952,17 +13750,24 @@
           drag.st.y = ny;
           drag.card.style.left = `${nx.toFixed(1)}px`;
           drag.card.style.top = `${ny.toFixed(1)}px`;
-          if (Math.random() < 0.55) fwSparkle(e.clientX, e.clientY, 1);
+          if (Math.hypot(e.clientX - drag.lastFxX, e.clientY - drag.lastFxY) >= 13) {
+            finaleRipple(e.clientX, e.clientY, true, true);
+            drag.lastFxX = e.clientX;
+            drag.lastFxY = e.clientY;
+          }
         }
         return;
       }
       if (sparklePtr && e.pointerId === sparklePtr.id) {
         const d = Math.hypot(e.clientX - sparklePtr.lx, e.clientY - sparklePtr.ly);
         if (Math.hypot(e.clientX - sparklePtr.sx, e.clientY - sparklePtr.sy) > 10) sparklePtr.moved = true;
-        const steps = Math.min(6, Math.max(1, Math.round(d / 10)));
+        if (d < 8) return;
+        const steps = Math.min(5, Math.max(1, Math.round(d / 12)));
         for (let i = 0; i < steps; i++) {
           const u = (i + 1) / steps;
-          fwSparkle(sparklePtr.lx + (e.clientX - sparklePtr.lx) * u, sparklePtr.ly + (e.clientY - sparklePtr.ly) * u, 2);
+          const x = sparklePtr.lx + (e.clientX - sparklePtr.lx) * u;
+          const y = sparklePtr.ly + (e.clientY - sparklePtr.ly) * u;
+          finaleRipple(x, y, (fw.touchHue % 3) === 0, true);
         }
         sparklePtr.lx = e.clientX;
         sparklePtr.ly = e.clientY;
@@ -12979,7 +13784,8 @@
         if (isDrag) {
           // Был перетащен (dragDist >= 8px): модалку НЕ открываем — запускаем упругую пружину возврата ровно в движущуюся точку орбиты!
           st.suppressClickUntil = performance.now() + 360;
-          if (finaleHeart) {
+          if (finaleHeart && finaleCalm()) layoutHeartPolaroids(true);
+          else if (finaleHeart) {
             const tgt = getHeartOrbitTarget(finaleHeart, st.idx, finaleOrbitPhase, finaleElapsed, st.baseRot);
             st.spring = {
               t: 0,
@@ -12989,7 +13795,10 @@
             };
             card.classList.add("is-springing");
           }
-          fwSparkle(e.clientX, e.clientY, 6);
+          if (!finaleCalm() && e.type === "pointerup") {
+            finaleRipple(e.clientX, e.clientY, true);
+            fwSparkle(e.clientX, e.clientY, 8);
+          }
         } else if (e.type === "pointerup") {
           // Быстрый клик / тап (< 8px): открываем фото или видео-воспоминание!
           st.suppressClickUntil = performance.now() + 360;
@@ -12999,14 +13808,9 @@
       }
       if (sparklePtr && e.pointerId === sparklePtr.id) {
         try { scr.releasePointerCapture(e.pointerId); } catch {}
-        if (!sparklePtr.moved && e.type === "pointerup") {
-          fwLaunch(e.clientX, e.clientY, null);
-          const r = fw.rockets[fw.rockets.length - 1];
-          if (r) {
-            r.x = e.clientX;
-            r.y = e.clientY;
-            r.targetY = e.clientY + 1;
-          }
+        if (!sparklePtr.moved && e.type === "pointerup" && !finaleCalm()) {
+          finaleRipple(e.clientX, e.clientY, true);
+          if (!finaleSoft()) fwSparkle(e.clientX, e.clientY, 10);
         }
         sparklePtr = null;
       }
@@ -13015,24 +13819,72 @@
     scr.addEventListener("pointercancel", end);
   }
 
+  function drawFinaleGlow(ctx, w, h, elapsed, soft) {
+    // Paper-lantern lights only in the upper side pockets, clear of the heart.
+    const inset = Math.min(42, w * 0.055);
+    const run = Math.min(150, w * 0.18);
+    const ceiling = Math.max(12, Math.round(h * 0.051));
+    const sag = Math.max(10, Math.min(22, h * 0.068));
+    const strands = [
+      { x: inset, dx: run, phase: 0 },
+      { x: w - inset, dx: -run, phase: 2 },
+    ];
+    for (const strand of strands) {
+      const pxAt = u => Math.round(strand.x + strand.dx * u);
+      const pyAt = u => Math.round(ceiling + sag * Math.sin(u * Math.PI));
+      ctx.fillStyle = "#644155";
+      for (let k = 0; k < 18; k++) {
+        const u = k / 18, v = (k + 1) / 18;
+        ctx.fillRect(Math.min(pxAt(u), pxAt(v)), pyAt(u), Math.abs(pxAt(v) - pxAt(u)) + 1, 1);
+      }
+      for (let k = 0; k < 4; k++) {
+        const u = (k + 1) / 5;
+        const x = pxAt(u), y = pyAt(u) + 3;
+        const shimmer = 0.73 + 0.12 * Math.sin(elapsed * (soft ? 0.32 : 0.68) + k * 0.9 + strand.phase);
+        ctx.fillStyle = "#8c5a50";
+        ctx.fillRect(x, y - 3, 1, 4);
+        ctx.globalAlpha = shimmer * 0.20;
+        ctx.fillStyle = "#f3a05d";
+        ctx.fillRect(x - 5, y - 2, 11, 9);
+        ctx.globalAlpha = shimmer;
+        ctx.fillStyle = k % 3 === 1 ? "#ffb78d" : "#ffd891";
+        ctx.fillRect(x - 2, y, 5, 5);
+        ctx.fillStyle = "#fff1c8";
+        ctx.fillRect(x - 1, y + 1, 3, 2);
+        ctx.globalAlpha = 1;
+      }
+    }
+    // Warm fireflies drift only alongside the paper, never on top of it.
+    for (let i = 0; i < 10; i++) {
+      const edgeX = (i < 5 ? .18 : .82) * w;
+      const x = Math.round(edgeX + (((i * 23) % 51) - 25) + Math.sin(elapsed * .48 + i * 1.31) * 11);
+      const y = Math.round(h * (.62 + ((i * 17) % 22) * .01) + 8 * Math.cos(elapsed * .73 + i));
+      ctx.globalAlpha = .26 + .28 * (.5 + .5 * Math.sin(elapsed * .9 + i * 1.9));
+      ctx.fillStyle = "#ffc980";
+      ctx.fillRect(x, y, 2, 2);
+      if (i % 3 === 0) ctx.fillRect(x - 2, y + 1, 6, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function startFinaleCanvas() {
     if (state.finaleAnimId) return;
     const canvas = $("finale-canvas");
     const ctx = canvas.getContext("2d");
     let lastTs = performance.now();
-    let elapsed = 0;
-    fw.rockets.length = 0;
-    fw.parts.length = 0;
-    fw.autoT = 0.1;
-    setTimeout(() => {
-      const w = window.innerWidth;
-      [0.25, 0.5, 0.75].forEach((f, i) => setTimeout(() => fwLaunch(w * f), i * 220));
-    }, 200);
+    let wasCalm = finaleCalm();
+    let lastSize = "";
+    let stageSize = "";
 
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round((canvas.clientWidth || window.innerWidth) * dpr);
-      canvas.height = Math.round((canvas.clientHeight || window.innerHeight) * dpr);
+      const width = Math.round((canvas.clientWidth || window.innerWidth) * dpr);
+      const height = Math.round((canvas.clientHeight || window.innerHeight) * dpr);
+      const size = width + "x" + height;
+      if (lastSize === size) return;
+      lastSize = size;
+      canvas.width = width;
+      canvas.height = height;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     resize();
@@ -13042,13 +13894,49 @@
         state.finaleAnimId = null;
         return;
       }
-      const dt = Math.min((ts - lastTs) / 1000, 0.05);
+      const dt = Math.max(0, Math.min((ts - lastTs) / 1000, 0.05));
       lastTs = ts;
-      elapsed += dt;
-      finaleElapsed = elapsed;
+      if (finaleCovered()) {
+        state.finaleAnimId = requestAnimationFrame(draw);
+        return;
+      }
+      const calm = finaleCalm();
+      const stage = $("heart-stage");
+      const soft = finaleSoft();
+      $("screen-finale").toggleAttribute("data-soft-motion", soft);
+      const nextStageSize = stage.clientWidth + "x" + stage.clientHeight;
+      const layoutChanged = stageSize !== nextStageSize;
+      if (layoutChanged && stageSize && finaleIntro.layout) layoutHeartPolaroids(true);
+      stageSize = nextStageSize;
+      resize();
+      if (calm) {
+        if (!stage.classList.contains("is-cycling")) finishFinaleAssembly(stage);
+        if (!wasCalm || layoutChanged) fw.rockets.length = fw.parts.length = fw.interactive.length = 0;
+        state.confetti.length = 0;
+      } else {
+        finaleElapsed += dt * (soft ? 0.64 : 1);
+        finaleIntro.age += dt;
+        if (!finaleIntro.layout && finaleIntro.age >= 0.05) {
+          layoutHeartPolaroids(false);
+          finaleIntro.layout = true;
+        }
+        if (finaleIntro.age >= finaleIntro.readyAt && !stage.classList.contains("is-cycling")) {
+          finishFinaleAssembly(stage);
+        }
+      }
+      wasCalm = calm;
+      const elapsed = finaleElapsed;
       const w = canvas.clientWidth || window.innerWidth;
       const h = canvas.clientHeight || window.innerHeight;
+      if (!calm) {
+        const cue = FW_OPENING[finaleIntro.cue];
+        if (cue && finaleIntro.age >= cue.time) {
+          fwLaunch(w * cue.x, h * cue.y, cue.color, { startY: h * 0.65 + h * cue.y * 0.29, feature: true, heart: cue.heart });
+          finaleIntro.cue++;
+        }
+      }
       ctx.clearRect(0, 0, w, h);
+      drawFinaleGlow(ctx, w, h, elapsed, soft);
 
       // 1. Мерцающие пиксельные звёзды в ночном небе позади сердца
       stars.forEach((st, sIdx) => {
@@ -13068,7 +13956,6 @@
       });
 
       // 2. Тёплая розово-золотая дышащая аура и контурное сияние позади сердца из воспоминаний!
-      const stage = $("heart-stage");
       if (finaleHeart && stage) {
         const breath = 1 + 0.028 * Math.sin(elapsed * 2.2);
         const stTop = stage.offsetTop || finaleHeart.stageTop || 0;
@@ -13078,7 +13965,7 @@
         const auraR = Math.max(120, (finaleHeart.radiusApprox || 180) * 1.18 * breath);
         const grad = ctx.createRadialGradient(hCx, hCy, auraR * 0.08, hCx, hCy, auraR);
         grad.addColorStop(0, "rgba(255, 118, 158, 0.22)");
-        grad.addColorStop(0.48, "rgba(255, 188, 134, 0.11)");
+        grad.addColorStop(0.48, "rgba(255, 188, 134, 0.15)");
         grad.addColorStop(1, "rgba(24, 14, 28, 0)");
         ctx.fillStyle = grad;
         ctx.fillRect(Math.max(0, hCx - auraR), Math.max(0, hCy - auraR), auraR * 2, auraR * 2);
@@ -13097,11 +13984,14 @@
         }
       }
 
-      updateDrawFireworks(ctx, dt, w, h, elapsed);
+      if (!calm) {
+        updateDrawFireworks(ctx, dt, w, h, elapsed);
+        drawFinaleTouches(ctx, dt, soft);
+      }
 
       // 3. Плавное непрерывное скольжение всех 59 карточек вдоль контура сердца + дыхание + упругий spring-back!
-      if (stage && finaleHeart && stage.classList.contains("is-cycling")) {
-        finaleOrbitPhase = (finaleOrbitPhase + dt * 0.032) % 1;
+      if (!calm && stage && finaleHeart && stage.classList.contains("is-cycling")) {
+        finaleOrbitPhase = (finaleOrbitPhase + dt * (soft ? 0.020 : 0.032)) % 1;
         for (let i = 0; i < finaleCardStates.length; i++) {
           const st = finaleCardStates[i];
           if (!st || st.dragging) continue;
@@ -13152,6 +14042,7 @@
   }
 
   function burstConfetti() {
+    if (state.screen === "finale" && finaleCalm()) return;
     const colors = ["#ffd95e", "#ff4d6d", "#ffafcc", "#ffffff", "#72efdd"];
     const w = window.innerWidth;
     for (let i = 0; i < 65; i++) {
@@ -13168,8 +14059,7 @@
   }
 
   window.addEventListener("resize", () => {
-    if (!isCollapsibleDiaryMode()) setDiaryMobileOpen(false);
-    if (state.screen === "finale") layoutHeartPolaroids(true);
+    if (!isPortraitGameViewport() && !isCollapsibleDiaryMode()) setDiaryMobileOpen(false);
     if (state.screen === "calendar" && !calWalker.walking) {
       placeWalkerAtDay(state.cursorDay, state.currentMonthIdx);
     }
@@ -13261,7 +14151,7 @@
   /* ==================== НАВИГАЦИЯ И КЛАВИАТУРА ==================== */
   $("btn-start").addEventListener("click", () => {
     if (isIosInstallRequired()) return;
-    playSfx("click");
+    playSfx("confirm");
     tryRequestAppFullscreen();
     if ($("reset-confirm-box")) $("reset-confirm-box").classList.add("hidden");
     runSceneTransition(() => showScreen("map"));
@@ -13297,7 +14187,7 @@
     goToFinale();
   });
   $("btn-to-map").addEventListener("click", () => {
-    playSfx("click");
+    playSfx("back");
     // Без телепорта: возвращаемся ровно туда, где пара стояла
     runSceneTransition(() => showScreen("map"));
   });
@@ -13320,6 +14210,7 @@
     const nextIdx = pos === -1
       ? opened[0]
       : opened[(pos + dir + opened.length) % opened.length];
+    playSfx("page");
     state.currentMonthIdx = nextIdx;
     const mems = (DATA.months[nextIdx] && DATA.months[nextIdx].memories) || [];
     state.cursorDay = mems.length ? mems[0].day : 1;
@@ -13330,12 +14221,17 @@
   $("btn-next-month").addEventListener("click", () => stepOpenedMonth(1));
 
   $("btn-open-letter").addEventListener("click", () => {
+    playSfx("page");
     $("letter-modal").classList.remove("hidden");
     $("letter-modal").querySelector(".letter-card").scrollTop = 0;
     burstConfetti();
   });
-  $("btn-letter-close").addEventListener("click", () => $("letter-modal").classList.add("hidden"));
-  $("btn-letter-back").addEventListener("click", () => $("letter-modal").classList.add("hidden"));
+  const closeLetterWithCue = () => {
+    if (!$("letter-modal").classList.contains("hidden")) playSfx("back");
+    $("letter-modal").classList.add("hidden");
+  };
+  $("btn-letter-close").addEventListener("click", closeLetterWithCue);
+  $("btn-letter-back").addEventListener("click", closeLetterWithCue);
 
   // ЭПИЛОГ • 2035: чёрная матовая Ауди на мосту в стиле GTA 6 (Вейс-Сити / Леонида)
   function ensureEpilogueLoaded(cb) {
@@ -13364,6 +14260,7 @@
   }
 
   function openEpilogue() {
+    playSfx("page");
     ensureEpilogueLoaded(() => {
       if (!window.Epilogue) return;
       $("letter-modal").classList.add("hidden");
@@ -13387,6 +14284,78 @@
     showScreen("title");
   });
 
+  // Observe only actual dialog roots, not the HUD and its per-frame class updates.
+  const uiDialogs = Array.from(document.querySelectorAll('#app [role="dialog"][aria-modal="true"], #diary-panel-body'));
+  const focusReturns = new WeakMap();
+  const uiInert = new Set();
+  let activeUiDialog = null;
+  function isolateUiDialog(dialog) {
+    const scopes = new Set();
+    for (let node = dialog; node && node !== $("app"); node = node.parentElement) {
+      if (!node.parentElement) break;
+      for (const sibling of node.parentElement.children) {
+        if (sibling !== node) scopes.add(sibling);
+      }
+    }
+    for (const el of uiInert) {
+      if (!scopes.has(el)) {
+        el.inert = false;
+        uiInert.delete(el);
+      }
+    }
+    for (const el of scopes) {
+      if (!el.inert) {
+        el.inert = true;
+        uiInert.add(el);
+      }
+    }
+  }
+  const isUiVisible = (el) => Boolean(el && el.getClientRects().length && getComputedStyle(el).visibility === "visible");
+  const tabbables = (dialog) => Array.from(dialog.querySelectorAll('button, a[href], input, select, textarea, [tabindex]'))
+    .filter((el) => !el.disabled && el.tabIndex >= 0 && isUiVisible(el));
+  function focusDialogEntry(dialog) {
+    const first = dialog.querySelector('#btn-diary-close, [aria-label^="Закрыть"]') || tabbables(dialog)[0];
+    if (first && isUiVisible(first)) first.focus({ preventScroll: true });
+  }
+  function syncUiDialogFocus() {
+    const next = uiDialogs.slice().reverse().find((el) => el.getAttribute("aria-modal") === "true" && isUiVisible(el)) || null;
+    if (next === activeUiDialog) return;
+    const prev = activeUiDialog;
+    const priorFocus = prev && focusReturns.get(prev);
+    const currentFocus = document.activeElement;
+    activeUiDialog = next;
+    isolateUiDialog(next);
+    if (next) {
+      if (priorFocus && next.contains(priorFocus) && isUiVisible(priorFocus)) {
+        priorFocus.focus({ preventScroll: true });
+      } else if (!next.contains(currentFocus)) {
+        let opener = next.id === "diary-panel-body" ? $("btn-diary-toggle") : currentFocus;
+        // A replacement sibling dialog (Settings → Wardrobe) inherits the original opener.
+        if (prev && !isUiVisible(prev) && (!opener || opener === document.body || prev.contains(opener))) opener = priorFocus;
+        if (opener && opener !== document.body) focusReturns.set(next, opener);
+        else focusReturns.delete(next);
+        focusDialogEntry(next);
+      }
+    } else if (!isSoundSettingsPanelOpen()) {
+      if (isUiVisible(priorFocus)) priorFocus.focus({ preventScroll: true });
+      else if (prev?.id === "diary-panel-body" && isUiVisible($("tab-btn-quests"))) $("tab-btn-quests").focus({ preventScroll: true });
+    }
+  }
+  const uiDialogObserver = new MutationObserver(syncUiDialogFocus);
+  uiDialogs.forEach((dialog) => uiDialogObserver.observe(dialog, { attributes: true, attributeFilter: ["class", "aria-modal"] }));
+  document.addEventListener("focusin", (event) => {
+    if (activeUiDialog && isUiVisible(activeUiDialog) && !activeUiDialog.contains(event.target)) focusDialogEntry(activeUiDialog);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || !activeUiDialog || !isUiVisible(activeUiDialog)) return;
+    const items = tabbables(activeUiDialog);
+    const index = items.indexOf(document.activeElement);
+    if (!items.length || index === -1 || (event.shiftKey ? index === 0 : index === items.length - 1)) {
+      event.preventDefault();
+      (event.shiftKey ? items[items.length - 1] : items[0])?.focus();
+    }
+  });
+
   function isAnyModalOpen() {
     const isOpen = (id) => {
       const el = $(id);
@@ -13401,7 +14370,15 @@
   }
 
   window.addEventListener("keydown", (e) => {
-    if (isIosInstallRequired()) return;
+    if (isIosInstallRequired() || rotationPaused) return;
+    if (isSoundSettingsPanelOpen()) {
+      if (e.key === "Escape") { e.preventDefault(); playSfx("back"); closeSoundSettingsPanel(); }
+      return; // Give native range controls their arrow keys; no map hotkeys here.
+    }
+    if (isDiaryReading()) {
+      if (e.key === "Escape") { e.preventDefault(); playSfx("back"); setDiaryMobileOpen(false); }
+      return;
+    }
     if (state.overlayActive && typeof state.overlaySkipFn === "function") {
       if (e.key === "Escape" || e.key === " " || e.key === "Enter" || e.key === "e" || e.key === "E" || e.key === "у" || e.key === "У") {
         e.preventDefault();
@@ -13418,11 +14395,11 @@
       return;
     }
     if (e.key === "Escape") {
-      if (isSoundSettingsPanelOpen()) { e.preventDefault(); closeSoundSettingsPanel(); }
-      else if ($("wardrobe-modal") && !$("wardrobe-modal").classList.contains("hidden")) closeWardrobeModal();
+      if ($("wardrobe-modal") && !$("wardrobe-modal").classList.contains("hidden")) closeWardrobeModal();
       else if ($("game-settings-modal") && !$("game-settings-modal").classList.contains("hidden")) closeGameSettingsModal();
       else if (!$("memory-modal").classList.contains("hidden")) closeMemoryModal();
-      else if (!$("letter-modal").classList.contains("hidden")) $("letter-modal").classList.add("hidden");
+      else if (window.FinaleGallery?.isOpen()) window.FinaleGallery.close(true);
+      else if (!$("letter-modal").classList.contains("hidden")) closeLetterWithCue();
       else if (!$("editor-modal").classList.contains("hidden")) $("editor-modal").classList.add("hidden");
       else if (!$("places-modal").classList.contains("hidden")) $("places-modal").classList.add("hidden");
       else if (state.screen === "map" && state.dialogueSeq) { e.preventDefault(); playSfx("click"); finishDialogueSeq(); }
@@ -13433,10 +14410,11 @@
 
     if (state.screen === "map" && !isAnyModalOpen()) {
       const k = e.key.toLowerCase();
+      if (!state.dialogueSeq && (e.key === "Enter" || e.key === " ") && e.target?.closest?.("button, a, input, select, textarea, [contenteditable]")) return;
       if (state.dialogueSeq) {
         if (e.key === "Enter" || e.key === " " || k === "e" || k === "у") {
           e.preventDefault();
-          if (!e.repeat) advanceDialogueSeq();
+          if (!e.repeat) advanceDialogueSeq(true);
         } else if (e.key.startsWith("Arrow") || ["w", "a", "s", "d", "ц", "ф", "ы", "в"].includes(k)) {
           e.preventDefault();
         }
@@ -13476,12 +14454,14 @@
       return;
     }
 
-    if (state.screen === "calendar") {
-      if (!$("memory-modal").classList.contains("hidden")) {
-        if (e.key === "ArrowLeft") $("btn-mem-prev").click();
-        if (e.key === "ArrowRight") $("btn-mem-next").click();
-        return;
+    if ((state.screen === "calendar" || state.screen === "finale") && !$("memory-modal").classList.contains("hidden")) {
+      if (!document.fullscreenElement && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        $(e.key === "ArrowLeft" ? "btn-mem-prev" : "btn-mem-next").click();
       }
+      return;
+    }
+    if (state.screen === "calendar") {
       if (isAnyModalOpen()) return;
       const daysInMonth = new Date(DATA.meta.year || 2026, state.currentMonthIdx + 1, 0).getDate();
       let delta = 0;
@@ -13499,6 +14479,7 @@
         const nextDay = Math.max(1, Math.min(daysInMonth, baseDay + delta));
         walkCalToDay(nextDay, false);
       } else if (e.key === "Enter" || e.key === " ") {
+        if (e.target?.closest?.("button,input,select,textarea,a,[role=button],[role=slider]")) return;
         const m = DATA.months[state.currentMonthIdx];
         const list = (m.memories || []).filter((x) => x.day === state.cursorDay);
         if (list.length) { e.preventDefault(); openMemoryList(state.currentMonthIdx, list, 0); }
@@ -13824,11 +14805,14 @@
     const cat = S.WARDROBE_CATALOG[wdUi.hero];
     const list = (cat && cat[wdUi.slot]) || [];
     const cur = S.getWardrobe()[wdUi.hero][wdUi.slot];
+    const focusedItem = grid.contains(document.activeElement) ? document.activeElement.dataset.wardrobeItem : null;
     grid.innerHTML = "";
     list.forEach((item) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "wd-item-card" + (item.id === cur ? " is-selected" : "");
+      btn.dataset.wardrobeItem = item.id;
+      btn.setAttribute("aria-pressed", item.id === cur ? "true" : "false");
       const sw = document.createElement("span");
       sw.className = "wd-swatch";
       sw.style.backgroundColor = WD_SWATCHES[item.id] || "#d6be96";
@@ -13839,15 +14823,10 @@
       btn.addEventListener("click", () => {
         playSfx("click");
         S.setWardrobe(wdUi.hero, { [wdUi.slot]: item.id });
-        const bp = $("btn-dasha-pants");
-        if (bp && S.getDashaAutumnPants) {
-          const isJeans = S.getDashaAutumnPants() === "jeans";
-          bp.textContent = isJeans ? "Джинсы" : "Сапоги";
-          bp.classList.toggle("is-hd-active", isJeans);
-        }
         renderWardrobeItems();
       });
       grid.appendChild(btn);
+      if (focusedItem === item.id) btn.focus({ preventScroll: true });
     });
 
     if ($("btn-wardrobe-dasha")) {
@@ -13955,17 +14934,6 @@
     setTgl("btn-gset-names", gameSettings.showNames);
     setTgl("btn-gset-hints", gameSettings.showHints);
     setTgl("btn-gset-zoom", gameSettings.camZoom);
-    const s = Sfx.getSettings();
-    setTgl("btn-gset-sound", ambientMusic.on);
-    const setSl = (rngId, valId, v) => {
-      const pct = Math.round(Math.max(0, Math.min(1, v)) * 100);
-      if ($(rngId)) $(rngId).value = String(pct);
-      if ($(valId)) $(valId).textContent = `${pct}%`;
-    };
-    setSl("rng-gset-steps", "val-gset-steps", s.steps);
-    setSl("rng-gset-trees", "val-gset-trees", s.trees);
-    setSl("rng-gset-nature", "val-gset-nature", s.nature);
-    setSl("rng-gset-typing", "val-gset-typing", s.typingVol);
     if ($("btn-gset-reset-prog")) {
       $("btn-gset-reset-prog").textContent = "Сброс игры";
       $("btn-gset-reset-prog").dataset.armed = "";
@@ -14054,29 +15022,15 @@
   if ($("btn-gset-names")) $("btn-gset-names").addEventListener("click", () => { playSfx("click"); gameSettings.showNames = !gameSettings.showNames; saveAndApplyGameSettings(); syncGameSettingsUI(); });
   if ($("btn-gset-hints")) $("btn-gset-hints").addEventListener("click", () => { playSfx("click"); gameSettings.showHints = !gameSettings.showHints; saveAndApplyGameSettings(); syncGameSettingsUI(); });
   if ($("btn-gset-zoom")) $("btn-gset-zoom").addEventListener("click", () => { playSfx("click"); gameSettings.camZoom = !gameSettings.camZoom; saveAndApplyGameSettings(); syncGameSettingsUI(); });
-  if ($("btn-gset-sound")) {
-    $("btn-gset-sound").addEventListener("click", () => {
-      ensureAudioUnlocked();
-      toggleAmbientMusic();
-      syncSoundSettingsPanelUI();
-      syncGameSettingsUI();
+  if ($("btn-gset-open-sound")) {
+    $("btn-gset-open-sound").addEventListener("click", () => {
+      playSfx("click");
+      closeGameSettingsModal();
+      const entryId = state.screen === "title" ? "btn-title-settings"
+        : (state.interior ? "btn-map-settings" : "btn-trail-settings");
+      toggleSoundSettingsPanel($(entryId));
     });
   }
-  [
-    ["rng-gset-steps", "val-gset-steps", "steps"],
-    ["rng-gset-trees", "val-gset-trees", "trees"],
-    ["rng-gset-nature", "val-gset-nature", "nature"],
-    ["rng-gset-typing", "val-gset-typing", "typingVol"],
-  ].forEach(([rngId, valId, sKey]) => {
-    const rng = $(rngId);
-    if (!rng) return;
-    rng.addEventListener("input", () => {
-      const pct = Math.max(0, Math.min(100, Number(rng.value) || 0));
-      if ($(valId)) $(valId).textContent = `${pct}%`;
-      Sfx.setSettings({ [sKey]: pct / 100 });
-      syncSoundSettingsPanelUI();
-    });
-  });
   if ($("btn-gset-open-wardrobe")) {
     $("btn-gset-open-wardrobe").addEventListener("click", () => {
       playSfx("click");
@@ -14135,6 +15089,7 @@
   bindTrailHud();
   applyMetaUI();
   const iosGateActive = initIosInstallGate();
+  syncRotationPause();
 
   // Отладочные диплинки (?story=reset|all&touch=1&screen=map|calendar|finale&month=N&s=S&mem=ID&interior=gym|school|dasha_house|kb_shop&ix=X&iy=Y)
   (function applyDeepLink() {
@@ -14263,6 +15218,7 @@
       driving: state.trailCar.driving,
       dir8: state.trailCar.dir8,
       carAngle: state.trailCar.angle || 0,
+      carTransfer: state.actionCutscene && state.actionCutscene.transfer ? getTrailCarTransferFrame(state.actionCutscene) : null,
       carSpeed: Math.hypot(state.trailCar.vx || 0, state.trailCar.vy || 0),
       drifting: Boolean(state.trailCar.drifting),
       driftAmount: state.trailCar.driftAmount || 0,

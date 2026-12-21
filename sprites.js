@@ -835,7 +835,7 @@
     if (diagSheetImgs32.has(key)) return diagSheetImgs32.get(key);
     const img = new Image();
     img.decoding = "async";
-    img.src = `media/sprites/characters/${key}_diag_32.png?v=96`;
+    img.src = `media/sprites/characters/${key}_diag_32.png?v=97`;
     diagSheetImgs32.set(key, img);
     return img;
   }

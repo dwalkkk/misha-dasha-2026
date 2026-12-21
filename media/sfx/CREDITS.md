@@ -92,3 +92,15 @@ In **v88**, all 47 active audio files in `media/sfx/` comprise the 3 preserved c
 | `fonts/ark-pixel-12px.woff2` | Ark Pixel Font (12px proportional/monospaced pixel font) | TakWolf | https://github.com/TakWolf/ark-pixel-font | SIL Open Font License 1.1 |
 | `fonts/minecraft-pixel.woff2`, `fonts/minecraft-pixel-bold.woff2` | MinecraftPixel (derived from Pixeloid Sans) | GGBotNet | https://ggbot.net/fonts/ | SIL Open Font License 1.1 (`fonts/LICENSE-FONT.txt`) |
 | `fonts/monocraft.woff2`, `fonts/monocraft-bold.woff2` | Monocraft v4.2.1 | Idrees Hassan | https://github.com/IdreesInc/Monocraft | SIL Open Font License 1.1 (`fonts/Monocraft-OFL.txt`) |
+
+
+## Previous Dot polish: UI cues (superseded)
+
+The first Dot polish version used original Web Audio triangle envelopes synthesized in app.js for click, confirm and back. No external recordings, Stardew Valley assets, or new downloads are used for these cues. They use the existing effects bus and mute setting.
+
+## Transport-audio pass: tactility and phase-synchronised foley
+
+- `polish-original/ui-*.mp3`: fifteen original, procedural UI clips created for this project. The seeded Python renderer in `polish-original/render_original_ui.py` synthesizes wood, felt, and paper transients; it uses no source recordings. Browse, back, confirm, dialogue turn, pickup, achievement, and page remain distinct.
+- `polish-original/{car,bus}-*.mp3`: sixteen original procedural vehicle clips; see [vehicle foley](polish-original/VEHICLE-FOLEY.md) for phase, design and measurement details.
+- [Imported CC0 sources](imported/SOURCES.md): the short `paper-turn-1.mp3`, `building-door-open.mp3`, `building-door-close.mp3`, `ui-wood-tap.mp3`, and `ui-pickup-soft.mp3` are active. The longer two paper cuts are alternate masters, not triggered in the quick page-turn pool.
+- The reference was the organization of cue types in Stardew Valley, not its audio data. No proprietary samples or extracted game sounds were used. Personal voice, photo-associated audio and music are unchanged.

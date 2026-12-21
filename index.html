@@ -16,7 +16,10 @@
   <link rel="manifest" href="manifest.json?v=98" />
   <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=98" />
+  <link rel="stylesheet" href="styles.css?v=99" />
+  <link rel="stylesheet" href="map-ui.css?v=99" />
+  <link rel="stylesheet" href="story-polish.css?v=99" />
+  <link rel="stylesheet" href="finale-controls.css?v=99" />
 </head>
 <body class="app-loading">
   <!-- Обязательный экран установки PWA на экран «Домой» (только для iOS вне standalone) -->
@@ -133,6 +136,7 @@
               <img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" />
             </button>
           </div>
+          <p id="diary-pause-note" class="diary-pause-note">Движение на паузе. Сверни дневник, чтобы идти дальше.</p>
           <button id="diary-guide-note" class="diary-guide-note" type="button" title="Отметить текущий шаг дневника на карте">Найди дневник на тропинке</button>
           <div class="trail-panel-tabs" role="tablist">
             <button id="tab-btn-quests" class="trail-tab-btn is-active" type="button" role="tab" aria-selected="true">Путь</button>
@@ -144,7 +148,6 @@
       </aside>
 
       <div id="trail-top-right" class="trail-top-right">
-        <button id="btn-dasha-pants" class="trail-sq-btn trail-pill-btn is-hd-active" type="button" title="Осень и весна у Даши: джинсы с черепами или сапоги">Джинсы</button>
         <button id="btn-trail-wardrobe" class="trail-sq-btn" type="button" title="Гардероб" aria-label="Гардероб"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" /></button>
         <button id="btn-trail-settings" class="trail-sq-btn" type="button" title="Настройки" aria-label="Настройки"><img class="px-ui-icon" src="media/sprites/ui/settings.png?v=98" alt="" draggable="false" /></button>
         <button id="btn-trail-music" class="trail-sq-btn is-music-on" type="button" title="Звук" aria-label="Звук"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /></button>
@@ -256,7 +259,7 @@
           <button id="btn-boss-dash" class="boss-dash-btn hidden" type="button" aria-label="Рывок">
             <span class="boss-dash-label">Рывок</span>
           </button>
-          <button id="btn-map-action" class="action-btn" type="button" aria-label="Действие">
+          <button id="btn-map-action" class="action-btn" type="button" aria-labelledby="action-label">
             <span class="action-icon" id="action-icon"><img class="px-ui-icon" src="media/sprites/ui/heart.png" alt="" draggable="false" /></span>
             <span class="action-label" id="action-label">Идти</span>
           </button>
@@ -325,6 +328,7 @@
             <div class="cal-footer-left">
               <span class="cal-progress" id="cal-progress">просмотрено 0 из 0</span>
               <span class="cal-hint-desktop">стрелки или клик по дню - открыть</span>
+              <span class="cal-scroll-hint">Ещё недели ниже ↓</span>
             </div>
             <button id="btn-to-map" class="pixel-btn pixel-btn-gold pixel-btn-sm" type="button">
               На карту <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" />
@@ -341,12 +345,14 @@
       <div class="finale-header">
         <button id="btn-finale-map" class="pixel-btn pixel-btn-sm pixel-btn-dark" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /> Карта</button>
         <h2 class="finale-badge">Наш 2026 в одном сердце</h2>
-        <div class="finale-spacer"></div>
+        <button id="btn-finale-motion" class="pixel-btn pixel-btn-sm pixel-btn-dark" type="button" aria-label="Пауза анимации сердца" aria-pressed="false">Пауза</button>
       </div>
 
-      <div class="heart-stage" id="heart-stage"></div>
+      <div class="heart-stage" id="heart-stage" aria-label="Сердце из воспоминаний"></div>
 
       <div class="finale-footer">
+        <button id="btn-replay-finale" class="pixel-btn pixel-btn-dark" type="button" aria-label="Повторить анимацию сердца и салют">Салют ещё раз</button>
+        <button id="btn-open-finale-gallery" class="pixel-btn pixel-btn-dark" type="button">Галерея <span id="finale-gallery-total"></span></button>
         <button id="btn-open-letter" class="pixel-btn pixel-btn-gold" type="button">
           Письмо <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" />
         </button>
@@ -355,6 +361,22 @@
         </button>
       </div>
     </section>
+
+    <div id="finale-gallery-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="finale-gallery-title">
+      <section class="finale-gallery">
+        <header class="finale-gallery-head">
+          <div class="finale-gallery-heading">
+            <h2 id="finale-gallery-title">Галерея 2026</h2>
+            <span id="finale-gallery-count" role="status"></span>
+          </div>
+          <div class="finale-gallery-controls">
+            <select id="finale-gallery-filter" aria-label="Месяц воспоминаний"><option value="all">Весь год</option></select>
+            <button id="btn-close-finale-gallery" class="pixel-btn pixel-btn-dark" type="button" aria-label="К сердцу"><img class="px-ui-icon" src="media/sprites/ui/close.png" alt="" draggable="false" /></button>
+          </div>
+        </header>
+        <div class="finale-gallery-scroll"><div id="finale-gallery-grid"></div></div>
+      </section>
+    </div>
 
     <!-- Модалка воспоминания -->
     <div id="memory-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Воспоминание">
@@ -373,9 +395,9 @@
             </div>
           </div>
           <div class="mem-nav-row" id="mem-nav-row">
-            <button id="btn-mem-prev" class="pixel-btn pixel-btn-sm pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /></button>
+            <button id="btn-mem-prev" class="pixel-btn pixel-btn-sm pixel-btn-light" type="button" aria-label="Предыдущее воспоминание"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /></button>
             <span id="mem-counter" class="mem-counter">1 / 1</span>
-            <button id="btn-mem-next" class="pixel-btn pixel-btn-sm pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /></button>
+            <button id="btn-mem-next" class="pixel-btn pixel-btn-sm pixel-btn-light" type="button" aria-label="Следующее воспоминание"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /></button>
           </div>
         </div>
 
@@ -612,35 +634,13 @@
           </div>
 
           <div class="gset-col">
-            <h3 class="gset-section-title">Звук и действия</h3>
-
-            <div class="gset-row">
-              <span class="gset-label">Общий звук</span>
-              <button id="btn-gset-sound" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
-            </div>
-
-            <div class="gset-slider-row">
-              <div class="ssp-row-head"><label class="ssp-label" for="rng-gset-steps">Шаги</label><span id="val-gset-steps" class="ssp-val">85%</span></div>
-              <input id="rng-gset-steps" class="ssp-slider" type="range" min="0" max="100" step="1" value="85" />
-            </div>
-
-            <div class="gset-slider-row">
-              <div class="ssp-row-head"><label class="ssp-label" for="rng-gset-trees">Шум деревьев</label><span id="val-gset-trees" class="ssp-val">70%</span></div>
-              <input id="rng-gset-trees" class="ssp-slider" type="range" min="0" max="100" step="1" value="70" />
-            </div>
-
-            <div class="gset-slider-row">
-              <div class="ssp-row-head"><label class="ssp-label" for="rng-gset-nature">Звуки природы</label><span id="val-gset-nature" class="ssp-val">75%</span></div>
-              <input id="rng-gset-nature" class="ssp-slider" type="range" min="0" max="100" step="1" value="75" />
-            </div>
-
-            <div class="gset-slider-row">
-              <div class="ssp-row-head"><label class="ssp-label" for="rng-gset-typing">Печать текста</label><span id="val-gset-typing" class="ssp-val">75%</span></div>
-              <input id="rng-gset-typing" class="ssp-slider" type="range" min="0" max="100" step="1" value="75" />
-            </div>
-
-            <div class="gset-actions">
+            <h3 class="gset-section-title">Звук и гардероб</h3>
+            <p class="gset-shortcut-note">Громкость и внешний вид можно менять и с карты.</p>
+            <div class="gset-link-list">
+              <button id="btn-gset-open-sound" class="pixel-btn pixel-btn-xs pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /> Настройки звука</button>
               <button id="btn-gset-open-wardrobe" class="pixel-btn pixel-btn-xs pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" /> Гардероб</button>
+            </div>
+            <div class="gset-actions">
               <button id="btn-gset-reset-prog" class="pixel-btn pixel-btn-xs pixel-btn-dark" type="button">Сброс игры</button>
             </div>
           </div>
@@ -753,14 +753,16 @@
       }, 10000);
     })();
   </script>
-  <script src="pixelkit.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="sprites.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="interiors.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="minigames.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="trail.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="data.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="media/sfx/sfx-data.js?v=98" async></script>
-  <script src="epilogue.js?v=98" async></script>
-  <script src="app.js?v=98" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="pixelkit.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="sprites.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="interiors.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="minigames.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="trail.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="data.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="media/sfx/sfx-data.js?v=99"></script>
+  <script src="media/sfx/sfx-cozy.js?v=99"></script>
+  <script src="epilogue.js?v=99" async></script>
+  <script src="story-polish.js?v=99"></script>
+  <script src="app.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
 </body>
 </html>

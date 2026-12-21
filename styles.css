@@ -4609,3 +4609,27 @@ body.joy-lg .mc-joy-knob {
     padding: 6px 8px;
   }
 }
+
+/* Keep the pixel title and dialogue readable on the short touch viewport. */
+@media (any-pointer: coarse) and (orientation: landscape) {
+  #btn-start { min-height: 48px; }
+  .title-sub-actions > .pixel-btn,
+  .reset-confirm-btns > .pixel-btn,
+  #app.is-diary-reading #diary-guide-note,
+  #app.is-diary-reading #btn-diary-close,
+  #rpg-dialogue,
+  #btn-cine-skip { min-height: 44px; }
+  #app.is-diary-reading #btn-diary-close { min-width: 44px; }
+  #rpg-dialogue .rpg-text { font-size: 13px; line-height: 1.32; }
+  #rpg-dialogue .rpg-speaker,
+  #rpg-dialogue .rpg-next-hint { font-size: 10px; }
+  body.cinematic-open .cine-bar-bot {
+    height: calc(54px + env(safe-area-inset-bottom));
+    padding: 0 calc(110px + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(14px + env(safe-area-inset-left));
+  }
+  #btn-cine-skip {
+    bottom: calc(4px + env(safe-area-inset-bottom));
+    top: auto;
+    transform: none;
+  }
+}

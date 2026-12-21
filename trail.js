@@ -19,7 +19,6 @@
   const CH = 280;
   const HALF_X = W / 2; // 1920
   const HALF_Y = H / 2; // 1280
-  const TRANSITION_BAND = 240;
 
   const BLVD_X0 = 2160;
   const BLVD_X1 = 3560;
@@ -73,35 +72,49 @@
   }
 
   /* -------------------- 4 открытых сезонных района с органичными границами -------------------- */
+  const SEASON_NAMES = ["winter", "spring", "autumn", "summer"];
+  function seasonAxes(x, y) {
+    const waveX = Math.sin(y / 370) * 82 + (smoothNoise(x / 130, y / 130) - 0.5) * 180 + (smoothNoise(x / 48, y / 48) - 0.5) * 42;
+    const waveY = Math.sin(x / 440) * 74 + (smoothNoise(x / 130 + 37, y / 130 + 19) - 0.5) * 180 + (smoothNoise(x / 48 + 11, y / 48 + 7) - 0.5) * 42;
+    // Улица у дома Даши остаётся зимней до подхода к большой дороге, а
+    // перенос границы плавно затухает в соседних кварталах, не меняя маршрутов.
+    const porchReach = clamp(1 - Math.abs(x - 580) / 420, 0, 1);
+    const porchSnow = 132 * porchReach * porchReach * (3 - 2 * porchReach);
+    return {
+      east: x + clamp(waveX, -155, 155) - HALF_X,
+      south: y + clamp(waveY, -145, 145) - HALF_Y - porchSnow,
+    };
+  }
+
+  function seasonId(east, south) {
+    return (east >= 0 ? 1 : 0) | (south >= 0 ? 2 : 0);
+  }
+
   function seasonAt(wx, wy) {
     const x = typeof wx === "number" ? wx : START_POS.x;
     const y = typeof wy === "number" ? wy : START_POS.y;
-    const waveX = Math.sin(y / 370) * 82 + (smoothNoise(x / 130, y / 130) - 0.5) * 180 + (smoothNoise(x / 48, y / 48) - 0.5) * 42;
-    const waveY = Math.sin(x / 440) * 74 + (smoothNoise(x / 130 + 37, y / 130 + 19) - 0.5) * 180 + (smoothNoise(x / 48 + 11, y / 48 + 7) - 0.5) * 42;
-    const nx = clamp(waveX, -155, 155);
-    const ny = clamp(waveY, -145, 145);
-    const east = (x + nx) >= HALF_X;
-    const south = (y + ny) >= HALF_Y;
-    if (!east && !south) return "winter";
-    if (east && !south) return "spring";
-    if (east && south) return "summer";
-    return "autumn";
+    const a = seasonAxes(x, y);
+    return SEASON_NAMES[seasonId(a.east, a.south)];
   }
 
-  function seasonAtRaw(wx, wy) {
-    const east = wx >= HALF_X;
-    const south = wy >= HALF_Y;
-    if (!east && !south) return "winter";
-    if (east && !south) return "spring";
-    if (east && south) return "summer";
-    return "autumn";
+  // Полоска перехода рисуется из маленьких устойчивых по миру островков.
+  // Один алгоритм у земли и дороги: на границе чанка фаза не сбрасывается.
+  function terrainSeasonId(x, y) {
+    const a = seasonAxes(x, y);
+    if (Math.abs(a.east) >= 26 && Math.abs(a.south) >= 26) return seasonId(a.east, a.south);
+    const cx = Math.floor(x / 4);
+    const cy = Math.floor(y / 4);
+    const speck = (hash2(cx + 68, cy - 35) - 0.5) * 12;
+    const east = a.east + (smoothNoise(x / 24 + 70, y / 24 - 95) - 0.5) * 34 + speck;
+    const south = a.south + (smoothNoise(x / 25 - 91, y / 25 + 32) - 0.5) * 34 - speck;
+    return seasonId(east, south);
   }
 
   function districtAt(wx, wy) {
     if (Math.hypot(wx - HALF_X, wy - HALF_Y) < 210) {
       return { id: "center", name: "Центральная площадь 2026", season: seasonAt(wx, wy) };
     }
-    const s = seasonAtRaw(wx, wy);
+    const s = seasonAt(wx, wy);
     if (s === "winter") return { id: "winter", name: "Зимнее Медведево", season: "winter" };
     if (s === "spring") return { id: "spring", name: "Весенний луг и ручей", season: "spring" };
     if (s === "summer") return { id: "summer", name: "Бульвар «Ясная поляна»", season: "summer" };
@@ -257,32 +270,40 @@
 
   // Возвращает тип дорожного покрытия в мировых координатах:
   // "bridge" | "plaza" | "blvd" | "blvd_curb" | "avenue" | "side" | null
-  function roadTypeAt(wx, wy) {
+  function roadTypeAt(wx, wy, skipCurbs = false) {
     // 0. Деревянные мостики через весенний ручей (проезжие для Audi RS и пешеходов!)
     if (bridgeAt(wx, wy)) return "bridge";
 
     // 1. Центральная площадь 2026 (1920, 1280)
     const dPlaza = Math.hypot(wx - HALF_X, wy - HALF_Y);
-    if (dPlaza <= 158) {
-      return dPlaza > 144 ? "blvd_curb" : "plaza";
-    }
+    if (dPlaza <= 144) return "plaza";
+    if (dPlaza <= 158 && !skipCurbs) return "blvd_curb";
 
     // 1б. Каменный круглый сквер вокруг сухого фонтана (2830, 2075)
     const dFount = Math.hypot(wx - 2830, wy - 2075);
-    if (dFount <= 88) {
-      return dFount > 78 ? "blvd_curb" : "plaza";
-    }
+    if (dFount <= 78) return "plaza";
+    if (dFount <= 88 && !skipCurbs) return "blvd_curb";
 
     // 2. Изогнутый Бульвар 75-летия Победы (лето SE) с плавным переходом с Южного проспекта и скруглённой террасой у Астрона
+    let blvdDist = Infinity;
     if (wx >= BLVD_X0 - 44 && wx <= BLVD_X1 + 66) {
       const cx = clamp(wx, BLVD_X0 - 40, BLVD_X1);
       const by = blvdY(cx);
       const tIn = clamp((cx - (BLVD_X0 - 40)) / 56, 0, 1);
       const halfW = 36 + tIn * 18;
-      const d = Math.hypot(wx - cx, wy - by);
-      if (d <= halfW) return "blvd";
-      if (d <= halfW + 10) return "blvd_curb";
+      blvdDist = Math.hypot(wx - cx, wy - by) - halfW;
     }
+    // A compact paved pull-out joins the boulevard; one shared distance
+    // produces the whole verge instead of drawing a second curb across the turn.
+    if (wx >= 3416 && wx <= 3770 && wy >= 1729 && wy <= 1873) {
+      const sx = Math.abs(wx - 3602) - 117;
+      const sy = Math.abs(wy - 1784) - 25;
+      const padDist = Math.hypot(Math.max(0, sx), Math.max(0, sy)) + Math.min(Math.max(sx, sy), 0) - 12;
+      const accessDist = distToSegment(wx, wy, 3494, 1795, 3470, 1844) - 23;
+      blvdDist = Math.min(blvdDist, padDist, accessDist);
+    }
+    if (blvdDist <= 0) return "blvd";
+    if (blvdDist <= 10 && !skipCurbs) return "blvd_curb";
 
     // 3. Главные органично изогнутые улицы со скруглёнными перекрёстками (smooth-min!) и закруглёнными окончаниями
     const wob = (smoothNoise(wx / 58, wy / 58) - 0.5) * 6;
@@ -362,10 +383,59 @@
   /* -------------------- Ленивая выпечка 2D чанков 640×640 -------------------- */
   const chunkCache = new Array(CHUNKS_X * CHUNKS_Y).fill(null);
   let minimapBaseCanvas = null;
+  let terrainAtlas = null;
+  const TILE = 16;
+  const VARIANTS = 16;
+
+  function getTerrainAtlas() {
+    if (terrainAtlas) return terrainAtlas;
+    const PK = window.PixelKit;
+    const grass = document.createElement("canvas");
+    const dirt = document.createElement("canvas");
+    grass.width = dirt.width = VARIANTS * TILE;
+    grass.height = dirt.height = SEASON_NAMES.length * TILE;
+    const g = grass.getContext("2d");
+    const d = dirt.getContext("2d");
+    SEASON_NAMES.forEach((season, row) => {
+      const pal = PK.PAL.seasons[season];
+      for (let n = 0; n < VARIANTS; n++) {
+        const ax = n * TILE;
+        const ay = row * TILE;
+        PK.grassTile(g, ax, ay, season, 57 + 17 * n, 1);
+        // Утоптанная дорога: крупные тихие пятна и редкие камешки
+        // вместо одинаковых горизонтальных колей в каждом тайле.
+        const rand = mulberry32((n + 11) * 1031);
+        d.fillStyle = pal.pathBase;
+        d.fillRect(ax, ay, TILE, TILE);
+        for (let i = 0; i < 3; i++) {
+          const px = ax + 1 + Math.floor(rand() * 9);
+          const py = ay + 1 + Math.floor(rand() * 11);
+          const w = 3 + Math.floor(rand() * 4);
+          d.fillStyle = i === 1 ? pal.pathHi : pal.pathMid;
+          d.globalAlpha = i === 1 ? 0.42 : 0.58;
+          d.fillRect(px, py, w, 2);
+          d.fillRect(px + 1, py - 1, w - 2, 1);
+          d.fillRect(px + 1, py + 2, w - 2, 1);
+        }
+        d.globalAlpha = 1;
+        if (rand() > 0.22) {
+          const px = ax + 2 + Math.floor(rand() * 10);
+          const py = ay + 2 + Math.floor(rand() * 9);
+          d.fillStyle = pal.pathDark;
+          d.globalAlpha = 0.68;
+          d.fillRect(px, py + 1, 3, 1);
+          d.fillStyle = pal.pathHi;
+          d.fillRect(px, py, 2, 1);
+          d.globalAlpha = 1;
+        }
+      }
+    });
+    terrainAtlas = { grass, dirt };
+    return terrainAtlas;
+  }
 
   function bakeChunk(cx, cy) {
     const PK = window.PixelKit;
-    const S = window.PixelSprites;
     const x0 = cx * CHUNK_SIZE;
     const y0 = cy * CHUNK_SIZE;
     const cw = Math.min(CHUNK_SIZE, W - x0);
@@ -379,80 +449,59 @@
     const ctx = c.getContext("2d");
     ctx.imageSmoothingEnabled = false;
 
-    const T = 16;
-    const SUB = 4;
-
-    // 1. Базовая земля (4 сезона с плавными изогнутыми границами и субблоками 4×4)
-    const makeSeasonBuf = (sName, fn, seed) => {
-      const b = document.createElement("canvas");
-      b.width = T;
-      b.height = T;
-      const bctx = b.getContext("2d");
-      bctx.imageSmoothingEnabled = false;
-      if (PK) PK[fn](bctx, 0, 0, sName, seed, 1);
-      return b;
-    };
-    const grassTileMap = {
-      winter: makeSeasonBuf("winter", "grassTile", 13),
-      spring: makeSeasonBuf("spring", "grassTile", 13),
-      summer: makeSeasonBuf("summer", "grassTile", 13),
-      autumn: makeSeasonBuf("autumn", "grassTile", 13),
-    };
-    const stoneTileMap = {
-      winter: makeSeasonBuf("winter", "stonePathTile", 19),
-      spring: makeSeasonBuf("spring", "stonePathTile", 23),
-      summer: makeSeasonBuf("summer", "stonePathTile", 23),
-      autumn: makeSeasonBuf("autumn", "stonePathTile", 23),
-    };
-    const dirtTileMap = {
-      winter: makeSeasonBuf("winter", "stonePathTile", 17),
-      spring: makeSeasonBuf("spring", "dirtPathTile", 17),
-      summer: makeSeasonBuf("summer", "dirtPathTile", 17),
-      autumn: makeSeasonBuf("autumn", "dirtPathTile", 17),
+    const T = TILE;
+    const SUB = 2;
+    const atlas = getTerrainAtlas();
+    const stoneLayers = {};
+    const tileVariant = (gx, gy) => Math.floor(hash2(gx + 271, gy - 113) * VARIANTS);
+    const originX = x0 / 2;
+    const originY = y0 / 2;
+    // Камни рисуются в мировых арт-координатах. Две половины одного
+    // камня используют общий seed даже там, где их разделяют чанки.
+    const stoneLayer = (name) => {
+      if (stoneLayers[name]) return stoneLayers[name];
+      const layer = document.createElement("canvas");
+      layer.width = aw;
+      layer.height = ah;
+      const stone = layer.getContext("2d");
+      stone.translate(-originX, -originY);
+      for (let ay = 0; ay < ah; ay += T) {
+        for (let ax = 0; ax < aw; ax += T) {
+          PK.stonePathTile(stone, originX + ax, originY + ay, name, 23, 1);
+        }
+      }
+      stoneLayers[name] = layer;
+      return layer;
     };
 
-    const nearBorderX = x0 + cw > HALF_X - TRANSITION_BAND && x0 < HALF_X + TRANSITION_BAND;
-    const nearBorderY = y0 + ch > HALF_Y - TRANSITION_BAND && y0 < HALF_Y + TRANSITION_BAND;
-    const hasSeasonTransition = nearBorderX || nearBorderY;
-
-    for (let ty = 0; ty * T < ah; ty++) {
-      for (let tx = 0; tx * T < aw; tx++) {
-        const ax = tx * T;
-        const ay = ty * T;
-        const wxMid = x0 + (ax + T / 2) * 2;
-        const wyMid = y0 + (ay + T / 2) * 2;
-        if (!hasSeasonTransition) {
-          const sName = seasonAtRaw(wxMid, wyMid);
-          if (PK) PK.grassTile(ctx, ax, ay, sName, 13 + ((cx + cy) & 3), 1);
-          else {
-            ctx.fillStyle = sName === "winter" ? "#dbe6f5" : "#6ca644";
-            ctx.fillRect(ax, ay, T, T);
-          }
-        } else {
-          const baseSeason = seasonAt(wxMid, wyMid);
-          ctx.drawImage(grassTileMap[baseSeason], ax, ay);
-          for (let sy = 0; sy < T; sy += SUB) {
-            for (let sx = 0; sx < T; sx += SUB) {
-              const swx = x0 + (ax + sx + SUB / 2) * 2;
-              const swy = y0 + (ay + sy + SUB / 2) * 2;
-              const sSub = seasonAt(swx, swy);
-              if (sSub !== baseSeason) {
-                ctx.drawImage(grassTileMap[sSub], sx, sy, SUB, SUB, ax + sx, ay + sy, SUB, SUB);
-              }
-              if (sSub === "winter") {
-                if (seasonAt(swx + SUB * 2, swy) !== "winter") {
-                  ctx.fillStyle = "#eff5fc";
-                  ctx.fillRect(ax + sx + SUB - 1, ay + sy, 1, SUB);
-                }
-                if (seasonAt(swx, swy + SUB * 2) !== "winter") {
-                  ctx.fillStyle = "#eff5fc";
-                  ctx.fillRect(ax + sx, ay + sy + SUB - 1, SUB, 1);
-                }
-              }
-            }
+    for (let ay = 0; ay < ah; ay += T) {
+      for (let ax = 0; ax < aw; ax += T) {
+        const wx = x0 + ax * 2 + T;
+        const wy = y0 + ay * 2 + T;
+        const a = seasonAxes(wx, wy);
+        const base = seasonId(a.east, a.south);
+        const sx0 = tileVariant((originX + ax) / T, (originY + ay) / T) * T;
+        ctx.drawImage(atlas.grass, sx0, base * T, T, T, ax, ay, T, T);
+        if (Math.abs(a.east) > 54 && Math.abs(a.south) > 54) continue;
+        for (let sy = 0; sy < T; sy += SUB) {
+          for (let sx = 0; sx < T; sx += SUB) {
+            const id = terrainSeasonId(x0 + (ax + sx) * 2 + SUB, y0 + (ay + sy) * 2 + SUB);
+            if (id !== base) ctx.drawImage(atlas.grass, sx0 + sx, id * T + sy, SUB, SUB, ax + sx, ay + sy, SUB, SUB);
           }
         }
       }
+    }
+
+    function drawRoadSurface(ax, ay, id, stoneSeason) {
+      if (stoneSeason) {
+        ctx.drawImage(stoneLayer(stoneSeason), ax, ay, 2, 2, ax, ay, 2, 2);
+        return;
+      }
+      const gx = originX + ax;
+      const gy = originY + ay;
+      const srcX = tileVariant(Math.floor(gx / T), Math.floor(gy / T)) * T + gx % T;
+      const srcY = id * T + gy % T;
+      ctx.drawImage(atlas.dirt, srcX, srcY, 2, 2, ax, ay, 2, 2);
     }
 
     // 1б. Органичные природные полянки, клеверные лужайки, россыпи осенних листьев и мягкие снежные перемёты (Stardew Valley)
@@ -537,9 +586,8 @@
         const wx = x0 + ax * 2 + 2;
         const rt = roadTypeAt(wx, wy);
         if (!rt) continue;
-        const sName = seasonAt(wx, wy);
-        const sx = (ax % T);
-        const sy = (ay % T);
+        const id = terrainSeasonId(wx, wy);
+        const sName = SEASON_NAMES[id];
         if (rt === "bridge") {
           const br = bridgeAt(wx, wy) === "main" ? MAIN_BRIDGE : FOOT_BRIDGE;
           const isMain = br === MAIN_BRIDGE;
@@ -598,7 +646,7 @@
             }
           }
         } else if (rt === "plaza" || rt === "blvd") {
-          ctx.drawImage(stoneTileMap[rt === "plaza" ? "summer" : sName], sx, sy, 2, 2, ax, ay, 2, 2);
+          drawRoadSurface(ax, ay, id, rt === "plaza" || sName !== "winter" ? "summer" : "winter");
           // Узорчатый медальон в центре площади 2026
           if (rt === "plaza") {
             const dP = Math.hypot(wx - HALF_X, wy - HALF_Y);
@@ -608,36 +656,43 @@
             }
           }
         } else if (rt === "blvd_curb") {
+          const approach = roadTypeAt(wx, wy, true);
+          if (approach === "avenue" || approach === "side") {
+            // На входах не кладём высокий бордюр поперёк пути:
+            // просто продолжаем брусчатку сквера/бульвара как съезд.
+            const withinPlaza = Math.hypot(wx - HALF_X, wy - HALF_Y) <= 158
+              || Math.hypot(wx - 2830, wy - 2075) <= 88;
+            drawRoadSurface(ax, ay, id, withinPlaza || sName !== "winter" ? "summer" : "winter");
+            continue;
+          }
           const blk = Math.floor((wx + wy) / 16);
           const seam = ((wx + wy) % 16) < 3;
           ctx.fillStyle = seam ? "#663729" : curbTones[Math.abs(blk) % curbTones.length];
           ctx.fillRect(ax, ay, 2, 2);
-          if (!seam && ((ay >> 1) & 1) === 0) {
+          if (!seam && (((originY + ay) >> 1) & 1) === 0) {
             ctx.fillStyle = "#e8a88e";
             ctx.fillRect(ax, ay, 2, 1);
           }
         } else if (rt === "side") {
           // Уютные парковые тропинки: светлая садовая дорожка с мелкой галькой и травинками по краям
-          const srcBuf = sName === "winter" ? stoneTileMap.winter : dirtTileMap[sName];
-          ctx.drawImage(srcBuf, sx, sy, 2, 2, ax, ay, 2, 2);
+          drawRoadSurface(ax, ay, id, sName === "winter" ? "winter" : null);
           const edge = !roadTypeAt(wx - 4, wy) || !roadTypeAt(wx + 4, wy) || !roadTypeAt(wx, wy - 4) || !roadTypeAt(wx, wy + 4);
-          if (edge && smoothNoise(wx / 14, wy / 14) > 0.38) {
+          if (edge && smoothNoise(wx / 14, wy / 14) > 0.55) {
             ctx.fillStyle = sName === "winter" ? "#9cb2cf" : (sName === "autumn" ? "#8c5c32" : "#7c6848");
             ctx.fillRect(ax, ay, 2, 2);
           }
         } else {
           // Органичные улицы: зимой каменная брусчатка, в тёплые сезоны тёплый грунт Stardew с мягкой обочиной!
-          const srcBuf = sName === "winter" ? stoneTileMap.winter : dirtTileMap[sName];
-          ctx.drawImage(srcBuf, sx, sy, 2, 2, ax, ay, 2, 2);
+          drawRoadSurface(ax, ay, id, sName === "winter" ? "winter" : null);
           const edge = !roadTypeAt(wx - 4, wy) || !roadTypeAt(wx + 4, wy) || !roadTypeAt(wx, wy - 4) || !roadTypeAt(wx, wy + 4);
           if (edge) {
             const softTuft = smoothNoise(wx / 18, wy / 18);
             if (softTuft > 0.72) {
               ctx.fillStyle = sName === "winter" ? "#dbe6f5" : (sName === "autumn" ? "#b87f2e" : (sName === "spring" ? "#8ec94c" : "#3a7d28"));
               ctx.fillRect(ax, ay, 2, 2);
-            } else {
-              ctx.fillStyle = sName === "winter" ? "#889fbe" : (sName === "autumn" ? "#784f2b" : "#786041");
-              ctx.fillRect(ax, ay, 2, 2);
+            } else if (softTuft > 0.42) {
+              ctx.fillStyle = sName === "winter" ? "#a3b6d2" : (sName === "autumn" ? "#9a6f42" : "#9c8365");
+              ctx.fillRect(ax, ay, 2, 1);
             }
           }
         }
@@ -679,67 +734,6 @@
       if (hasS) drawZebra(Math.round(vFn(iy + 56)), iy + 56, true);
     });
 
-    // 4. Органичная неровная лесная опушка по краям мира (с мягкими выступами и полянками, без «коробки»!)
-    if (S) {
-      const rng = mulberry32((cx * 733 + cy * 9917 + 42) >>> 0);
-      const borderTrees = [];
-      const addTree = (ax, ay) => {
-        const wx = x0 + ax * 2;
-        const wy = y0 + ay * 2;
-        if (isRoadAt(wx, wy, 48) || isWaterAt(wx, wy, 28)) return;
-        borderTrees.push({ x: ax, y: ay, season: seasonAt(wx, wy), pick: rng() });
-      };
-      if (cy === 0) {
-        for (let ax = 8; ax < aw; ax += 20) {
-          const wx = x0 + ax * 2;
-          const depth = 24 + Math.round(smoothNoise(wx / 220, 1.3) * 34);
-          addTree(ax + Math.round((rng() - 0.5) * 12), 18 + Math.round(rng() * 16));
-          addTree(ax + Math.round((rng() - 0.5) * 14), depth + Math.round(rng() * 20));
-          if (smoothNoise(wx / 170, 5.7) > 0.62) {
-            addTree(ax + Math.round((rng() - 0.5) * 14), depth + 24 + Math.round(rng() * 18));
-          }
-        }
-      }
-      if (cy === CHUNKS_Y - 1) {
-        for (let ax = 8; ax < aw; ax += 20) {
-          const wx = x0 + ax * 2;
-          const depth = 24 + Math.round(smoothNoise(wx / 220, 9.1) * 32);
-          addTree(ax + Math.round((rng() - 0.5) * 12), ah - 12 - Math.round(rng() * 14));
-          addTree(ax + Math.round((rng() - 0.5) * 14), ah - depth - Math.round(rng() * 18));
-          if (smoothNoise(wx / 170, 11.4) > 0.64) {
-            addTree(ax + Math.round((rng() - 0.5) * 14), ah - depth - 22 - Math.round(rng() * 14));
-          }
-        }
-      }
-      if (cx === 0) {
-        for (let ay = 20; ay < ah; ay += 22) {
-          const wy = y0 + ay * 2;
-          const depth = 22 + Math.round(smoothNoise(2.4, wy / 210) * 34);
-          addTree(18 + Math.round(rng() * 16), ay + Math.round((rng() - 0.5) * 12));
-          addTree(depth + Math.round(rng() * 20), ay + Math.round((rng() - 0.5) * 12));
-        }
-      }
-      if (cx === CHUNKS_X - 1) {
-        for (let ay = 20; ay < ah; ay += 22) {
-          const wy = y0 + ay * 2;
-          const depth = 22 + Math.round(smoothNoise(8.6, wy / 210) * 34);
-          addTree(aw - 18 - Math.round(rng() * 16), ay + Math.round((rng() - 0.5) * 12));
-          addTree(aw - depth - Math.round(rng() * 20), ay + Math.round((rng() - 0.5) * 12));
-        }
-      }
-      borderTrees.sort((a, b) => a.y - b.y);
-      borderTrees.forEach((tr) => {
-        if (tr.season === "winter") {
-          if (tr.pick < 0.62) S.drawPineTree(ctx, tr.x, tr.y, 1.5, "winter");
-          else if (tr.pick < 0.84) S.drawBirchTree(ctx, tr.x, tr.y, 1.5, 0, "winter");
-          else S.drawRoundTree(ctx, tr.x, tr.y, 1.5, "winter");
-        } else {
-          if (tr.pick < 0.44) S.drawRoundTree(ctx, tr.x, tr.y, 1.5, tr.season);
-          else if (tr.pick < 0.72) S.drawPineTree(ctx, tr.x, tr.y, 1.5, tr.season);
-          else S.drawBirchTree(ctx, tr.x, tr.y, 1.5, 0, tr.season);
-        }
-      });
-    }
 
     return c;
   }
@@ -751,10 +745,309 @@
     return chunkCache[idx];
   }
 
+
+  const forestSprites = new Map();
+  const buildingSilhouettes = new WeakMap();
+  const solidDecorKinds = new Set(["gazebo", "house", "kiosk", "midrise5", "townhouse2", "yasnaya_tower"]);
+
+  // Та же детерминированная опушка, но её кроны не запекаются в фон и
+  // не обрезаются границами чанков: проходим сортировку мира вместе с героями.
+  function buildForestEdge() {
+    const trees = [];
+    for (let cy = 0; cy < CHUNKS_Y; cy++) {
+      for (let cx = 0; cx < CHUNKS_X; cx++) {
+        if (cx !== 0 && cy !== 0 && cx !== CHUNKS_X - 1 && cy !== CHUNKS_Y - 1) continue;
+        const x0 = cx * CHUNK_SIZE;
+        const y0 = cy * CHUNK_SIZE;
+        const aw = Math.ceil(Math.min(CHUNK_SIZE, W - x0) / 2);
+        const ah = Math.ceil(Math.min(CHUNK_SIZE, H - y0) / 2);
+        const rng = mulberry32((cx * 733 + cy * 9917 + 42) >>> 0);
+        const addTree = (ax, ay) => {
+          const wx = x0 + ax * 2;
+          const wy = y0 + ay * 2;
+          if (isRoadAt(wx, wy, 48) || isWaterAt(wx, wy, 28)) return;
+          const season = seasonAt(wx, wy);
+          const pick = rng();
+          const kind = season === "winter"
+            ? (pick < 0.62 ? "pine" : pick < 0.84 ? "birch" : "round_tree")
+            : (pick < 0.44 ? "round_tree" : pick < 0.72 ? "pine" : "birch");
+          trees.push({ x: Math.round(wx / 4) * 4, y: Math.round(wy / 4) * 4, s: 4, season, kind });
+        };
+          if (cy === 0) {
+            for (let ax = 8; ax < aw; ax += 20) {
+              const wx = x0 + ax * 2;
+              const depth = 24 + Math.round(smoothNoise(wx / 220, 1.3) * 34);
+              addTree(ax + Math.round((rng() - 0.5) * 12), 18 + Math.round(rng() * 16));
+              addTree(ax + Math.round((rng() - 0.5) * 14), depth + Math.round(rng() * 20));
+              if (smoothNoise(wx / 170, 5.7) > 0.62) {
+                addTree(ax + Math.round((rng() - 0.5) * 14), depth + 24 + Math.round(rng() * 18));
+              }
+            }
+          }
+          if (cy === CHUNKS_Y - 1) {
+            for (let ax = 8; ax < aw; ax += 20) {
+              const wx = x0 + ax * 2;
+              const depth = 24 + Math.round(smoothNoise(wx / 220, 9.1) * 32);
+              addTree(ax + Math.round((rng() - 0.5) * 12), ah - 12 - Math.round(rng() * 14));
+              addTree(ax + Math.round((rng() - 0.5) * 14), ah - depth - Math.round(rng() * 18));
+              if (smoothNoise(wx / 170, 11.4) > 0.64) {
+                addTree(ax + Math.round((rng() - 0.5) * 14), ah - depth - 22 - Math.round(rng() * 14));
+              }
+            }
+          }
+          if (cx === 0) {
+            for (let ay = 20; ay < ah; ay += 22) {
+              const wy = y0 + ay * 2;
+              const depth = 22 + Math.round(smoothNoise(2.4, wy / 210) * 34);
+              addTree(18 + Math.round(rng() * 16), ay + Math.round((rng() - 0.5) * 12));
+              addTree(depth + Math.round(rng() * 20), ay + Math.round((rng() - 0.5) * 12));
+            }
+          }
+          if (cx === CHUNKS_X - 1) {
+            for (let ay = 20; ay < ah; ay += 22) {
+              const wy = y0 + ay * 2;
+              const depth = 22 + Math.round(smoothNoise(8.6, wy / 210) * 34);
+              addTree(aw - 18 - Math.round(rng() * 16), ay + Math.round((rng() - 0.5) * 12));
+              addTree(aw - depth - Math.round(rng() * 20), ay + Math.round((rng() - 0.5) * 12));
+            }
+          }
+      }
+    }
+    return trees;
+  }
+
+  function getTreeArt(item) {
+    const S = window.PixelSprites;
+    if (!S) return null;
+    const season = item.season || "winter";
+    const variation = (item.x >> 2) & 3;
+    const key = `${item.kind}:${season}:${variation}`;
+    let art = forestSprites.get(key);
+    if (!art) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 76;
+      canvas.height = 54;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const ox = 32 + variation;
+      const oy = 40;
+      if (item.kind === "pine") S.drawPineTree(ctx, ox, oy, 1, season);
+      else if (item.kind === "birch") S.drawBirchTree(ctx, ox, oy, 1, 0, season);
+      else S.drawRoundTree(ctx, ox, oy, 1, season);
+      art = { canvas, ox, oy, rgba: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
+      forestSprites.set(key, art);
+    }
+    return art;
+  }
+
+  function drawForestTree(ctx, item) {
+    const art = getTreeArt(item);
+    if (!art) return;
+    ctx.drawImage(art.canvas, item.x - art.ox * item.s, item.y - art.oy * item.s,
+      art.canvas.width * item.s, art.canvas.height * item.s);
+  }
+
+  function coversPoint(art, x, y) {
+    return x >= 0 && y >= 0 && x < art.canvas.width && y < art.canvas.height
+      && art.rgba[(y * art.canvas.width + x) * 4 + 3] >= 215;
+  }
+
+  function structureArt(item, landmark) {
+    const tall = landmark === "kb_shop";
+    let art = buildingSilhouettes.get(item);
+    if (!art) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 516;
+      canvas.height = tall ? 696 : 456;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      // 12 is divisible by the structure sprite steps and preserves snapping.
+      const ox = 252 + item.x % 12;
+      const oy = (tall ? 672 : 432) + item.y % 12;
+      if (landmark) window.PixelSprites.drawLandmark(ctx, landmark, ox, oy, 3, 0, seasonAt(item.x, item.y));
+      else drawDecorItem(ctx, { ...item, x: ox, y: oy }, 0, null);
+      const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const alpha = new Uint8Array(canvas.width * canvas.height);
+      for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];
+      art = { ox, oy, w: canvas.width, h: canvas.height, alpha };
+      buildingSilhouettes.set(item, art);
+    }
+    return art;
+  }
+
+  function structureCovers(item, art, worldX, worldY) {
+    const x = Math.round(worldX - item.x + art.ox);
+    const y = Math.round(worldY - item.y + art.oy);
+    return x >= 0 && y >= 0 && x < art.w && y < art.h && art.alpha[y * art.w + x] >= 215;
+  }
+
+  function opaqueStructureAt(item, worldX, labelY, actorDepthY, landmark) {
+    if (item.y <= actorDepthY || Math.abs(item.x - worldX) > 246
+        || labelY > item.y + 2 || labelY < item.y - (landmark === "kb_shop" ? 670 : 450)) return false;
+    const art = structureArt(item, landmark);
+    return structureCovers(item, art, worldX, labelY) || structureCovers(item, art, worldX, labelY + 17);
+  }
+
+  // CrispText живёт в отдельном буфере, поэтому учитываем непрозрачный силуэт
+  // объекта, только когда этот объект нарисован после героя.
+  function isNameOccluded(worldX, labelY, actorDepthY) {
+    if (!window.PixelSprites || !Number.isFinite(actorDepthY)) return false;
+    for (const b of spots) {
+      if (b.kind === "building" && !b.isPavilion && opaqueStructureAt(b, worldX, labelY, actorDepthY, b.landmark)) return true;
+    }
+    for (const it of decorItems) {
+      if (solidDecorKinds.has(it.kind) && opaqueStructureAt(it, worldX, labelY, actorDepthY)) return true;
+    }
+    for (const list of [forestEdge, decorItems]) {
+      for (const it of list) {
+        if (it.y + 1 <= actorDepthY || Math.abs(it.x - worldX) > 65
+            || labelY < it.y - 145 || labelY > it.y
+            || (it.kind !== "pine" && it.kind !== "birch" && it.kind !== "round_tree")) continue;
+        const art = getTreeArt(it);
+        const step = Math.max(1, Math.round(it.s));
+        const dx = Math.floor((worldX - Math.round(it.x / step) * step) / step) + art.ox;
+        const dy = Math.floor((labelY - Math.round(it.y / step) * step) / step) + art.oy;
+        if (coversPoint(art, dx, dy) || coversPoint(art, dx, dy + Math.ceil(17 / step))) return true;
+      }
+    }
+    return false;
+  }
+
+
+  const occluderFades = new WeakMap();
+  const BODY_PROBES = [[0, -40], [-5, -34], [4, -34], [0, -26], [-6, -21], [6, -21], [0, -14]];
+  let occlusionScratch = null;
+  let lastRevealT = null;
+
+  function configureReveals(entries, reveal, t) {
+    if (!reveal) {
+      lastRevealT = null;
+      return null;
+    }
+    const dt = lastRevealT === null ? 1 / 60 : clamp(t - lastRevealT, 0, 0.05);
+    lastRevealT = t;
+    const ease = 1 - Math.exp(-dt * 16);
+    const counts = [0, 0];
+    const anchors = reveal.anchors;
+    let active = false;
+    for (const entry of entries) {
+      const item = entry.cover;
+      if (!item || entry.y <= reveal.y) continue;
+      const tree = entry.coverTree;
+      const step = tree ? Math.max(1, Math.round(item.s)) : 3;
+      const cutoff = item.y - (tree ? step * (item.kind === "birch" ? 15 : 10) : 18);
+      const spriteWidth = tree ? step * 23 : 258;
+      const spriteHeight = tree ? step * 44 : entry.landmark === "kb_shop" ? 675 : 455;
+      if (!anchors.some((p) => Math.abs(p.x - item.x) < spriteWidth + 18
+          && p.y - 56 < cutoff && p.y >= item.y - spriteHeight)) continue;
+
+      // Bounding boxes are only a cheap rejection. Require opaque art right at
+      // the body, not the rectangular bounds, shadow, label or clear windows.
+      const art = tree ? getTreeArt(item) : structureArt(item, entry.landmark);
+      if (!art) continue;
+      let fade = occluderFades.get(item);
+      if (!fade || t < fade.t || t - fade.t > 0.25) fade = { values: [0, 0], t };
+      fade.t = t;
+      const sx = tree ? Math.round(item.x / step) * step : 0;
+      const sy = tree ? Math.round(item.y / step) * step : 0;
+      const mixed = [0, 0];
+      for (let i = 0; i < anchors.length; i++) {
+        const p = anchors[i];
+        let covers = 0;
+        for (const [ox, oy] of BODY_PROBES) {
+          const x = p.x + ox;
+          const y = p.y + oy;
+          if (y >= cutoff) continue;
+          if (tree
+            ? coversPoint(art, Math.floor((x - sx) / step) + art.ox, Math.floor((y - sy) / step) + art.oy)
+            : structureCovers(item, art, x, y)) covers++;
+        }
+        // A single stray pixel near a head does not fade the object.
+        const want = covers >= 2 ? Math.min(1, (covers + 1) / 5) : 0;
+        fade.values[i] += (want - fade.values[i]) * ease;
+        if (fade.values[i] > 0.026) {
+          mixed[i] = fade.values[i];
+          if (want > 0 || covers > 0) counts[i]++;
+          active = true;
+        }
+      }
+      occluderFades.set(item, fade);
+      if (mixed[0] || mixed[1]) entry.depthMix = { cutoff, mixed };
+    }
+    return active ? { anchors, counts } : null;
+  }
+
+  function drawWithDepthReveal(ctx, entry, reveal, sx, sy, camX, camY) {
+    const { cutoff, mixed } = entry.depthMix;
+    const { anchors, counts } = reveal;
+    const tx = -camX * sx;
+    const ty = -camY * sy;
+    const left = Math.max(0, Math.floor((Math.min(anchors[0].x, anchors[1].x) - 24) * sx + tx));
+    const top = Math.max(0, Math.floor((Math.min(anchors[0].y, anchors[1].y) - 61) * sy + ty));
+    const right = Math.min(ctx.canvas.width, Math.ceil((Math.max(anchors[0].x, anchors[1].x) + 24) * sx + tx));
+    // Keep the entire footprint, trunk contact, and bottom facade opaque.
+    const bottom = Math.min(ctx.canvas.height, Math.floor(Math.min(cutoff, Math.max(anchors[0].y, anchors[1].y) + 5) * sy + ty));
+    const w = right - left;
+    const h = bottom - top;
+    if (w <= 1 || h <= 1) { entry.draw(ctx); return; }
+
+    if (!occlusionScratch) occlusionScratch = document.createElement("canvas");
+    if (occlusionScratch.width < w || occlusionScratch.height < h) {
+      occlusionScratch.width = Math.max(occlusionScratch.width, Math.ceil(w / 32) * 32);
+      occlusionScratch.height = Math.max(occlusionScratch.height, Math.ceil(h / 32) * 32);
+    }
+    const patch = occlusionScratch.getContext("2d");
+    patch.save();
+    patch.setTransform(1, 0, 0, 1, 0, 0);
+    patch.clearRect(0, 0, w, h);
+    patch.beginPath();
+    patch.rect(0, 0, w, h);
+    patch.clip();
+    patch.imageSmoothingEnabled = false;
+    patch.setTransform(sx, 0, 0, sy, tx - left, ty - top);
+    patch.save();
+    entry.draw(patch);
+    patch.restore();
+    // Reduce opacity only in a local feathered patch around each body. If
+    // several front crowns overlap, distribute the reveal across their layers
+    // so the actors remain legible instead of disappearing into the stack.
+    patch.globalCompositeOperation = "destination-out";
+    for (let i = 0; i < anchors.length; i++) {
+      if (!mixed[i]) continue;
+      const p = anchors[i];
+      patch.save();
+      patch.translate(p.x, p.y - 27);
+      patch.scale(1, 1.48);
+      patch.globalAlpha = mixed[i] * Math.pow(0.58, 1 / Math.max(1, counts[i]));
+      const feather = patch.createRadialGradient(0, 0, 2, 0, 0, 22);
+      feather.addColorStop(0, "#000");
+      feather.addColorStop(0.57, "#000");
+      feather.addColorStop(1, "transparent");
+      patch.fillStyle = feather;
+      patch.fillRect(-22, -22, 44, 44);
+      patch.restore();
+    }
+    patch.restore();
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.rect(left, top, w, h);
+    ctx.clip("evenodd");
+    ctx.setTransform(sx, 0, 0, sy, tx, ty);
+    entry.draw(ctx);
+    ctx.restore();
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(occlusionScratch, 0, 0, w, h, left, top, w, h);
+    ctx.restore();
+  }
+
   /* -------------------- Споты, здания, сундуки, квесты, декор и коллайдеры -------------------- */
   const thumbImages = new Map();
   let spots = [];
   let decorItems = [];
+  let forestEdge = [];
   let obstacles = [];
   let storyPoints = { flowers: [], octLamps: [], julyBench: null, bonya: null, sepHome: null };
   let initialized = false;
@@ -797,6 +1090,7 @@
   function buildSpotsAndDecor(data) {
     spots = [];
     decorItems = [];
+    forestEdge = buildForestEdge();
     obstacles = [];
     storyPoints = { flowers: [], octLamps: [], julyBench: null, bonya: null, sepHome: null };
     const months = (data && data.months) || [];
@@ -928,9 +1222,10 @@
     });
 
     // Автобусная остановка и Маршрутка №30 рядом с залом «Астрон» (на обочине, не на проезжей части!)
-    decorItems.push({ kind: "bus_stop", x: 3645, y: 1742, s: 2.3 });
-    decorItems.push({ kind: "bus30", x: 3630, y: 1768, s: 2.3 });
-    reservedZones.push({ x: 3635, y: 1752, r: 95 });
+    decorItems.push({ kind: "bus_stop", x: 3474, y: 1730, s: 2.3 });
+    decorItems.push({ kind: "bus30", x: 3610, y: 1780, s: 3 });
+    reservedZones.push({ x: 3474, y: 1712, r: 72 });
+    reservedZones.push({ x: 3615, y: 1760, r: 132 });
 
     // 3. Сюжетные точки и живые события (проходятся в ЛЮБОМ порядке!)
     // 3a. Март (весна NE): 3 цветочка вдоль весеннего проспекта
@@ -1359,7 +1654,8 @@
       } else if (it.kind === "bus_stop") {
         addObs(it.x - 25 * s, it.y - 12 * s, it.x + 26 * s, it.y, "bus_stop");
       } else if (it.kind === "bus30") {
-        addObs(it.x - 34 * s, it.y - 11 * s, it.x + 33 * s, it.y, "bus30");
+        const g = window.PixelSprites.getMarshrutka30Geometry(it.x, it.y, it.s, false);
+        addObs(g.x0, g.y0, g.x1, g.y1, "bus30");
       } else if (it.kind === "bench" || it.kind === "boulevard_bench") {
         const bHalf = (it.kind === "boulevard_bench" || it.variant === "boulevard") ? 14 : 11;
         addObs(it.x - bHalf * s, it.y - 5 * s, it.x + bHalf * s, it.y, "bench");
@@ -1392,6 +1688,17 @@
         addObs(it.x - 21, it.y - 8, it.x + 21, it.y + 1, "log");
       }
     });
+
+    // Проверяем только стволы опушки, до которых можно дойти; кроны
+    // не препятствуют движению персонажа или машины.
+    for (const tree of forestEdge) {
+      const hw = tree.kind === "birch" ? 11 : 13;
+      const x0 = Math.max(100, tree.x - hw);
+      const y0 = Math.max(110, tree.y - 11);
+      const x1 = Math.min(W - 100, tree.x + hw);
+      const y1 = Math.min(H - 100, tree.y + 2);
+      addObs(x0, y0, x1, y1, "tree_trunk");
+    }
 
     // 9б. Честные сплошные коллайдеры берегов весеннего ручья и заводи вплотную к перилам мостиков (0 щелей воды!)
     const addBrookSpan = (yStart, yEnd) => {
@@ -1596,6 +1903,7 @@
           radius: 56,
         });
       } else if (it.kind === "bus30") {
+        const g = window.PixelSprites.getMarshrutka30Geometry(it.x, it.y, it.s, false);
         spots.push({
           id: `wi-bus30-${wiSeq}`,
           kind: "world_interact",
@@ -1604,10 +1912,10 @@
           place: "Доехать до Медведево или к тебе домой",
           x: it.x,
           y: it.y,
-          doorX: it.x - 10,
-          doorY: it.y + 24,
-          seatX: it.x - 10,
-          seatY: it.y + 16,
+          doorX: g.boardX,
+          doorY: g.standY,
+          boardX: g.boardX,
+          boardY: g.boardY,
           actionText: "Сесть в 30-ю",
           radius: 70,
         });
@@ -1720,7 +2028,7 @@
   }
 
   /* -------------------- Отрисовка объектов декора -------------------- */
-  function drawDecorItem(pctx, it, t, story) {
+  function drawDecorItem(pctx, it, t, story, busBoard) {
     const S = window.PixelSprites;
     if (!S) return;
     switch (it.kind) {
@@ -1767,7 +2075,9 @@
       }
       case "year_sign": S.drawYearSign(pctx, it.x, it.y, it.s); break;
       case "bus_stop": S.drawBusStop(pctx, it.x, it.y, it.s, null, t, { winter: false }); break;
-      case "bus30": S.drawMarshrutka30(pctx, it.x, it.y, it.s, false, t, { moving: false, headlights: false, skipLabel: true }); break;
+      case "bus30":
+        S.drawMarshrutka30(pctx, it.x, it.y, it.s, false, t, {skipLabel: true, ...busBoard});
+        break;
       default: break;
     }
   }
@@ -1820,6 +2130,14 @@
     const maxY = snapCamY + vh + padY;
     const renderList = [];
     const story = o.story || null;
+    for (const tree of forestEdge) {
+      if (tree.x < snapCamX - 100 || tree.x > snapCamX + vw + 100
+          || tree.y < snapCamY - 38 || tree.y > snapCamY + vh + 148) continue;
+      renderList.push({
+        x: tree.x, y: tree.y + 1, cover: tree, coverTree: true,
+        draw: (c) => drawForestTree(c, tree),
+      });
+    }
 
     // 1б. Живая рябь, блики и кувшинки на весеннем ручье и заводи
     if (maxX > 2960 && minX < 3260 && minY < 1220) {
@@ -1873,7 +2191,12 @@
         if (it.kind === "park_fountain") sortY = it.y + Math.round(7 * (it.s || 2.1));
         else if (it.kind === "playground") sortY = it.y + Math.round(5 * (it.s || 2.1));
         else if (it.kind === "birch" || it.kind === "pine" || it.kind === "round_tree") sortY = it.y + 1;
-        renderList.push({ x: it.x, y: sortY, draw: (c) => drawDecorItem(c, it, t, story) });
+        const coverTree = it.kind === "birch" || it.kind === "pine"
+          || (it.kind === "round_tree" && it.season !== "winter");
+        renderList.push({
+          x: it.x, y: sortY, cover: coverTree || solidDecorKinds.has(it.kind) ? it : null, coverTree,
+          draw: (c) => drawDecorItem(c, it, t, story, o.busBoard),
+        });
       }
     }
 
@@ -1904,7 +2227,7 @@
     const opened = o.openedChests || new Set();
     for (let i = 0; i < spots.length; i++) {
       const sp = spots[i];
-      if (sp.x < minX || sp.x > maxX || sp.y < minY || sp.y > maxY) continue;
+      if (sp.x < minX || sp.x > maxX || sp.y < minY || sp.y > maxY + (sp.landmark === "kb_shop" ? 240 : 0)) continue;
       if (sp.kind === "chest") {
         const isOpen = opened.has(sp.monthIdx);
         const isNext = o.nearSpotId === sp.id;
@@ -1928,6 +2251,8 @@
           renderList.push({
             x: sp.x,
             y: sp.y,
+            cover: sp,
+            landmark: sp.landmark,
             draw: (c) => {
               S.drawLandmark(c, sp.landmark, sp.x, sp.y, 3, t, bSeason);
               if (doorAnim > 0.02 && S.drawBuildingOpenDoor) {
@@ -1994,8 +2319,12 @@
       }
     }
 
+    let actorReveal = null;
     if (Array.isArray(o.actors)) {
-      o.actors.forEach((act) => renderList.push(act));
+      for (const act of o.actors) {
+        renderList.push(act);
+        if (act.revealAnchors) actorReveal = { anchors: act.revealAnchors, y: act.y };
+      }
     }
 
     // Живые жители города и парка (27 NPC, Y-сортировка + фрустум-отсечение, 0 жёстких коллайдеров!)
@@ -2024,8 +2353,11 @@
     }
 
     renderList.sort((a, b) => a.y - b.y);
+    const reveal = configureReveals(renderList, actorReveal, t);
     for (let i = 0; i < renderList.length; i++) {
-      renderList[i].draw(pctx);
+      const entry = renderList[i];
+      if (reveal && entry.depthMix) drawWithDepthReveal(pctx, entry, reveal, sx, sy, snapCamX, snapCamY);
+      else entry.draw(pctx);
     }
 
     pctx.restore();
@@ -2149,6 +2481,7 @@
     }
   }
 
+  const quietWeather = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   function drawOverlay(ctx, camX, camY, vw, vh, t, opts) {
     if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
     const o = opts || {};
@@ -2170,10 +2503,31 @@
     for (let i = 0; i < decorItems.length; i++) {
       const it = decorItems[i];
       if (it.x < minX || it.x > maxX || it.y < minY || it.y > maxY) continue;
+      if (it.kind === "lamp" && it.variant !== "l_lamp" &&
+          (typeof it.octLampIdx !== "number" || story?.octLamps?.includes(it.octLampIdx))) {
+        const step = Math.round(it.s);
+        const x = it.x - snapCamX, y = it.y - snapCamY;
+        ctx.save();
+        ctx.fillStyle = "#ffcf74";
+        for (let j = 0; j < 8; j++) {
+          ctx.globalAlpha = 0.105 - j * 0.009;
+          ctx.fillRect(x - (3 + j) * step, y + (3 * j - 22) * step, (6 + j * 2) * step, 3 * step);
+        }
+        if (!quietWeather?.matches && o.weatherStep !== 4) {
+          for (let j = 0; j < 4; j++) {
+            const phase = t * (0.32 + j * 0.04) + j * 2.4 + it.x;
+            ctx.globalAlpha = 0.42 + Math.sin(phase * 3) * 0.38;
+            ctx.fillStyle = "#fff2ae";
+            ctx.fillRect(x + Math.round(6 * Math.sin(phase)) * step,
+              y - Math.round(13 + 8 * Math.cos(phase)) * step, step, step);
+          }
+        }
+        ctx.restore();
+      }
       if (it.kind === "year_sign") {
         putLabel(it.x, it.y - 31, it.text || "2026", "#ffe89e", 12);
       } else if (it.kind === "yasnaya_tower" && (it.variant || 0) === 0) {
-        putLabel(it.x, it.y - 242, "Ясная поляна", "#ffe4a8", 12);
+        putLabel(it.x, it.y - 305, "Ясная поляна", "#ffe4a8", 12);
       } else if (it.kind === "park_fountain") {
         putLabel(it.x, it.y + 42, "Бульвар 75-летия Победы", "#eef8ff", 12);
       } else if (it.kind === "kiosk") {
@@ -2184,13 +2538,13 @@
 
     for (let i = 0; i < spots.length; i++) {
       const sp = spots[i];
-      if (sp.x < minX || sp.x > maxX || sp.y < minY || sp.y > maxY) continue;
+      if (sp.x < minX || sp.x > maxX || sp.y < minY || sp.y > maxY + (sp.landmark === "kb_shop" ? 260 : 0)) continue;
       const isNear = o.nearSpotId === sp.id;
       if (sp.kind === "chest") {
         putLabel(sp.x, sp.y + 22, sp.label, isNear ? "#ffe066" : "#f5f4f0", 12);
       } else if (sp.kind === "building" && !sp.isPavilion) {
         const topOff = sp.landmark === "kb_shop"
-          ? 395
+          ? 645
           : (sp.landmark === "dasha_house" ? 282 : (sp.landmark === "gym" ? 246 : 238));
         const hudTopPad = Math.round(Math.max(28, Math.min(31, vh * 0.088)));
         const by = Math.max(snapCamY + hudTopPad, Math.round(sp.y - topOff));
@@ -2349,7 +2703,7 @@
           mctx.fillStyle = "rgba(245, 238, 220, 0.92)";
         } else if (rt === "side") {
           mctx.fillStyle = "rgba(232, 220, 194, 0.72)";
-        } else if (waterDepthAt(wx, wy) > 0 || Math.hypot(wx - 2240, wy - 2245) < 70) {
+        } else if (waterDepthAt(wx, wy) > 0) {
           mctx.fillStyle = "#48a6c7";
         } else {
           mctx.fillStyle = seasonCol[seasonAt(wx, wy)] || "#428a30";
@@ -2662,6 +3016,7 @@
     draw,
     drawOverlay,
     drawMinimap,
+    isNameOccluded,
     updateNpcs,
     findNearNpc,
     getNpcCount,

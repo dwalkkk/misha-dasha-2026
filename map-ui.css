@@ -1,0 +1,172 @@
+/* Pixel HUD and menus: interaction clarity on mobile and keyboard. */
+#btn-cine-skip { visibility: hidden; }
+body.cinematic-open #btn-cine-skip { visibility: visible; }
+
+#app :is(button, input, [tabindex]):focus-visible {
+  outline: 2px solid #ffe083;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #2b1d18;
+}
+
+.diary-pause-note { display: none; }
+#app.is-diary-reading #screen-map::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(25, 16, 23, .62);
+  z-index: 20;
+  pointer-events: auto;
+}
+html body #app.is-diary-reading :is(.gamepad-controls, .trail-bottom-nav, #minimap-wrap, .quest-pill, #trail-top-right, .trail-quick-poses, #map-prompt) {
+  display: none !important;
+}
+html body #app.is-diary-reading .trail-chapters-panel.is-diary-open {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(500px, calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  max-width: none;
+  max-height: calc(100dvh - 26px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  padding: 8px 10px 10px !important;
+  z-index: 28;
+}
+#app.is-diary-reading .diary-panel-body { max-height: none; min-height: 0; overflow: hidden; }
+#app.is-diary-reading .trail-chapters-head { cursor: auto; margin: 0; padding: 0 0 4px; justify-content: space-between; }
+#app.is-diary-reading .trail-ch-names { font-size: 16px; }
+#app.is-diary-reading .trail-ch-count { font-size: 11px; }
+#app.is-diary-reading .diary-close-btn { width: 38px; height: 38px; }
+#app.is-diary-reading .diary-close-btn .px-ui-icon { width: 14px; height: 14px; }
+#app.is-diary-reading .diary-pause-note {
+  display: block;
+  margin: 6px 0;
+  color: #604337;
+  font: 11px/1.35 var(--font-pixel);
+}
+#app.is-diary-reading .diary-guide-note { min-height: 36px; max-width: none; width: 100%; font-size: 11px; padding: 5px 8px; }
+#app.is-diary-reading .trail-tab-btn { min-height: 36px; font-size: 12px; }
+#app.is-diary-reading :is(.trail-quests-list, .trail-chapters-list) {
+  margin: 0;
+  padding: 2px 6px 5px 2px;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: min(360px, calc(100dvh - 163px));
+  max-width: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-color: #76563f #efe2c8;
+}
+#app.is-diary-reading .trail-quests-list:not(.hidden) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+#app.is-diary-reading .trail-chapters-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+#app.is-diary-reading :is(.trail-ch-btn, .trail-q-btn) { min-height: 40px; font-size: 11px; padding: 5px 8px; white-space: normal; text-align: left; }
+#app.is-diary-reading .trail-q-tag { font-size: 8px; }
+@media (max-width: 430px) {
+  #app.is-diary-reading .trail-quests-list:not(.hidden) { grid-template-columns: 1fr; }
+}
+
+#app.is-touch-hud #map-prompt { pointer-events: none; cursor: default; }
+#app.is-touch-hud #map-prompt .prompt-cta { display: none; }
+#app.is-touch-hud #trail-quick-poses.is-same-action #btn-lawn { display: none; }
+#app.is-touch-hud .trail-bottom-nav :is(.trail-prev-btn, .trail-next-btn) {
+  min-height: 40px;
+  padding: 6px 12px !important;
+  font-size: 10px !important;
+}
+#app.is-touch-hud .trail-top-right .trail-sq-btn,
+#app.is-touch-hud #btn-diary-toggle {
+  min-width: 40px;
+  min-height: 40px;
+}
+#app.is-touch-hud .trail-quick-poses .emote-btn { min-height: 34px; font-size: 10px; }
+#app.is-touch-hud.on-trail .quest-pill {
+  top: calc(env(safe-area-inset-top, 0px) + 9px);
+  left: calc(50% - 55px);
+  max-width: calc(100vw - 356px);
+}
+#app.is-touch-hud.on-trail #minimap-wrap { top: calc(env(safe-area-inset-top, 0px) + 53px); }
+#app.is-touch-hud.on-trail .map-prompt { bottom: calc(env(safe-area-inset-bottom, 0px) + 55px); }
+#app.is-touch-hud .action-btn .action-label,
+#app.is-touch-hud.on-trail .map-prompt .prompt-month { font-size: 10px; }
+#app.is-touch-hud .trail-quick-poses .emote-label { font-size: inherit; }
+
+.gset-shortcut-note {
+  margin: 2px 0 6px;
+  color: #604337;
+  font: 11px/1.45 var(--font-pixel);
+}
+.gset-link-list {
+  display: grid;
+  gap: 8px;
+  margin: 2px 0 8px;
+}
+.gset-link-list .pixel-btn { min-height: 38px; text-align: left; justify-content: flex-start; }
+.gset-actions { justify-content: flex-end; }
+#sound-settings-panel .ssp-close-btn { min-width: 34px; min-height: 34px; }
+
+@media (max-height: 310px) {
+  #app.is-diary-reading .trail-chapters-panel.is-diary-open { padding-block: 4px 6px !important; }
+  #app.is-diary-reading .diary-pause-note { margin: 3px 0; font-size: 10px; }
+  #app.is-diary-reading :is(.diary-guide-note, .trail-tab-btn) { min-height: 32px; }
+}
+
+/* Short desktop windows get the same spacious navigation, without a fake joystick. */
+#app .trail-bottom-nav .trail-prev-btn { min-height: 36px; }
+@media (max-height: 500px) {
+  #app.on-trail .trail-bottom-nav :is(.trail-prev-btn, .trail-next-btn) {
+    min-height: 40px;
+    padding: 6px 12px !important;
+    font-size: 10px !important;
+  }
+  #app.on-trail .trail-top-right .trail-sq-btn, #app.on-trail #btn-diary-toggle {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  #app.on-trail .quest-pill {
+    top: calc(env(safe-area-inset-top, 0px) + 9px);
+    left: calc(50% - 55px);
+    max-width: calc(100vw - 356px);
+  }
+  #app.on-trail #minimap-wrap { top: calc(env(safe-area-inset-top, 0px) + 53px); }
+  #app.on-trail .map-prompt { bottom: calc(env(safe-area-inset-bottom, 0px) + 56px); }
+}
+:is(#btn-gset-close, #btn-wardrobe-close, #btn-sound-close) {
+  min-width: 40px;
+  min-height: 40px;
+}
+#sound-settings-panel #btn-sound-close { min-width: 40px; min-height: 40px; }
+.gset-body .gset-label { font-size: 10px; }
+.gset-body :is(.gset-seg .wd-seg-btn, .ssp-mini-toggle) { min-height: 32px; }
+.gset-body .gset-actions .pixel-btn { min-height: 38px; }
+.wardrobe-body :is(.wd-ctrl-btn, .wd-season-btn, .wd-slot-tab, .wd-item-card, .wardrobe-footer .pixel-btn) {
+  min-height: 36px;
+}
+.wardrobe-hero-switch .wd-seg-btn { min-height: 36px; }
+.gset-body, .wardrobe-body { overscroll-behavior: contain; }
+
+/* Keep the most compact settings layout complete, not partially clipped. */
+@media (max-height: 310px) {
+  .gset-card > .wardrobe-header { padding-block: 3px; }
+  .gset-body { padding: 3px 8px; gap: 7px; }
+  .gset-body .gset-col { padding: 3px 8px; gap: 3px; }
+  .gset-body .gset-section-title { margin: 0; padding-bottom: 3px; }
+  .gset-body :is(.gset-seg .wd-seg-btn, .ssp-mini-toggle) { min-height: 30px; }
+  .gset-body .gset-shortcut-note { margin: 2px 0 3px; }
+  .gset-body .gset-link-list { margin: 1px 0 3px; gap: 5px; }
+  .gset-body .gset-actions { padding-top: 3px; }
+}
+
+/* iPhone landscape home indicator and correctly centered thumb at every size. */
+#app .mc-joy-knob { inset: 0; margin: auto; }
+html.force-touch #app.on-trail .trail-bottom-nav,
+#app.is-touch-hud.on-trail .trail-bottom-nav {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+}
+html.force-touch #app.on-trail .map-prompt,
+#app.is-touch-hud.on-trail .map-prompt {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 58px);
+}
+@media (pointer: coarse) {
+  #app.on-trail .trail-bottom-nav { bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
+  #app.on-trail .map-prompt { bottom: calc(env(safe-area-inset-bottom, 0px) + 58px); }
+}
+#app.is-touch-hud :is(.action-btn, .boss-dash-btn) { touch-action: none; }

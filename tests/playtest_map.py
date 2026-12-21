@@ -3,7 +3,7 @@ import os
 import threading
 from pathlib import Path
 from tempfile import gettempdir
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer as _ThreadingHTTPServer
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
@@ -12,6 +12,12 @@ OUT_DIR = os.environ.get(
     "QA_OUT_DIR",
     os.path.join(gettempdir(), "md2026-qa"),
 )
+
+
+class ThreadingHTTPServer(_ThreadingHTTPServer):
+    # The album runs dozens of concurrent media metadata reads. The platform's
+    # five-socket backlog is too small for the test fixture on Windows.
+    request_queue_size = 64
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -81,19 +87,55 @@ def run_full_playtest():
             pg.screenshot(path=os.path.join(OUT_DIR, "v66_2_house_diag_car_shadow.png"))
 
             # Scene 3 & 4 (3-skvoz-dom.jpg & 4-krysha.jpg): Ram full-speed into RIGHT 3D side wall of «Цветы» (2140, 525)!
-            # Right 3D side wall ends at 2140 + 96 = 2236 (y=[465..525]). Start at (2310, 496) facing West (pi) and floor the throttle!
-            pg.evaluate(f"() => window.__mdState().boardCarInstant(2310, 496, {math.pi})")
+            # The physical wall ends at x=2236; the visible bumper projects 14 px
+            # beyond the OBB, so the west-facing car stops at x≈2312.
+            pg.evaluate(f"() => window.__mdState().boardCarInstant(2350, 496, {math.pi})")
             pg.keyboard.down("ArrowLeft")
             pg.wait_for_timeout(750)
             pg.keyboard.up("ArrowLeft")
             st_side = pg.evaluate("() => window.__mdState()")
             print(f"[1B] Rammed Flower Shop right 3D side wall at full speed -> stopped cleanly at x={st_side['px']:.1f} (wall x1=2236)")
-            assert 2236 + 55 <= st_side["px"] <= 2305, f"Car did not stop flush against right 3D wall of Flower Shop! px={st_side['px']}"
+            assert 2311 <= st_side["px"] <= 2315, f"Visible bumper did not stop at the right Flower Shop wall: {st_side['px']}"
+            clipped_pixels = pg.evaluate("""() => {
+                const {px, py, dir8, carAngle} = window.__mdState();
+                const masks = [0, 1].map((kind) => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 500; canvas.height = 340;
+                    const ctx = canvas.getContext('2d');
+                    ctx.translate(-1950, -300);
+                    if (kind === 0) PixelSprites.drawKiosk(ctx, 2140, 525, 3, 'flowers', 0);
+                    else PixelSprites.drawCar8(ctx, px, py, 2.4, '', dir8, {people: true, angle: carAngle, t: 0});
+                    return ctx.getImageData(0, 0, 500, 340).data;
+                });
+                let shared = 0;
+                for (let i = 3; i < masks[0].length; i += 4) {
+                    if (masks[0][i] > 249 && masks[1][i] > 249) shared++;
+                }
+                return shared;
+            }""")
+            print(f"[1B] Full-opacity car/wall overlap: {clipped_pixels} world pixels")
+            assert clipped_pixels == 0, f"Visible clipping still present: {clipped_pixels} pixels"
             pg.screenshot(path=os.path.join(OUT_DIR, "v66_3_4_flower_roof_and_side_collision.png"))
 
-            # Also capture additional building roofs gallery (K&B top roof + Yasnaya towers + Bakery, Astron + BusStop, Gymnasium + 5F)
-            pg.evaluate("() => { if (window.__mdState().driving) window.__mdState().toggleCar(); }")
-            pg.wait_for_timeout(1850)
+            # Do not let a boarding cutscene move anyone through the wall at a constrained stop.
+            pg.keyboard.press("e")
+            pg.wait_for_timeout(225)
+            against_wall = pg.evaluate("() => __mdState()")
+            assert against_wall["driving"] and against_wall["carTransfer"] is None
+            assert abs(against_wall["px"] - st_side["px"]) < 1 and abs(against_wall["py"] - st_side["py"]) < 1
+            pg.wait_for_function("() => !document.querySelector('#rpg-dialogue').classList.contains('hidden') && document.querySelector('#rpg-text').textContent.includes('Отъедем чуть дальше')")
+            assert not pg.evaluate("__mdState().dialogueOpen()"), "Parking guidance must not lock control"
+            pg.keyboard.down("ArrowDown")
+            pg.wait_for_function("() => __mdState().carSpeed > 20")
+            pg.keyboard.up("ArrowDown")
+            print("[1B] Blocked exit keeps both passengers safely inside; on-screen move-away cue never locks driving")
+
+            # The next scenes test a walking player, starting with a genuine
+            # exit in an independent open parking fixture.
+            pg.evaluate("() => __mdState().boardCarInstant(2760,1845,Math.PI)")
+            pg.wait_for_function("() => __mdState().near==='trail-car'")
+            pg.keyboard.press("e")
+            pg.wait_for_function("() => !__mdState().driving && __mdState().carTransfer === null")
             pg.evaluate("() => window.__mdState().teleport(2360, 1485)")
             pg.wait_for_timeout(220)
             pg.screenshot(path=os.path.join(OUT_DIR, "v66_roofs_kb_and_yasnaya.png"))
@@ -281,10 +323,13 @@ def run_full_playtest():
             assert pg.evaluate("() => window.__mdState().driving") is True, "Spacebar during dialogue ejected player from car!"
             print("[1F-2] Spacebar RPG dialogue non-regression PASSED!")
 
-            # Exit car cleanly with E!
+            # The deterministic drift can stop beside street furniture;
+            # stage a legal open parking spot at the same heading to test E.
+            pg.evaluate("() => {const s=__mdState(); s.boardCarInstant(2760,1845,s.carAngle); }")
+            pg.wait_for_function("() => __mdState().near==='trail-car'")
             pg.keyboard.press("KeyE")
-            pg.wait_for_timeout(1900)
-            assert pg.evaluate("() => window.__mdState().driving") is False, "Expected KeyE to exit car cleanly!"
+            pg.wait_for_function("() => !__mdState().driving && __mdState().carTransfer === null")
+            assert pg.evaluate("() => window.__mdState().near") == "trail-car", "Expected KeyE to exit within boarding reach!"
 
             # 1G. Enter & Exit ALL 7 walkable interiors!
             all_buildings = pg.evaluate("""() => {
@@ -338,31 +383,30 @@ def run_full_playtest():
             ipg.wait_for_timeout(180)
             assert ipg.locator("#btn-car-drift").is_visible(), "Expected #btn-car-drift visible when driving on iPhone!"
 
-            # Hold D-pad Right to build speed, then switch to D-pad Down + hold #btn-car-drift!
-            r_box = ipg.locator(".dpad-right").bounding_box()
-            d_box = ipg.locator(".dpad-down").bounding_box()
+            # Real touch events against the current analogue joystick and drift control.
+            joy = ipg.locator("#touch-dpad").bounding_box()
             drift_box = ipg.locator("#btn-car-drift").bounding_box()
-
-            ipg.mouse.move(r_box["x"] + r_box["width"] / 2, r_box["y"] + r_box["height"] / 2)
-            ipg.mouse.down()
-            ipg.wait_for_timeout(420)
-            ipg.mouse.up()
-
-            # Trigger pointerdown on drift button + D-pad down simultaneously via synthetic pointer + dpad
-            ipg.evaluate("""() => {
-                const btn = document.getElementById('btn-car-drift');
-                btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 2 }));
-            }""")
-            ipg.mouse.move(d_box["x"] + d_box["width"] / 2, d_box["y"] + d_box["height"] / 2)
-            ipg.mouse.down()
+            assert joy and drift_box, "Both mobile driving controls must be visible"
+            x, y = joy["x"] + joy["width"] / 2, joy["y"] + joy["height"] / 2
+            bx = drift_box["x"] + drift_box["width"] / 2
+            by = drift_box["y"] + drift_box["height"] / 2
+            cdp = ictx.new_cdp_session(ipg)
+            def touch(typ, *pts):
+                cdp.send("Input.dispatchTouchEvent", {
+                    "type": typ, "touchPoints": [
+                        {"id": i, "x": px, "y": py} for i, px, py in pts
+                    ],
+                })
+            touch("touchStart", (1, x, y))
+            touch("touchMove", (1, x + 36, y))
+            ipg.wait_for_timeout(470)
+            assert ipg.evaluate("__mdState().carSpeed") > 80, "Joystick did not accelerate the car"
+            touch("touchStart", (1, x + 36, y), (2, bx, by))
+            touch("touchMove", (1, x, y + 36), (2, bx, by))
             ipg.wait_for_timeout(360)
             ist_drift = ipg.evaluate("() => window.__mdState()")
             ipg.screenshot(path=os.path.join(OUT_DIR, "v66_iphone_touch_drift.png"))
-            ipg.mouse.up()
-            ipg.evaluate("""() => {
-                const btn = document.getElementById('btn-car-drift');
-                btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 2 }));
-            }""")
+            touch("touchEnd")
             # Assert zero bounding-box overlap between #btn-car-drift and .editor-fab on iPhone!
             fab_box = ipg.locator(".editor-fab").bounding_box()
             drift_box = ipg.locator("#btn-car-drift").bounding_box()

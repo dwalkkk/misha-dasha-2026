@@ -1,0 +1,53 @@
+name: iOS v99 playtest
+on:
+  push:
+    branches: [codex/ios-v99-playtest]
+permissions:
+  contents: read
+concurrency:
+  group: ios-v99-playtest
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Browser dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/env"
+          echo "$RUNNER_TEMP/env/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/env/bin/pip" install playwright pillow
+          "$RUNNER_TEMP/env/bin/playwright" install --with-deps webkit
+          google-chrome --version
+      - name: Game script syntax
+        run: |
+          for file in *.js media/sfx/sfx-cozy.js; do node --check "$file"; done
+      - name: Playthroughs
+        if: success()
+        shell: python
+        run: |
+          import os, pathlib, re, subprocess, sys
+          failed = []
+          for name in "warmth iphone13_ui transport_audio iphone13 complete gym_npc vehicle_complete map finale_normal_entry dot_polish".split():
+              print(f"::group::{name}", flush=True)
+              try:
+                  result = subprocess.run([sys.executable, "-X", "utf8", f"tests/playtest_{name}.py"],
+                                          capture_output=True, timeout=220)
+                  if result.returncode:
+                      lines = result.stderr.decode(errors="replace")
+                      locations = re.findall(r'File ".*?/(playtest_\w+.py)", line (\d+)', lines)
+                      kind = re.findall(r'^(\w*(?:Error|Exception))\b', lines, re.M)
+                      where = " > ".join(f"{f}:{n}" for f,n in locations[-4:])
+                      failed.append(name)
+                      print(f"::error::{name} {kind[-1:] or result.returncode} {where}")
+                  else:
+                      print(f"::notice::{name} passed")
+              except subprocess.TimeoutExpired:
+                  failed.append(name)
+                  print(f"::error::{name} timeout")
+              print("::endgroup::", flush=True)
+          if failed:
+              sys.exit("Failed: " + ", ".join(failed))

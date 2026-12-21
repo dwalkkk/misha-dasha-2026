@@ -633,6 +633,8 @@
   }
 
   window.addEventListener("resize", syncRotationPause);
+  window.visualViewport?.addEventListener("resize", syncRotationPause);
+  window.addEventListener("orientationchange", () => requestAnimationFrame(syncRotationPause));
   if (narrowPortrait.addEventListener) narrowPortrait.addEventListener("change", syncRotationPause);
   else if (narrowPortrait.addListener) narrowPortrait.addListener(syncRotationPause);
 
@@ -1513,13 +1515,16 @@
       primed = true;
       // Prime the first touch, the prologue ticks, and frequent UI before longer ambience.
       const priority = ["ui_confirm", "ui_browse", "ui_back", "ui_dialogue", "ui_page", "ui_pickup", "type_click", "step_snow", "step_wood", "step_stone", "step_carpet", "trees_wind"];
-      const loadEntry = (k) => (Array.isArray(cat[k]) ? cat[k] : cat[k] ? [cat[k]] : []).forEach(load);
-      // Boarding can be the first gesture after loading a save. Prime the door
-      // before the long ambience and all the surface variants.
-      loadEntry("bus_door_open");
-      loadEntry("car_door_open");
-      priority.forEach(loadEntry);
-      Object.keys(cat).forEach((k) => { if (k !== "nature_pond" && !priority.includes(k)) loadEntry(k); });
+      // Leave network and decoder capacity for the player's actual first action.
+      // dispatchCue can request any unprimed clip immediately, sharing load's promise.
+      const first = state.screen === "calendar" ? "ui_page" :
+        state.screen === "map" ? "bus_door_open" : "ui_confirm";
+      const queue = [...new Set([first, "ui_page", "car_door_open", ...priority, ...Object.keys(cat)]
+        .filter(k => k !== "nature_pond").flatMap(k => cat[k] || []))];
+      async function primeNext() {
+        while (queue.length && catalogSignature === signature) await load(queue.shift());
+      }
+      for (let i = 0; i < 4; i++) primeNext();
     }
 
     function pickNoRepeat(name) {
@@ -13901,6 +13906,7 @@
         state.finaleAnimId = null;
         return;
       }
+      if (rotationPaused !== isPortraitGameViewport()) syncRotationPause();
       const dt = Math.max(0, Math.min((ts - lastTs) / 1000, 0.05));
       lastTs = ts;
       if (finaleCovered()) {

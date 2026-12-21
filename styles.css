@@ -88,8 +88,9 @@ html, body, button, a, input, textarea, select {
 .screen-map,
 #map-canvas,
 #title-canvas,
-.dpad,
-.dpad-btn,
+.mc-joystick,
+.mc-joy-base,
+.mc-joy-knob,
 .action-cluster,
 .action-btn,
 .trail-quick-poses,
@@ -113,10 +114,10 @@ html, body, button, a, input, textarea, select {
   overscroll-behavior: none;
 }
 
-/* Полное удаление круглой лупы iOS WebKit при удержании D-pad и игровых кнопок */
-.dpad,
-.dpad-btn,
-.dpad-center,
+/* Полное удаление круглой лупы iOS WebKit при удержании джойстика и игровых кнопок */
+.mc-joystick,
+.mc-joy-base,
+.mc-joy-knob,
 .action-cluster,
 .action-btn,
 .car-drift-btn,
@@ -141,8 +142,8 @@ html, body, button, a, input, textarea, select {
   touch-action: none !important;
 }
 
-.dpad-btn img,
-.dpad-btn span,
+.mc-joystick img,
+.mc-joystick span,
 .action-btn img,
 .action-btn span,
 .car-drift-btn img,
@@ -1751,58 +1752,56 @@ body.dialogue-open #gamepad-hint {
   pointer-events: none;
 }
 
-.dpad {
+/* Пиксельный джойстик в стиле Minecraft Bedrock */
+.mc-joystick {
+  position: relative;
   pointer-events: auto;
   display: none;
-  grid-template-columns: repeat(3, 44px);
-  grid-template-rows: repeat(3, 44px);
-  gap: 3px;
+  width: 128px;
+  height: 128px;
+  flex-shrink: 0;
   user-select: none;
   touch-action: none;
-}
-
-.dpad-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #24293d;
-  color: #fff6e0;
-  border: 3px solid var(--border);
-  border-radius: 3px;
-  font-size: 16px;
   cursor: pointer;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.18), 0 3px 0 var(--border);
-  user-select: none;
-  touch-action: none;
-  padding: 0;
 }
 
-.dpad-btn .px-ui-icon {
-  width: 14px;
-  height: 14px;
+.mc-joy-base {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
   image-rendering: pixelated;
+  image-rendering: crisp-edges;
   pointer-events: none;
+  opacity: 0.92;
 }
 
-.dpad-btn.is-pressed,
-.dpad-btn:active {
-  background: var(--gold);
-  color: var(--ink);
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--border);
+.mc-joystick.is-active .mc-joy-base {
+  opacity: 1;
 }
 
-.dpad-up { grid-column: 2; grid-row: 1; }
-.dpad-left { grid-column: 1; grid-row: 2; }
-.dpad-center {
-  grid-column: 2;
-  grid-row: 2;
-  background: rgba(25, 31, 48, 0.72);
-  border: 2px solid var(--border);
-  border-radius: 4px;
+.mc-joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64px;
+  height: 64px;
+  margin-left: -32px;
+  margin-top: -32px;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  pointer-events: none;
+  transform: translate3d(0px, 0px, 0);
+  transition: transform 0.1s ease-out;
+  will-change: transform;
 }
-.dpad-right { grid-column: 3; grid-row: 2; }
-.dpad-down { grid-column: 2; grid-row: 3; }
+
+.mc-joystick.is-active .mc-joy-knob {
+  transition: none;
+  filter: brightness(1.08);
+}
 
 .gamepad-hint {
   align-self: flex-end;
@@ -3224,11 +3223,16 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   .app.on-trail .map-prompt .prompt-cta { font-size: 8px; }
 
   /* Компактный геймпад под iPhone landscape */
-  .dpad {
-    grid-template-columns: repeat(3, 38px);
-    grid-template-rows: repeat(3, 38px);
+  .mc-joystick {
+    width: 116px;
+    height: 116px;
   }
-  .dpad-btn { font-size: 8px; }
+  .mc-joy-knob {
+    width: 56px;
+    height: 56px;
+    margin-left: -28px;
+    margin-top: -28px;
+  }
   .action-btn { width: 82px; height: 82px; }
   .action-icon { font-size: 16px; }
   .gamepad-hint { display: none; }
@@ -3513,57 +3517,15 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   color: #aebce0;
 }
 
-/* ==================== ПЛАВАЮЩИЙ СЕНСОРНЫЙ ДЖОЙСТИК (ТОЛЬКО ТАЧ-ЭКРАНЫ) ==================== */
-.joy-zone {
-  display: none;
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 42%;
-  height: 65%;
-  z-index: 6;
-  pointer-events: auto;
-  touch-action: none;
-}
-
-.joy-base {
-  position: fixed;
-  width: 120px;
-  height: 120px;
-  margin-left: -60px;
-  margin-top: -60px;
-  border-radius: 50%;
-  background: rgba(20, 26, 44, 0.42);
-  border: 3px solid rgba(255, 232, 160, 0.68);
-  box-shadow: 0 4px 0 rgba(16, 18, 28, 0.45);
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.joy-knob {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: #e8b858;
-  border: 3px solid #17141a;
-  box-shadow: 0 3px 0 #17141a;
-  transform: translate(0px, 0px);
-  pointer-events: none;
-}
-
+/* ==================== СЕНСОРНЫЙ ДЖОЙСТИК MINECRAFT (ТОЛЬКО ТАЧ-ЭКРАНЫ) ==================== */
 @media (pointer: coarse) {
-  .joy-zone {
-    display: none !important;
-  }
-  .dpad {
-    display: grid;
+  .mc-joystick {
+    display: block;
   }
   .gamepad-hint {
     display: none !important;
   }
-  /* На телефонах показываем слева крестовину D-pad, а справа кнопку действия (и на тропе, и в интерьерах!) */
+  /* На телефонах показываем слева пиксельный джойстик Minecraft, а справа кнопку действия (и на тропе, и в интерьерах!) */
   .gamepad-controls,
   .app.on-trail .gamepad-controls {
     display: flex !important;
@@ -3647,12 +3609,8 @@ html.force-touch body.dialogue-open #map-prompt {
   display: none !important;
 }
 
-html.force-touch .joy-zone {
-  display: none !important;
-}
-
-html.force-touch .dpad {
-  display: grid;
+html.force-touch .mc-joystick {
+  display: block;
 }
 
 html.force-touch .gamepad-hint {

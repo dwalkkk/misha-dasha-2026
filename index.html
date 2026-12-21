@@ -13,10 +13,10 @@
   <meta name="theme-color" content="#24191e" />
   <title>Даша и Миша - Игра о нашем 2026</title>
 
-  <link rel="manifest" href="manifest.json?v=93" />
+  <link rel="manifest" href="manifest.json?v=94" />
   <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=93" />
+  <link rel="stylesheet" href="styles.css?v=94" />
 </head>
 <body class="app-loading">
   <!-- Обязательный экран установки PWA на экран «Домой» (только для iOS вне standalone) -->
@@ -232,21 +232,11 @@
         <span class="prompt-cta">Нажми E, чтобы войти</span>
       </button>
 
-      <!-- Плавающий сенсорный джойстик (только на тач-экранах) -->
-      <div id="joy-zone" class="joy-zone" aria-hidden="true">
-        <div id="joy-base" class="joy-base hidden">
-          <div id="joy-knob" class="joy-knob"></div>
-        </div>
-      </div>
-
-      <!-- Сенсорные и экранные элементы управления -->
+      <!-- Сенсорные и экранные элементы управления (пиксельный джойстик в стиле Minecraft Bedrock + кнопки действия) -->
       <div class="gamepad-controls" aria-label="Управление персонажем">
-        <div id="touch-dpad" class="dpad" role="group" aria-label="Крестовина движения">
-          <button class="dpad-btn dpad-up" type="button" data-dir="up" aria-label="Вверх"><img class="px-ui-icon" src="media/sprites/ui/arrow_up.png" alt="" draggable="false" /></button>
-          <button class="dpad-btn dpad-left" type="button" data-dir="left" aria-label="Влево"><img class="px-ui-icon" src="media/sprites/ui/arrow_left.png" alt="" draggable="false" /></button>
-          <div class="dpad-center" aria-hidden="true"></div>
-          <button class="dpad-btn dpad-right" type="button" data-dir="right" aria-label="Вправо"><img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" /></button>
-          <button class="dpad-btn dpad-down" type="button" data-dir="down" aria-label="Вниз"><img class="px-ui-icon" src="media/sprites/ui/arrow_down.png" alt="" draggable="false" /></button>
+        <div id="touch-dpad" class="mc-joystick" role="application" aria-label="Джойстик движения">
+          <img class="mc-joy-base" src="media/sprites/ui/mc_joy_base.png" alt="" draggable="false" aria-hidden="true" />
+          <img id="mc-joy-knob" class="mc-joy-knob" src="media/sprites/ui/mc_joy_knob.png" alt="" draggable="false" aria-hidden="true" />
         </div>
 
         <div class="gamepad-hint" id="gamepad-hint">
@@ -618,14 +608,14 @@
       }, 10000);
     })();
   </script>
-  <script src="pixelkit.js?v=93" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="sprites.js?v=93" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="interiors.js?v=93" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="minigames.js?v=93" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="trail.js?v=93" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="data.js?v=93" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="media/sfx/sfx-data.js?v=93" async></script>
-  <script src="epilogue.js?v=93" async></script>
-  <script src="app.js?v=93" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="pixelkit.js?v=94" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="sprites.js?v=94" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="interiors.js?v=94" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="minigames.js?v=94" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="trail.js?v=94" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="data.js?v=94" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="media/sfx/sfx-data.js?v=94" async></script>
+  <script src="epilogue.js?v=94" async></script>
+  <script src="app.js?v=94" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
 </body>
 </html>

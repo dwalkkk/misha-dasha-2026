@@ -612,11 +612,10 @@
     state.trail.route = [];
     state.trail.pendingSit = null;
     state.trail.pendingSpot = null;
-    document.querySelectorAll(".dpad-btn").forEach((b) => b.classList.remove("is-pressed"));
-    const joyBase = $("joy-base");
-    const joyKnob = $("joy-knob");
-    if (joyBase) joyBase.classList.add("hidden");
-    if (joyKnob) joyKnob.style.transform = "translate(0px, 0px)";
+    const joyEl = $("touch-dpad");
+    const mcKnob = $("mc-joy-knob");
+    if (joyEl) joyEl.classList.remove("is-active");
+    if (mcKnob) mcKnob.style.transform = "translate3d(0px, 0px, 0)";
   }
 
   function resumeActiveScreenLoop() {
@@ -9126,7 +9125,11 @@
     if (!sq || sq.stage !== "boss_fight" || sq.dashCd > 0) return;
     let dx = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
     let dy = (state.input.down ? 1 : 0) - (state.input.up ? 1 : 0);
-    if (dx === 0 && dy === 0) dx = state.player.x > 640 ? -1 : 1;
+    if (state.joyVec) {
+      dx += state.joyVec.x;
+      dy += state.joyVec.y;
+    }
+    if (Math.hypot(dx, dy) < 0.08) dx = state.player.x > 640 ? -1 : 1;
     const len = Math.hypot(dx, dy) || 1;
     sq.dashVx = (dx / len) * 520;
     sq.dashVy = (dy / len) * 420;
@@ -10300,8 +10303,12 @@
     if (!c) return;
     let ix = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
     let iy = (state.input.down ? 1 : 0) - (state.input.up ? 1 : 0);
+    if (state.joyVec) {
+      ix += state.joyVec.x;
+      iy += state.joyVec.y;
+    }
     const il = Math.hypot(ix, iy);
-    if (il > 0) { ix /= il; iy /= il; }
+    if (il > 1) { ix /= il; iy /= il; }
     const MAXV = 320;
     const tvx = ix * MAXV;
     const tvy = iy * MAXV * 0.8;
@@ -10655,7 +10662,11 @@
     if (!yq || yq.stage !== "fight" || yq.dashCd > 0) return;
     let dx = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
     let dy = (state.input.down ? 1 : 0) - (state.input.up ? 1 : 0);
-    if (dx === 0 && dy === 0) dx = state.player.facingLeft ? -1 : 1;
+    if (state.joyVec) {
+      dx += state.joyVec.x;
+      dy += state.joyVec.y;
+    }
+    if (Math.hypot(dx, dy) < 0.08) dx = state.player.facingLeft ? -1 : 1;
     const len = Math.hypot(dx, dy) || 1;
     yq.dashVx = (dx / len) * 520;
     yq.dashVy = (dy / len) * 420;
@@ -11498,75 +11509,55 @@
     mctx.fillRect(Math.round(state.player.x * sx - 3), Math.round(state.player.y * sy - 3), 6, 6);
   }
 
-  /* -------------------- Экранная крестовина (D-Pad), джойстик и тап по карте -------------------- */
+  /* -------------------- Пиксельный джойстик в стиле Minecraft Bedrock и тап по карте -------------------- */
   function bindGamepad() {
-    const dpad = $("touch-dpad");
-    if (dpad) {
-      const dpadBtns = Array.from(dpad.querySelectorAll(".dpad-btn[data-dir]"));
-      let dpadPointerId = null;
-      let dpadTouchId = null;
+    const joy = $("touch-dpad");
+    const knob = $("mc-joy-knob");
+    if (joy && knob) {
+      let joyPointerId = null;
+      let joyTouchId = null;
+      const DEAD = 7;
 
-      const syncDpadClasses = () => {
-        dpadBtns.forEach((btn) => {
-          const d = btn.getAttribute("data-dir");
-          btn.classList.toggle("is-pressed", Boolean(d && state.input[d]));
-        });
-      };
-
-      const clearDpadDirs = () => {
-        state.input.up = false;
-        state.input.down = false;
-        state.input.left = false;
-        state.input.right = false;
-        syncDpadClasses();
-      };
-
-      const applyDpadPoint = (clientX, clientY) => {
-        let up = false;
-        let down = false;
-        let left = false;
-        let right = false;
-
-        const hit = document.elementFromPoint(clientX, clientY);
-        const btn = hit && hit.closest ? hit.closest("#touch-dpad .dpad-btn[data-dir]") : null;
-        if (btn) {
-          const d = btn.getAttribute("data-dir");
-          if (d === "up") up = true;
-          else if (d === "down") down = true;
-          else if (d === "left") left = true;
-          else if (d === "right") right = true;
-        } else {
-          const rect = dpad.getBoundingClientRect();
-          const cx = rect.left + rect.width * 0.5;
-          const cy = rect.top + rect.height * 0.5;
-          const dx = clientX - cx;
-          const dy = clientY - cy;
-          const dist = Math.hypot(dx, dy);
-          if (dist >= 10) {
-            const nx = dx / dist;
-            const ny = dy / dist;
-            right = nx > 0.38;
-            left = nx < -0.38;
-            down = ny > 0.38;
-            up = ny < -0.38;
-          }
-        }
-
+      const resetJoystick = () => {
         state.joyVec = null;
-        state.input.up = up;
-        state.input.down = down;
-        state.input.left = left;
-        state.input.right = right;
-        if (up || down || left || right) {
-          state.trail.targetS = null;
-          state.trail.targetOff = null;
-          state.trail.pendingSpot = null;
-          state.trail.pendingSit = null;
-          state.player.target = null;
-          state.player.path = [];
-          state.player.pendingSpot = null;
+        joy.classList.remove("is-active");
+        knob.style.transform = "translate3d(0px, 0px, 0)";
+      };
+
+      const applyJoyPoint = (clientX, clientY) => {
+        const rect = joy.getBoundingClientRect();
+        const kRect = knob.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const dx = clientX - cx;
+        const dy = clientY - cy;
+        const maxTravel = Math.max(20, Math.round((rect.width - kRect.width) * 0.5 - 4));
+
+        // Квадратное ограничение ползунка внутри квадратной рамки (1-в-1 как в Minecraft Bedrock)
+        const kx = Math.max(-maxTravel, Math.min(maxTravel, dx));
+        const ky = Math.max(-maxTravel, Math.min(maxTravel, dy));
+        knob.style.transform = `translate3d(${Math.round(kx)}px, ${Math.round(ky)}px, 0)`;
+
+        const dist = Math.hypot(dx, dy);
+        if (dist < DEAD) {
+          state.joyVec = null;
+          return;
         }
-        syncDpadClasses();
+
+        const fullR = Math.max(14, maxTravel * 0.80);
+        const mag = Math.min(1, (dist - DEAD) / Math.max(1, fullR - DEAD));
+        state.joyVec = { x: (dx / dist) * mag, y: (dy / dist) * mag };
+
+        state.trail.targetS = null;
+        state.trail.targetOff = null;
+        state.trail.targetX = null;
+        state.trail.targetY = null;
+        state.trail.route = [];
+        state.trail.pendingSpot = null;
+        state.trail.pendingSit = null;
+        state.player.target = null;
+        state.player.path = [];
+        state.player.pendingSpot = null;
       };
 
       const findChangedTouch = (touchList, id) => {
@@ -11577,148 +11568,68 @@
         return null;
       };
 
-      dpad.addEventListener("touchstart", (e) => {
+      joy.addEventListener("touchstart", (e) => {
         e.preventDefault();
         if (state.screen !== "map" || isIosInstallRequired()) return;
-        if (dpadTouchId === null && e.changedTouches && e.changedTouches.length > 0) {
+        if (joyTouchId === null && e.changedTouches && e.changedTouches.length > 0) {
           const t = e.changedTouches[0];
-          dpadTouchId = t.identifier;
-          dpadPointerId = null;
-          applyDpadPoint(t.clientX, t.clientY);
+          joyTouchId = t.identifier;
+          joyPointerId = null;
+          joy.classList.add("is-active");
+          applyJoyPoint(t.clientX, t.clientY);
         }
       }, { passive: false });
 
-      dpad.addEventListener("touchmove", (e) => {
+      joy.addEventListener("touchmove", (e) => {
         e.preventDefault();
-        const t = findChangedTouch(e.changedTouches, dpadTouchId);
+        const t = findChangedTouch(e.changedTouches, joyTouchId);
         if (!t) return;
-        applyDpadPoint(t.clientX, t.clientY);
+        applyJoyPoint(t.clientX, t.clientY);
       }, { passive: false });
 
-      const releaseDpadTouch = (e) => {
+      const releaseJoyTouch = (e) => {
         e.preventDefault();
-        const t = findChangedTouch(e.changedTouches, dpadTouchId);
+        const t = findChangedTouch(e.changedTouches, joyTouchId);
         if (!t) return;
-        dpadTouchId = null;
-        clearDpadDirs();
+        joyTouchId = null;
+        resetJoystick();
       };
 
-      dpad.addEventListener("touchend", releaseDpadTouch, { passive: false });
-      dpad.addEventListener("touchcancel", releaseDpadTouch, { passive: false });
+      joy.addEventListener("touchend", releaseJoyTouch, { passive: false });
+      joy.addEventListener("touchcancel", releaseJoyTouch, { passive: false });
 
-      dpad.addEventListener("pointerdown", (e) => {
+      joy.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "touch" && "ontouchstart" in window) return;
-        if (dpadTouchId !== null || state.screen !== "map") return;
-        e.preventDefault();
-        e.stopPropagation();
-        dpadPointerId = e.pointerId;
-        if (dpad.setPointerCapture) {
-          try { dpad.setPointerCapture(e.pointerId); } catch {}
-        }
-        applyDpadPoint(e.clientX, e.clientY);
-      });
-
-      dpad.addEventListener("pointermove", (e) => {
-        if (dpadTouchId !== null || dpadPointerId !== e.pointerId) return;
-        e.preventDefault();
-        e.stopPropagation();
-        applyDpadPoint(e.clientX, e.clientY);
-      });
-
-      const releaseDpad = (e) => {
-        if (dpadTouchId !== null) return;
-        if (dpadPointerId !== null && e && e.pointerId !== undefined && e.pointerId !== dpadPointerId) return;
-        dpadPointerId = null;
-        clearDpadDirs();
-      };
-
-      dpad.addEventListener("pointerup", releaseDpad);
-      dpad.addEventListener("pointercancel", releaseDpad);
-      dpad.addEventListener("lostpointercapture", releaseDpad);
-      dpad.addEventListener("contextmenu", (e) => e.preventDefault());
-      dpad.addEventListener("selectstart", (e) => e.preventDefault());
-    }
-
-    const joyZone = $("joy-zone");
-    const joyBase = $("joy-base");
-    const joyKnob = $("joy-knob");
-
-    if (joyZone && joyBase && joyKnob) {
-      let joyPointerId = null;
-      let originX = 0;
-      let originY = 0;
-      const MAX_R = 48;
-      const DEAD = 12;
-
-      const applyJoyVector = (dx, dy) => {
-        const dist = Math.hypot(dx, dy);
-        const clamped = Math.min(MAX_R, dist);
-        const kx = dist > 0.001 ? (dx / dist) * clamped : 0;
-        const ky = dist > 0.001 ? (dy / dist) * clamped : 0;
-        joyKnob.style.transform = `translate(${Math.round(kx)}px, ${Math.round(ky)}px)`;
-
-        if (dist < DEAD) {
-          state.joyVec = null;
-          state.input.up = false;
-          state.input.down = false;
-          state.input.left = false;
-          state.input.right = false;
-          return;
-        }
-
-        if (state.interior || !window.TrailWorld) {
-          state.joyVec = null;
-          const nx = dx / dist;
-          const ny = dy / dist;
-          state.input.right = nx > 0.38;
-          state.input.left = nx < -0.38;
-          state.input.down = ny > 0.38;
-          state.input.up = ny < -0.38;
-        } else {
-          const mag = Math.min(1, (dist - DEAD) / (MAX_R - DEAD));
-          state.joyVec = { x: (dx / dist) * mag, y: (dy / dist) * mag };
-          state.trail.targetS = null;
-          state.trail.targetOff = null;
-          state.trail.pendingSpot = null;
-          state.input.right = false;
-          state.input.left = false;
-          state.input.up = false;
-          state.input.down = false;
-        }
-      };
-
-      joyZone.addEventListener("pointerdown", (e) => {
-        if (state.screen !== "map") return;
+        if (joyTouchId !== null || state.screen !== "map") return;
         e.preventDefault();
         e.stopPropagation();
         joyPointerId = e.pointerId;
-        originX = e.clientX;
-        originY = e.clientY;
-        if (joyZone.setPointerCapture) {
-          try { joyZone.setPointerCapture(e.pointerId); } catch {}
+        if (joy.setPointerCapture) {
+          try { joy.setPointerCapture(e.pointerId); } catch {}
         }
-        joyBase.style.left = `${Math.round(originX)}px`;
-        joyBase.style.top = `${Math.round(originY)}px`;
-        joyBase.classList.remove("hidden");
-        joyKnob.style.transform = "translate(0px, 0px)";
+        joy.classList.add("is-active");
+        applyJoyPoint(e.clientX, e.clientY);
       });
 
-      joyZone.addEventListener("pointermove", (e) => {
-        if (joyPointerId !== e.pointerId) return;
+      joy.addEventListener("pointermove", (e) => {
+        if (joyTouchId !== null || joyPointerId !== e.pointerId) return;
         e.preventDefault();
         e.stopPropagation();
-        applyJoyVector(e.clientX - originX, e.clientY - originY);
+        applyJoyPoint(e.clientX, e.clientY);
       });
 
-      const endJoy = (e) => {
-        if (joyPointerId !== null && e.pointerId !== undefined && e.pointerId !== joyPointerId) return;
+      const releaseJoyPointer = (e) => {
+        if (joyTouchId !== null) return;
+        if (joyPointerId !== null && e && e.pointerId !== undefined && e.pointerId !== joyPointerId) return;
         joyPointerId = null;
-        joyBase.classList.add("hidden");
-        joyKnob.style.transform = "translate(0px, 0px)";
-        clearInputs();
+        resetJoystick();
       };
-      joyZone.addEventListener("pointerup", endJoy);
-      joyZone.addEventListener("pointercancel", endJoy);
+
+      joy.addEventListener("pointerup", releaseJoyPointer);
+      joy.addEventListener("pointercancel", releaseJoyPointer);
+      joy.addEventListener("lostpointercapture", releaseJoyPointer);
+      joy.addEventListener("contextmenu", (e) => e.preventDefault());
+      joy.addEventListener("selectstart", (e) => e.preventDefault());
     }
 
     // Тап/клик по канвасу обрабатывает сюжетные диалоги и активные встроенные мини-игры/бои (передвижение по нажатию отключено — Вариант 3А)

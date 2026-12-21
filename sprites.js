@@ -813,6 +813,39 @@
     }
   }
 
+  const DIAG_DIR_ROW = {
+    down_left: 0,
+    down_right: 1,
+    up_left: 2,
+    up_right: 3,
+  };
+  const DIAG_SHEET_KEYS = [
+    "misha_summer",
+    "misha_autumn",
+    "misha_winter",
+    "dasha_summer",
+    "dasha_autumn_jeans",
+    "dasha_autumn_boots",
+    "dasha_winter",
+  ];
+  const diagSheetImgs32 = new Map();
+
+  function getDiagSheetImg(sheetKey) {
+    const key = DIAG_SHEET_KEYS.indexOf(sheetKey) !== -1 ? sheetKey : "misha_autumn";
+    if (diagSheetImgs32.has(key)) return diagSheetImgs32.get(key);
+    const img = new Image();
+    img.decoding = "async";
+    img.src = `media/sprites/characters/${key}_diag_32.png?v=95`;
+    diagSheetImgs32.set(key, img);
+    return img;
+  }
+
+  if (typeof Image !== "undefined") {
+    for (let i = 0; i < DIAG_SHEET_KEYS.length; i++) {
+      getDiagSheetImg(DIAG_SHEET_KEYS[i]);
+    }
+  }
+
   function getMcpSheetCanvas(sheetKey) {
     if (mcpSheetCanvases32.has(sheetKey)) return mcpSheetCanvases32.get(sheetKey);
     const data = MCP_SHEET_DATA_32[sheetKey] || MCP_SHEET_DATA_32.misha_autumn;
@@ -853,6 +886,8 @@
     const staticFrame = Boolean(opts && opts.staticFrame);
     let d = dir || (flipX ? "left" : "right");
     if (d === "side") d = flipX ? "left" : "right";
+    if (d === "down_left" || d === "down_right") d = "down";
+    else if (d === "up_left" || d === "up_right") d = "up";
     let row = 0;
     if (d === "down") row = 0;
     else if (d === "left") row = 1;
@@ -890,10 +925,6 @@
   function drawCharacter(ctx, who, x, y, scale, frame, seasonOrWinter, flipX, dir, opts) {
     const sheetKey = resolveSeasonalSheetKey(who, seasonOrWinter, opts);
     const unit32 = scale >= 1.95 ? 2 : 1;
-    const { row, col } = resolveMcpCell(who, dir, frame, flipX, opts);
-    const sx = col * 32;
-    const sy = row * 32;
-
     const drawW = 32 * unit32;
     const drawH = 32 * unit32;
     const cx = x + 8 * scale;
@@ -902,6 +933,39 @@
     const dx = snap(cx - 16 * unit32);
     const dy = snap(footY - 29 * unit32);
     const maskArms = opts && opts.maskArms;
+    const hasPose = Boolean(opts && opts.pose);
+
+    // 4 диагональных перспективы (3/4 вперёд-влево/вправо и 3/4 назад-влево/вправо) из 128x128 Nano Banana листов
+    if (dir && Object.prototype.hasOwnProperty.call(DIAG_DIR_ROW, dir) && (!maskArms || maskArms === "none") && !hasPose) {
+      const diagImg = getDiagSheetImg(sheetKey);
+      if (diagImg && diagImg.complete && diagImg.naturalWidth >= 128 && diagImg.naturalHeight >= 128) {
+        const diagRow = DIAG_DIR_ROW[dir];
+        const f = frame || 0;
+        let diagCol = 1;
+        if (f === 0) {
+          const staticFrame = Boolean(opts && opts.staticFrame);
+          const isDasha = who === "dasha";
+          const now = staticFrame
+            ? 1.0
+            : ((opts && typeof opts.t === "number") ? opts.t : (typeof performance !== "undefined" ? performance.now() * 0.001 : 0));
+          const isBob = !staticFrame && Math.sin(now * (isDasha ? 2.35 : 2.05) + (isDasha ? 0.0 : 1.6)) > 0.35;
+          diagCol = isBob ? 3 : 1;
+        } else if (f === 1) diagCol = 0;
+        else if (f === 2) diagCol = 1;
+        else if (f === 3) diagCol = 2;
+        else if (f === 4) diagCol = 3;
+
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(diagImg, diagCol * 32, diagRow * 32, 32, 32, dx, dy, drawW, drawH);
+        ctx.restore();
+        return;
+      }
+    }
+
+    const { row, col } = resolveMcpCell(who, dir, frame, flipX, opts);
+    const sx = col * 32;
+    const sy = row * 32;
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;

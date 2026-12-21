@@ -1757,8 +1757,8 @@ body.dialogue-open #gamepad-hint {
   position: relative;
   pointer-events: auto;
   display: none;
-  width: 128px;
-  height: 128px;
+  width: 108px;
+  height: 108px;
   flex-shrink: 0;
   user-select: none;
   touch-action: none;
@@ -1785,10 +1785,10 @@ body.dialogue-open #gamepad-hint {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 64px;
-  height: 64px;
-  margin-left: -32px;
-  margin-top: -32px;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  margin-top: -23px;
   display: block;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
@@ -3224,14 +3224,14 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
 
   /* Компактный геймпад под iPhone landscape */
   .mc-joystick {
-    width: 116px;
-    height: 116px;
+    width: 96px;
+    height: 96px;
   }
   .mc-joy-knob {
-    width: 56px;
-    height: 56px;
-    margin-left: -28px;
-    margin-top: -28px;
+    width: 42px;
+    height: 42px;
+    margin-left: -21px;
+    margin-top: -21px;
   }
   .action-btn { width: 82px; height: 82px; }
   .action-icon { font-size: 16px; }
@@ -3549,7 +3549,7 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
   }
   .rpg-dialogue,
   .app.on-trail .rpg-dialogue {
-    left: calc(env(safe-area-inset-left) + 166px);
+    left: calc(env(safe-area-inset-left) + 136px);
     right: calc(env(safe-area-inset-right) + 112px);
     bottom: max(8px, env(safe-area-inset-bottom));
     width: auto;
@@ -3574,7 +3574,7 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
 @media (pointer: coarse) and (max-height: 500px) {
   .rpg-dialogue,
   .app.on-trail .rpg-dialogue {
-    left: calc(env(safe-area-inset-left) + 148px);
+    left: calc(env(safe-area-inset-left) + 124px);
   }
   .app.is-driving .rpg-dialogue,
   .app:has(#btn-car-drift:not(.hidden)) .rpg-dialogue,
@@ -3586,7 +3586,7 @@ html.force-touch .app.on-trail.is-driving .trail-prev-btn { display: none; }
 @media (min-height: 501px) {
   html.force-touch .rpg-dialogue,
   html.force-touch .app.on-trail .rpg-dialogue {
-    left: calc(env(safe-area-inset-left) + 166px);
+    left: calc(env(safe-area-inset-left) + 136px);
     right: calc(env(safe-area-inset-right) + 112px);
     bottom: max(8px, env(safe-area-inset-bottom));
     width: auto;

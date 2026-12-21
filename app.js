@@ -6017,15 +6017,11 @@
     const isMoving = movedDist > 0.35 * dt * 60;
     if (isMoving || (!driving && vLen > 0.05)) {
       if (vLen > 0.05) {
-        p.dir = Math.abs(vy) > Math.abs(vx) * 1.05
-          ? (vy < 0 ? "up" : "down")
-          : (vx < 0 ? "left" : "right");
+        p.dir = vecToDir8(vx, vy);
       } else if (isMoving) {
-        p.dir = Math.abs(dyw) > Math.abs(dxw) * 1.1
-          ? (dyw < 0 ? "up" : "down")
-          : (dxw < 0 ? "left" : "right");
+        p.dir = vecToDir8(dxw, dyw);
       }
-      p.facingLeft = p.dir === "left";
+      p.facingLeft = isLeftDir(p.dir);
       if (isMoving) {
         p.walkTimer += dt;
         if (p.walkTimer >= 0.12) {
@@ -6082,8 +6078,8 @@
         bf.x = inWater(p.x - 36, p.y + 8, 8) ? p.x + 28 : p.x - 36;
         bf.y = p.y + 8;
       }
-      let offX = p.dir === "left" ? 36 : (p.dir === "right" ? -36 : -26);
-      const offY = p.dir === "up" ? 28 : (p.dir === "down" ? -18 : 8);
+      let offX = isLeftDir(p.dir) ? 36 : (isRightDir(p.dir) ? -36 : -26);
+      const offY = isUpDir(p.dir) ? 28 : (isDownDir(p.dir) ? -18 : 8);
       if (inWater(p.x + offX, p.y + offY, 10)) {
         if (!inWater(p.x - offX, p.y + offY, 10)) offX = -offX;
         else offX = 0;
@@ -6849,6 +6845,11 @@
           const lead = dir === "right" ? 1 : -1;
           CrispText.label(wx + lead * 22, wy - 4, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
           CrispText.label(wx - lead * 22, wy + 4, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
+        } else if (!state.dialogueSeq && isDiagDir(dir)) {
+          const leadX = isRightDir(dir) ? 1 : -1;
+          const leadY = isDownDir(dir) ? 1 : -1;
+          CrispText.label(wx + leadX * 20, wy + leadY * 4, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
+          CrispText.label(wx - leadX * 20, wy - leadY * 4, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
         } else {
           CrispText.label(wx - 22, wy, DATA.meta.girlName || "Даша", { color: "#ffffff", size: 12 });
           CrispText.label(wx + 22, wy, DATA.meta.boyName || "Миша", { color: "#ffffff", size: 12 });
@@ -7430,11 +7431,9 @@
         p.pendingSpot = null;
       }
 
-      if (Math.abs(dx) > 0.1) p.facingLeft = dx < 0;
-      if (Math.abs(dx) > Math.abs(dy) * 1.1) {
-        p.dir = dx < 0 ? "left" : "right";
-      } else if (Math.abs(dy) > 0.1) {
-        p.dir = dy < 0 ? "up" : "down";
+      if (Math.hypot(dx, dy) > 0.1) {
+        p.dir = vecToDir8(dx, dy);
+        p.facingLeft = isLeftDir(p.dir);
       }
       p.walkTimer += dt;
       if (p.walkTimer >= 0.12) {
@@ -8718,6 +8717,27 @@
     ctx.restore();
   }
 
+  const DIRS_8 = ["right", "down_right", "down", "down_left", "left", "up_left", "up", "up_right"];
+  function vecToDir8(vx, vy) {
+    const oct = Math.round(Math.atan2(vy, vx) / (Math.PI / 4));
+    return DIRS_8[((oct % 8) + 8) % 8];
+  }
+  function isDiagDir(d) {
+    return d === "down_left" || d === "down_right" || d === "up_left" || d === "up_right";
+  }
+  function isLeftDir(d) {
+    return d === "left" || d === "down_left" || d === "up_left";
+  }
+  function isRightDir(d) {
+    return d === "right" || d === "down_right" || d === "up_right";
+  }
+  function isUpDir(d) {
+    return d === "up" || d === "up_left" || d === "up_right";
+  }
+  function isDownDir(d) {
+    return d === "down" || d === "down_left" || d === "down_right";
+  }
+
   function getCoupleBankShift(x, y, dir) {
     const TW = window.TrailWorld;
     if (!TW || !TW.isWaterAt) return 0;
@@ -8807,6 +8827,22 @@
       const dashaX = Math.round((px - 8 * sc - lead * sep) / 2) * 2;
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - 2, sc, mishaFrame, season, false, dir);
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + 2, sc, p.frame, season, false, dir);
+    } else if (isDiagDir(dir)) {
+      const leadX = isRightDir(dir) ? 1 : -1;
+      const leadY = isDownDir(dir) ? 1 : -1;
+      const sepX = forceIndoor ? Math.round(6 * sc) : 14;
+      const sepY = forceIndoor ? 4 : 3;
+      const mishaX = Math.round((px - 8 * sc + leadX * sepX) / 2) * 2;
+      const dashaX = Math.round((px - 8 * sc - leadX * sepX) / 2) * 2;
+      const mishaY = dy + leadY * sepY;
+      const dashaY = dy - leadY * sepY;
+      if (dashaY <= mishaY) {
+        window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dashaY, sc, p.frame, season, false, dir);
+        window.PixelSprites.drawCharacter(ctx, "misha", mishaX, mishaY, sc, mishaFrame, season, false, dir);
+      } else {
+        window.PixelSprites.drawCharacter(ctx, "misha", mishaX, mishaY, sc, mishaFrame, season, false, dir);
+        window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dashaY, sc, p.frame, season, false, dir);
+      }
     } else {
       const is32 = !window.PixelSprites || !window.PixelSprites.getCharRes || window.PixelSprites.getCharRes() === "32";
       const dOff = forceIndoor ? 14 * sc : (is32 ? 32 : 28);
@@ -8816,7 +8852,7 @@
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy, sc, p.frame, season, false, dir);
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy, sc, mishaFrame, season, false, dir);
     }
-    if (state.carryingTreat && window.PixelSprites.drawHeldTreat && dir !== "up") {
+    if (state.carryingTreat && window.PixelSprites.drawHeldTreat && !isUpDir(dir)) {
       window.PixelSprites.drawHeldTreat(ctx, px - 20, dy + 34, 2, state.carryingTreat, t);
       if (state.carryingTreat === "coffee" || state.carryingTreat === "croissant") {
         window.PixelSprites.drawHeldTreat(ctx, px + 18, dy + 34, 2, state.carryingTreat, t);
@@ -8825,11 +8861,11 @@
     window.PixelSprites.drawPixelHeart(ctx, px - 6, dy - 10 + Math.round(Math.sin(t * 4)) * 2, forceIndoor ? 1.5 : 2, "#ff4d6d", "#ffd0d9");
 
     // Пиксельный пар изо рта на морозе!
-    if (winter && dir !== "up") {
+    if (winter && !isUpDir(dir)) {
       const breath = (t * 0.55) % 1;
       if (breath < 0.45) {
         const a = (1 - breath / 0.45) * 0.6;
-        const dSign = dir === "left" ? -1 : 1;
+        const dSign = isLeftDir(dir) ? -1 : 1;
         ctx.fillStyle = `rgba(240, 248, 255, ${a.toFixed(2)})`;
         ctx.fillRect(Math.round((px + dSign * (8 + breath * 14)) / 2) * 2, Math.round((dy + 14 - breath * 12) / 2) * 2, 4, 4);
         ctx.fillRect(Math.round((px - 10 + dSign * (4 + breath * 12)) / 2) * 2, Math.round((dy + 16 - breath * 10) / 2) * 2, 4, 2);
@@ -8907,8 +8943,13 @@
     if (state.gymLive || state.worldPose) return;
     // 3. Обычное отражение прогуливающейся пары (сохраняет реальные позиции X на полу, без лево/право свапа!)
     const p = state.player;
-    const reflDir = p.dir === "up" ? "down" : p.dir === "down" ? "up" : p.dir;
-    const mishaFrame = (p.frame + (p.frame ? 1 : 0)) % 3;
+    const REFL_DIR = {
+      up: "down", down: "up", left: "left", right: "right",
+      up_left: "down_left", down_left: "up_left",
+      up_right: "down_right", down_right: "up_right",
+    };
+    const reflDir = REFL_DIR[p.dir] || p.dir || "down";
+    const mishaFrame = p.frame === 0 ? 0 : (p.frame === 1 ? 3 : p.frame === 3 ? 1 : p.frame);
     const dy = Math.round((bottomY - 23 * sc) / 2) * 2;
     if (p.dir === "left" || p.dir === "right") {
       const lead = p.dir === "right" ? 1 : -1;
@@ -8917,6 +8958,13 @@
       const dashaX = Math.round((cx - 8 * sc - lead * sep) / 2) * 2;
       S.drawCharacter(ctx, "misha", mishaX, dy - 1, sc, mishaFrame, false, false, reflDir);
       S.drawCharacter(ctx, "dasha", dashaX, dy + 1, sc, p.frame, false, false, reflDir);
+    } else if (isDiagDir(p.dir)) {
+      const leadX = isRightDir(p.dir) ? 1 : -1;
+      const sepX = Math.round(6 * sc);
+      const mishaX = Math.round((cx - 8 * sc + leadX * sepX) / 2) * 2;
+      const dashaX = Math.round((cx - 8 * sc - leadX * sepX) / 2) * 2;
+      S.drawCharacter(ctx, "dasha", dashaX, dy, sc, p.frame, false, false, reflDir);
+      S.drawCharacter(ctx, "misha", mishaX, dy, sc, mishaFrame, false, false, reflDir);
     } else {
       const dashaX = Math.round((cx - 14 * sc) / 2) * 2;
       const mishaX = Math.round((cx - 2 * sc) / 2) * 2;

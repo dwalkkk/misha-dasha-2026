@@ -42,6 +42,7 @@ def keyboard_and_audio(browser, url, errors):
     page.wait_for_function("window.__mdBootReady")
     page.click("#btn-start")
     page.wait_for_function("__mdState().screen==='map'")
+    page.wait_for_function("__sfxState().lastUiCue === 'confirm'", timeout=1500)
     assert page.evaluate("__sfxState().uiCueCount") >= 1
     assert page.evaluate("__sfxState().lastUiCue") == "confirm"
     calm(page)
@@ -62,7 +63,8 @@ def keyboard_and_audio(browser, url, errors):
     page.goto(url + "?story=all&screen=calendar", wait_until="domcontentloaded")
     page.wait_for_function("window.__mdBootReady && __mdState().screen==='calendar'")
     page.click("#btn-to-map")
-    assert page.evaluate("__sfxState().lastUiCue") == "back"
+    # Cold navigation creates a new context. The first click returns before decoding.
+    page.wait_for_function("__sfxState().lastUiCue === 'back'", timeout=1500)
     page.wait_for_function("__mdState().screen==='map'")
     calm(page)
     page.click("#btn-trail-music")

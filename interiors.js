@@ -3656,6 +3656,41 @@
     px(ctx, 610, room.h - 40, room.w - 610, 4, "#3d4559");
     px(ctx, 470, room.h - 14, 140, 14, "#394052");
 
+    // This wire is fastened to the facade, not the camera. Bake the 23
+    // shaded bulbs with the building instead of repainting them over actors.
+    for (let wx = 44; wx < 1036; wx += 4) {
+      const u = (wx - 44) / (1036 - 44);
+      const sag = 4 * u * (1 - u);
+      const wy = Math.round((70 * (1 - u) + 52 * u + sag * 34) / 2) * 2;
+      px(ctx, wx, wy, 4, 2, "rgba(24, 30, 48, 0.62)");
+      if ((wx - 44) % 44 === 0) {
+        const amber = wx % 88 === 0;
+        px(ctx, wx, wy + 2, 4, 5, "#4c4146");
+        pixelDisc(ctx, wx + 2, wy + 10, 11, 10, amber ? "rgba(255,182,65,.25)" : "rgba(255,122,102,.22)", 2);
+        px(ctx, wx - 1, wy + 7, 6, 6, amber ? "#ffb453" : "#ff8c77");
+        px(ctx, wx, wy + 7, 3, 4, "#fff5c3");
+      }
+      if (wx % 12 === 0) {
+        px(ctx, wx, wy - 1, 4, 1, "rgba(225, 240, 255, 0.35)");
+      }
+    }
+
+    // The old pine was rooted in the middle of a passable driveway. Plant
+    // it at the base of the solid facade instead, clear of the entrance.
+    if (window.PixelSprites) {
+      window.PixelSprites.drawPineTree(ctx, 626, 208, 2, "winter");
+      // A folded paper star and a few small ornaments, not quest markers.
+      const starX = 626, starY = 144;
+      px(ctx, starX-2, starY-6, 4, 12, "#d59856");
+      px(ctx, starX-6, starY-2, 12, 4, "#e8b866");
+      px(ctx, starX-2, starY-2, 4, 4, "#fff0bc");
+      const glass = ["#ba575b", "#ddae5c", "#8ba6ae"];
+      for (const [dx,dy,k] of [[-5,-46,1],[6,-41,0],[-13,-30,0],[1,-28,2],[13,-24,1],[-19,-16,1],[-6,-12,2],[9,-14,0],[20,-10,2]]) {
+        px(ctx, 625+dx, 207+dy, 4, 4, glass[k]);
+        px(ctx, 625+dx, 207+dy, 2, 2, "#f5d6a2");
+      }
+    }
+
     return c;
   }
 
@@ -3737,7 +3772,7 @@
       ctx.drawImage(dashaYardStaticCanvas, 0, 0);
 
       // Фактурные деревянно-кованые качели двора (ТОЧНЫЕ координаты рамы: top 148,280,68,8; стойки 150 и 206 для drawSwingScene!)
-      const swingX = Math.round(Math.sin(t * 2.1) * 4);
+      const swingX = stillAir?.matches ? 0 : Math.round(Math.sin(t * 2.1) * 4);
       drawRoomShadow(ctx, 154, 342, 12, 4, 3);
       drawRoomShadow(ctx, 210, 342, 12, 4, 3);
       if (!window.__swingActive) {
@@ -3793,34 +3828,15 @@
       }
 
       // Фонарные столбы двора + пышная зимняя ёлка Stardew + рыжий кот у подъезда
-      const flicker = Math.sin(t * 4.5) * 0.5 + 0.5;
+      const flicker = stillAir?.matches ? 0.65 : Math.sin(t * 4.5) * 0.5 + 0.5;
       if (window.PixelSprites) {
         window.PixelSprites.drawStreetlamp(ctx, 324, 224, 2, flicker);
         window.PixelSprites.drawStreetlamp(ctx, 836, 224, 2, flicker);
-        window.PixelSprites.drawPineTree(ctx, 560, 226, 2, "winter");
         window.PixelSprites.drawPixelCat(ctx, 396, 224, 2, t);
       }
     },
 
     drawOverlay(ctx, t) {
-      // Пиксельный ступенчатый провод через зимний двор с инеем
-      for (let wx = 44; wx < 1036; wx += 4) {
-        const u = (wx - 44) / (1036 - 44);
-        const sag = 4 * u * (1 - u);
-        const wy = Math.round((70 * (1 - u) + 52 * u + sag * 34) / 2) * 2;
-        px(ctx, wx, wy, 4, 2, "rgba(24, 30, 48, 0.62)");
-        if ((wx - 44) % 44 === 0) {
-          const amber = wx % 88 === 0;
-          px(ctx, wx, wy + 2, 4, 5, "#4c4146");
-          pixelDisc(ctx, wx + 2, wy + 10, 11, 10, amber ? "rgba(255,182,65,.25)" : "rgba(255,122,102,.22)", 2);
-          px(ctx, wx - 1, wy + 7, 6, 6, amber ? "#ffb453" : "#ff8c77");
-          px(ctx, wx, wy + 7, 3, 4, "#fff5c3");
-        }
-        if (wx % 12 === 0) {
-          px(ctx, wx, wy - 1, 4, 1, "rgba(225, 240, 255, 0.35)");
-        }
-      }
-
       // Гопники стоят во дворе только на зимнем Шаге 7 (на осеннем Шаге 6а двор тихий и мирный!)
       const G = window.PixelSprites;
       const yq = window.__yardQuest;
@@ -4105,6 +4121,19 @@
     px(ctx, 770, 145, 48, 14, "#8c4652");
     px(ctx, 774, 147, 40, 10, "#ad5a68");
 
+    // A neighbor's homemade wreath, low on the wooden door and away from
+    // the peephole, handle and apartment number. The hollow centre is wood.
+    px(ctx, 788, 101, 12, 4, "#31574a"); px(ctx, 786, 105, 5, 9, "#385d4b");
+    px(ctx, 798, 104, 5, 9, "#2c4b40"); px(ctx, 789, 112, 11, 4, "#456b50");
+    px(ctx, 787, 106, 3, 5, "#7b9270"); px(ctx, 799, 105, 2, 3, "#799372");
+    px(ctx, 790, 112, 3, 3, "#b15157"); px(ctx, 795, 112, 3, 3, "#c56862");
+    px(ctx, 793, 114, 2, 4, "#b65753");
+    // A paper snowflake in the upper pane; leave the night view unobscured.
+    px(ctx, 485, 34, 2, 15, "#ede8d2"); px(ctx, 479, 40, 14, 2, "#ede8d2");
+    px(ctx, 481, 36, 2, 2, "#d4dccd"); px(ctx, 489, 36, 2, 2, "#d4dccd");
+    px(ctx, 481, 44, 2, 2, "#d4dccd"); px(ctx, 489, 44, 2, 2, "#d4dccd");
+    px(ctx, 483, 38, 6, 6, "#e4e6d6");
+
     // Dasha's woven welcome mat and a small rosemary pot on the winter sill.
     for (let n=0; n<4; n++) {
       const tx=776+n*10;
@@ -4249,6 +4278,7 @@
       if (!podiezdStaticCanvas) podiezdStaticCanvas = buildPodiezdStaticLayer(this);
       px(ctx, -260, -260, this.w + 520, this.h + 520, this.bgColor);
       ctx.drawImage(podiezdStaticCanvas, 0, 0);
+      if (stillAir?.matches) t = 0;
 
       // Живой падающий зимний снежок за стеклом подъездного окна!
       const paneBoxes = [
@@ -4315,6 +4345,7 @@
 
     drawOverlay(ctx, t) {
       // Уютный ореол вокруг жёлтых ламп подъезда и золотая прыгающая стрелка текущей сюжетной цели!
+      if (stillAir?.matches) t = 0;
       const kissBoost = window.__podiezdKissActive ? 1.35 : 1.0;
       const glowA = Math.min(0.36, (0.20 + 0.04 * Math.sin(t * 3.4)) * kissBoost);
       pixelDisc(ctx, 402, 51, 26, 18, `rgba(255, 222, 118, ${glowA.toFixed(3)})`, 2);

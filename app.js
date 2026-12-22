@@ -534,6 +534,7 @@
       stopCalWalker();
     }
     if (name !== "map") {
+      if (state.actionCutscene?.kind === "door_enter") state.actionCutscene = null;
       state.cinematic = null;
       state.storyCutscene = null;
       document.body.classList.remove("cinematic-open");
@@ -3130,6 +3131,9 @@
     d.fullText = window.MDContent?.line(String(text || "")) ?? String(text || "");
     d.shownLen = 0;
     d.timer = o.timer || 4.4;
+    // Doorway text may have been rewritten in /admin. Count the actual display
+    // text, and start this hold only once updateDialogue finishes revealing it.
+    if (state.dialogueSeq?.readingHold) d.timer = Math.max(d.timer, 1.35 + d.fullText.length / 12);
     d.typeTimer = 0;
     d.lineToken = (d.lineToken || 0) + 1;
     d.revealClockAt = null;
@@ -3224,6 +3228,7 @@
       i: 0,
       onDone: onDone || null,
       focus: o.focus || null,
+      readingHold: Boolean(o.readingHold),
     };
     document.body.classList.add("dialogue-seq-open");
     const first = lines[0];
@@ -4142,6 +4147,7 @@
     const th = resolveBuildingDoorThreshold(spot);
     const skipIntro = Boolean(opts && opts.skipIntro);
     runSceneTransition(() => {
+      if (opts?.doorAction && (state.actionCutscene !== opts.doorAction || state.screen !== "map")) return;
       state.actionCutscene = null;
       state.cinematic = null;
       state.worldPose = null;
@@ -6321,6 +6327,9 @@
 
     if (state.overlayActive) return;
     if (state.dialogueSeq) {
+      // Let the door finish opening, then hold both actors at the threshold.
+      const door = state.actionCutscene;
+      if (door?.kind === "door_enter" && door.openedSfx) door.t = Math.min(0.76, door.t + dt);
       p.vx = 0;
       p.vy = 0;
       p.frame = 0;
@@ -6466,19 +6475,22 @@
         return;
       }
       if (ac.kind === "door_enter") {
+        ac.t = Math.min(ac.t, ac.dur);
         if (ac.t >= 0.42 && !ac.openedSfx) {
           ac.openedSfx = true;
           Sfx.transport("room_door_open");
-          setSpeech(ac.lineText, 2.5, ac.lineWho, "love");
+          playDialogueSeq([{ who: ac.lineWho, text: ac.lineText, expr: "love", timer: 3.4 }], null, {
+            readingHold: true, focus: { x: ac.doorX, y: ac.doorY - 12, z: 1, zTouch: 1 },
+          });
         }
         p.x = ac.doorX;
         p.y = ac.doorY;
         tr.x = p.x;
         tr.y = p.y;
-        if (ac.t >= ac.dur) {
-          const targetSpot = ac.spot;
-          state.actionCutscene = null;
-          enterInteriorImmediate(targetSpot);
+        if (ac.t >= ac.dur && !ac.entering) {
+          // Keep the action locked until the fade swaps scenes (even on double tap).
+          ac.entering = true;
+          enterInteriorImmediate(ac.spot, { doorAction: ac });
         }
         return;
       }
@@ -13280,6 +13292,7 @@
 
   function renderCalendar(monthIdx) {
     const month = DATA.months[monthIdx];
+    $("calendar-book").dataset.month = String(monthIdx + 1);
     const year = DATA.meta.year || 2026;
     $("cal-month-title").innerHTML = `${escapeHtml(month.name)} <span class="cal-year">${Number(year)}</span>`;
     $("cal-subtitle").textContent = month.subtitle || "";
@@ -14655,6 +14668,7 @@
     playSfx("page");
     $("letter-modal").classList.remove("hidden");
     $("letter-modal").querySelector(".letter-card").scrollTop = 0;
+    $("letter-body").scrollTop = 0;
     burstConfetti();
   });
   const closeLetterWithCue = () => {

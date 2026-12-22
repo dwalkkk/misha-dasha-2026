@@ -1362,7 +1362,7 @@
       { kind: "gazebo", x: 760, y: 816, s: 2.6, winter: true },
       { kind: "kiosk", x: 1140, y: 1155, s: 3, kioskKind: "coffee" },
       { kind: "notice_board", x: 1240, y: 558, s: 2.2, winter: true },
-      { kind: "year_sign", x: 1090, y: 562, s: 2.2, text: String((data && data.meta && data.meta.year) || 2026) },
+      { kind: "year_sign", x: 1090, y: 562, s: 2.2, winter: true, text: String((data && data.meta && data.meta.year) || 2026) },
 
       // Весенний луг и улочки (NE)
       { kind: "kiosk", x: 2140, y: 525, s: 3, kioskKind: "flowers" },
@@ -2073,6 +2073,39 @@
     ctx.restore();
   }
 
+  // Knit wool on the year sign; evergreen swags on the winter pavilion.
+  // Both share the object's snapped origin, depth and fade (never the HUD).
+  function drawWinterTrim(ctx, it) {
+    const s = Math.max(1, Math.round(it.s));
+    const x = Math.round(it.x / s) * s, y = Math.round(it.y / s) * s;
+    const px = (dx, dy, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x + dx*s, y + dy*s, w*s, h*s);
+    };
+    if (it.kind === "year_sign") {
+      // The snow rests on the board, the scarf below it leaves the year clear.
+      px(-13,-25,19,2,"#b5cadc"); px(-12,-26,13,2,"#f1f7fa");
+      px(8,-25,4,2,"#e1edf4");
+      px(-3,-11,7,3,"#693645"); px(-3,-11,5,1,"#e78a72");
+      px(1,-9,3,5,"#aa4b52"); px(3,-6,3,4,"#bf5d5b");
+      px(3,-4,3,1,"#eed199"); px(4,-2,1,1,"#80515a");
+      return;
+    }
+    for (const start of [-17, 0]) {
+      for (let i=0; i<17; i++) {
+        const sag = Math.round(3*Math.sin(Math.PI*i/16)), dy = -23+sag;
+        px(start+i,dy,1,2,"#2c5045");
+        if (!(i%3)) px(start+i,dy+1,2,1,"#54816a");
+        if (i===4 || i===12) {
+          px(start+i,dy+2,1,2,"#b97c51");
+          px(start+i,dy+2,1,1,"#ffe6a3");
+        }
+      }
+    }
+    px(-2,-24,2,2,"#aa4c51"); px(1,-24,2,2,"#bc5d5a");
+    px(0,-23,1,3,"#d28a62");
+  }
+
   function drawPorchDetail(ctx, it, t) {
     const s = Math.max(1, Math.round(it.s));
     const x = Math.round(it.x / s) * s, y = Math.round(it.y / s) * s;
@@ -2139,7 +2172,12 @@
       case "townhouse2": if (S.drawTownhouse2F) S.drawTownhouse2F(pctx, it.x, it.y, it.s, it.style, it.winter); break;
       case "midrise5": if (S.drawMidRise5F) S.drawMidRise5F(pctx, it.x, it.y, it.s, it.style, it.winter); break;
       case "kiosk": if (S.drawKiosk) S.drawKiosk(pctx, it.x, it.y, it.s, it.kioskKind, t); break;
-      case "gazebo": if (S.drawGazebo) S.drawGazebo(pctx, it.x, it.y, it.s, it.winter); break;
+      case "gazebo":
+        if (S.drawGazebo) {
+          S.drawGazebo(pctx, it.x, it.y, it.s, it.winter);
+          if (it.winter) drawWinterTrim(pctx, it);
+        }
+        break;
       case "planter": if (S.drawPlanterUrn) S.drawPlanterUrn(pctx, it.x, it.y, it.s, it.season); break;
       case "notice_board": if (S.drawNoticeBoard) S.drawNoticeBoard(pctx, it.x, it.y, it.s, it.winter); break;
       case "mailbox": S.drawMailbox(pctx, it.x, it.y, it.s, it.color); break;
@@ -2151,7 +2189,10 @@
         else S.drawStreetlamp(pctx, it.x, it.y, it.s, fl);
         break;
       }
-      case "year_sign": S.drawYearSign(pctx, it.x, it.y, it.s); break;
+      case "year_sign":
+        S.drawYearSign(pctx, it.x, it.y, it.s);
+        if (it.winter) drawWinterTrim(pctx, it);
+        break;
       case "bus_stop": S.drawBusStop(pctx, it.x, it.y, it.s, null, t, { winter: false }); break;
       case "bus30":
         S.drawMarshrutka30(pctx, it.x, it.y, it.s, false, t, {skipLabel: true, ...busBoard});
@@ -2665,6 +2706,9 @@
     }
 
     // Атмосферные сезонные частицы по текущему району камеры (с поддержкой настройки плотности погоды)
+    // Outdoor weather is decorative. Keep navigation markers and world art
+    // intact, but spare a reduced-motion player the full-screen particle drift.
+    if (quietWeather?.matches) return;
     const curSeason = seasonAt(snapCamX + vw / 2, snapCamY + vh / 2);
     const camPar = 0.00024;
     const weatherStep = Math.max(1, (o && o.weatherStep) || 1);

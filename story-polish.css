@@ -286,3 +286,14 @@
 @media (prefers-reduced-motion: reduce) {
   #rotate-overlay .pixel-phone { animation: none; transform: rotate(-90deg); }
 }
+
+/* Optional courtyard encounter: the score HUD is click-through except this exit. */
+#btn-yard-leave { pointer-events:auto; touch-action:manipulation; min-height:44px; flex:0 0 auto; padding:3px 9px; font-size:clamp(11px,1.4vw,14px); }
+#btn-yard-leave:focus-visible { outline:2px solid #ffd98a; outline-offset:2px; }
+
+/* Only decoration disappears. Dimmed controls stay legible and keep their full hit targets. */
+#screen-map.bench-quiet :is(#quest-pill,#gamepad-hint,#map-prompt,#minimap-wrap) { opacity:0; transition:opacity .55s; }
+#screen-map.bench-quiet :is(#trail-chapters-panel,#trail-quick-poses,#trail-top-right,#trail-bottom-nav) { opacity:.25; transition:opacity .55s; }
+#screen-map.bench-quiet .gamepad-controls { opacity:.48; transition:opacity .55s; }
+#screen-map.bench-quiet :is(#trail-chapters-panel,#trail-quick-poses,#trail-top-right,#trail-bottom-nav,.gamepad-controls):focus-within { opacity:1; }
+@media (prefers-reduced-motion: reduce) { #screen-map.bench-quiet * { transition-duration:0s !important; } }

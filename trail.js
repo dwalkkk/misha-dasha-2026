@@ -434,6 +434,31 @@
     return terrainAtlas;
   }
 
+  // Bake blue hour into geography, not the camera. HUD, keepsakes and
+  // characters retain their true colors; there is no per-frame screen filter.
+  function bakeWinterDusk(ctx, x0, y0, aw, ah) {
+    // Includes both the noisy seasonal border and the snowy house porch.
+    if (x0 >= HALF_X + 160 || y0 >= HALF_Y + 285) return;
+    ctx.save();
+    ctx.fillStyle = "#2b3154";
+    if (x0 + 2 * aw < HALF_X - 245 && y0 + 2 * ah < HALF_Y - 245) {
+      ctx.globalAlpha = 0.30;
+      ctx.fillRect(0, 0, aw, ah);
+    } else {
+      const tile = 6;
+      for (let y = 0; y < ah; y += tile) {
+        for (let x = 0; x < aw; x += tile) {
+          const a = seasonAxes(x0 + 2*x + tile, y0 + 2*y + tile);
+          const edge = clamp(-Math.max(a.east, a.south)/90, 0, 1);
+          if (!edge) continue;
+          ctx.globalAlpha = 0.30 * edge*edge*(3-2*edge);
+          ctx.fillRect(x, y, tile, tile);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
   function bakeChunk(cx, cy) {
     const PK = window.PixelKit;
     const x0 = cx * CHUNK_SIZE;
@@ -735,6 +760,7 @@
     });
 
 
+    bakeWinterDusk(ctx, x0, y0, aw, ah);
     return c;
   }
 
@@ -2034,6 +2060,75 @@
     return typeof it.octLampIdx !== "number" || story?.octLamps?.includes(it.octLampIdx);
   }
 
+  // One small world-space light stamp, drawn behind the actors, reused by
+  // lamps and real door thresholds. No gradients or CSS filters per frame.
+  let glowStamp = null;
+  let litPairBuffer = null;
+  const winterLampInfo = new WeakMap();
+  function getWinterLampInfo(it) {
+    if (winterLampInfo.has(it)) return winterLampInfo.get(it);
+    let lamp = null;
+    if (seasonAt(it.x, it.y) === "winter") {
+      const short = it.variant === "bollard", wide = it.variant === "double";
+      lamp = { x: it.x, y: it.y + (short ? 3 : 7),
+        rx: short ? 32 : wide ? 76 : 64, ry: short ? 15 : wide ? 32 : 29,
+        power: short ? 0.58 : 0.79 };
+    }
+    winterLampInfo.set(it, lamp);
+    return lamp;
+  }
+
+  function drawWarmSource(ctx, lamp, anchors) {
+    if (!glowStamp) {
+      glowStamp = document.createElement("canvas");
+      glowStamp.width = glowStamp.height = 65;
+      const g = glowStamp.getContext("2d");
+      const glow = g.createRadialGradient(32.5,32.5,0,32.5,32.5,32.5);
+      glow.addColorStop(0, "rgba(255,217,138,.80)");
+      glow.addColorStop(.38, "rgba(255,207,129,.54)");
+      glow.addColorStop(.72, "rgba(242,176,107,.21)");
+      glow.addColorStop(1, "rgba(232,161,91,0)");
+      g.fillStyle = glow;
+      g.fillRect(0,0,65,65);
+    }
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha = alpha * lamp.power;
+    ctx.drawImage(glowStamp, Math.round(lamp.x-lamp.rx), Math.round(lamp.y-lamp.ry),
+      2*lamp.rx, 2*lamp.ry);
+    ctx.globalAlpha = alpha;
+    let warmth = 0;
+    if (anchors) for (const a of anchors) {
+      const dx = (a.x-lamp.x)/lamp.rx, dy = (a.y-lamp.y)/lamp.ry;
+      warmth = Math.max(warmth, lamp.power*(1-dx*dx-dy*dy));
+    }
+    return warmth;
+  }
+
+  function drawLitPair(ctx, entry, warmth) {
+    // The pair is drawn exactly once, in normal depth order. Source-atop
+    // warms only the opaque sprite pixels, never the gap between the pair.
+    if (!litPairBuffer) {
+      litPairBuffer = document.createElement("canvas");
+      litPairBuffer.width = 224;
+      litPairBuffer.height = 160;
+    }
+    const buf = litPairBuffer, g = buf.getContext("2d");
+    const x = 2*Math.floor(entry.x/2)-112, y = 2*Math.floor(entry.y/2)-126;
+    g.save();
+    g.setTransform(1,0,0,1,0,0);
+    g.clearRect(0,0,buf.width,buf.height);
+    g.imageSmoothingEnabled = false;
+    g.translate(-x,-y);
+    entry.draw(g);
+    g.setTransform(1,0,0,1,0,0);
+    g.globalCompositeOperation = "source-atop";
+    g.globalAlpha = Math.min(.13, warmth*.16);
+    g.fillStyle = "#ffd98a";
+    g.fillRect(0,0,buf.width,buf.height);
+    g.restore();
+    ctx.drawImage(buf,x,y);
+  }
+
   function drawStreetLightPool(ctx, it, story) {
     if (!streetLightOn(it, story) || it.variant === "l_lamp") return;
     const short = it.variant === "bollard", wide = it.variant === "double";
@@ -2249,6 +2344,8 @@
     const maxY = snapCamY + vh + padY;
     const renderList = [];
     const story = o.story || null;
+    const couple = Array.isArray(o.actors) ? o.actors.find(a => a.revealAnchors) : null;
+    let pairWarmth = 0;
     for (const tree of forestEdge) {
       if (tree.x < snapCamX - 100 || tree.x > snapCamX + vw + 100
           || tree.y < snapCamY - 38 || tree.y > snapCamY + vh + 148) continue;
@@ -2303,7 +2400,11 @@
     for (let i = 0; i < decorItems.length; i++) {
       const it = decorItems[i];
       if (it.x < minX || it.x > maxX || it.y < minY || it.y > maxY) continue;
-      if (it.kind === "lamp") drawStreetLightPool(pctx, it, story);
+      if (it.kind === "lamp" && streetLightOn(it, story)) {
+        const lamp = getWinterLampInfo(it);
+        if (lamp) pairWarmth = Math.max(pairWarmth, drawWarmSource(pctx, lamp, couple?.revealAnchors));
+        else drawStreetLightPool(pctx, it, story);
+      }
       if (it.kind === "pond") {
         drawDecorItem(pctx, it, t, story);
       } else {
@@ -2358,6 +2459,12 @@
         });
       } else if (sp.kind === "building") {
         const bSeason = seasonAt(sp.x, sp.y);
+        if (bSeason === "winter" && !sp.isPavilion) {
+          // doorY is an interaction target out in the street; draw the spill
+          // from the actual façade threshold, not under that invisible target.
+          const door = { x: sp.doorX, y: sp.y+12, rx: 66, ry: 36, power: .74 };
+          pairWarmth = Math.max(pairWarmth, drawWarmSource(pctx, door, couple?.revealAnchors));
+        }
         const doorAnim = (o.openDoor && o.openDoor.id === sp.id) ? o.openDoor.progress : 0;
         if (sp.isPavilion) {
           if (doorAnim > 0.02 && S.drawBuildingOpenDoor) {
@@ -2477,6 +2584,7 @@
     for (let i = 0; i < renderList.length; i++) {
       const entry = renderList[i];
       if (reveal && entry.depthMix) drawWithDepthReveal(pctx, entry, reveal, sx, sy, snapCamX, snapCamY);
+      else if (entry === couple && pairWarmth > .02) drawLitPair(pctx, entry, pairWarmth);
       else entry.draw(pctx);
     }
 
@@ -2714,6 +2822,11 @@
     const weatherStep = Math.max(1, (o && o.weatherStep) || 1);
     WEATHER.forEach((p, wIdx) => {
       if (weatherStep > 1 && (wIdx % weatherStep !== 0)) return;
+      // Keep the existing snowfall/parallax system. At most seven rather
+      // than 26 close flakes, drifting slowly through the foreground.
+      const closeSnow = curSeason === "winter" && p.layer === 2;
+      if (closeSnow && Math.floor(wIdx/3) % 4 !== 0) return;
+      const fall = closeSnow ? p.speed*.58 : p.speed;
       const parScale = 0.45 + p.layer * 0.35;
       const swayAmp = curSeason === "autumn" ? 0.026 : (curSeason === "spring" ? 0.022 : 0.015);
       const camShiftX = -(snapCamX * camPar * parScale);
@@ -2721,7 +2834,7 @@
       const fx = ((((p.x + camShiftX + t * p.drift + Math.sin(t * (1.15 + p.layer * 0.25) + p.phase) * swayAmp) % 1) + 1) % 1);
       const fy = curSeason === "summer"
         ? ((((p.y + camShiftY - t * p.speed * 0.36 + Math.cos(t * 1.35 + p.phase) * 0.024) % 1) + 1) % 1)
-        : ((((p.y + camShiftY + t * p.speed) % 1) + 1) % 1);
+        : ((((p.y + camShiftY + t * fall) % 1) + 1) % 1);
       const sx = Math.round((fx * vw) / 2) * 2;
       const sy = Math.round((fy * vh) / 2) * 2;
       const spinFrame = Math.floor(t * p.spin + p.phase) & 3;

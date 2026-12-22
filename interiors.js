@@ -1144,8 +1144,9 @@
       // 5 беговых дорожек: бежит №1 (под NPC) и №3 (когда бежит Даша), остальные спокойно выключены!
       for (let i = 0; i < 5; i++) {
         const idx = i;
-        const tmActive = (idx === 0 && hasNpcs) || (idx === 2 && window.__gymActive === "treadmill");
-        list.push({ y: 618, draw: (c) => self.drawTreadmill(c, 566 + idx * 56, 558, t + idx * 0.7, tmActive) });
+        const pair = (idx === 2 || idx === 3) && o.gymLive && o.gymLive.gameId === "treadmill" ? o.gymLive : null;
+        const tmActive = pair ? pair.treadmillStarted && pair.lift > 0 : idx === 0 && hasNpcs;
+        list.push({ y: 618, draw: (c) => self.drawTreadmill(c, 566 + idx * 56, 558, t + idx * 0.7, tmActive, pair ? pair.stridePhase : null) });
       }
 
       // Зона 4: Свободные веса
@@ -2072,7 +2073,7 @@
       }
     },
 
-    drawTreadmill(ctx, x, y, t, active) {
+    drawTreadmill(ctx, x, y, t, active, stridePhase = null) {
       const OUT = "#1c202d";
       drawRoomShadow(ctx, x + 21, y + 60, 22, 5);
       px(ctx, x - 2, y - 2, 46, 65, OUT);
@@ -2085,7 +2086,9 @@
       // Беговое полотно (крутится только если на дорожке кто-то бежит!)
       px(ctx, x + 6, y + 5, 30, 41, "#32384a");
       px(ctx, x + 7, y + 5, 4, 41, "#3d4459");
-      const off = active ? Math.floor((t * 28) % 10) : 2;
+      // The runners face the console at the bottom; the belts travel away from it.
+      const travel = stridePhase == null ? t * 28 : stridePhase * 20;
+      const off = active ? (12 - Math.floor(travel % 10)) % 10 : 2;
       for (let py = y + 6 + off; py < y + 45; py += 10) {
         px(ctx, x + 8, py, 26, 2, "rgba(230, 238, 252, 0.20)");
       }
@@ -2285,7 +2288,7 @@
       }
     },
 
-    drawExercise(ctx, gameId, lift, t) {
+    drawExercise(ctx, gameId, lift, t, live = null) {
       const S = window.PixelSprites;
       if (!S || !S.drawCharacter) return;
       const L = Math.max(0, Math.min(1, lift || 0));
@@ -2528,30 +2531,21 @@
       }
 
       if (gameId === "treadmill") {
-        // 3. Беговая дорожка (3-я дорожка на 678, 558): Даша бежит в масштабе sc=2.4, Миша подбадривает рядом
-        px(ctx, 684, 563, 30, 41, "#2c3345");
-        const fastOff = Math.floor((t * (48 + L * 76)) % 10);
-        for (let py = 564 + fastOff; py < 603; py += 10) {
-          px(ctx, 686, py, 26, 2, "rgba(235, 244, 255, 0.30)");
-        }
-        px(ctx, 685, 608, 17, 5, "#38d9a9");
-        px(ctx, 687, 609, Math.max(3, Math.round(3 + L * 11)), 3, "#ffffff");
-
-        drawRoomShadow(ctx, 699, 593, 10, 3);
-        const runFrame = (Math.floor(t * (7 + L * 6)) % 2) + 1;
-        const runBounce = Math.round(L * 3) + (Math.floor(t * (14 + L * 12)) % 2);
-        S.drawCharacter(ctx, "dasha", Math.round(699 - 8 * sc), Math.round(594 - 23 * sc) - runBounce, sc, runFrame, false, false, "down");
-        if (L > 0.45) {
-          px(ctx, 680, 554 + (Math.floor(t * 14) % 4), 2, 5, "#b8e6ff");
-          px(ctx, 716, 556 + (Math.floor(t * 14 + 2) % 4), 2, 5, "#b8e6ff");
-        }
-
-        drawRoomShadow(ctx, 748, 600, 12, 4);
-        const mHop = L > 0.65 ? Math.round(Math.abs(Math.sin(t * 9)) * 3) : 0;
-        S.drawCharacter(ctx, "misha", Math.round(748 - 8 * sc), Math.round(598 - 23 * sc) - mHop, sc, L > 0.5 ? 1 : 0, false, false, "left");
-        if (L > 0.6 && S.drawPixelHeart) {
-          S.drawPixelHeart(ctx, 760, 536 + Math.round(Math.sin(t * 8) * 3), 2, "#ff4d6d", "#ffd0d9");
-        }
+        // Both occupied lanes face their own console. Reuse wardrobe sprites and their
+        // four planted walk cells; the phase advances with accumulated strides, never t*pace.
+        const running = Boolean(live && live.treadmillStarted && L > 0 && live.stumbleVisual <= 0);
+        const phase = running ? live.stridePhase : 0;
+        const drawRunner = (who, cx, offset) => {
+          const stride = (phase + offset) % 1;
+          const frame = running ? 1 + Math.floor(stride * 4) : 0;
+          // Contact frames keep one sole at deck height. No permanently floating hop at high pace.
+          const rise = running && (frame === 2 || frame === 4) ? 2 : 0;
+          drawRoomShadow(ctx, cx, 593, 10, 3);
+          S.drawCharacter(ctx, who, cx - 8 * sc, 592 - rise - 23 * sc,
+            sc, frame, "summer", false, "down", { t });
+        };
+        drawRunner("dasha", 699, 0);
+        drawRunner("misha", 755, 0.37);
         return;
       }
 
@@ -3840,13 +3834,8 @@
       // Гопники стоят во дворе только на зимнем Шаге 7 (на осеннем Шаге 6а двор тихий и мирный!)
       const G = window.PixelSprites;
       const yq = window.__yardQuest;
-      if (!window.__yardGopniksDefeated && !window.__yardPeacefulAutumn && G && G.drawGopnik) {
-        if (!yq) {
-          G.drawGopnik(ctx, 350, 340, 2.1, { t, variant: "skinny", state: "squat", facingLeft: false });
-          G.drawGopnik(ctx, 540, 310, 2.1, { t, variant: "adidas", state: "squat", facingLeft: false });
-          G.drawGopnik(ctx, 730, 345, 2.1, { t, variant: "adidas", state: "squat", facingLeft: true });
-        }
-        if (!yq || yq.wave === 1) {
+      if (yq && !window.__yardGopniksDefeated && !window.__yardPeacefulAutumn && G && G.drawGopnik) {
+        if (yq.wave === 1) {
           G.drawGopnik(ctx, 262, 300, 2.1, { t, variant: "adidas", state: "squat", facingLeft: false });
           G.drawGopnik(ctx, 650, 252, 2.4, { t, variant: "boss_gopnik", state: "squat", facingLeft: true });
           G.drawGopnik(ctx, 840, 330, 2.1, { t, variant: "adidas", state: "squat", facingLeft: true });

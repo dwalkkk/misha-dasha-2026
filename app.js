@@ -97,7 +97,6 @@
     schoolQuest: null,
     schoolQuestPlayed: false,
     yardQuest: null,
-    yardQuestPlayed: false,
     achievements: loadAchievements(),
     achTimer: null,
     camShake: 0,
@@ -491,7 +490,9 @@
     if (chNames) chNames.textContent = "Дневник 2026";
 
     const forceEdit = new URLSearchParams(window.location.search).get("edit") === "1";
-    $("btn-open-editor").classList.toggle("hidden", !(DATA.meta.showEditorButton || forceEdit));
+    const editorEnabled = !!(DATA.meta.showEditorButton || forceEdit);
+    $("btn-open-editor").classList.toggle("hidden", !editorEnabled);
+    $("settings-editor-link")?.classList.toggle("hidden", !editorEnabled);
 
     const { total, viewed } = getStats();
     const hasProg = hasSavedProgress();
@@ -534,6 +535,7 @@
       stopCalWalker();
     }
     if (name !== "map") {
+      wakeBench();
       if (state.actionCutscene?.kind === "door_enter") state.actionCutscene = null;
       state.cinematic = null;
       state.storyCutscene = null;
@@ -3458,6 +3460,27 @@
     }
   }
 
+  // Voluntary bench rest. Read real elapsed time only while this surface is active;
+  // never take ownership of movement, dialogue, scene transitions, or menus.
+  function wakeBench() {
+    const wp = state.worldPose;
+    if (wp?.kind === "bench_sit") { wp.stillSince = null; wp.restBlend = 0; }
+    $("screen-map")?.classList.remove("bench-quiet");
+  }
+  function syncBenchRest(now) {
+    const wp = state.worldPose, map = $("screen-map");
+    if (wp?.kind !== "bench_sit") {
+      if (map.classList.contains("bench-quiet")) map.classList.remove("bench-quiet");
+      return;
+    }
+    if (state.screen !== "map" || state.interior || document.hidden || rotationPaused || state.dialogueSeq ||
+        state.storyCutscene || state.actionCutscene || state.cinematic || state.overlayActive || state.emote ||
+        isDiaryReading() || isAnyModalOpen() || isSoundSettingsPanelOpen()) { wakeBench(); return; }
+    if (wp.stillSince == null) wp.stillSince = now;
+    const quiet = now - wp.stillSince >= 4000;
+    wp.restBlend = quiet ? (shotMotion.matches ? 1 : Math.min(1, (now-wp.stillSince-4000)/900)) : 0;
+    map.classList.toggle("bench-quiet",quiet);
+  }
   function exitWorldPose(restorePos) {
     if (!state.worldPose) return;
     if (restorePos !== false && typeof state.worldPose.standX === "number" && typeof state.worldPose.standY === "number") {
@@ -3469,10 +3492,12 @@
     updateLawnButtonLabel();
   }
 
-  function setSpeech(text, timer, who, expr) {
+  function setSpeech(text, timer, who, expr, opts) {
     // Всплывающие подсказки не должны отменять диалог и его onDone.
     if (state.dialogueSeq) return;
-    if (!text) { hideDialogue(); return; }
+    // A built-in control hint belongs on a button, not in Dasha's voice.
+    // An author's custom replacement remains a real, fully readable line.
+    if (!text || (opts?.controlHint && authoredText(text) === text)) { hideDialogue(); return; }
     const meta = who ? { who, expr: expr || "happy" } : inferDialogueMeta(text);
     state.speechBubble = { text, timer: timer || 4 };
     showDialogue(meta.who, text, { expr: meta.expr, timer: timer || 4 });
@@ -3582,12 +3607,9 @@
           window.__yardArrowTarget = "exit";
           txt.textContent = "Выйди со двора на улицу — идём зажигать 4 осенних фонаря!";
         }
-      } else if (!state.gymDone.has("yard_gopniks") && !state.story.nov) {
-        window.__yardArrowTarget = "";
-        txt.textContent = "Провожу тебя до подъезда №2 — защитим двор от гопников!";
       } else if (!state.story.nov) {
         window.__yardArrowTarget = "podiezd";
-        txt.textContent = "Двор чист · Зайди в подъезд №2 (E у двери)";
+        txt.textContent = "Качели слева · В подъезд №2 можно пройти без боя.";
       } else {
         window.__yardArrowTarget = "exit";
         txt.textContent = "Подъезд №2 · Все 7 страниц готовы — выходи к Финалу 2026!";
@@ -4007,6 +4029,10 @@
     if (state.interior && state.swing) {
       return { target: 1.18, fx: 182, fy: 318, speed: 3.6 };
     }
+    if (!state.interior && state.worldPose?.kind === "bench_sit" && state.worldPose.restBlend > 0 && !shotMotion.matches) {
+      const wp=state.worldPose;
+      return {target:1 + (touchControls() ? .12 : .16)*wp.restBlend, fx:wp.x, fy:wp.y-24, speed:3};
+    }
     if (!state.interior && state.worldPose && state.worldPose.kind === "snow_angels") {
       return { target: 1.22, fx: state.worldPose.x, fy: state.worldPose.y, speed: 3.5 };
     }
@@ -4194,8 +4220,6 @@
           window.__yardPeacefulAutumn = isAutumnStep;
           if (isAutumnStep) {
             setSpeech("Твой родной дом на ул. Мира, 18! Пойдём скорее в подъезд №2 и к тебе в квартиру", 4.6, "misha", "love");
-          } else if (!state.gymDone.has("yard_gopniks")) {
-            startYardScenario();
           } else {
             setSpeech("Вот твой дом, ул. Мира, 18! Зайдём в подъезд №2 погреться у нашего окна", 4.5, "misha", "love");
           }
@@ -5581,7 +5605,7 @@
           ? "Присели на тёплое лесное брёвнышко… слышишь, как шумит листва?"
           : touchControls() ? "Ещё одно нажатие — поцелуй. Чтобы встать, сдвинь джойстик."
           : "Присели отдохнуть вдвоём на лавочку (нажми E ещё раз - поцеловаться, стрелки - встать)",
-        4.2, "dasha", "love"
+        4.2, "dasha", "love", {controlHint: ik === "bench"}
       );
       updateLawnButtonLabel();
     } else if (ik === "pergola" || ik === "playground") {
@@ -7641,13 +7665,11 @@
             }
             S.drawPixelHeart(c, bx - 6, by - (isLie ? 52 : 58) + Math.round(Math.sin(t * 4.2) * 2), 2, "#ff4d6d", "#ffd0d9");
           } else if (wp.kind === "bench_sit") {
-            const sitOff = wp.stage === 1 ? 10 : 12;
-            S.drawSitLieCharacter(c, "dasha", "sit", bx - sitOff, by - 4, 2, season, t, "right");
-            S.drawSitLieCharacter(c, "misha", "sit", bx + sitOff, by - 4, 2, season, t, "left");
+            drawQuietBenchCouple(c,bx,by,season,t,wp);
             if (state.carryingTreat && S.drawHeldTreat) {
               S.drawHeldTreat(c, bx - 24, by - 14, 2, state.carryingTreat, t);
             }
-            S.drawPixelHeart(c, bx - 6, by - 62 + Math.round(Math.sin(t * 4.8) * 2), 2, "#ff4d6d", "#ffe07d");
+            if (!(wp.restBlend > 0)) S.drawPixelHeart(c, bx - 6, by - 62 + Math.round(Math.sin(t * 4.8) * 2), 2, "#ff4d6d", "#ffe07d");
           } else if (wp.kind === "swing_sit") {
             const sw = Math.round(Math.sin(t * 2.8) * 2) * 2;
             const lift = -Math.round(Math.abs(Math.sin(t * 2.8)) * 1) * 2;
@@ -7811,7 +7833,7 @@
       }
     }
 
-    if (!cs && !state.cinematic && !tcar.driving && !isCarCutscene && !busBoard && gameSettings.showNames) {
+    if (!cs && !state.cinematic && !tcar.driving && !isCarCutscene && !busBoard && !state.worldPose?.restBlend && gameSettings.showNames) {
       // Белые пиксельные имена «Миша» и «Даша» над парой через CrispText!
       const p = state.player;
       const wp = state.worldPose;
@@ -8218,6 +8240,7 @@
       const dt = Math.max(0, Math.min((ts - lastTs) / 1000, 0.05));
       lastTs = ts;
       if (rotationPaused) {
+        if (state.worldPose?.kind === "bench_sit") wakeBench();
         state.mapAnimId = requestAnimationFrame(step);
         return;
       }
@@ -8269,6 +8292,7 @@
         }
       }
       updateMapNatureAmbience();
+      syncBenchRest(ts);
       updateCamera(vw, vh, dt);
       updateProximitySpot();
       if (state.interior) {
@@ -8565,8 +8589,12 @@
           best = it;
         }
       }
-      const yardNpcsHidden = state.interior.landmark === "dasha_house" && !state.gymDone.has("yard_gopniks") && getActiveQuestId() !== "q-autumn";
-      if (!best && !state.gymLive && !state.worldPose && !yardNpcsHidden && window.PixelInteriors && window.PixelInteriors.findNearRoomNpc) {
+      if (yardChallengeAvailable() && !state.car && !state.swing) {
+        const d = Math.hypot(state.player.x - YARD_CHALLENGE.x, state.player.y - YARD_CHALLENGE.y);
+        if (d >= YARD_CHALLENGE.radius) state.interior.yardJustLeft = false;
+        else if (!state.interior.yardJustLeft && d < bestDist) { best = YARD_CHALLENGE; bestDist = d; }
+      }
+      if (!best && !state.gymLive && !state.worldPose && window.PixelInteriors && window.PixelInteriors.findNearRoomNpc) {
         const npc = window.PixelInteriors.findNearRoomNpc(state.interior.landmark, state.player.x, state.player.y, false);
         if (npc) {
           best = {
@@ -8741,11 +8769,13 @@
       if (best) {
         prompt.classList.remove("hidden");
         $("prompt-month").textContent = best.label;
-        $("prompt-place").textContent = best.place;
+        const seated = state.worldPose?.kind === "bench_sit" && (best.interactKind === "bench" || best.interactKind === "log");
+        const verb = seated ? "Поговорить" : (best.actionText || "Открыть");
+        $("prompt-place").textContent = seated ? "Посидеть вдвоём · движение — встать" : best.place;
         const cta = prompt.querySelector(".prompt-cta");
-        if (cta) cta.textContent = actionHint(best.actionText || "Открыть");
+        if (cta) cta.textContent = actionHint(verb);
         if (actionBtn) actionBtn.classList.add("is-ready");
-        if (actionLabel) actionLabel.textContent = best.actionText || "Открыть";
+        if (actionLabel) actionLabel.textContent = verb;
       } else {
         prompt.classList.add("hidden");
         const isWin = window.TrailWorld.seasonAt(state.player.x, state.player.y) === "winter";
@@ -9744,6 +9774,28 @@
     if (wetL && !wetR && !TW.isWaterAt(x + span + 18, y, 4)) return 18;
     if (wetR && !wetL && !TW.isWaterAt(x - span - 18, y, 4)) return -18;
     return 0;
+  }
+
+  // Tilt only Dasha's upper body. Integer scan bands keep her authored face,
+  // seasonal clothing and blinking intact; boots remain on the same seat pixels.
+  let benchSeatInk;
+  function drawQuietBenchCouple(c, bx, by, season, t, wp) {
+    const S=window.PixelSprites, rest=wp.restBlend || 0, off=wp.stage===1 ? 10 : 12;
+    S.drawSitLieCharacter(c,"misha","sit",bx+off,by-4,2,season,t,"left");
+    if (!rest) { S.drawSitLieCharacter(c,"dasha","sit",bx-off,by-4,2,season,t,"right"); return; }
+    if (!benchSeatInk) {
+      const canvas=document.createElement("canvas"); canvas.width=canvas.height=64;
+      benchSeatInk=canvas.getContext("2d"); benchSeatInk.imageSmoothingEnabled=false;
+    }
+    benchSeatInk.clearRect(0,0,64,64);
+    S.drawSitLieCharacter(benchSeatInk,"dasha","sit",32,56,2,season,t,"right");
+    const bend=y=>Math.max(0,Math.min(1,(48-y)/28))*rest;
+    const down=y=>y+2*Math.round(3*bend(y));
+    const left=bx-off-32, top=by-60;
+    for (let y=0;y<64;y+=4) {
+      const dy=down(y), h=down(y+4)-dy;
+      if (h>0) c.drawImage(benchSeatInk.canvas,0,y,64,4,left+2*Math.round(5*bend(y)),top+dy,64,h);
+    }
   }
 
   function drawCoupleOnMap(ctx, t, forceIndoor) {
@@ -11622,8 +11674,24 @@
     }
   }
 
+  // A side activity, not a gate on the route to the door or the swings.
+  const YARD_CHALLENGE = Object.freeze({id:"yard_challenge", kind:"yard_scenario",
+    x:730, y:345, radius:58, badge:"ПО ЖЕЛАНИЮ", title:"Дворовое испытание · можно пройти мимо", actionText:"Начать бой"});
+  function yardChallengeAvailable() {
+    return state.interior?.landmark === "dasha_house" && !state.yardQuest && !state.cinematic &&
+      getActiveQuestId() !== "q-autumn" && !state.gymDone.has("yard_gopniks");
+  }
+  function leaveYardChallenge() {
+    if (!state.yardQuest || state.interior?.landmark !== "dasha_house") return;
+    clearInputs(); hideDialogue(); stopYardScenario();
+    state.interior.yardJustLeft = true;
+    state.hitstop = 0; state.camShake = 0; state.damageVignette = 0;
+    updateInteriorHud(); updateQuestPill(); updateProximitySpot();
+    $("btn-map-action")?.focus({preventScroll:true});
+  }
   function startYardScenario() {
-    state.yardQuestPlayed = true;
+    if (!state.yardQuest && !yardChallengeAvailable()) return;
+    clearInputs();
     const yq = {
       stage: "fight", // сразу живой бой без пауз и скриптов!
       timer: 0,
@@ -11652,6 +11720,7 @@
     };
     state.yardQuest = yq;
     window.__yardQuest = yq;
+    $("btn-yard-leave")?.classList.remove("hidden");
     state.player.dir = "up";
     setSpeech("Эй, слышь! Сюда подошёл! - Даша, отойди, я сам разберусь!", 3.2, "misha", "battle");
     updateQuestPill();
@@ -11661,6 +11730,7 @@
   function stopYardScenario() {
     state.yardQuest = null;
     window.__yardQuest = null;
+    $("btn-yard-leave")?.classList.add("hidden");
     const hud = $("school-scenario-hud");
     if (hud) hud.classList.add("hidden");
     const dash = $("btn-boss-dash");
@@ -11970,9 +12040,6 @@
     }
     if (!state.yardQuest) {
       updateQuestPill();
-      if (!state.gymDone.has("yard_gopniks") && !state.yardQuestPlayed && !state.car && !state.swing && state.player.y < 410) {
-        startYardScenario();
-      }
       return;
     }
 
@@ -12329,10 +12396,13 @@
     const hideRoomNpcs = Boolean(
       state.schoolQuest
       || state.yardQuest
-      || (state.interior.landmark === "dasha_house" && !state.gymDone.has("yard_gopniks") && getActiveQuestId() !== "q-autumn")
       || (state.cinematic && state.cinematic.hideNpcs)
     );
     const depthList = [];
+    if (yardChallengeAvailable() && window.PixelSprites?.drawGopnik) {
+      const {x,y} = YARD_CHALLENGE;
+      depthList.push({ y, draw: c => window.PixelSprites.drawGopnik(c, x,y,2.1,{t,variant:"adidas",state:"squat",facingLeft:true}) });
+    }
     if (typeof room.getDepthObjects === "function") {
       const objs = room.getDepthObjects(t, state.player, {
         gymLive: state.gymLive,
@@ -12369,7 +12439,7 @@
           ink.setTransform(1,0,0,1,-x,-y);
           ink.imageSmoothingEnabled = false;
           ink.clearRect(x,y,384,320);
-          room.drawExercise(ink,g.gameId,g.lift,t);
+          room.drawExercise(ink,g.gameId,g.lift,t,g);
           c.save();
           c.imageSmoothingEnabled = false;
           c.drawImage(g.layer,x,y);
@@ -12792,6 +12862,12 @@
         }
       });
     }
+    const wakeSeatedPair = () => { if (state.worldPose?.kind === "bench_sit") wakeBench(); };
+    $("screen-map").addEventListener("pointerdown", wakeSeatedPair, true);
+    $("screen-map").addEventListener("focusin", wakeSeatedPair, true);
+    window.addEventListener("keydown", wakeSeatedPair, true);
+    document.addEventListener("visibilitychange", wakeSeatedPair);
+    $("btn-yard-leave")?.addEventListener("click", leaveYardChallenge);
     if ($("btn-cine-skip")) {
       $("btn-cine-skip").addEventListener("click", (e) => {
         e.preventDefault();
@@ -13566,19 +13642,51 @@
     renderActiveMemory();
   }
 
+  let activeMemoryRequest;
+
   function renderActiveMemory() {
+    activeMemoryRequest?.abort();
+    const request = activeMemoryRequest = new AbortController();
     const mem = state.activeMemList[state.activeMemIndex];
     if (!mem) return;
-
-    state.viewedIds.add(mem.id);
-    saveViewedSet();
-    window.FinaleGallery?.setViewed(mem.id);
 
     const img = $("mem-img");
     const frame = $("mem-media-frame");
     const vidCtrl = $("mem-video-controls");
     const src = resolveMediaSrc(mem.src);
 
+    const modal = $("memory-modal");
+    const isCurrent = () => !request.signal.aborted && !modal.classList.contains("hidden");
+    const status = $("mem-load-note"), retry = $("btn-mem-retry");
+    const notify = (text, failed = false) => {
+      if (!isCurrent() || !status || !retry) return;
+      status.textContent = text;
+      status.parentElement.classList.toggle("hidden", !text && !failed);
+      retry.classList.toggle("hidden", !failed);
+    };
+    const seen = () => {
+      if (!isCurrent() || state.viewedIds.has(mem.id)) return;
+      state.viewedIds.add(mem.id);
+      saveViewedSet();
+      window.FinaleGallery?.setViewed(mem.id);
+      if (state.screen === "calendar") renderCalendar(state.currentMonthIdx);
+      const { total, viewed } = getStats();
+      if (total > 0 && viewed >= total) {
+        unlockAchievement("memory_keeper", "Хранители 2026 ");
+      }
+      applyMetaUI();
+    };
+    notify("Загружается…");
+    const kind = mem.type === "video" ? memVideo : img;
+    const listen = (event, fn) => kind.addEventListener(event, fn, {signal: request.signal});
+    const valid = () => isCurrent() && kind.currentSrc === new URL(src, document.baseURI).href;
+    listen("error", () => { if (isCurrent() && (kind === img ? img.complete && !img.naturalWidth : memVideo.error)) notify("Не удалось открыть. Проверь соединение.", true); });
+    if (kind === img) {
+      listen("load", () => { if (valid() && img.naturalWidth) { notify(""); seen(); } });
+    } else {
+      listen("loadedmetadata", () => { if (valid() && memVideo.readyState >= 1) notify(""); });
+      listen("playing", () => { if (valid() && !memVideo.paused) { notify(""); seen(); } });
+    }
     memVideo.pause();
     memVideo.removeAttribute("src");
     memVideo.load();
@@ -13592,13 +13700,12 @@
       memVideo.loop = !!mem.isCircle;
       memVideo.src = src;
       $("btn-vid-play").innerHTML = pxIconHtml("arrow_right");
-      if (mem.isCircle) {
-        memVideo.play().then(() => { $("btn-vid-play").textContent = "||"; }).catch(() => {});
-      }
+      // The play button starts media only by an explicit gesture.
     } else {
       memVideo.classList.add("hidden");
       vidCtrl.classList.add("hidden");
       img.classList.remove("hidden");
+      img.removeAttribute("src");
       img.src = src;
     }
 
@@ -13617,22 +13724,19 @@
     $("mem-nav-row").classList.toggle("hidden", !many);
     $("mem-counter").textContent = `${state.activeMemIndex + 1} / ${state.activeMemList.length}`;
 
-    if (state.screen === "calendar") renderCalendar(state.currentMonthIdx);
-    const { total, viewed } = getStats();
-    if (total > 0 && viewed >= total) {
-      unlockAchievement("memory_keeper", "Хранители 2026 ");
-    }
-    applyMetaUI();
+
   }
 
   function closeMemoryModal() {
     if ($("memory-modal").classList.contains("hidden")) return;
+    activeMemoryRequest?.abort();
     memVideo.pause();
     Sfx.syncMediaDucking();
     playSfx("back");
     $("memory-modal").classList.add("hidden");
   }
 
+  $("btn-mem-retry")?.addEventListener("click", renderActiveMemory);
   $("btn-mem-close").addEventListener("click", closeMemoryModal);
   $("memory-modal").addEventListener("click", (e) => {
     if (e.target === $("memory-modal")) closeMemoryModal();
@@ -14848,6 +14952,7 @@
       else if (!$("editor-modal").classList.contains("hidden")) $("editor-modal").classList.add("hidden");
       else if (!$("places-modal").classList.contains("hidden")) $("places-modal").classList.add("hidden");
       else if (state.screen === "map" && state.dialogueSeq) { e.preventDefault(); playSfx("click"); finishDialogueSeq(); }
+      else if (state.screen === "map" && state.yardQuest) { e.preventDefault(); leaveYardChallenge(); }
       else if (state.screen === "map" && state.gymLive) stopGymLive();
       else if (state.screen === "map" && state.interior) exitInterior();
       return;
@@ -15518,7 +15623,8 @@
   } catch {}
   // В старых сохранениях победы фиксировались только достижениями и флагом ноября.
   state.gymDone = new Set(state.story.completed || []);
-  if (state.story.nov || state.achievements.has("yard_hero")) state.gymDone.add("yard_gopniks");
+  // Only legacy saves without the explicit completion list infer the old mandatory fight from November.
+  if ((!Array.isArray(state.story.completed) && state.story.nov) || state.achievements.has("yard_hero")) state.gymDone.add("yard_gopniks");
   if (state.achievements.has("boss_win")) {
     state.gymDone.add("school_bell");
     state.gymDone.add("koroleva_boss");

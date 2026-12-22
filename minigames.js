@@ -46,6 +46,7 @@
       flash: 0,
       pace: id === "treadmill" ? 0.28 : 0,
       treadmillStarted: false,
+      stridePhase: 0, // full left-right gait cycle, integrated in simulation time
       stumbleCd: 0,
       stumbleVisual: 0,
       beatPhase: 0.2,
@@ -103,6 +104,9 @@
       if (g.stumbleCd > 0) g.stumbleCd = Math.max(0, g.stumbleCd - dt);
       if (g.stumbleVisual > 0) g.stumbleVisual = Math.max(0, g.stumbleVisual - dt);
 
+      // Reading the prompt must never cost speed or animate stationary feet.
+      if (!g.treadmillStarted) { g.lift = 0; return; }
+
       // A regular 4 Hz cadence settles inside the green band, not just below it.
       // High pace naturally decays faster, while a burst still causes the -8m penalty.
       g.pace = Math.max(0, g.pace - dt * (0.28 + 0.24 * g.pace));
@@ -123,7 +127,10 @@
         speedMps = g.pace * 4.5; // Сине-серая медленная зона
       }
       g.reps = Math.min(g.goal, g.reps + speedMps * dt);
-      g.lift = g.stumbleVisual > 0 ? 0.15 : Math.max(0.16, Math.min(1, g.pace * 1.18));
+      if (speedMps > 0) {
+        g.stridePhase = (g.stridePhase + dt * (0.78 + 1.6 * g.pace)) % 1;
+      }
+      g.lift = speedMps > 0 ? Math.min(1, g.pace * 1.18) : 0;
     } else {
       g.cursor += g.dir * g.speed * dt;
       if (g.cursor >= 1) { g.cursor = 1; g.dir = -1; }

@@ -11,3 +11,9 @@
 
 Шаги и петли сохранены в моно PCM WAV. Короткие эффекты — в моно MP3. Обработка выполняется скриптами render_cozy_world.py, render_cozy_ui.py и render_cozy_transport.py в tools. build_cozy_catalog.py собирает каталог и проверяет наличие всех 81 файлов. Старый слой пруда в этом каталоге не изменён и не активирован.
 
+## v114 public sound bank
+- Two short dialogue timbres and popup/close cues are user-supplied game cues. The full source recording is not distributed.
+- UI: [DAEDAL UI Sounds](https://daedal.art/resources/ui-sounds/) (CC0); [Kenney](https://kenney.nl/assets) (CC0).
+- Ambience, grass and hand impacts: [SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) Ambient, Movement and Combat packs (CC0).
+- Four game impact/foley clips are adapted from [Freedoom](https://github.com/freedoom/freedoom/tree/cf61a5218bc958417d9a73151a2af5d4073ee62d/sounds), see [bundled redistribution notice](FREEDOOM-LICENSE.txt).
+- Gym tones and shakes: project-generated. The original, documented v99 steps remain in the public build for dirt, stone, wood, carpet, leaves and snow. No third-party recordings with unverified distribution terms are used for these surfaces.

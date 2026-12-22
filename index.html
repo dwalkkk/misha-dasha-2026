@@ -16,7 +16,7 @@
   <link rel="manifest" href="manifest.json?v=98" />
   <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=99" />
+  <link rel="stylesheet" href="styles.css?v=115" />
   <link rel="stylesheet" href="map-ui.css?v=99" />
   <link rel="stylesheet" href="story-polish.css?v=99" />
   <link rel="stylesheet" href="finale-controls.css?v=99" />
@@ -638,6 +638,7 @@
             <p class="gset-shortcut-note">Громкость и внешний вид можно менять и с карты.</p>
             <div class="gset-link-list">
               <button id="btn-gset-open-sound" class="pixel-btn pixel-btn-xs pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /> Настройки звука</button>
+              <a class="pixel-btn pixel-btn-xs pixel-btn-light" href="admin/" title="Редактор содержания игры">Редактор содержания</a>
               <button id="btn-gset-open-wardrobe" class="pixel-btn pixel-btn-xs pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" /> Гардероб</button>
             </div>
             <div class="gset-actions">
@@ -687,7 +688,7 @@
         </div>
         <div class="ssp-card">
           <div class="ssp-row-head">
-            <label class="ssp-label" for="rng-sound-typing">Печать субтитров</label>
+            <label class="ssp-label" for="rng-sound-typing">Звуки реплик</label>
             <div class="ssp-head-right">
               <button id="btn-sound-typing" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
               <span id="val-sound-typing" class="ssp-val">75%</span>
@@ -755,14 +756,17 @@
   </script>
   <script src="pixelkit.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
   <script src="sprites.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="interiors.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="minigames.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="trail.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="interiors.js?v=115" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="minigames.js?v=107" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="trail.js?v=115" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
   <script src="data.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="content-catalog.js?v=115"></script>
+  <script src="content-runtime.js?v=115"></script>
   <script src="media/sfx/sfx-data.js?v=99"></script>
-  <script src="media/sfx/sfx-cozy.js?v=99"></script>
-  <script src="epilogue.js?v=99" async></script>
+  <script src="media/sfx/sfx-cozy.js?v=114"></script>
+  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=114"><\/script>')</script>
+  <script src="epilogue.js?v=115" async></script>
   <script src="story-polish.js?v=99"></script>
-  <script src="app.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="app.js?v=115" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
 </body>
 </html>

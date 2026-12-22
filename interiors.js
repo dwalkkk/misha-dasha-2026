@@ -33,6 +33,43 @@
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
+  // Drawn into each room's static art once, beneath the furniture and actors.
+  // Leave the window crossbar unlit: narrow bands make the source legible
+  // even when a short landscape viewport shows only part of the room.
+  function windowLightOnFloor(ctx, x, y, pane, rows, lean, reverse = false) {
+    for (let r = 0; r < rows; r++) {
+      if (r === Math.floor(rows * 0.48)) continue;
+      const u = r / rows, shift = Math.round(r * lean / 2) * 2;
+      const col = u < 0.34 ? "rgba(255,221,157,.25)"
+        : u < 0.73 ? "rgba(255,224,170,.19)" : "rgba(255,226,179,.12)";
+      const yy = y + (reverse ? -r : r) * 4;
+      px(ctx, x+shift, yy, pane, 4, col);
+      px(ctx, x+shift+pane+4, yy, pane, 4, col);
+    }
+  }
+
+  // A pair of fabric side panels, gathered halfway up rather than hiding
+  // the view. Each shop uses its own cloth and still reads from the street.
+  function cafeCurtains(ctx, x, cloth, edge, check) {
+    for (let side = 0; side < 2; side++) {
+      const l = side ? x+72 : x+4;
+      for (let i=0; i<6; i++) {
+        const w = 15-i*2;
+        px(ctx, l+(side?15-w:0), 39+i*5, w, 5, cloth);
+      }
+      px(ctx, side ? l+9 : l, 67, 6, 3, "#e1b478");
+      px(ctx, side ? l+10 : l, 71, 5, 12, edge);
+      px(ctx, side ? l+12 : l+1, 41, 2, 22, edge);
+      if (check) {
+        px(ctx, side ? l+6 : l, 46, 10, 2, check);
+        px(ctx, side ? l+9 : l, 54, 7, 2, check);
+      }
+    }
+    px(ctx, x+1, 36, 90, 2, "#8c603c");
+    px(ctx, x-1, 35, 3, 4, "#d4a765");
+    px(ctx, x+90, 35, 3, 4, "#d4a765");
+  }
+
   const ROOM_TARGET_ARROW_DOWN = [
     "...OOOOOO...",
     "...OHHHGO...",
@@ -425,6 +462,11 @@
       PK.plankFloor(ctx, 920, 136, 400, 186, PK.PAL.wood.oak, 2);
     } else {
       px(ctx, 920, 136, 400, 186, "#c99645");
+    }
+
+    windowLightOnFloor(ctx, 80, 148, 29, 22, .9);
+    for (let wx = 572; wx <= 824; wx += 84) {
+      windowLightOnFloor(ctx, wx+2, 636, 28, 12, -.6, true);
     }
 
     // ==================== СЕВЕРНАЯ СТЕНА И ЛОФТ-ПОТОЛОК ====================
@@ -2441,122 +2483,19 @@
 
       if (gameId === "bench") {
         // 2. Жим лёжа на (1138, 528): каноничный 16-bit Stardew Миша в летнем образе жмёт штангу, Даша страхует за изголовьем!
-        const liftPx = Math.round(L * 16);
-        const barX = 1196;
-        const fistTopY = 549 - liftPx;
-        const fistBotY = 571 - liftPx;
-        const skinPal = {
-          out: "#19141a",
-          dark: "#dca07c",
-          base: "#f5c4a1",
-          hi: "#fce0c8",
-        };
-        const teeOut = "#14121b";
-        const teeBase = "#1d1f2a";
-        const teeHi = "#2c3040";
-
-        // А) Дальняя нога и кроссовок (чуть выше по глубине 3/4)
-        px(ctx, 1138, 574, 13, 6, "#171520");
-        px(ctx, 1139, 575, 11, 3, "#252433");
-        px(ctx, 1139, 578, 11, 2, "#dcd8e6");
-        drawTonedLimb(ctx, 1152, 557, 1145, 575, 2.5, 2.6, 1.9, -0.35, {
-          out: "#191825",
-          dark: "#4d4f5e",
-          base: "#6a6e7d",
-          hi: "#838899",
-        });
-
-        // Б) Дальняя рука Миши (сгибается в локте внизу и выпрямляется вверх за грифом)
-        const elbTopX = Math.round(1202 - L * 4);
-        const elbTopY = Math.round(547 - L * 8);
-        drawTonedLimb(ctx, 1196, 555, elbTopX, elbTopY, 2.2, 2.1, 1.9, -0.25, skinPal);
-        drawTonedLimb(ctx, elbTopX, elbTopY, barX + 1, fistTopY + 2, 1.9, 1.9, 1.6, -0.15, skinPal);
-        // Короткий рукав тёмно-угольной футболки на дальнем плече
-        px(ctx, 1192, 552, 7, 5, teeOut);
-        px(ctx, 1193, 553, 5, 3, teeBase);
-
-        // В) Ближний тёмный кроссовок с белой подошвой — плотно стоит на резиновом полу зала!
-        drawRoomShadow(ctx, 1144, 587, 10, 3);
-        px(ctx, 1136, 580, 15, 7, "#171520");
-        px(ctx, 1137, 581, 13, 4, "#242330");
-        px(ctx, 1140, 581, 6, 2, "#353447");
-        px(ctx, 1141, 582, 2, 1, "#d8d4e2");
-        px(ctx, 1137, 585, 13, 2, "#f0ecf6");
-
-        // Г) Серые спортивные штаны каноничного оттенка (#7c808f / #9aa0b2) со складками на колене и тёмным контуром
-        const sweatPal = {
-          out: "#191825",
-          dark: "#575566",
-          base: "#7c808f",
-          hi: "#9aa0b2",
-        };
-        // Голень от колена к кроссовку
-        drawTonedLimb(ctx, 1150, 559, 1144, 581, 2.8, 3.0, 2.1, -0.45, sweatPal);
-        // Бедро и таз на подушке скамьи
-        drawTonedLimb(ctx, 1173, 563, 1150, 559, 3.8, 3.6, 2.9, 0.35, sweatPal);
-        // Складка на сгибе колена + пояс со шнурком
-        px(ctx, 1149, 557, 4, 2, "#9aa0b2");
-        px(ctx, 1151, 560, 3, 2, "#575566");
-        px(ctx, 1171, 557, 4, 12, "#191825");
-        px(ctx, 1172, 558, 2, 10, "#575566");
-        px(ctx, 1170, 560, 3, 2, "#e8e4ee");
-
-        // Д) Округлый атлетичный торс в тёмно-угольной футболке (#1d1f2a / #2c3040, контур #14121b — без грубых коробок!)
-        px(ctx, 1173, 556, 30, 14, teeOut);
-        px(ctx, 1179, 555, 23, 16, teeOut);
-        px(ctx, 1185, 554, 16, 18, teeOut);
-        px(ctx, 1174, 557, 28, 12, teeBase);
-        px(ctx, 1180, 556, 21, 14, teeBase);
-        px(ctx, 1186, 555, 14, 16, teeBase);
-        // Объём грудных мышц и мягкие складки футболки
-        px(ctx, 1187, 556, 11, 5, teeHi);
-        px(ctx, 1187, 564, 11, 5, "#252938");
-        px(ctx, 1190, 557, 6, 2, "#393f54");
-        px(ctx, 1177, 559, 6, 2, teeHi);
-        px(ctx, 1181, 565, 5, 2, "#161822");
-
-        // Е) Округлая Stardew-голова Миши и пышный текстурный каштановый wolf-cut (#3d2418 / #593724 / #7d5139)
-        // Шея
-        px(ctx, 1202, 559, 5, 8, "#19141a");
-        px(ctx, 1203, 560, 4, 6, "#dca07c");
-        px(ctx, 1203, 561, 3, 3, "#f5c4a1");
-        // Задняя и верхняя шапка пышного wolf-cut со рваными прядями (не квадрат!)
-        px(ctx, 1209, 553, 11, 20, "#19141a");
-        px(ctx, 1207, 554, 15, 18, "#19141a");
-        px(ctx, 1212, 552, 7, 2, "#19141a");
-        px(ctx, 1212, 572, 6, 2, "#19141a");
-        px(ctx, 1209, 554, 12, 18, "#3d2418");
-        px(ctx, 1213, 553, 6, 19, "#3d2418");
-        px(ctx, 1213, 555, 7, 15, "#593724");
-        px(ctx, 1216, 556, 4, 4, "#7d5139");
-        px(ctx, 1215, 562, 5, 3, "#7d5139");
-        px(ctx, 1216, 567, 3, 3, "#7d5139");
-        // Тёплое округлое лицо Миши в профиль/три-четверти вверх
-        px(ctx, 1205, 556, 10, 14, "#19141a");
-        px(ctx, 1206, 555, 8, 16, "#19141a");
-        px(ctx, 1206, 557, 8, 12, "#f5c4a1");
-        px(ctx, 1207, 556, 6, 14, "#f5c4a1");
-        px(ctx, 1208, 557, 5, 4, "#fce0c8"); // светлый лоб и переносица
-        px(ctx, 1206, 566, 6, 3, "#dca07c"); // мягкая тень челюсти
-        // Пряди чёлки wolf-cut на висках и лбу
-        px(ctx, 1211, 555, 5, 3, "#3d2418");
-        px(ctx, 1212, 556, 4, 2, "#593724");
-        px(ctx, 1211, 568, 5, 3, "#3d2418");
-        px(ctx, 1213, 559, 3, 8, "#593724");
-        px(ctx, 1214, 561, 2, 4, "#7d5139");
-        // Тёмно-карие глаза, брови, румянец и сосредоточенная улыбка
-        px(ctx, 1210, 558, 2, 2, "#2b1810");
-        px(ctx, 1210, 565, 2, 2, "#2b1810");
-        px(ctx, 1212, 558, 1, 2, "#593724");
-        px(ctx, 1212, 565, 1, 2, "#593724");
-        px(ctx, 1208, 558, 2, 2, "#e8877e");
-        px(ctx, 1208, 566, 2, 2, "#e8877e");
-        px(ctx, 1207, 561, 2, 3, "#b56558");
-        px(ctx, 1208, 562, 1, 2, "#fce0c8");
-
-        // Мягкая тень от грифа на груди
-        px(ctx, 1193, 555, 4, 16, "rgba(14, 16, 26, 0.24)");
-
+        // Rotate the actual wardrobe sprite by a quarter turn, at its normal room scale.
+        const liftPx = Math.round(L * 7) * 2;
+        const barX = 1192;
+        const fistTopY = 548 - liftPx;
+        const fistBotY = 572 - liftPx;
+        const skinPal = {out:"#291c24",dark:"#d78970",base:"#ffc49c",hi:"#ffdebc"};
+        ctx.save();
+        ctx.translate(1198,562);
+        ctx.transform(0,1,-1,0,0,0);
+        S.drawCharacter(ctx,"misha",-16,-20,2,0,false,false,"down",{t,staticFrame:true,maskArms:"both"});
+        ctx.restore();
+        drawTonedLimb(ctx,1198,554,barX+2,fistTopY+2,2,2,2,0,skinPal);
+        drawTonedLimb(ctx,1198,570,barX+2,fistBotY+2,2,2,2,0,skinPal);
         // Хромированный олимпийский гриф с объёмными красными и синими блинами
         const barTopY = 524 - liftPx;
         px(ctx, barX - 1, barTopY - 1, 6, 78, "#1d2230");
@@ -2575,18 +2514,8 @@
         px(ctx, barX - 5, barTopY + 58, 14, 4, PLATE_BLUE.out);
         px(ctx, barX - 4, barTopY + 59, 12, 2, PLATE_BLUE.base);
 
-        // Ж) Ближняя пропорциональная рука Миши + короткий рукав футболки и кисти на грифе!
-        px(ctx, 1191, 567, 8, 6, teeOut);
-        px(ctx, 1192, 568, 6, 4, teeBase);
-        px(ctx, 1193, 568, 4, 2, teeHi);
-        const elbBotX = Math.round(1203 - L * 5);
-        const elbBotY = Math.round(578 - L * 7);
-        drawTonedLimb(ctx, 1196, 570, elbBotX, elbBotY, 2.3, 2.2, 2.0, 0.3, skinPal);
-        drawTonedLimb(ctx, elbBotX, elbBotY, barX + 1, fistBotY + 2, 2.0, 1.9, 1.7, 0.15, skinPal);
-        px(ctx, barX - 1, fistBotY + 4, 4, 2, "#1c1f2b");
-
-        drawHand(barX, fistTopY, "#f5c4a1", false);
-        drawHand(barX, fistBotY, "#f5c4a1", false);
+        drawHand(barX, fistTopY, "#ffc49c", false);
+        drawHand(barX, fistBotY, "#ffc49c", false);
 
         // Даша стоит за изголовьем скамьи (строго sc=2.4!) и страхует
         drawRoomShadow(ctx, 1246, 568, 12, 4);
@@ -2784,6 +2713,8 @@
       px(ctx, 350, 136, 590, 384, "#c28f4a");
     }
 
+    // Two pairs of glass panes cast their mullion shadows from the east.
+    for (const wy of [196,342]) windowLightOnFloor(ctx, 864, wy+12, 27, 21, -2.2);
     // Тёплый дубовый порожек в дверном проёме коридор  кабинет
     px(ctx, 344, 218, 18, 96, "#54351c");
     px(ctx, 346, 220, 14, 92, "#ba8a56");
@@ -3655,6 +3586,17 @@
         px(ctx, wx + 2, wy + 2, 20, 14, lit ? "#ffe28a" : "#557fa8");
         px(ctx, wx + 4, wy + 4, 6, 6, lit ? "#fff8d6" : "#8ec0eb");
         px(ctx, wx + 11, wy + 2, 2, 14, "#eef4fa");
+        // A handful of rooms have drapes, a lit reading lamp, or a plant.
+        if (lit && (wi + ri * 2) % 5 === 0) {
+          px(ctx, wx+2, wy+2, 3, 10, "#c9876b");
+          px(ctx, wx+18, wy+2, 3, 8, "#c9876b");
+          px(ctx, wx+15, wy+10, 5, 3, "#f7ba77");
+          px(ctx, wx+17, wy+13, 1, 3, "#84634e");
+        } else if (lit && (wi * 3 + ri) % 7 === 0) {
+          px(ctx, wx+4, wy+12, 4, 3, "#9d6951");
+          px(ctx, wx+5, wy+8, 2, 4, "#607052");
+          px(ctx, wx+3, wy+9, 3, 2, "#849263");
+        }
         px(ctx, wx - 1, wy + 16, 26, 2, "#f2f7ff"); // заснеженный подоконник
         if (ri === 2 && wi === 7) {
           // Новогодняя ёлочка с гирляндой в окне Даши над 2-м подъездом!
@@ -4163,6 +4105,17 @@
     px(ctx, 770, 145, 48, 14, "#8c4652");
     px(ctx, 774, 147, 40, 10, "#ad5a68");
 
+    // Dasha's woven welcome mat and a small rosemary pot on the winter sill.
+    for (let n=0; n<4; n++) {
+      const tx=776+n*10;
+      px(ctx, tx, 151, 6, 2, "#e4b587");
+      px(ctx, tx+2, 149, 2, 2, "#e4b587");
+      px(ctx, tx+2, 153, 2, 2, "#e4b587");
+    }
+    px(ctx, 432, 93, 14, 10, "#985841"); px(ctx, 430, 92, 18, 3, "#c3855d");
+    px(ctx, 438, 78, 3, 14, "#586c48"); px(ctx, 433, 80, 6, 4, "#85925c");
+    px(ctx, 440, 84, 6, 3, "#9fa966"); px(ctx, 434, 87, 5, 3, "#738651");
+
     // 8. ВХОДНАЯ ДВЕРЬ ПОДЪЕЗДА №2 ВНИЗУ СЛЕВА («Выход во двор», x: 162..262, y: 438..466)
     // Резиновый коврик у входа со двора
     px(ctx, 174, 418, 76, 22, "#1c1e26");
@@ -4404,6 +4357,7 @@
       px(ctx, 36, 124, room.w - 72, room.h - 160, "#e6e1d6");
     }
 
+    windowLightOnFloor(ctx, 398, room.h-40, 42, 17, -.85, true);
     // 2. Северная стена: тёплый кремовый тон + объёмный красно-сланцевый фриз «Красное&Белое»!
     px(ctx, 36, 0, room.w - 72, 24, "#292124");
     px(ctx, 36, 24, room.w - 72, 100, "#f3efe6");
@@ -4597,7 +4551,7 @@
     px(ctx, 689, 193, 6, 4, "#5ce08e");
     for (let bx = 696; bx <= 776; bx += 16) {
       px(ctx, bx, 222, 12, 9, "#331e12");
-      px(ctx, bx + 1, 223, 10, 7, (bx / 16) % 2 === 0 ? "#f2a21d" : "#5296eb");
+      px(ctx, bx + 1, 223, 10, 7, ((bx - 696) / 16) % 2 === 0 ? "#f2a21d" : "#5296eb");
     }
     px(ctx, 798, 211, 26, 18, "#2b171a");
     px(ctx, 799, 212, 24, 16, "#ffffff");
@@ -4833,6 +4787,8 @@
       px(ctx, wx + 4, 64, 88, 4, "#f2eadc");
       px(ctx, wx - 4, 94, 104, 6, "#6e4427");
       px(ctx, wx - 2, 95, 100, 2, "#a86f46");
+      cafeCurtains(ctx, wx, ...o.curtain);
+      windowLightOnFloor(ctx, wx+4, 130, 39, 18, .8);
     });
 
     // Внешние стены в срезе Stardew + стеклянная дверь выхода строго по центру
@@ -4899,7 +4855,7 @@
     c.height = room.h;
     const ctx = c.getContext("2d");
     ctx.imageSmoothingEnabled = false;
-    drawPavilionShell(ctx, room, { floor: "plank" });
+    drawPavilionShell(ctx, room, { floor: "plank", curtain: ["#a66957","#d89975","#f0cba1"] });
 
     // Меловая доска меню по центру северной стены (316..564, 28..88)
     px(ctx, 316, 28, 248, 62, "#3d2415");
@@ -4982,6 +4938,7 @@
     ctx.imageSmoothingEnabled = false;
     drawPavilionShell(ctx, room, {
       floor: "tile",
+      curtain: ["#b68251","#e3b872","#f6d69d"],
       floorPal: { c1: "#ead8bc", c2: "#e0cbaa", grout: "#bfa78a", hi: "#f0e2ce" },
     });
 
@@ -5055,6 +5012,7 @@
     ctx.imageSmoothingEnabled = false;
     drawPavilionShell(ctx, room, {
       floor: "tile",
+      curtain: ["#688574","#a5bba0","#c1ccb3"],
       floorPal: { c1: "#d8e5d3", c2: "#c9dbc6", grout: "#9bb299", hi: "#eaf1e4" },
       wallPal: { base: "#6e8f72", shade: "#537057", hi: "#8eb092", mortar: "#415945" },
     });
@@ -5135,10 +5093,17 @@
       px(ctx, x + dx, y + 7, 2, 5, pal.out);
     }
     px(ctx, x + 4, y + 18, w - 8, 2, pal.dark);
+    if (!front) {
+      // Folded woven throw over the backrest, with a bound edge and fringe.
+      const lx = x + w - 42;
+      px(ctx,lx,y-2,28,5,pal.dark); px(ctx,lx+2,y,25,11,pal.throw);
+      px(ctx,lx+4,y+2,21,2,pal.stitch); px(ctx,lx+5,y+7,19,2,pal.stitch);
+      for (let i=0;i<5;i++) px(ctx,lx+3+i*5,y+11,2,3,pal.stitch);
+    }
   }
 
-  const COFFEE_BOOTH_PAL = { out: "#3b1f1a", base: "#963744", light: "#bc515d", dark: "#652c38" };
-  const BAKERY_BOOTH_PAL = { out: "#3b2214", base: "#a65d34", light: "#c38452", dark: "#744322" };
+  const COFFEE_BOOTH_PAL = { out: "#3b1f1a", base: "#963744", light: "#bc515d", dark: "#652c38", throw: "#74877d", stitch: "#ddc59f" };
+  const BAKERY_BOOTH_PAL = { out: "#3b2214", base: "#a65d34", light: "#c38452", dark: "#744322", throw: "#a25856", stitch: "#f0d7b1" };
 
   function coffeeSeatDepth(t) {
     return [
@@ -5152,7 +5117,15 @@
         pixelDisc(ctx, 723, 270, 24, 13, "#d49862", 2);
         px(ctx, 720, 260, 6, 10, "#fff5e4");
         px(ctx, 722, 256, 2, 4, "#ffbe42");
-        px(ctx, 721, 254 + (Math.sin(t * 9) > 0 ? -1 : 0), 4, 4, "#ffe875");
+        px(ctx, 721, 254 + (!stillAir?.matches && Math.sin(t * 4) > 0 ? -1 : 0), 4, 4, "#ffe875");
+        // Mismatched ceramic cups for two, rather than a lone candle.
+        for (let n=0;n<2;n++) {
+          const cx = n ? 733 : 705, cy = n ? 268 : 270;
+          px(ctx,cx-3,cy+4,15,3,"#f0d9ae");
+          px(ctx,cx+7,cy,4,4,"#735954");
+          px(ctx,cx,cy-2,8,7,n ? "#738e80" : "#b66e61");
+          px(ctx,cx+1,cy-2,6,2,"#f3d9b4"); px(ctx,cx+2,cy-1,4,2,"#714c38");
+        }
       } },
       { y: 320, draw: (ctx) => drawCafeBooth(ctx, 654, 296, 138, true, COFFEE_BOOTH_PAL) },
     ];
@@ -5173,7 +5146,9 @@
         px(ctx, 688, 277, 84, 4, "rgba(186, 98, 79, 0.19)");
         pixelDisc(ctx, 716, 272, 8, 7, "#b55342", 2);
         pixelDisc(ctx, 744, 274, 10, 6, "#ffffff", 2);
-        px(ctx, 740, 272, 9, 5, "#de8426");
+        px(ctx, 738, 271, 12, 6, "#ba6933"); px(ctx, 740, 269, 8, 6, "#e29c48");
+        px(ctx, 742, 268, 3, 5, "#f5c678"); px(ctx, 747, 270, 2, 4, "#f4bc68");
+        px(ctx, 737, 274, 3, 4, "#cb803f"); px(ctx, 749, 274, 3, 3, "#cb803f");
       } },
       { y: 324, draw: (ctx) => drawCafeBooth(ctx, 662, 300, 136, true, BAKERY_BOOTH_PAL) },
     ];
@@ -5188,6 +5163,12 @@
         px(ctx, 678, 244, 92, 29, "#384240");
         px(ctx, 682, 252, 84, 12, "#f0f5f2");
         px(ctx, 682, 265, 84, 5, "#b0c7ba");
+        // A florist's kraft-paper posy with crossed stems and a pink ribbon.
+        px(ctx,699,249,14,6,"#d1a26d"); px(ctx,702,254,12,4,"#b98d65");
+        px(ctx,711,254,12,2,"#6b8158"); px(ctx,711,256,9,2,"#8a9665");
+        px(ctx,711,252,4,5,"#cd7884"); px(ctx,714,251,3,2,"#e8a4a4");
+        px(ctx,698,247,6,4,"#ce7688"); px(ctx,696,250,6,4,"#f0acac");
+        px(ctx,703,247,4,3,"#edcb84");
       } },
       { y: 301, draw: (ctx) => {
         for (const x of [662, 774]) {

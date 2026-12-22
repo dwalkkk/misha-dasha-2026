@@ -113,11 +113,11 @@
       let speedMps = 0;
       if (!g.treadmillStarted || g.stumbleVisual > 0) {
         speedMps = 0;
-      } else if (g.pace >= 0.45 && g.pace <= 0.70) {
-        speedMps = 24.5; // Золотой идеальный ритм
-      } else if (g.pace >= 0.32 && g.pace <= 0.80) {
-        speedMps = 21.0; // Широкий комфортный зелёный темп
-      } else if (g.pace > 0.80 && g.pace <= 0.85) {
+      } else if (g.pace >= 0.53 && g.pace <= 0.62) {
+        speedMps = 32;
+      } else if (g.pace >= 0.39 && g.pace <= 0.76) {
+        speedMps = 16;
+      } else if (g.pace > 0.76 && g.pace <= 0.85) {
         speedMps = 13.5; // На грани срыва шага
       } else if (g.pace >= 0.10) {
         speedMps = g.pace * 4.5; // Сине-серая медленная зона
@@ -136,8 +136,14 @@
     if (!g) return { ok: false, done: false };
 
     if (g.gameId === "bar") {
-      const inBeat = g.beatPhase >= 0.22 && g.beatPhase <= 0.78;
-      const isCore = g.beatPhase >= 0.40 && g.beatPhase <= 0.60;
+      const inBeat = g.beatPhase >= 0.32 && g.beatPhase <= 0.68;
+      const isCore = g.beatPhase >= 0.46 && g.beatPhase <= 0.54;
+      if (!inBeat) {
+        g.flash = -1;
+        g.lastFeedback = "МИМО!";
+        g.feedbackTimer = .45;
+        return {ok:false,done:false};
+      }
       if (g.reps < 3) {
         const ing = BAR_INGREDIENTS[g.reps];
         g.flyers.push({
@@ -148,26 +154,30 @@
           p: 0,
         });
         g.reps += 1;
+        // Keep all three ingredients, then apply earned mixing progress.
+        if (isCore) g.mixBonus = Math.min(2,(g.mixBonus || 0)+1);
+        if (g.reps === 3) g.reps += g.mixBonus || 0;
         g.lift = 0.85;
         g.flash = 1;
-        g.lastFeedback = isCore ? `+ ${ing.name.toUpperCase()} · В РИТМ!` : `+ ${ing.name}!`;
+        g.lastFeedback = isCore ? `+ ${ing.name.toUpperCase()} · БОНУС!` : `+ ${ing.name}!`;
         g.feedbackTimer = 0.75;
         return {
           ok: true,
-          perfect: inBeat,
+          perfect: isCore,
           done: false,
           tone: 460 + g.reps * 70,
           colors: [ing.col, "#ffe07d", "#ffffff"],
         };
       }
-      g.reps += 1;
+      const gain = Math.min(g.goal-g.reps,isCore ? 2 : 1);
+      g.reps += gain;
       g.lift = 1;
       g.flash = 1;
-      g.lastFeedback = isCore ? "ИДЕАЛЬНЫЙ ШЕЙК!" : (inBeat ? "В РИТМ!" : "ТРЯСЁМ!");
+      g.lastFeedback = isCore ? `ШЕЙК +${gain}!` : "В РИТМ!";
       g.feedbackTimer = 0.68;
       return {
         ok: true,
-        perfect: inBeat,
+        perfect: isCore,
         done: g.reps >= g.goal,
         tone: 520 + (g.reps - 3) * 65,
         colors: ["#ff6b9d", "#ff9f43", "#ffe07d"],
@@ -201,17 +211,17 @@
           colors: ["#ff4d4d", "#ffa8a8"],
         };
       }
-      const inGold = g.pace >= 0.45 && g.pace <= 0.70;
-      const inGreen = g.pace >= 0.32 && g.pace <= 0.80;
+      const inGold = g.pace >= 0.53 && g.pace <= 0.62;
+      const inGreen = g.pace >= 0.39 && g.pace <= 0.76;
       g.lift = Math.max(0.45, Math.min(1, g.pace * 1.2));
       g.flash = inGreen ? 1 : 0;
       if (inGold) {
-        g.lastFeedback = "ИДЕАЛЬНЫЙ РИТМ!";
+        g.lastFeedback = "ИДЕАЛЬНО ×2!";
         g.feedbackTimer = 0.55;
       } else if (inGreen) {
         g.lastFeedback = g.reps >= 78 ? "ФИНИШНЫЙ РЫВОК!" : "ОТЛИЧНЫЙ ТЕМП!";
         g.feedbackTimer = 0.55;
-      } else if (g.pace > 0.80) {
+      } else if (g.pace > 0.76) {
         g.lastFeedback = "ОСТОРОЖНО, НЕ СПЕШИ!";
         g.feedbackTimer = 0.50;
       } else {
@@ -228,14 +238,15 @@
     }
 
     // Жим лёжа, Жим ногами 45°, Зелёная гиря — точный ритм в цветной и золотой зоне дуги
-    const inZone = g.cursor >= 0.22 && g.cursor <= 0.78;
-    const isPerfect = g.cursor >= 0.40 && g.cursor <= 0.60;
+    const inZone = g.cursor >= 0.32 && g.cursor <= 0.68;
+    const isPerfect = g.cursor >= 0.46 && g.cursor <= 0.54;
     if (inZone) {
-      g.reps += 1;
+      const points = Math.min(g.goal-g.reps, isPerfect ? 2 : 1);
+      g.reps += points;
       g.lift = 1;
       g.flash = 1;
       g.speed = (g.gameId === "kettlebell" ? 1.18 : 1.24) + g.reps * 0.11;
-      g.lastFeedback = isPerfect ? "ИДЕАЛЬНО!" : "ОТЛИЧНО!";
+      g.lastFeedback = isPerfect ? `ИДЕАЛЬНО +${points}!` : "ОТЛИЧНО +1!";
       g.feedbackTimer = 0.7;
       return {
         ok: true,
@@ -339,22 +350,22 @@
 
   function drawStandardZoneArc(ctx, cx, ay, cursorVal, flashVal, theme, t) {
     const missFlash = flashVal < -0.15;
-    const inZone = cursorVal >= 0.22 && cursorVal <= 0.78;
-    const isCore = cursorVal >= 0.40 && cursorVal <= 0.60;
+    const inZone = cursorVal >= 0.32 && cursorVal <= 0.68;
+    const isCore = cursorVal >= 0.46 && cursorVal <= 0.54;
     drawStardewArc(ctx, {
       cx,
       ay,
       cursor: cursorVal,
       t,
       ticks: [
-        { u: 0.22, col: theme.tick },
-        { u: 0.40, col: "#ffe875" },
-        { u: 0.60, col: "#ffe875" },
-        { u: 0.78, col: theme.tick },
+        { u: 0.32, col: theme.tick },
+        { u: 0.46, col: "#ffe875" },
+        { u: 0.54, col: "#ffe875" },
+        { u: 0.68, col: theme.tick },
       ],
       zoneColor(u) {
-        if (u >= 0.40 && u <= 0.60) return ["#fff8bd", "#f5c236", "#c48818"];
-        if (u >= 0.22 && u <= 0.78) return [theme.hi, theme.body, theme.sh];
+        if (u >= 0.46 && u <= 0.54) return ["#fff8bd", "#f5c236", "#c48818"];
+        if (u >= 0.32 && u <= 0.68) return [theme.hi, theme.body, theme.sh];
         if (missFlash) return ["#b84b5a", "#7a2837", "#4d1722"];
         return ["#48536e", "#31394d", "#222838"];
       },
@@ -409,12 +420,12 @@
     }
 
     if (g.gameId === "treadmill") {
-      // Дуга удержания темпа: сине-серый старт (0..0.32), широкая зелёно-золотая зона (0.32..0.80), красная зона (>0.85)!
+      // Дуга удержания темпа: сине-серый старт (0..0.39), широкая зелёно-золотая зона (0.39..0.76), красная зона (>0.85)!
       const dispPace = g.stumbleVisual > 0 ? 0.92 : g.pace;
       const isDanger = dispPace > 0.85 || g.stumbleVisual > 0;
-      const isWarn = !isDanger && dispPace > 0.80;
-      const isGold = !isDanger && dispPace >= 0.45 && dispPace <= 0.70;
-      const isGreen = !isDanger && dispPace >= 0.32 && dispPace <= 0.80;
+      const isWarn = !isDanger && dispPace > 0.76;
+      const isGold = !isDanger && dispPace >= 0.53 && dispPace <= 0.62;
+      const isGreen = !isDanger && dispPace >= 0.39 && dispPace <= 0.76;
       const missFlash = g.flash < -0.15;
 
       drawStardewArc(ctx, {
@@ -423,16 +434,16 @@
         cursor: dispPace,
         t,
         ticks: [
-          { u: 0.32, col: "#69db7c" },
-          { u: 0.45, col: "#ffe875" },
-          { u: 0.70, col: "#ffe875" },
+          { u: 0.39, col: "#69db7c" },
+          { u: 0.53, col: "#ffe875" },
+          { u: 0.62, col: "#ffe875" },
           { u: 0.85, col: "#ff6b6b" },
         ],
         zoneColor(u) {
           if (u > 0.85) return missFlash ? ["#ffc9c9", "#fa5252", "#a61e1e"] : ["#ff9aa2", "#e03131", "#961b1b"];
-          if (u > 0.80) return ["#ffd891", "#e88a25", "#9e5410"];
-          if (u >= 0.45 && u <= 0.70) return ["#fff8bd", "#f5c236", "#c48818"];
-          if (u >= 0.32) return ["#8cf7b4", "#32c26b", "#1e8546"];
+          if (u > 0.76) return ["#ffd891", "#e88a25", "#9e5410"];
+          if (u >= 0.53 && u <= 0.62) return ["#fff8bd", "#f5c236", "#c48818"];
+          if (u >= 0.39) return ["#8cf7b4", "#32c26b", "#1e8546"];
           return ["#6882a8", "#415370", "#2b384d"];
         },
         cursorStyle: isDanger
@@ -482,7 +493,7 @@
     }
     if (g.gameId === "treadmill") {
       const m = Math.min(g.goal, Math.floor(g.reps));
-      const hint = g.pace < 0.32 ? "УСКОРЬСЯ!" : (g.pace <= 0.80 ? "ДЕРЖИ РИТМ!" : "НЕ ПЕРЕЖМИ!");
+      const hint = g.pace < 0.39 ? "УСКОРЬСЯ!" : (g.pace <= 0.76 ? "ДЕРЖИ РИТМ!" : "НЕ ПЕРЕЖМИ!");
       return `БЕГ · ${m}/${g.goal} М (${hint})`;
     }
     return `${g.title} · ${g.reps}/${g.goal}`;

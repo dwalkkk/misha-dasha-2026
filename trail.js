@@ -2028,7 +2028,87 @@
   }
 
   /* -------------------- Отрисовка объектов декора -------------------- */
-  function drawDecorItem(pctx, it, t, story, busBoard) {
+  // Keep the lights in the world, not in the UI overlay: passing in front of
+  // a lamp should never paint a cone or floating sparks over a character.
+  function streetLightOn(it, story) {
+    return typeof it.octLampIdx !== "number" || story?.octLamps?.includes(it.octLampIdx);
+  }
+
+  function drawStreetLightPool(ctx, it, story) {
+    if (!streetLightOn(it, story) || it.variant === "l_lamp") return;
+    const short = it.variant === "bollard", wide = it.variant === "double";
+    const step = Math.max(1, Math.round(it.s));
+    const x = Math.round(it.x / step) * step, y = Math.round(it.y / step) * step;
+    const rx = short ? 6 : wide ? 15 : 10, ry = short ? 2 : 4;
+    ctx.fillStyle = "rgba(255,209,127,0.12)";
+    for (let j = -ry; j <= ry; j++) {
+      const w = Math.round(rx * Math.sqrt(1 - (j * j) / ((ry + 0.3) ** 2)));
+      ctx.fillRect(x - w * step, y + (j + 1) * step, w * 2 * step, step);
+    }
+  }
+
+  function drawStreetLightAir(ctx, it, t, calm) {
+    if (it.variant === "l_lamp") return;
+    const step = Math.max(1, Math.round(it.s));
+    const x = Math.round(it.x / step) * step, y = Math.round(it.y / step) * step;
+    const short = it.variant === "bollard", h = short ? 7 : 22;
+    const count = short ? 3 : 6, row = short ? 2 : 4;
+    ctx.save();
+    const baseAlpha = ctx.globalAlpha;
+    ctx.fillStyle = "#ffcf74";
+    for (let j = 0; j < count; j++) {
+      const half = (it.variant === "double" ? 7 : short ? 2 : 3) + j;
+      ctx.globalAlpha = baseAlpha * (0.095 - j * 0.011);
+      ctx.fillRect(x - half * step, y + (row * j - h) * step, 2 * half * step, row * step);
+    }
+    if (!quietWeather?.matches && !calm && !short) {
+      ctx.fillStyle = "#fff2ae";
+      for (let j = 0; j < 3; j++) {
+        const a = t * (0.38 + j * 0.04) + j * 2.4 + it.x;
+        ctx.globalAlpha = baseAlpha * (0.30 + Math.sin(a * 2) * 0.24);
+        ctx.fillRect(x + Math.round(5 * Math.sin(a)) * step,
+          y - Math.round(12 + 6 * Math.cos(a)) * step, step, step);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawPorchDetail(ctx, it, t) {
+    const s = Math.max(1, Math.round(it.s));
+    const x = Math.round(it.x / s) * s, y = Math.round(it.y / s) * s;
+    const px = (dx, dy, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x + dx * s, y + dy * s, w * s, h * s);
+    };
+    if (it.kind === "house") {
+      // Curtains, a geranium behind the glass, a little light under the sill.
+      px(-17,-18,2,6,"#af7560"); px(-16,-18,1,3,"#dfad84");
+      px(-11,-18,1,5,"#b57b66"); px(-15,-13,2,2,"#7d573c");
+      px(-15,-15,1,2,"#586b43"); px(-16,-15,2,1,"#d98279");
+      if (it.winter) {
+        const tm = quietWeather?.matches ? 1 : t;
+        // Pale woodsmoke rises only from the actual chimney. No new particles.
+        for (let j=0; j<4; j++) {
+          const u = (j/4 + tm * 0.17 + it.y * 0.013) % 1;
+          const dx = Math.round(u*5 + Math.sin(u*6 + it.x)*1.5);
+          px(13+dx, -47-Math.round(u*10), 2+Math.floor(u*2), 1,
+            u < 0.6 ? "rgba(230,228,216,.45)" : "rgba(224,226,217,.23)");
+        }
+      }
+    } else {
+      // A slack string of five shaded amber bulbs fixed to the swing beam.
+      for (let i=0; i<10; i++) {
+        const sag = Math.round(3*Math.sin((i+0.5)*Math.PI/10));
+        px(-20+4*i,-24+sag,4,1,"#493c32");
+        if ((i & 1) === 0) {
+          px(-19+4*i,-23+sag,2,2,"#af7247");
+          px(-19+4*i,-23+sag,1,1,"#fff0ad");
+        }
+      }
+    }
+  }
+
+  function drawDecorItem(pctx, it, t, story, busBoard, calm = false) {
     const S = window.PixelSprites;
     if (!S) return;
     switch (it.kind) {
@@ -2045,7 +2125,7 @@
       case "fence": S.drawFence(pctx, it.x, it.y, it.s, it.len, it.opts); break;
       case "pond": drawLushPond(pctx, it.x, it.y, it.s, it.season, t); break;
       case "park_fountain": S.drawParkFountain(pctx, it.x, it.y, it.s, t); break;
-      case "pergola": S.drawPergola(pctx, it.x, it.y, it.s, t); break;
+      case "pergola": S.drawPergola(pctx, it.x, it.y, it.s, t); drawPorchDetail(pctx, it, t); break;
       case "yasnaya_tower": S.drawYasnayaTower(pctx, it.x, it.y, it.s, it.variant || 0); break;
       case "boulevard_bench": S.drawBoulevardBench(pctx, it.x, it.y, it.s); break;
       case "l_lamp": S.drawLLamp(pctx, it.x, it.y, it.s, true); break;
@@ -2055,7 +2135,7 @@
         if (S.drawBenchVariant) S.drawBenchVariant(pctx, it.x, it.y, it.s, it.variant || "classic", it.withHeart, t);
         else S.drawBench(pctx, it.x, it.y, it.s, it.withHeart, t);
         break;
-      case "house": S.drawHouseSmall(pctx, it.x, it.y, it.s, it.roof, it.winter); break;
+      case "house": S.drawHouseSmall(pctx, it.x, it.y, it.s, it.roof, it.winter); drawPorchDetail(pctx, it, t); break;
       case "townhouse2": if (S.drawTownhouse2F) S.drawTownhouse2F(pctx, it.x, it.y, it.s, it.style, it.winter); break;
       case "midrise5": if (S.drawMidRise5F) S.drawMidRise5F(pctx, it.x, it.y, it.s, it.style, it.winter); break;
       case "kiosk": if (S.drawKiosk) S.drawKiosk(pctx, it.x, it.y, it.s, it.kioskKind, t); break;
@@ -2064,11 +2144,9 @@
       case "notice_board": if (S.drawNoticeBoard) S.drawNoticeBoard(pctx, it.x, it.y, it.s, it.winter); break;
       case "mailbox": S.drawMailbox(pctx, it.x, it.y, it.s, it.color); break;
       case "lamp": {
-        let fl = Math.sin(t * 5 + it.x * 0.05) * 0.5 + 0.5;
-        if (typeof it.octLampIdx === "number") {
-          const lit = Boolean(story && Array.isArray(story.octLamps) && story.octLamps.includes(it.octLampIdx));
-          fl = lit ? fl : false;
-        }
+        const on = streetLightOn(it, story);
+        const fl = on ? (quietWeather?.matches ? 0.65 : Math.sin(t * 2.2 + it.x * 0.05) * 0.25 + 0.65) : false;
+        if (on) drawStreetLightAir(pctx, it, t, calm);
         if (S.drawLampVariant) S.drawLampVariant(pctx, it.x, it.y, it.s, it.variant || "vintage", fl);
         else S.drawStreetlamp(pctx, it.x, it.y, it.s, fl);
         break;
@@ -2184,6 +2262,7 @@
     for (let i = 0; i < decorItems.length; i++) {
       const it = decorItems[i];
       if (it.x < minX || it.x > maxX || it.y < minY || it.y > maxY) continue;
+      if (it.kind === "lamp") drawStreetLightPool(pctx, it, story);
       if (it.kind === "pond") {
         drawDecorItem(pctx, it, t, story);
       } else {
@@ -2195,7 +2274,7 @@
           || (it.kind === "round_tree" && it.season !== "winter");
         renderList.push({
           x: it.x, y: sortY, cover: coverTree || solidDecorKinds.has(it.kind) ? it : null, coverTree,
-          draw: (c) => drawDecorItem(c, it, t, story, o.busBoard),
+          draw: (c) => drawDecorItem(c, it, t, story, o.busBoard, o.weatherStep === 4),
         });
       }
     }
@@ -2503,27 +2582,6 @@
     for (let i = 0; i < decorItems.length; i++) {
       const it = decorItems[i];
       if (it.x < minX || it.x > maxX || it.y < minY || it.y > maxY) continue;
-      if (it.kind === "lamp" && it.variant !== "l_lamp" &&
-          (typeof it.octLampIdx !== "number" || story?.octLamps?.includes(it.octLampIdx))) {
-        const step = Math.round(it.s);
-        const x = it.x - snapCamX, y = it.y - snapCamY;
-        ctx.save();
-        ctx.fillStyle = "#ffcf74";
-        for (let j = 0; j < 8; j++) {
-          ctx.globalAlpha = 0.105 - j * 0.009;
-          ctx.fillRect(x - (3 + j) * step, y + (3 * j - 22) * step, (6 + j * 2) * step, 3 * step);
-        }
-        if (!quietWeather?.matches && o.weatherStep !== 4) {
-          for (let j = 0; j < 4; j++) {
-            const phase = t * (0.32 + j * 0.04) + j * 2.4 + it.x;
-            ctx.globalAlpha = 0.42 + Math.sin(phase * 3) * 0.38;
-            ctx.fillStyle = "#fff2ae";
-            ctx.fillRect(x + Math.round(6 * Math.sin(phase)) * step,
-              y - Math.round(13 + 8 * Math.cos(phase)) * step, step, step);
-          }
-        }
-        ctx.restore();
-      }
       if (it.kind === "year_sign") {
         putLabel(it.x, it.y - 31, it.text || "2026", "#ffe89e", 12);
       } else if (it.kind === "yasnaya_tower" && (it.variant || 0) === 0) {

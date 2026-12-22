@@ -35,8 +35,8 @@
   --yellow-cell: #fae07f;
 
   --font-pixel: "MinecraftPixel", monospace;
-  --font-ui: "MinecraftPixel", monospace;
-  --font-hand: "MinecraftPixel", monospace;
+  --font-ui: var(--font-pixel);
+  --font-hand: var(--font-pixel);
 }
 
 * {
@@ -1458,6 +1458,24 @@ html.force-touch .emote-btn {
   pointer-events: none;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  font-synthesis: none;
+}
+
+body, button, input, select, textarea, option, legend, pre, code {
+  font-family: var(--font-pixel);
+}
+
+#screen-map .hud-pill,
+#screen-map .hud-right .pixel-btn,
+#screen-map .hud-left .pixel-btn {
+  font: normal 400 8px/12px var(--font-pixel);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
 .hud-left, .hud-right {
   display: flex;
   align-items: center;
@@ -1480,7 +1498,18 @@ html.force-touch .emote-btn {
   box-shadow: 0 2px 0 var(--border);
 }
 
-.hud-city { color: var(--gold-light); }
+.hud-left, .hud-pill { min-width: 0; }
+.hud-right, #btn-map-home, #map-progress { flex: none; white-space: nowrap; }
+.hud-city {
+  color: var(--gold-light);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 680px) {
+  .map-hud-top, .hud-left, .hud-right, .hud-pill { gap: 4px; }
+  #screen-map .map-hud-top .pixel-btn, .hud-pill { padding-inline: 6px; }
+}
 .hud-sep { opacity: 0.45; }
 
 /* Квест-трекер под левым HUD */
@@ -4632,4 +4661,118 @@ body.joy-lg .mc-joy-knob {
     top: auto;
     transform: none;
   }
+}
+
+/* Dialogue is a reading surface, rather than a miniature HUD label.
+   Both sizes are whole steps of the original 8px pixel font. */
+#screen-map {
+  --story-line-size: 24px;
+  --story-name-size: 16px;
+  --story-hint-size: 12px;
+}
+#rpg-dialogue {
+  background: #251e29;
+  border: 2px solid #d6aa73;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 2px #4d3641, 0 0 0 2px #30202a, 0 4px 0 2px rgba(27, 16, 25, .6);
+  padding: 10px 16px 12px;
+  min-height: 48px;
+  touch-action: manipulation;
+}
+#rpg-dialogue .rpg-dialogue-body { gap: 5px; }
+#rpg-dialogue .rpg-dialogue-head { line-height: 1.18; }
+#rpg-speaker {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 58%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#rpg-dialogue #rpg-speaker { color: #ffd68f; font-size: var(--story-name-size); }
+#rpg-speaker::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 7px;
+  vertical-align: middle;
+  background: #f5bb79;
+  box-shadow: 1px 1px 0 #7b4a40;
+}
+#rpg-dialogue #rpg-next-hint {
+  color: #e6c6b1;
+  font-size: var(--story-hint-size);
+  animation: none;
+  text-align: right;
+}
+#rpg-dialogue #rpg-text, #screen-map #cine-caption {
+  font: normal 400 var(--story-line-size)/1.28 var(--font-pixel);
+  color: #fff4dc;
+  text-shadow: none;
+  overflow-wrap: anywhere;
+}
+#rpg-dialogue #rpg-text {
+  min-width: 0;
+  max-block-size: max(67px, 30vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+body.dialogue-seq-open #screen-map #rpg-dialogue {
+  /* Existing cutscenes hide game controls; use the freed central space.
+     Keep BOTH edges away from the notch even with an asymmetric safe area. */
+  width: min(760px, calc(100% - 32px - 2 * max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)))) !important;
+  max-width: 760px !important;
+}
+body.dialogue-seq-open #rpg-text { min-block-size: 2.56em; }
+/* A real grid keeps the skip control out of the caption, including on iOS
+   with the toolbar visible. Unlike nowrap/ellipsis, no silent text loss. */
+body.cinematic-open #cine-bar-bot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-content: stretch;
+  column-gap: 16px;
+  height: auto;
+  min-height: 56px;
+  padding: 6px calc(18px + env(safe-area-inset-right, 0px))
+           calc(6px + env(safe-area-inset-bottom, 0px))
+           calc(18px + env(safe-area-inset-left, 0px));
+}
+#cine-bar-bot #cine-caption {
+  min-width: 0;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-y: auto;
+  max-block-size: max(60px, 27vh);
+  text-align: center;
+}
+body.cinematic-open #cine-bar-bot #btn-cine-skip {
+  justify-self: end;
+  position: static;
+  transform: none;
+  min-height: 44px;
+}
+@media (max-width: 1000px), (max-height: 600px) {
+  #screen-map {
+    --story-line-size: 16px;
+    --story-name-size: 12px;
+    --story-hint-size: 10px;
+  }
+  #rpg-dialogue { padding: 7px 12px 8px; }
+  #rpg-dialogue .rpg-dialogue-body { gap: 3px; }
+  body.cinematic-open #cine-bar-bot { column-gap: 10px; min-height: 48px; }
+}
+@media (max-height: 320px) {
+  #rpg-dialogue { padding-block: 4px 5px; }
+  #rpg-dialogue .rpg-dialogue-body { gap: 2px; }
+  body.cinematic-open #cine-bar-bot {
+    padding-top: 2px;
+    padding-bottom: max(2px, env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #rpg-dialogue, #cine-bar-bot { animation: none; transition: none; }
 }

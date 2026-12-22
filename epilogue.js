@@ -16,6 +16,7 @@
 (function () {
   "use strict";
 
+  function authoredText(s) { return window.MDContent?.line(s) ?? s; }
   var WW = 448;
   var WH = 252;
   var ASSET_VER = "93";
@@ -1222,7 +1223,7 @@
     var tSize = snap8((compact ? 16 : clamp(S.cssH * 0.036, 16, 32)) * dpr);
     var sSize = snap8((compact ? 11 : clamp(S.cssH * 0.024, 12, 24)) * dpr);
 
-    var res = drawCrispText(ctx, sc.title, cx, topY, tSize, {
+    var res = drawCrispText(ctx, authoredText(sc.title), cx, topY, tSize, {
       col: "#fff8ee",
       shadow: S.scene === 3 ? "#1e78a8" : "#ff5c93",
       out: "#161124",
@@ -1239,7 +1240,7 @@
     }
     if (subText && subAlpha > 0.02 && (!compact || H >= 260 * dpr)) {
       var subY = topY + res.size + Math.round((compact ? 4 : 8) * dpr);
-      drawCrispText(ctx, subText, cx, subY, sSize, {
+      drawCrispText(ctx, authoredText(subText), cx, subY, sSize, {
         col: S.scene === 3 ? "#ffe885" : "#ffd070",
         shadow: "#4d234a",
         out: "#161124",
@@ -1701,8 +1702,8 @@
       (function (idx) {
         var db = document.createElement("button");
         db.type = "button";
-        db.setAttribute("aria-label", "Сцена " + (idx + 1) + ": " + SCENES[idx].title);
-        db.title = SCENES[idx].title;
+        db.setAttribute("aria-label", "Сцена " + (idx + 1) + ": " + authoredText(SCENES[idx].title));
+        db.title = authoredText(SCENES[idx].title);
         db.style.cssText =
           "position:relative;display:grid;place-items:center;box-sizing:border-box;height:44px;width:44px;padding:0;margin:0;border:2px solid rgba(255,244,230,0.48);" +
           "border-radius:0;background:rgba(22,16,38,0.62);color:#fff3dc;cursor:pointer;overflow:hidden;" +

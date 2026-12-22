@@ -1,8 +1,15 @@
 /* ==========================================================================
    app.js - Игровой движок "ДАША  МИША - Игра о нашем 2026 • Йошкар-Ола"
    ========================================================================== */
-(function () {
+(async function () {
   "use strict";
+  // Wait for this deployment's data before the engine snapshots LOVE_DATA.
+  // file:// and offline/malformed overrides still start with the authored defaults.
+  if (window.MDContent) {
+    try { await window.MDContent.start(); }
+    catch (e) { console.warn("Не удалось применить настройки содержания:", e.message); }
+  }
+  function authoredText(s) { return window.MDContent?.line(s) ?? s; }
 
   const STORAGE_VIEWED = "md2026_viewed_v1";
   const STORAGE_MONTH = "md2026_month_v1";
@@ -309,6 +316,8 @@
     } catch {}
   }
   function loadDraftOrBase() {
+    // The full old in-game draft is kept, but cannot mask an active published override.
+    if (window.MDContent?.hasOverrides()) return JSON.parse(JSON.stringify(BASE_DATA));
     try {
       const raw = localStorage.getItem(STORAGE_DRAFT);
       if (raw) {
@@ -525,6 +534,9 @@
       stopCalWalker();
     }
     if (name !== "map") {
+      state.cinematic = null;
+      state.storyCutscene = null;
+      document.body.classList.remove("cinematic-open");
       hideChapterBanner();
       state.dialogueSeq = null;
       hideDialogue();
@@ -625,8 +637,11 @@
       }
       app.inert = true;
       Sfx.stopEngine();
+      Sfx.silenceSpeech();
+      pauseDialogueReveal();
     } else {
       app.inert = false;
+      resumeDialogueReveal();
       if (portraitFocusReturn?.getClientRects().length) portraitFocusReturn.focus({ preventScroll: true });
       portraitFocusReturn = null;
     }
@@ -1290,7 +1305,7 @@
   let catalogCache;
   function getSfxCatalog() {
     const base = window.SFX_CATALOG;
-    const cozy = location.protocol === "file:" ? null : window.SFX_COZY_CATALOG;
+    const cozy = window.SFX_COZY_CATALOG;
     const local = localOverrideActive && isLocalhostHost() ? localSfxCatalog : null;
     if (!catalogCache || catalogCache.base !== base || catalogCache.cozy !== cozy || catalogCache.local !== local) {
       catalogCache = { base, cozy, local, files: Object.assign({}, DEFAULT_SFX_FILES, base, cozy, local) };
@@ -1326,7 +1341,6 @@
     let engineNode = null;
     let engineGain = null;
     let lastStep = 0;
-    let lastTypeTick = 0;
     let typeTickCount = 0;
     let uiCueCount = 0;
     let lastUiCue = "";
@@ -1343,9 +1357,9 @@
     let mediaFallbackArmed = false;
     const mediaShots = new Set();
     const uiSounds = {
-      click: ["ui_browse", 0.21], browse: ["ui_browse", 0.21],
-      back: ["ui_back", 0.22], confirm: ["ui_confirm", 0.24],
-      dialogue: ["ui_dialogue", 0.16], page: ["ui_page", 0.22],
+      click: ["ui_browse", 0.16], browse: ["ui_browse", 0.16],
+      back: ["ui_back", 0.17], confirm: ["ui_confirm", 0.19],
+      dialogue: ["ui_dialogue", 0.13], page: ["ui_page", 0.14],
       pickup: ["ui_pickup", 0.26], achievement: ["ui_achievement", 0.23],
     };
     const transportSounds = {
@@ -1469,7 +1483,7 @@
 
       let abPromise;
       const isLocalOverrideUrl = url.indexOf("media/sfx/local/") === 0;
-      const embedded = !isLocalOverrideUrl && (window.SFX_COZY_PRIME?.[url] || window.SFX_DATA?.[url]);
+      const embedded = !isLocalOverrideUrl && (window.SFX_COZY_PRIME?.[url] || window.SFX_OFFLINE?.[url] || window.SFX_DATA?.[url]);
       if (embedded) {
         try {
           abPromise = Promise.resolve(dataUriToArrayBuffer(embedded));
@@ -1527,30 +1541,78 @@
       for (let i = 0; i < 4; i++) primeNext();
     }
 
+    const remainingVariants = new Map();
     function pickNoRepeat(name) {
       const l = list(name);
       if (!l.length) return null;
       if (l.length === 1) return l[0];
       const prev = lastPickIdx.get(name);
+      if (name === "type_click" || name === "shake" || name.startsWith("step_")) {
+        let bag = remainingVariants.get(name);
+        if (!bag?.length || bag.source !== l) {
+          bag = l.map((_,i)=>i);
+          bag.source = l;
+          if (prev != null && prev < l.length) [bag[prev],bag[l.length-1]] = [bag[l.length-1],prev];
+          remainingVariants.set(name,bag);
+        }
+        // Exclude the previous cycle's last sound only on the first draw.
+        const count = bag.length === l.length && bag[bag.length-1] === prev ? bag.length-1 : bag.length;
+        const [index] = bag.splice(Math.floor(Math.random()*count),1);
+        lastPickIdx.set(name,index);
+        return l[index];
+      }
       let idx = Math.floor(Math.random() * (l.length - (prev == null ? 0 : 1)));
       if (prev != null && idx >= prev) idx++;
       lastPickIdx.set(name, idx);
       return l[idx];
     }
 
-    function playUrl(url, vol, rate, bus, offset = 0) {
+    // Two fixed timbres from the isolated recording, always at their native
+    // pitch. Line text, punctuation and repeated taps never switch the tone.
+    function planDialogue(who) {
+      const family = ["dasha","koroleva","cashier"].includes(who) ? "dasha" : "misha";
+      const file = list("type_click").find(src => src.endsWith("/dialog-iso-"+family+"-1.wav"));
+      const beat = window.SFX_DIALOG_SECONDS?.[file];
+      return beat > 0 ? {file, rate:1, beat, cps:46} : null;
+    }
+
+    let speechVersion = 0, speechGain, speechSource;
+    function silenceSpeech() {
+      speechVersion++;
+      if (speechGain) {
+        const source = speechSource;
+        const now = speechGain.context.currentTime;
+        speechGain.gain.setTargetAtTime(0, now, .009);
+        if (source) try { source.stop(now + .045); } catch {}
+        speechGain = null;
+        speechSource = null;
+      }
+      for (const entry of mediaShots) if (entry.group === "typing") {
+        entry.cancelled = true;
+        entry.audio.pause();
+        mediaShots.delete(entry);
+      }
+    }
+
+    function playUrl(url, vol, rate, bus, offset = 0, loop = false) {
       const c = ac();
       if (!enabled() || !c || c.state !== "running" || !ensureBuses()) return null;
       const b = buffers.get(url);
       if (!b) { load(url); return null; }
       const src = c.createBufferSource();
       src.buffer = b;
+      src.loop = loop;
       src.playbackRate.value = rate || 1;
       const g = c.createGain();
       g.gain.value = vol;
+      if (bus === dialogueBus) { speechGain = g; speechSource = src; }
       src.connect(g);
       g.connect(bus || sfxBus);
-      src.onended = () => { src.disconnect(); g.disconnect(); };
+      src.onended = () => {
+        if (speechSource === src) { speechSource = null; speechGain = null; }
+        src.disconnect();
+        g.disconnect();
+      };
       src.start(0, Math.min(Math.max(0, offset), Math.max(0, b.duration - 0.03)));
       return src;
     }
@@ -1576,12 +1638,13 @@
 
     function cancelMediaShots() {
       for (const entry of mediaShots) {
+        entry.cancelled = true;
         try { entry.audio.pause(); } catch {}
       }
       mediaShots.clear();
     }
 
-    function playMediaCue(kind, group, file, vol, rate, offset) {
+    function playMediaCue(kind, group, file, vol, rate, offset, voiceSync = null) {
       if (!mediaFallbackArmed || !enabled() || !file || mediaShots.size >= 12) return false;
       // Linux/Windows WebKit builds may have HTMLAudio but omit Web Audio entirely.
       // This remains a real sample, is armed only by a trusted gesture, and does not touch the voice/video elements.
@@ -1601,26 +1664,84 @@
       const release = () => mediaShots.delete(entry);
       audio.preload = "auto";
       audio.playbackRate = rate;
+      // Reusing the same HTMLAudio element avoids the native-loop pause bug
+      // observed in Windows WebKit. A Web Audio source uses its native loop.
+      audio.loop = false;
       if ("preservesPitch" in audio) audio.preservesPitch = false;
+      else if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = false;
       applyMediaVolume(entry);
       if (offset > 0) audio.addEventListener("loadedmetadata", () => {
         if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(offset, Math.max(0, audio.duration - 0.03));
       }, { once: true });
       audio.addEventListener("error", release, { once: true });
-      audio.addEventListener("ended", release, { once: true });
-      audio.addEventListener("playing", () => {
+      if (voiceSync?.loop) {
+        let restarting = false;
+        const restart = () => {
+          if (restarting || entry.cancelled || !entry.started || !mediaShots.has(entry) ||
+              !enabled() || generation !== cueGeneration || rotationPaused || document.hidden) return;
+          restarting = true;
+          // Some WebKit implementations fire both pause and ended at the seam.
+          // Let only one callback rewind the already-authorized element.
+          setTimeout(() => {
+            restarting = false;
+            if (entry.cancelled || !mediaShots.has(entry) || !enabled() ||
+                generation !== cueGeneration || rotationPaused || document.hidden) return;
+            try {
+              audio.currentTime = 0;
+              const promise = audio.play();
+              if (promise) promise.catch(release);
+            } catch { release(); }
+          }, 0);
+        };
+        audio.addEventListener("ended", restart);
+        audio.addEventListener("pause", () => {
+          if (audio.ended || (Number.isFinite(audio.duration) && audio.currentTime >= audio.duration - .035)) restart();
+        });
+      } else {
+        audio.addEventListener("ended", release, { once: true });
+      }
+      // In some WebKit media backends the clock advances without dispatching
+      // "playing". Only a real playing event or a moving, non-paused timeline
+      // may release subtitles; a resolved play() alone does not prove playback.
+      const markStarted = () => {
+        if (entry.started || !mediaShots.has(entry)) return;
         if (entry.cancelled || !enabled() || generation !== cueGeneration || performance.now() > deadline) {
           audio.pause(); release(); return;
         }
         entry.started = true;
+        audio.removeEventListener("timeupdate", observeProgress);
         recordCue(kind, group, file, "html-audio");
-      }, { once: true });
+        voiceSync?.onStart?.();
+      };
+      const observeProgress = () => {
+        if (!audio.paused && !audio.ended && audio.currentTime > 0) markStarted();
+      };
+      audio.addEventListener("playing", markStarted, { once: true });
+      // Tiny recorded opening/closing cues can also finish without a "playing"
+      // notification in WebKit. Confirm their clock just like a looped voice.
+      const watchStart = Boolean(voiceSync?.loop || group === "typing");
+      if (watchStart) audio.addEventListener("timeupdate", observeProgress);
       // Some media engines accept MP3 files but reject data: MP3 URIs. Use the actual source here.
       audio.src = file;
+      if (kind === "dialogue_voice") {
+        // Setting src resets playbackRate to defaultPlaybackRate in WebKit. Set
+        // both after selecting the source and restore it when metadata arrives.
+        audio.defaultPlaybackRate = rate;
+        audio.playbackRate = rate;
+        audio.addEventListener("loadedmetadata", () => { audio.playbackRate = rate; }, {once:true});
+      }
       mediaShots.add(entry);
       try {
         const promise = audio.play();
-        if (promise) promise.catch(release);
+        if (watchStart) {
+          if (promise) promise.then(observeProgress, release);
+          const probeStart = () => {
+            if (entry.started || entry.cancelled || !mediaShots.has(entry) || performance.now() > deadline) return;
+            observeProgress();
+            if (!entry.started) setTimeout(probeStart, 20);
+          };
+          setTimeout(probeStart, 20);
+        } else if (promise) promise.catch(release);
       } catch {
         release();
         return false;
@@ -1628,12 +1749,12 @@
       return true;
     }
 
-    function dispatchCue(kind, group, url, vol, rate, fallback, offset = 0) {
+    function dispatchCue(kind, group, url, vol, rate, fallback, offset = 0, voiceSync = null) {
       const c = ac();
       if (!enabled()) return false;
       if (!c) {
         const mediaFile = url || (fallback ? pickNoRepeat(fallback) : null);
-        return playMediaCue(kind, group, mediaFile, vol, rate, url ? offset : 0);
+        return playMediaCue(kind, group, mediaFile, vol, rate, url ? offset : 0, voiceSync);
       }
       if (c.state === "closed" || !ensureBuses()) return false;
       const alternate = fallback ? pickNoRepeat(fallback) : null;
@@ -1644,15 +1765,18 @@
       const soundUrl = url || alternate;
       if (!soundUrl) return false;
 
+      const speechId = speechVersion;
       const submit = (target) => {
+        if (group === "typing" && speechId !== speechVersion) return;
         if (!enabled() || ac() !== c || generation !== cueGeneration || performance.now() > deadline) return;
         // A genuine touch already requested resume. Wait briefly for its promise, never for a later gesture.
         if (c.state === "suspended" || c.state === "interrupted") {
           setTimeout(() => submit(target), 18);
           return;
         }
-        if (!playUrl(target, vol, rate, bus, target === url ? offset : 0)) return;
+        if (!playUrl(target, vol, rate, bus, target === url ? offset : 0, Boolean(voiceSync?.loop))) return;
         recordCue(kind, group, target, "webaudio");
+        voiceSync?.onStart?.();
       };
       if (buffers.has(soundUrl)) submit(soundUrl);
       else load(soundUrl).then((decoded) => {
@@ -1708,11 +1832,11 @@
         if (!enabled() || !c || c.state !== "running" || !ensureBuses()) return false;
         const start = c.currentTime + delay;
         const osc = c.createOscillator(), env = c.createGain();
-        osc.type = type;
+        osc.type = type === "triangle" ? "triangle" : "sine";
         osc.frequency.setValueAtTime(freq, start);
         osc.frequency.exponentialRampToValueAtTime(end || freq, start + dur * 0.8);
         env.gain.setValueAtTime(0, start);
-        env.gain.linearRampToValueAtTime(vol * (type === "triangle" ? 1 : 0.48), start + 0.004);
+        env.gain.linearRampToValueAtTime(vol * 0.45, start + 0.009);
         env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
         osc.connect(env);
         env.connect(sfxBus);
@@ -1773,7 +1897,7 @@
         // Тактильная 16-bit Stardew вариация высоты (±5.5%) и громкости (±1.5 dB) без эффекта «пулемёта»
         const rate = 0.945 + Math.random() * 0.11;
         const contact = { snow: 0.87, grass: 0.94, dirt: 0.96, stone: 1.0, wood: 0.95, leaves: 0.84, carpet: 0.78 }[resolved] ?? 0.94;
-        const vol = 0.24 * contact * (0.85 + Math.random() * 0.31);
+        const vol = 0.16 * contact * (0.85 + Math.random() * 0.31);
         if (u) dispatchCue("step_" + resolved, "steps", u, vol, rate);
       },
       previewStep() {
@@ -1781,24 +1905,31 @@
         const surf = state.interior ? interiorSurface() : (state.screen === "map" ? trailSurfaceAt(state.player.x, state.player.y) : "wood");
         const resolved = list(`step_${surf}`).length ? surf : "wood";
         const u = pickNoRepeat(`step_${resolved}`);
-        if (u) dispatchCue("step_" + resolved, "steps", u, 0.22, 1.0);
+        if (u) dispatchCue("step_" + resolved, "steps", u, 0.16, 1.0);
       },
-      typeTick() {
-        if (!ambientMusic.on || !audioSettings.enabled || !audioSettings.typingOn || audioSettings.typing <= 0.001) return false;
-        const now = performance.now();
-        if (now - lastTypeTick < 58) return false;
-        lastTypeTick = now;
-        typeTickCount += 1;
-        const u = pickNoRepeat("type_click");
-        const rate = 0.95 + Math.random() * 0.10;
-        const vol = 0.19 * (0.90 + Math.random() * 0.18);
-        if (u) dispatchCue("type_click", "typing", u, vol, rate);
+      silenceSpeech,
+      dialogueTurn(final) {
+        silenceSpeech();
+        if (rotationPaused || document.hidden || !enabled() || !audioSettings.typingOn || audioSettings.typing <= 0.001) return;
+        const file = pickNoRepeat(final ? "dialog_close" : "dialog_popup");
+        if (file) dispatchCue(final ? "dialog_end" : "dialog_next","typing",file,final ? .22 : .17,1);
+      },
+      planDialogue,
+      dialogueVoice(who, text = "", voiceSync = null, plan = planDialogue(who,text)) {
+        if (rotationPaused || document.hidden || !enabled() || !audioSettings.typingOn || audioSettings.typing <= 0.001) return false;
+        silenceSpeech();
+        if (!plan || !dispatchCue("dialogue_voice","typing",plan.file,.15,plan.rate,null,0,voiceSync)) return false;
+        typeTickCount++;
         return true;
       },
       previewTypeTick() {
-        if (!enabled() || !audioSettings.typingOn || audioSettings.typing <= 0.001) return;
-        const u = pickNoRepeat("type_click");
-        if (u) dispatchCue("type_click", "typing", u, 0.19, 1.0);
+        this.dialogueVoice("dasha");
+      },
+      gymNote(index, perfect) {
+        if (!enabled()) return;
+        const bank = index === 6 ? "gym_note" : perfect ? "gym_star" : index % 2 ? "gym_bell" : "gym_note";
+        const file = list(bank)[index];
+        if (file) dispatchCue("gym_note","effects",file,perfect ? 0.225 : 0.19,1);
       },
       play(name, vol) {
         if (!enabled()) return;
@@ -2203,8 +2334,12 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       Sfx.cancelPending();
+      Sfx.silenceSpeech();
+      pauseDialogueReveal();
       Sfx.stopEngine();
       Sfx.updateNature("none", 0, 0, 0);
+    } else {
+      resumeDialogueReveal();
     }
   });
 
@@ -2217,6 +2352,8 @@
       ensureAudioUnlocked();
       Sfx.setMasterMute(false);
     } else {
+      clearPendingDialogueVoice();
+      Sfx.silenceSpeech();
       Sfx.setMasterMute(true);
       Sfx.updateNature("none", 0, 0, 0);
       Sfx.stopEngine();
@@ -2289,6 +2426,10 @@
   if ($("btn-sound-typing")) {
     $("btn-sound-typing").addEventListener("click", () => {
       audioSettings.typingOn = !audioSettings.typingOn;
+      if (!audioSettings.typingOn) {
+        clearPendingDialogueVoice();
+        Sfx.silenceSpeech();
+      }
       saveAudioSettings();
       Sfx.syncBuses(false);
       syncSoundSettingsPanelUI();
@@ -2907,16 +3048,101 @@
     return { who: "misha", expr: "happy" };
   }
 
+  let pendingVoice = null, pendingVoicePlan = null;
+  function clearPendingDialogueVoice() {
+    clearTimeout(pendingVoice);
+    pendingVoice = null;
+    pendingVoicePlan = null;
+    state.dialogue.waitingVoice = false;
+  }
+  function openDialogueReveal(d) {
+    d.waitingVoice = false;
+    d.revealBase = d.typeTimer;
+    d.revealClockAt = performance.now();
+  }
+  function launchDialogueReveal(d) {
+    if (!d.active || d.shownLen >= d.fullText.length || rotationPaused || document.hidden) return;
+    d.waitingVoice = true;
+    d.voiceGateDeadline = performance.now() + 570;
+    const token = d.lineToken;
+    const onStart = () => {
+      if (d.active && d.lineToken === token && d.waitingVoice && d.shownLen < d.fullText.length && !rotationPaused && !document.hidden) {
+        openDialogueReveal(d);
+      }
+    };
+    if (!Sfx.dialogueVoice(d.who, d.fullText, {loop:true, onStart}, d.voicePlan)) openDialogueReveal(d);
+  }
+  function pauseDialogueReveal() {
+    const d = state.dialogue;
+    if (!d.active || d.shownLen >= d.fullText.length) return;
+    pausePendingDialogueVoice();
+    d.revealResume = !pendingVoicePlan;
+    d.revealClockAt = null;
+    d.waitingVoice = false;
+  }
+  function resumeDialogueReveal() {
+    const d = state.dialogue;
+    if (rotationPaused || document.hidden || !d.active || d.shownLen >= d.fullText.length) return;
+    if (pendingVoicePlan) {
+      resumePendingDialogueVoice();
+      return;
+    }
+    if (d.revealResume) {
+      d.revealResume = false;
+      launchDialogueReveal(d);
+    }
+  }
+  function completeDialogueReveal(d) {
+    clearPendingDialogueVoice();
+    Sfx.silenceSpeech();
+    d.revealClockAt = null;
+    d.revealResume = false;
+    d.shownLen = d.fullText.length;
+    d.typeTimer = d.shownLen;
+    const txt = $("rpg-text");
+    if (txt) txt.textContent = d.fullText;
+  }
+  function pausePendingDialogueVoice() {
+    if (!pendingVoicePlan || pendingVoice == null) return;
+    clearTimeout(pendingVoice);
+    pendingVoice = null;
+    pendingVoicePlan.remaining = Math.max(0, pendingVoicePlan.due - performance.now());
+  }
+  function resumePendingDialogueVoice() {
+    if (!pendingVoicePlan || pendingVoice != null || rotationPaused || document.hidden) return;
+    const plan = pendingVoicePlan;
+    plan.due = performance.now() + plan.remaining;
+    pendingVoice = setTimeout(() => {
+      pendingVoice = null;
+      pendingVoicePlan = null;
+      if (state.dialogue.active && state.dialogue.who === plan.speaker && state.dialogue.fullText === plan.utterance) {
+        launchDialogueReveal(state.dialogue);
+      }
+    }, plan.remaining);
+  }
   function showDialogue(who, text, opts) {
+    clearPendingDialogueVoice();
     const o = opts || {};
     const d = state.dialogue;
     d.active = true;
     d.who = who || "misha";
     d.expr = o.expr || "happy";
-    d.fullText = String(text || "");
+    d.fullText = window.MDContent?.line(String(text || "")) ?? String(text || "");
     d.shownLen = 0;
     d.timer = o.timer || 4.4;
     d.typeTimer = 0;
+    d.lineToken = (d.lineToken || 0) + 1;
+    d.revealClockAt = null;
+    d.revealResume = false;
+    d.waitingVoice = false;
+    d.voicePlan = d.fullText.trim() ? Sfx.planDialogue(d.who,d.fullText) : null;
+    // The chosen take's measured length divided by its actual playback rate is
+    // one phrase. Round to whole phrases so the last letter lands on the ending.
+    const clip = d.voicePlan?.beat, targetCps = d.voicePlan?.cps || 46;
+    const cycles = clip ? Math.max(1, Math.round(d.fullText.length/(targetCps*clip)),
+      Math.ceil(d.fullText.length/(52*clip))) : 0;
+    const duration = d.fullText.length === 1 ? .085 : clip ? clip*cycles : d.fullText.length/targetCps;
+    d.revealRate = d.fullText.length ? d.fullText.length / duration : 46;
 
     const box = $("rpg-dialogue");
     const spk = $("rpg-speaker");
@@ -2924,14 +3150,25 @@
     const hintEl = $("rpg-next-hint");
     if (!box || !spk || !txt) return;
 
-    spk.textContent = o.speaker || SPEAKER_NAMES[d.who] || "Миша";
+    spk.textContent = authoredText(o.speaker || SPEAKER_NAMES[d.who] || "Миша");
+    if (d.fullText.trim()) {
+      if (audioSettings.enabled && audioSettings.typingOn && audioSettings.typing > .001) {
+        if (!o.afterTurn) Sfx.dialogueTurn(false);
+        pendingVoicePlan = { speaker: d.who, utterance: d.fullText, remaining: 230, due: 0 };
+        resumePendingDialogueVoice();
+      } else {
+        openDialogueReveal(d);
+      }
+    }
     if (hintEl) hintEl.textContent = state.dialogueSeq ? "нажми, чтобы продолжить" : "далее";
     txt.textContent = "";
     box.classList.remove("hidden");
     document.body.classList.add("dialogue-open");
   }
 
-  function hideDialogue() {
+  function hideDialogue(keepClosingSound = false) {
+    clearPendingDialogueVoice();
+    if (!keepClosingSound) Sfx.silenceSpeech();
     state.dialogue.active = false;
     state.speechBubble = null;
     const box = $("rpg-dialogue");
@@ -2997,27 +3234,27 @@
     });
   }
 
-  function advanceDialogueSeq(userTurn = false) {
+  function advanceDialogueSeq() {
     const seq = state.dialogueSeq;
     if (!seq) return false;
-    if (userTurn) playSfx("blip");
     const d = state.dialogue;
     if (d.active && d.shownLen < d.fullText.length) {
-      d.shownLen = d.fullText.length;
-      const txt = $("rpg-text");
-      if (txt) txt.textContent = d.fullText;
+      completeDialogueReveal(d);
       return true;
     }
     seq.i += 1;
     if (seq.i < seq.lines.length) {
+      Sfx.dialogueTurn(false);
       const nxt = seq.lines[seq.i];
       showDialogue(nxt.who || "misha", nxt.text || "", {
+        afterTurn: true,
         expr: nxt.expr || "happy",
         speaker: nxt.speaker,
         timer: nxt.timer || 7.5,
       });
     } else {
       finishDialogueSeq();
+      if (!state.dialogue.active) Sfx.dialogueTurn(true);
     }
     return true;
   }
@@ -3075,12 +3312,12 @@
       inner.insertBefore(heartsDiv, inner.firstChild);
     }
     const baseCaption = customText || "Зашли к Даше домой и занялись сексом";
-    txtEl.textContent = baseCaption;
-    if (subEl) subEl.textContent = touchControls() ? "Коснись экрана, чтобы продолжить" : "Пробел или тап — далее";
+    txtEl.textContent = authoredText(baseCaption);
+    if (subEl) subEl.textContent = authoredText(touchControls() ? "Коснись экрана, чтобы продолжить" : "Пробел или тап — далее");
     Sfx.foley("whoosh", 0.10);
     storyOverlayBeatTimer = setTimeout(() => {
       if (finished) return;
-      txtEl.textContent = beatText || `${baseCaption} · Лучший вечер сентября`;
+      txtEl.textContent = authoredText(beatText || `${baseCaption} · Лучший вечер сентября`);
       playSfx("blip");
     }, 1450);
     storyOverlayTimer = setTimeout(finishNow, 3400);
@@ -3107,7 +3344,7 @@
         return;
       }
       const line = lines[idx++];
-      txtEl.textContent = line;
+      txtEl.textContent = authoredText(line);
       playSfx("blip");
       const dur = line === "…" ? 1200 : 1700;
       storyOverlayTimer = setTimeout(showNext, dur);
@@ -3128,7 +3365,7 @@
     clearInputs();
     ov.classList.remove("hidden");
     ov.classList.add("is-countdown");
-    if (subEl) subEl.textContent = "До Нового 2027 года…";
+    if (subEl) subEl.textContent = authoredText("До Нового 2027 года…");
     let n = 10;
     const tick = () => {
       if (n >= 1) {
@@ -3137,8 +3374,8 @@
         n -= 1;
         storyOverlayTimer = setTimeout(tick, 600);
       } else {
-        txtEl.textContent = "С НОВЫМ 2027! ";
-        if (subEl) subEl.textContent = "Даша  Миша";
+        txtEl.textContent = authoredText("С НОВЫМ 2027! ");
+        if (subEl) subEl.textContent = authoredText("Даша  Миша");
         playSfx("ach");
         storyOverlayTimer = setTimeout(() => {
           stopStoryOverlay();
@@ -3193,7 +3430,7 @@
     state.storyCutscene = { kind, x, y, t: 0, dur: dur || 3.2, sparkTimer: 0 };
     const capEl = $("cine-caption");
     if (capEl) {
-      capEl.textContent = kind === "july_bench" ? "Газява, хрумки и тёплый закат на нашей лавочке" : "";
+      capEl.textContent = authoredText(kind === "july_bench" ? "Газява, хрумки и тёплый закат на нашей лавочке" : "");
     }
     document.body.classList.add("cinematic-open");
     $("map-prompt").classList.add("hidden");
@@ -3236,23 +3473,28 @@
     showDialogue(meta.who, text, { expr: meta.expr, timer: timer || 4 });
   }
 
-  const VISIBLE_TYPE_CHAR_RE = /[A-Za-zА-Яа-яЁё0-9]/;
 
   function updateDialogue(dt) {
     const d = state.dialogue;
-    if (!d.active) return;
+    if (!d.active || rotationPaused || document.hidden) return;
     if (d.shownLen < d.fullText.length) {
+      if (pendingVoicePlan) return;
+      if (d.waitingVoice) {
+        if (performance.now() < d.voiceGateDeadline) return;
+        // A silenced device or a failed audio request must never block the text.
+        Sfx.silenceSpeech();
+        openDialogueReveal(d);
+      }
+      if (d.revealClockAt == null) openDialogueReveal(d);
       const prevLen = d.shownLen;
-      d.typeTimer += dt * 46;
-      const nextLen = Math.min(d.fullText.length, Math.floor(d.typeTimer));
-      if (nextLen > prevLen) {
-        const added = d.fullText.slice(prevLen, nextLen);
+      d.typeTimer = Math.min(d.fullText.length, d.revealBase + (performance.now() - d.revealClockAt) * d.revealRate / 1000);
+      const nextLen = Math.min(Math.max(0, d.fullText.length - 1), Math.floor(d.typeTimer) + 1);
+      if (d.typeTimer >= d.fullText.length) {
+        completeDialogueReveal(d);
+      } else if (nextLen > prevLen) {
         d.shownLen = nextLen;
         const txt = $("rpg-text");
         if (txt) txt.textContent = d.fullText.slice(0, d.shownLen);
-        if (VISIBLE_TYPE_CHAR_RE.test(added)) {
-          Sfx.typeTick();
-        }
       }
     } else {
       d.timer -= dt;
@@ -3266,20 +3508,20 @@
   if ($("rpg-dialogue")) {
     $("rpg-dialogue").addEventListener("click", () => {
       if (state.dialogueSeq) {
-        advanceDialogueSeq(true);
+        advanceDialogueSeq();
         return;
       }
       const d = state.dialogue;
       if (d.shownLen < d.fullText.length) {
-        d.shownLen = d.fullText.length;
-        $("rpg-text").textContent = d.fullText;
+        completeDialogueReveal(d);
       } else {
-        hideDialogue();
+        Sfx.dialogueTurn(true);
+        hideDialogue(true);
       }
     });
   }
 
-  function unlockAchievement(id, title) {
+  function unlockAchievement(id, title, { silent = false } = {}) {
     if (!id || state.achievements.has(id)) return;
     state.achievements.add(id);
     saveAchievements();
@@ -3288,7 +3530,7 @@
     if (!toast || !tEl) return;
     tEl.textContent = title;
     toast.classList.remove("hidden");
-    playSfx("ach");
+    if (!silent) playSfx("ach");
     if (state.achTimer) clearTimeout(state.achTimer);
     state.achTimer = setTimeout(() => toast.classList.add("hidden"), 3600);
   }
@@ -3604,7 +3846,7 @@
       t: 0,
       dur: Math.max(0.6, cfg.dur || 2.6),
       keyframes,
-      caption: cfg.caption || "",
+      caption: window.MDContent?.line(cfg.caption || "") ?? (cfg.caption || ""),
       choreo: cfg.choreo || null,
       hideNpcs: Boolean(cfg.hideNpcs),
       onDone: typeof cfg.onDone === "function" ? cfg.onDone : null,
@@ -3688,6 +3930,14 @@
     if (!c) return;
     c.t += dt;
     c.sparkTimer += dt;
+    if (c.choreo === "petals" && !shotMotion.matches && c.sparkTimer > .12) {
+      c.sparkTimer = 0;
+      const n = Math.floor(c.t * 7);
+      state.mapSparks.push({x: state.player.x + Math.sin(n * 2.4) * 24,
+        y: state.player.y - 48 - (n % 5) * 3, vx: 9 + Math.cos(n) * 12,
+        vy: 5, gravity: 8, life: 1.1, size: n % 3 === 0 ? 3 : 2,
+        col: ["#ffd7d9", "#d88caa", "#f7e5a6"][n % 3]});
+    }
     if ((c.choreo === "love" || c.choreo === "celebrate") && c.sparkTimer > 0.22) {
       c.sparkTimer = 0;
       const sx = state.player.x + (Math.random() - 0.5) * 44;
@@ -3773,6 +4023,64 @@
     return { target: 1, fx: null, fy: null, speed: 5.2 };
   }
 
+  // An establishing shot follows an actual detail in each room, then settles
+  // on the players, not an arbitrary screen coordinate. All timings are seconds.
+  const ROOM_POSTCARDS = Object.freeze({
+    coffee_shop: { caption: "Две чашки у окна", motif: "steam", origin: [391,108], detail: [417,143], second: [583,192] },
+    bakery_shop: { caption: "У тёплой печи", motif: "flour", origin: [316,146], detail: [172,145], second: [342,159] },
+    flower_shop: { caption: "Между пионами и розами", motif: "petal", origin: [165,158], detail: [175,173], second: [320,168] },
+    kb_shop: { caption: "За газявой и хрумками", motif: "glass", origin: [165,100], detail: [170,134], second: [414,194] },
+    podiezd: { caption: "Свет на лестничной площадке", motif: "window", origin: [469,100], detail: [466,125], second: [407,215] },
+  });
+  const shotMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function playRoomPostcard(room, cue, onDone) {
+    const [fx,fy] = cue.detail, [sx,sy] = cue.second;
+    const px = state.player.x, py = state.player.y - 20;
+    const quiet = shotMotion.matches;
+    startCinematic({
+      id: "postcard_" + room.id, caption: cue.caption, choreo: quiet ? "still" : "postcard",
+      dur: quiet ? 1.65 : 2.45,
+      keyframes: quiet ? [{ t: 0, fx: px, fy: py, z: 1 }] : [
+        { t: 0, fx, fy, z: 1.34 }, { t: .29, fx: fx + 5, fy, z: 1.36 },
+        { t: .65, fx: sx, fy: sy, z: 1.20 }, { t: 1, fx: px, fy: py, z: 1 },
+      ], onDone,
+    });
+  }
+
+  // Local optical accents, behind visitors and furniture in the depth stack.
+  // Stepped glass reflections and flecks are anchored to the art in world pixels.
+  function drawRoomPostcardAccent(ctx, room) {
+    const c = state.cinematic, q = ROOM_POSTCARDS[room.id];
+    if (!q || !c || c.choreo !== "postcard" || shotMotion.matches) return;
+    const [ax,ay] = q.origin, t = c.t;
+    const fade = Math.min(1, t * 4, Math.max(0, c.dur - t) * 2.5);
+    ctx.save();
+    if (q.motif === "glass") {
+      // Keep the oblique reflection inside each of the three glass panes.
+      ctx.fillStyle = "#dcfcff";
+      for (let i=0; i<3; i++) {
+        const pane = ax - 86 + i * 57, x = pane + Math.round((9 + t * 13) % 40);
+        ctx.globalAlpha = fade * .42;
+        for (let j=0; j<5; j++) ctx.fillRect(x + 4 - j, ay - 17 + j * 2, 3, 2);
+      }
+    } else {
+      const petal = q.motif === "petal", steam = q.motif === "steam";
+      const palette = petal ? ["#ffd7dc","#e5a5bb"] :
+        steam ? ["#fff4e6","#ffe5bc"] : ["#ffdeb0","#fff2c6"];
+      for (let i=0; i<(steam ? 3 : 7); i++) {
+        const phase = (i*.38197 + t*(steam ? .38 : .24)) % 1;
+        const span = steam ? 18 : (q.motif === "window" ? 64 : 48);
+        const x = ax + ((i*23+7)%span - span/2) + Math.sin(i*2.7 + phase*4)*(petal ? 9 : 3);
+        const y = ay + (petal || q.motif === "window" ? 1 : -1)*phase*(steam ? 27 : 45);
+        ctx.globalAlpha = fade*Math.sin(Math.PI*phase)*(steam ? .54 : .8);
+        ctx.fillStyle = palette[i % 2];
+        ctx.fillRect(Math.round(x), Math.round(y), steam ? 6 : (petal ? 4 : 2), 2);
+        if (steam || petal) ctx.fillRect(Math.round(x+2), Math.round(y-2), steam ? 3 : 2, 2);
+      }
+    }
+    ctx.restore();
+  }
+
   function startInteriorIntroCinematic(landmark, room, onDone) {
     if (!room) { if (onDone) onDone(); return; }
     if (!Array.isArray(state.story.seenIntro)) state.story.seenIntro = [];
@@ -3780,7 +4088,9 @@
       state.story.seenIntro.push(landmark);
       saveStory();
     }
-    if (landmark === "gym") {
+    if (ROOM_POSTCARDS[landmark]) {
+      playRoomPostcard(room, ROOM_POSTCARDS[landmark], onDone);
+    } else if (landmark === "gym") {
       startCinematic({
         id: "intro_gym",
         dur: 3.0,
@@ -3903,7 +4213,7 @@
       };
 
       const seenList = Array.isArray(state.story.seenIntro) ? state.story.seenIntro : [];
-      const wantsIntro = !skipIntro && ["gym", "school", "dasha_house"].includes(spot.landmark) && !seenList.includes(spot.landmark);
+      const wantsIntro = !skipIntro && (ROOM_POSTCARDS[spot.landmark] || ["gym", "school", "dasha_house"].includes(spot.landmark)) && !seenList.includes(spot.landmark);
       if (wantsIntro) {
         startInteriorIntroCinematic(spot.landmark, room, onEntered);
       } else {
@@ -4026,20 +4336,27 @@
       state.footprints = [];
       state.idleTime = 0;
 
-      const activeQ = getActiveQuestId();
-      if (!state.story.sep && activeQ === "q-autumn") {
-        state.player.target = { x: podRoom.spawnX, y: podRoom.spawnY - 14 };
-        state.player.path = [{ x: podRoom.spawnX, y: podRoom.spawnY - 14 }];
-        setSpeech("Поднимаемся по правой лестнице наверх — квартира №24 свободна!", 4.4, "dasha", "love");
-      } else if (!state.story.nov) {
-        // Мягко направляем пару от входной двери в уютный уголок у жёлтого окна между лестницами (можно перехватить стрелками в любой миг!)
-        state.player.path = [{ x: 468, y: 374 }, { x: 468, y: 174 }];
-        state.player.target = state.player.path[0];
-        setSpeech("Фух, в подъезде так тепло! Пойдём в наш уголок у окна между лестницами", 4.4, "misha", "love");
+      const beginLanding = () => {
+        const activeQ = getActiveQuestId();
+        if (!state.story.sep && activeQ === "q-autumn") {
+          state.player.target = { x: podRoom.spawnX, y: podRoom.spawnY - 14 };
+          state.player.path = [{ x: podRoom.spawnX, y: podRoom.spawnY - 14 }];
+          setSpeech("Поднимаемся по правой лестнице наверх — квартира №24 свободна!", 4.4, "dasha", "love");
+        } else if (!state.story.nov) {
+          // Мягко направляем пару от входной двери в уютный уголок у жёлтого окна между лестницами (можно перехватить стрелками в любой миг!)
+          state.player.path = [{ x: 468, y: 374 }, { x: 468, y: 174 }];
+          state.player.target = state.player.path[0];
+          setSpeech("Фух, в подъезде так тепло! Пойдём в наш уголок у окна между лестницами", 4.4, "misha", "love");
+        } else {
+          state.player.target = { x: podRoom.spawnX, y: podRoom.spawnY - 14 };
+          state.player.path = [{ x: podRoom.spawnX, y: podRoom.spawnY - 14 }];
+          setSpeech("Родной подъезд №2! Наш тёплый уголок у окна всегда ждёт нас", 4.0, "dasha", "love");
+        }
+      };
+      if (!state.story.seenIntro?.includes("podiezd")) {
+        startInteriorIntroCinematic("podiezd", podRoom, beginLanding);
       } else {
-        state.player.target = { x: podRoom.spawnX, y: podRoom.spawnY - 14 };
-        state.player.path = [{ x: podRoom.spawnX, y: podRoom.spawnY - 14 }];
-        setSpeech("Родной подъезд №2! Наш тёплый уголок у окна всегда ждёт нас", 4.0, "dasha", "love");
+        beginLanding();
       }
 
       updateInteriorHud();
@@ -5272,7 +5589,7 @@
       setSpeech("Медленный танец вдвоём под тёплым фонариком беседки…", 4.2, "misha", "love");
       updateLawnButtonLabel();
     } else if (ik === "fountain") {
-      Sfx.foley("clink", 0.16);
+      Sfx.play("action_coins", 0.20);
       for (let k = 0; k < 18; k++) {
         const isCoin = k === 0;
         state.mapSparks.push({
@@ -5344,7 +5661,7 @@
       const targetStop = stops[state.busDestIdx];
       startTrailBusBoarding(spot, targetStop);
     } else if (ik === "doorbell") {
-      Sfx.foley("clink", 0.14);
+      Sfx.play("action_bell", 0.19);
       const replies = [
         "Голос из домофона: «С наступающим 2026-м, ребятки! Какая вы красивая пара!»",
         "Из-за двери слышно уютное мурчание кота и запах мандаринов!",
@@ -5814,7 +6131,7 @@
         guideEl.textContent = "Найди «Дневник 2026» у тропинки рядом";
         guideEl.classList.add("is-finding");
       } else if (nextQ) {
-        guideEl.textContent = nextQ.note;
+        guideEl.textContent = authoredText(nextQ.note);
         guideEl.classList.remove("is-finding");
       } else {
         guideEl.textContent = "Весь 2026 пройден — идём на площадь к финалу!";
@@ -5893,6 +6210,7 @@
     if (spot.kind === "chest") {
       const idx = spot.monthIdx;
       if (!state.trail.opened.has(idx)) {
+        Sfx.play("action_latch", 0.15);
         state.trail.opened.add(idx);
         saveTrailState();
         renderTrailChaptersUI(true);
@@ -6518,7 +6836,7 @@
             playSfx("click");
             advanceChronologyHint(true);
             if (state.story.flowers.length >= 3) {
-              playDialogueSeq([
+              const giveBouquet = () => playDialogueSeq([
                 { who: "misha", text: "Этот букетик — тебе, Даш", expr: "love" },
                 { who: "dasha", text: "Миш, они такие нежные… спасибо!", expr: "love" },
               ], () => {
@@ -6526,6 +6844,16 @@
                 renderTrailChaptersUI(true);
                 updateTrailNextButton();
                 updateQuestPill();
+              });
+              const quiet = shotMotion.matches;
+              startCinematic({
+                id: "story_spring_bouquet", caption: "Три цветка для Даши",
+                choreo: quiet ? "still" : "petals", dur: quiet ? 1.45 : 2.05,
+                keyframes: quiet ? [{t: 0, fx: p.x, fy: p.y, z: 1}] : [
+                  {t: 0, fx: fl.x, fy: fl.y - 10, z: 1.08},
+                  {t: .52, fx: p.x, fy: p.y - 22, z: 1.24},
+                  {t: 1, fx: p.x, fy: p.y - 12, z: 1.05},
+                ], onDone: giveBouquet,
               });
             } else {
               setSpeech(`Цветы для тебя: ${state.story.flowers.length}/3`, 2.4, "misha", "happy");
@@ -6617,8 +6945,7 @@
       Sfx.setEngineSpeed(Math.min(1, carSpd / Math.max(1, TRAIL_CAR_SPEED)));
       if (tcar.driftAmount > 0.48 && carSpd > 85 && !tcar.skidSound) {
         tcar.skidSound = true;
-        Sfx.foley("whoosh", 0.12);
-        Sfx.chip(410, 0.19, "sawtooth", 0.029, 165);
+        Sfx.foley("action_skid", 0.16);
       } else if (tcar.driftAmount < 0.18 || carSpd < 40) tcar.skidSound = false;
       recordRearTireTracks(p.x, p.y, tcar.angle || 0, carSpd, tcar.driftAmount || 0, tcar.brake, false);
       spawnCarPuffs(p.x, p.y, tcar.angle || 0, carSpd, dt, tcar);
@@ -6627,6 +6954,7 @@
       tcar.lastRearR = null;
     }
     const isMoving = movedDist > 0.35 * dt * 60;
+    if (!isMoving) p.walkTimer = 0;
     if (isMoving || (!driving && vLen > 0.05)) {
       if (vLen > 0.05) {
         p.dir = vecToDir8(vx, vy);
@@ -7471,7 +7799,7 @@
       }
     }
 
-    if (!cs && !tcar.driving && !isCarCutscene && !busBoard && gameSettings.showNames) {
+    if (!cs && !state.cinematic && !tcar.driving && !isCarCutscene && !busBoard && gameSettings.showNames) {
       // Белые пиксельные имена «Миша» и «Даша» над парой через CrispText!
       const p = state.player;
       const wp = state.worldPose;
@@ -8034,17 +8362,15 @@
     if (len > 0.01) {
       const nx = (dx / len) * speed * dt;
       const ny = (dy / len) * speed * dt;
-      let moved = false;
+      const startX = p.x, startY = p.y;
 
       if (canWalkTo(p.x + nx, p.y)) {
         p.x += nx;
-        moved = true;
       } else if (Math.abs(nx) > 0.2 && Math.abs(ny) < 0.2) {
         // Плавное проскальзывание в дверные проёмы при ручном управлении!
         for (const slide of [-14, 14, -26, 26]) {
           if (canWalkTo(p.x + nx, p.y + slide)) {
             p.y += Math.sign(slide) * speed * 0.65 * dt;
-            moved = true;
             break;
           }
         }
@@ -8052,17 +8378,16 @@
 
       if (canWalkTo(p.x, p.y + ny)) {
         p.y += ny;
-        moved = true;
       } else if (Math.abs(ny) > 0.2 && Math.abs(nx) < 0.2) {
         for (const slide of [-14, 14, -26, 26]) {
           if (canWalkTo(p.x + slide, p.y + ny)) {
             p.x += Math.sign(slide) * speed * 0.65 * dt;
-            moved = true;
             break;
           }
         }
       }
 
+      const moved = Math.hypot(p.x-startX,p.y-startY) > 21*dt;
       if (!moved && (p.target || (p.path && p.path.length))) {
         p.target = null;
         p.path = [];
@@ -8073,7 +8398,10 @@
         p.dir = vecToDir8(dx, dy);
         p.facingLeft = isLeftDir(p.dir);
       }
-      p.walkTimer += dt;
+      if (!moved) {
+        p.frame = 0;
+        p.walkTimer = 0;
+      } else p.walkTimer += dt;
       if (p.walkTimer >= 0.12) {
         p.walkTimer = 0;
         p.frame = (p.frame % 4) + 1;
@@ -8102,6 +8430,7 @@
       state.idleTime = 0;
     } else {
       p.frame = 0;
+      p.walkTimer = 0;
       if (!state.schoolQuest) {
         state.idleTime += dt;
         if (state.idleTime > 2.6 && Math.random() < dt * 1.4) {
@@ -8513,7 +8842,7 @@
         if (!state.story.bag.includes(item)) {
           state.story.bag.push(item);
           saveStory();
-          playSfx("ach");
+          Sfx.play("action_bag", 0.23);
           setSpeech(item === "soda" ? "Взяли холодную газяву !" : "Хрумки в корзинке !", 3.2, "dasha", "happy");
           updateInteriorHud();
           updateQuestPill();
@@ -8539,7 +8868,7 @@
         ], () => {
           state.story.july = 2;
           saveStory();
-          playSfx("ach");
+          Sfx.play("action_coins", 0.23);
           advanceChronologyHint(true);
           renderTrailChaptersUI(true);
           updateTrailNextButton();
@@ -9146,13 +9475,8 @@
     if (e.kind !== "slap") {
       setSpeech(line, 1.8, e.kind === "spin" || e.kind === "kiss" ? "dasha" : "misha", "love");
     }
-    const notes = {
-      hug: [330, 392, 494], kiss: [659, 988], spin: [392, 494, 587, 784],
-      bump: [294], hearts: [494, 587, 740, 988], slap: [196],
-    }[e.kind];
-    if (ambientMusic.ctx?.state === "running") {
-      notes.forEach((hz, i) => Sfx.chip(hz, 0.26, "triangle", 0.065, hz, i * 0.085));
-    } else playSfx("blip");
+    // Contact effects belong to the animation frame, not the initial tap.
+    if (e.kind !== "bump" && e.kind !== "slap") Sfx.play("action_" + e.kind, 0.18);
     updateEmoteLabel();
   }
 
@@ -9182,7 +9506,7 @@
     if (em.kind === "slap" && !em.slapped && em.t >= 0.42) {
       em.slapped = true;
       state.camShake = Math.max(state.camShake, 2.2);
-      if (ambientMusic.on) Sfx.foley("punch", 0.14);
+      Sfx.play("action_slap", 0.13);
       setSpeech(em.sayLine || "Ой! Миша!", 1.8, "dasha", "love");
       for (let k = 0; k < 10; k++) {
         const a = (Math.PI * 2 * k) / 10;
@@ -9201,7 +9525,7 @@
     if (em.kind === "bump" && !em.bumped && em.t > 0.45) {
       em.bumped = true;
       state.camShake = Math.max(state.camShake, 3);
-      sqTone(220, 0.06, "square", 0.04, 140);
+      Sfx.play("action_bump", 0.15);
       for (let k = 0; k < 10; k++) {
         const a = (Math.PI * 2 * k) / 10;
         state.mapSparks.push({
@@ -9424,6 +9748,7 @@
     const winter = season === "winter" && !(state.interior && state.interior.landmark === "podiezd");
     const celebrateHop = state.celebrateTimer > 0 ? Math.round(Math.abs(Math.sin(t * 14)) * 5) * 2 : 0;
     const bob = celebrateHop;
+    const bouquetShot = !forceIndoor && state.cinematic?.id === "story_spring_bouquet";
     const bankShift = forceIndoor ? 0 : getCoupleBankShift(p.x, p.y);
     const px = Math.round((p.x + bankShift) / 2) * 2;
     const py = Math.round(p.y / 2) * 2;
@@ -9440,7 +9765,7 @@
 
     // Единая пиксельная SE-тень вплотную от подошв обуви Даши и Миши (0px просвета, единый цвет и функция!)
     if (window.PixelSprites && window.PixelSprites.drawUnifiedShadowWorld && !state.emote && !(forceIndoor && state.worldPose && state.worldPose.kind === "indoor_sit")) {
-      if (state.dialogueSeq) {
+      if (state.dialogueSeq || bouquetShot) {
         window.PixelSprites.drawUnifiedShadowWorld(ctx, px, py, 2, { kind: "box", xLeft: -15, xRight: 15, yBase: 0, height: 18, scale: 0.22 });
       } else {
         const a = getCoupleWalkingAnchors(px, py, forceIndoor);
@@ -9472,7 +9797,7 @@
       return;
     }
 
-    if (state.dialogueSeq) {
+    if (state.dialogueSeq || bouquetShot) {
       const is32 = !window.PixelSprites || !window.PixelSprites.getCharRes || window.PixelSprites.getCharRes() === "32";
       const dOff = forceIndoor ? 14 * sc : (is32 ? 32 : 28);
       const mOff = forceIndoor ? 2 * sc : (is32 ? 0 : 4);
@@ -9491,7 +9816,13 @@
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy + a.mY - py, sc, mishaFrame, season, false, dir);
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + a.dY - py, sc, p.frame, season, false, dir);
     }
-    if (state.carryingTreat && window.PixelSprites.drawHeldTreat && !isUpDir(dir)) {
+    if (bouquetShot && window.PixelSprites.drawHeldTreat) {
+      const c = state.cinematic;
+      const u = c.choreo === "still" ? 1 : Math.max(0, Math.min(1, (c.t/c.dur - .2) / .55));
+      const s = u*u*(3-2*u);
+      const handX = px + 6 - 16*s, handY = dy + 29 - 3*Math.sin(Math.PI*s);
+      window.PixelSprites.drawHeldTreat(ctx, Math.round(handX/2)*2, Math.round(handY/2)*2, 2, "bouquet", t);
+    } else if (state.carryingTreat && window.PixelSprites.drawHeldTreat && !isUpDir(dir)) {
       window.PixelSprites.drawHeldTreat(ctx, px - 20, dy + 34, 2, state.carryingTreat, t);
       if (state.carryingTreat === "coffee" || state.carryingTreat === "croissant") {
         window.PixelSprites.drawHeldTreat(ctx, px + 18, dy + 34, 2, state.carryingTreat, t);
@@ -9610,7 +9941,7 @@
 
   function sqGunshotSfx(isUlt) {
     if (!ambientMusic.on) return;
-    Sfx.foley("punch", isUlt ? 0.20 : 0.14);
+    Sfx.play(isUlt ? "burst" : "pistol", isUlt ? 0.21 : 0.15);
   }
 
   function startSchoolScenario(startAt) {
@@ -9628,8 +9959,10 @@
       teacherTimer: 2.0,
 
       // Акт 2: Битва с боссом КОРОЛЁВОЙ прямо на паркете кабинета!
-      bossHp: 110,
-      bossMaxHp: 110,
+      bossHp: 210,
+      bossMaxHp: 210,
+      patternIndex: 0,
+      attacksSinceBreak: 0,
       bossX: 640,
       bossY: 206,
       bossTargetX: 640,
@@ -9651,6 +9984,8 @@
       dashVx: 0,
       dashVy: 0,
       shootCd: 0,
+      ammo: 6,
+      reload: 0,
       ult: 0,
       ultFlash: 0,
       combo: 0,
@@ -9758,7 +10093,14 @@
       $("ss-hearts").innerHTML = pxHeartsHtml(sq.hp, sq.maxHp);
       $("ss-bar-fill").style.width = `${pct}%`;
       $("ss-bar-mid").classList.remove("hidden");
-      $("ss-quote").textContent = `Королёва: «${sq.quote}»`;
+      $("ss-quote").textContent = sq.bossState === "vulnerable" ? "Стреляй! Двойной урон" :
+        sq.bossState === "windup" ? ({
+          aimed_twos: "Двойки! Уйди с линии",
+          pointer_laser: "Указка! Выйди из полосы",
+          pop_quiz_rain: "Контрольная! Смотри вверх",
+          bell_shockwave: "Звонок! Рывок сквозь волну",
+          bouncing_chalk: "Мел отскакивает от стен"
+        })[sq.pendingAttack] : `Королёва: «${sq.quote}»`;
       $("ss-ult").textContent = sq.ult >= 100 ? "Залп готов" : `${Math.floor(sq.ult)}%`;
       if (dash) dash.classList.remove("hidden");
       if (act) {
@@ -9766,7 +10108,7 @@
         act.classList.toggle("is-boss-ult-ready", sq.ult >= 100);
       }
       if (actIcon) actIcon.innerHTML = pxIconHtml(sq.ult >= 100 ? "crown" : "arrow_right");
-      if (actLabel) actLabel.textContent = sq.ult >= 100 ? "Залп" : "Бросок";
+      if (actLabel) actLabel.textContent = sq.ult >= 100 ? "Залп" : sq.reload > 0 ? "Зарядка" : "Огонь " + sq.ammo;
     } else if (sq.stage === "boss_defeated") {
       $("ss-title").innerHTML = `${pxIconHtml("crown")} Королёва повержена · 5 автоматом!`;
       $("ss-hearts").innerHTML = pxHeartsHtml(sq.hp, sq.maxHp);
@@ -9805,6 +10147,7 @@
     sq.dashVx = (dx / len) * 520;
     sq.dashVy = (dy / len) * 420;
     sq.dashTimer = 0.22;
+    sq.countered = false;
     sq.dashCd = 0.65;
     sq.invuln = Math.max(sq.invuln, 0.28);
     sqTone(220, 0.08, "triangle", 0.06, 480);
@@ -9898,7 +10241,9 @@
         syncSchoolScenarioHud();
         return;
       }
-      if (sq.shootCd > 0) return;
+      if (sq.shootCd > 0 || sq.reload > 0) return;
+      if (--sq.ammo === 0) sq.reload = 1.25;
+      syncSchoolScenarioHud();
       sq.shootCd = 0.19;
       sq.gunRecoil = 4;
       sq.muzzleFlash = 0.08;
@@ -9914,7 +10259,7 @@
         y: sq.muzzleY,
         vx: Math.cos(shotAng) * 540,
         vy: Math.sin(shotAng) * 540,
-        dmg: sq.bossState === "vulnerable" ? 10 : 6,
+        dmg: 5,
         isUlt: false,
         homing: true,
       });
@@ -10093,6 +10438,14 @@
     sq.invuln = Math.max(0, sq.invuln - dt);
     sq.dashCd = Math.max(0, sq.dashCd - dt);
     sq.shootCd = Math.max(0, sq.shootCd - dt);
+    if (sq.reload > 0) {
+      sq.reload = Math.max(0, sq.reload - dt);
+      if (!sq.reload) {
+        sq.ammo = 6;
+        Sfx.play("rack",0.15);
+        syncSchoolScenarioHud();
+      }
+    }
     sq.ultFlash = Math.max(0, sq.ultFlash - dt);
     sq.gunRecoil = Math.max(0, sq.gunRecoil - dt * 28);
     sq.muzzleFlash = Math.max(0, sq.muzzleFlash - dt);
@@ -10138,12 +10491,13 @@
         const pool = sq.phase2
           ? ["aimed_twos", "pointer_laser", "pop_quiz_rain", "bell_shockwave", "bouncing_chalk"]
           : ["aimed_twos", "pointer_laser", "pop_quiz_rain", "bell_shockwave"];
-        const cands = pool.filter((a) => a !== sq.lastAttack);
-        const chosen = cands[Math.floor(Math.random() * cands.length)];
+        const chosen = pool[sq.patternIndex++ % pool.length];
+        sq.aimX = state.player.x;
+        sq.aimY = state.player.y;
         sq.lastAttack = chosen;
         sq.pendingAttack = chosen;
         sq.bossState = "windup";
-        sq.bossTimer = sq.phase2 ? 0.48 : 0.65;
+        sq.bossTimer = sq.phase2 ? 0.67 : 0.9;
         sq.bossTargetX = Math.max(430, Math.min(860, state.player.x + (Math.random() - 0.5) * 200));
         if (chosen === "aimed_twos") sq.quote = "ЛОВИ ДВОЙКИ В ДНЕВНИК!";
         else if (chosen === "pointer_laser") sq.quote = "К ДОСКЕ, ЖИВО!";
@@ -10157,7 +10511,7 @@
         const kind = sq.pendingAttack || "aimed_twos";
         if (kind === "aimed_twos") {
           const count = sq.phase2 ? 4 : 3;
-          const base = Math.atan2(state.player.y - sq.bossY, state.player.x - sq.bossX);
+          const base = Math.atan2(sq.aimY - sq.bossY, sq.aimX - sq.bossX);
           const spd = sq.phase2 ? 155 : 125;
           for (let i = 0; i < count; i++) {
             const off = (i - (count - 1) / 2) * 0.34;
@@ -10165,7 +10519,7 @@
           }
           sq.bossTimer = sq.phase2 ? 1.15 : 1.45;
         } else if (kind === "pointer_laser") {
-          sq.lasers.push({ x: state.player.x, w: 46, timer: 0.85, active: false, hitDone: false });
+          sq.lasers.push({ x: sq.aimX, w: 46, timer: 0.85, active: false, hitDone: false });
           if (sq.phase2) {
             const x2 = Math.max(420, Math.min(870, state.player.x + (state.player.x > 640 ? -130 : 130)));
             sq.lasers.push({ x: x2, w: 42, timer: 1.15, active: false, hitDone: false });
@@ -10194,7 +10548,9 @@
         sq.ult = Math.min(100, sq.ult + 10);
         syncSchoolScenarioHud();
       } else if (sq.bossState === "attack") {
-        if (Math.random() < 0.28) {
+        if (++sq.attacksSinceBreak >= 2) {
+          sq.attacksSinceBreak = 0;
+          Sfx.play("action_bell", 0.19);
           sq.bossState = "vulnerable";
           sq.bossTimer = 1.6;
           sq.quote = "ГДЕ МОЙ КРАСНЫЙ МАРКЕР?!";
@@ -10235,6 +10591,19 @@
     }
 
     function hitPlayer() {
+      if (sq.dashTimer > 0) {
+        if (!sq.countered) {
+          sq.countered = true;
+          sq.ammo = 6;
+          sq.reload = 0;
+          sq.ult = Math.min(100, sq.ult + 25);
+          sq.dashCd = 0.15;
+          sq.floats.push({x:state.player.x,y:state.player.y-42,text:"УВОРОТ +25%",color:"#72efdd",life:0.85});
+          Sfx.play("rack",0.15);
+          syncSchoolScenarioHud();
+        }
+        return;
+      }
       if (sq.invuln > 0) return;
       sq.hp -= 1;
       sq.invuln = 1.35;
@@ -10280,6 +10649,7 @@
       s.y += s.vy * dt;
       if (Math.abs(s.x - sq.bossX) < 40 && Math.abs(s.y - (sq.bossY - 32)) < 46) {
         const crit = sq.bossState === "vulnerable" || s.isUlt;
+        if (!s.isUlt && sq.bossState === "vulnerable") s.dmg *= 2;
         sq.bossHp = Math.max(0, sq.bossHp - s.dmg);
         sq.hurtFlash = 0.18;
         sq.damageFlash = Math.max(sq.damageFlash, crit ? 0.28 : 0.13);
@@ -10290,7 +10660,7 @@
           state.camShake = Math.max(state.camShake, 2.2);
           state.hitstop = Math.max(state.hitstop, 0.014);
         }
-        sq.ult = Math.min(100, sq.ult + (s.isUlt ? 0 : 10));
+        sq.ult = Math.min(100, sq.ult + (s.isUlt ? 0 : crit ? 12 : 5));
         sqTone(crit ? 820 : 520, 0.08, "square", 0.05, crit ? 1120 : 660);
         sq.floats.push({ x: sq.bossX + (Math.random() - 0.5) * 40, y: sq.bossY - 64, text: crit ? `КРИТ -${s.dmg}!` : `-${s.dmg}`, color: crit ? "#ffe066" : "#ff99ac", life: 0.85 });
         const dropCols = ["#e01e37", "#b5122b", "#8a0c20", "#ff3b5c"];
@@ -10441,7 +10811,7 @@
       sw.r += (sw.epic ? 245 : (sq.phase2 ? 210 : 175)) * dt;
       if (!sw.visualOnly) {
         const dist = Math.hypot(state.player.x - sw.x, state.player.y - sw.y);
-        if (!sw.hitDone && Math.abs(dist - sw.r) < 14 && sq.dashTimer <= 0) {
+        if (!sw.hitDone && Math.abs(dist - sw.r) < 14) {
           sw.hitDone = true;
           hitPlayer();
         }
@@ -10556,6 +10926,22 @@
       ctx.fillRect(Math.round(tr.x - 18), Math.round(tr.y - 36), 36, 40);
     });
 
+    if (sq.stage === "boss_fight" && sq.bossState === "windup") {
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 90, 100, .25)";
+      if (sq.pendingAttack === "pointer_laser") ctx.fillRect(Math.round(sq.aimX)-23,140,46,370);
+      if (sq.pendingAttack === "aimed_twos") {
+        const angle = Math.atan2(sq.aimY-sq.bossY,sq.aimX-sq.bossX);
+        const count = sq.phase2 ? 4 : 3;
+        ctx.fillStyle = "#ffae85";
+        for(let i=0;i<count;i++) {
+          const a=angle+(i-(count-1)/2)*.34;
+          for(let d=24;d<340;d+=14)
+            ctx.fillRect(Math.round(sq.bossX+Math.cos(a)*d),Math.round(sq.bossY+Math.sin(a)*d),4,4);
+        }
+      }
+      ctx.restore();
+    }
     if (!sq.bossFled && window.PixelSprites && window.PixelSprites.drawKorolevaBoss) {
       const isPanic = sq.stage === "boss_defeated";
       const isRunning = isPanic && sq.defeatTimer >= 1.35;
@@ -10735,7 +11121,7 @@
     renderTrailChaptersUI(true);
     updateTrailNextButton();
     state.celebrateTimer = 1.4;
-    playSfx("ach");
+    Sfx.gymNote(6, true);
     for (let i = 0; i < 18; i++) {
       const ang = (Math.PI * 2 * i) / 18;
       state.mapSparks.push({
@@ -10751,7 +11137,7 @@
     updateInteriorHud();
     updateQuestPill();
     if (state.interior && state.interior.room && state.interior.room.id === "gym" && allGymDone) {
-      unlockAchievement("gym_master", "Легенды «Астрона»");
+      unlockAchievement("gym_master", "Легенды «Астрона»", { silent: true });
       setSpeech("Все 5 тренажёров пройдены! Выходим из «Астрона» к следующему шагу — стрелка над выходом!", 5.2, "misha", "love");
     } else {
       setSpeech(GYM_DONE_BUBBLES[doneId] || "Отличный подход!", 4, "misha", "happy");
@@ -10784,6 +11170,7 @@
           t: 0,
         };
     window.__gymActive = spot.gameId;
+    Sfx.play(spot.gameId === "treadmill" ? "step_stone" : "clink", 0.24);
     window.__gymLift = 0;
     document.body.classList.add("gym-live-open");
   }
@@ -10798,12 +11185,17 @@
   function hitGymLive() {
     const g = state.gymLive;
     if (!g) return;
+    const mixing = g.gameId === "bar" && g.reps >= 3;
     const res = window.GymCanvasGames
       ? window.GymCanvasGames.hit(g)
       : { ok: g.cursor >= 0.22 && g.cursor <= 0.78, done: false, tone: 440, colors: ["#7be088", "#ffe07d"] };
     if (res.ok) {
-      sqTone(res.tone || 460, 0.055, "triangle", 0.012);
-      if (res.perfect) Sfx.chip((res.tone || 460) * 1.5, 0.15, "triangle", 0.032, undefined, 0.045);
+      if (mixing) {
+        Sfx.play("shake", 0.23);
+      } else if (g.gameId !== "treadmill") {
+        g.soundStreak = (g.soundStreak || 0) + 1;
+        if (!res.done && g.reps < g.goal) Sfx.gymNote(Math.min(5,g.soundStreak-1),res.perfect);
+      }
       const cols = res.colors || ["#7be088", "#ffe07d"];
       const sparkCount = res.perfect ? 11 : 7;
       for (let i = 0; i < sparkCount; i++) {
@@ -10822,7 +11214,8 @@
         finishGymLive(g);
       }
     } else {
-      sqTone(res.tone || 180, 0.07, "triangle", 0.012, 120);
+      g.soundStreak = 0;
+      if (g.gameId !== "treadmill" || res.stumble) Sfx.play("action_miss", 0.16);
       if (res.stumble) {
         state.camShake = Math.max(state.camShake || 0, 4);
         const cols = res.colors || ["#ff4d4d", "#ffa8a8"];
@@ -10856,6 +11249,13 @@
       g.flash = g.flash > 0 ? Math.max(0, g.flash - dt * 3) : Math.min(0, g.flash + dt * 3);
     }
     window.__gymLift = g.lift;
+    if (g.gameId === "treadmill" && g.reps < g.goal) {
+      const marker = Math.floor(g.reps / 20);
+      if (marker > (g.lastSoundMarker || 0)) {
+        g.lastSoundMarker = marker;
+        Sfx.gymNote(marker - 1, false);
+      }
+    }
     if (g.reps >= g.goal) {
       finishGymLive(g);
       return;
@@ -11351,7 +11751,7 @@
       yq.seeds = [];
       state.camShake = 9;
       state.hitstop = 0.055;
-      sqGunshotSfx(true);
+      Sfx.play("impact", 0.24);
       yq.slashes.push({ x: state.player.x, y: state.player.y - 20, ang: 0, r: 96, isUlt: true, life: 0.28 });
       yq.floats.push({ x: state.player.x, y: state.player.y - 48, text: " ЗА ДАШУ!!", color: "#ffe066", life: 1.1 });
       alive.forEach((en) => {
@@ -11424,7 +11824,7 @@
     if (hitAny) {
       state.camShake = Math.max(state.camShake, yq.comboStep === 2 ? 5.5 : 3);
       state.hitstop = yq.comboStep === 2 ? 0.032 : 0.015;
-      sqTone(120, 0.08, "square", 0.06, 60);
+      Sfx.play(yq.comboStep === 2 ? "impact" : "punch", 0.2);
       checkYardWaveClear();
       syncYardScenarioHud();
     }
@@ -11809,6 +12209,7 @@
     pctx.translate(-camX, -camY);
 
     room.drawBackground(pctx, t, state.player, drawCoupleReflection);
+    drawRoomPostcardAccent(pctx, room);
 
     // Следы ботинок на снегу во дворе Даши
     if (state.interior.landmark === "dasha_house" && state.footprints.length) {
@@ -11943,7 +12344,25 @@
       }[state.gymLive.gameId] || Math.round(state.gymLive.y);
       depthList.push({
         y: exY,
-        draw: (c) => room.drawExercise(c, state.gymLive.gameId, state.gymLive.lift, t),
+        draw: (c) => {
+          // Rasterize once at world resolution so camera zoom cannot soften fillRect edges.
+          const g = state.gymLive;
+          if (!g.layer) {
+            g.layer = document.createElement("canvas");
+            g.layer.width = 384;
+            g.layer.height = 320;
+          }
+          const x = Math.round(g.x)-192, y = Math.round(g.y)-160;
+          const ink = g.layer.getContext("2d");
+          ink.setTransform(1,0,0,1,-x,-y);
+          ink.imageSmoothingEnabled = false;
+          ink.clearRect(x,y,384,320);
+          room.drawExercise(ink,g.gameId,g.lift,t);
+          c.save();
+          c.imageSmoothingEnabled = false;
+          c.drawImage(g.layer,x,y);
+          c.restore();
+        },
       });
     } else if (state.worldPose && state.worldPose.kind === "gym_studio_stretch" && typeof room.drawGymStudioStretch === "function") {
       depthList.push({
@@ -12309,7 +12728,6 @@
       if (isDiaryReading()) return;
       if (state.screen !== "map") return;
       if (state.dialogueSeq) {
-        playSfx("blip");
         advanceDialogueSeq();
         return;
       }
@@ -12863,7 +13281,7 @@
   function renderCalendar(monthIdx) {
     const month = DATA.months[monthIdx];
     const year = DATA.meta.year || 2026;
-    $("cal-month-title").innerHTML = `${month.name} <span class="cal-year">${year}</span>`;
+    $("cal-month-title").innerHTML = `${escapeHtml(month.name)} <span class="cal-year">${Number(year)}</span>`;
     $("cal-subtitle").textContent = month.subtitle || "";
     if (month.place) {
       $("cal-place-tag").textContent = ` ${month.place}`;
@@ -14427,7 +14845,7 @@
       if (state.dialogueSeq) {
         if (e.key === "Enter" || e.key === " " || k === "e" || k === "у") {
           e.preventDefault();
-          if (!e.repeat) advanceDialogueSeq(true);
+          if (!e.repeat) advanceDialogueSeq();
         } else if (e.key.startsWith("Arrow") || ["w", "a", "s", "d", "ц", "ф", "ы", "в"].includes(k)) {
           e.preventDefault();
         }
@@ -14517,7 +14935,7 @@
     editorMonthIdx = state.currentMonthIdx;
     fillEditorGeneral();
     const sel = $("ed-month-select");
-    sel.innerHTML = DATA.months.map((m, i) => `<option value="${i}">${i + 1}. ${m.name} (${m.place || ""})</option>`).join("");
+    sel.innerHTML = DATA.months.map((m, i) => `<option value="${i}">${i + 1}. ${escapeHtml(m.name)} (${escapeHtml(m.place || "")})</option>`).join("");
     sel.value = String(editorMonthIdx);
     renderEditorMonth();
     renderEditorChecklist();
@@ -14551,7 +14969,10 @@
     applyMetaUI();
   });
 
-  $("btn-open-editor").addEventListener("click", openEditor);
+  $("btn-open-editor").addEventListener("click", () => {
+    if (window.MDContent && location.protocol !== "file:") location.assign(new URL("admin/", window.MDContent.baseURL));
+    else openEditor();
+  });
   $("btn-editor-close").addEventListener("click", () => {
     $("editor-modal").classList.add("hidden");
     if (state.screen === "calendar") renderCalendar(state.currentMonthIdx);
@@ -14834,7 +15255,7 @@
       btn.appendChild(sw);
       btn.appendChild(lbl);
       btn.addEventListener("click", () => {
-        playSfx("click");
+        Sfx.play("action_fabric", 0.22);
         S.setWardrobe(wdUi.hero, { [wdUi.slot]: item.id });
         renderWardrobeItems();
       });

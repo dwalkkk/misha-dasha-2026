@@ -10,3 +10,4 @@ media/sfx/local/*
 !media/sfx/local/README.md
 .tgcloud/
 dist-tgcloud/
+old-sounds-all.zip

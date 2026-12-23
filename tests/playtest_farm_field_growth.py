@@ -32,7 +32,7 @@ def check(pw,engine,height,url):
     def approach():
         p.get_by_role('button',name='Места',exact=True).tap()
         p.locator('.dacha-places').get_by_role('button',name='Поле',exact=True).tap()
-        p.wait_for_function("view && Math.abs(view.x+view.w/2-(47.5*16))<5 && Math.abs(view.y+view.h*(innerHeight<=305?.74:.68)-(26.5*16))<5")
+        p.wait_for_function("view && Math.abs(view.x+view.w/2-(47.5*16))<5 && Math.abs(view.y+view.h*(innerHeight<=305?.65:.68)-(26.5*16))<5")
     def tile(i):
         # The destination stays in the camera safe region while it follows the character.
         xy=p.evaluate("""i=>{const r=document.querySelector('.dacha-canvas').getBoundingClientRect();
@@ -40,13 +40,15 @@ def check(pw,engine,height,url):
         p.touchscreen.tap(xy['x'],xy['y'])
     read="const g=JSON.parse(localStorage.getItem('md2026_garden_v1'));"
     def water(i):
-        p.keyboard.press('3');tile(i)
+        p.locator('.dacha-native-slot[data-slot="2"]').tap();tile(i)
         p.wait_for_function("i=>{"+read+"return g.plots[(19+i)+',13'].watered}",arg=i)
     def harvest(i,num):
-        p.keyboard.press('4');tile(i)
+        p.locator('.dacha-native-slot[data-slot="3"]').tap();tile(i)
         p.wait_for_function("n=>{"+read+"return g.harvest===n}",arg=num)
     def sleep():
-        p.get_by_role('button',name='Следующий день',exact=True).tap()
+        p.get_by_role('button',name='Места',exact=True).tap()
+        p.locator('.dacha-places').get_by_role('button',name='Следующий день',exact=True).tap()
+        p.locator('.farm-sleep-confirm').get_by_role('button',name='Спать',exact=True).tap()
         p.wait_for_function("!document.querySelector('.dacha-fade').classList.contains('is-on')")
     approach();harvest(0,1)
     assert saved()['plots']['19,13']['age']==4

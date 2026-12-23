@@ -11,3 +11,5 @@ media/sfx/local/*
 .tgcloud/
 dist-tgcloud/
 old-sounds-all.zip
+
+tools/target/

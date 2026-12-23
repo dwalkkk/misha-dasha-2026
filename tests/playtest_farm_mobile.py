@@ -19,7 +19,7 @@ def run(page, url, baseline, evidence):
     page.evaluate('(v)=>localStorage.setItem("md2026_garden_v1",JSON.stringify(v))', start)
     def openfarm():
         page.evaluate('Seasons.openDacha({storage:localStorage}) && true')
-        page.locator('#season-scene[data-layout="archive"]').wait_for()
+        page.locator('#season-scene[data-layout="archive"].native-farm-hud[data-people="archive"]').wait_for()
     def walk_to(name, prompt):
         page.get_by_role('button',name='Места',exact=True).tap()
         page.locator('.dacha-places').get_by_role('button',name=name,exact=True).tap()
@@ -35,7 +35,7 @@ def run(page, url, baseline, evidence):
     # Both elders used to show both eyes walking north (no rear silhouette).
     page.keyboard.down('ArrowUp'); page.wait_for_timeout(190); page.keyboard.up('ArrowUp')
     page.wait_for_timeout(200)
-    shot('native-north-'+str(page.viewport_size['height']))
+    shot('hud-native-north-'+str(page.viewport_size['height']))
     # Root is modal, with real touch events on moving world-space beds.
     page.get_by_role('button',name='Места',exact=True).tap()
     page.locator('.dacha-places').get_by_role('button',name='Грядки',exact=True).tap()
@@ -54,7 +54,9 @@ def run(page, url, baseline, evidence):
     shipped = saved()['shipped']; coins = saved()['coins']
     cues = page.evaluate('window.cues')
     # Launch next-day, leave immediately, reopen & save a newer action: previous session must not write over it.
-    page.locator('footer').get_by_text('Следующий день').tap()
+    page.get_by_role('button',name='Места',exact=True).tap()
+    page.locator('.dacha-places').get_by_role('button',name='Следующий день',exact=True).tap()
+    page.locator('.farm-sleep-confirm').get_by_role('button',name='Спать',exact=True).tap()
     page.keyboard.press('Escape')
     openfarm()
     page.evaluate('() => {let g=JSON.parse(localStorage.getItem("md2026_garden_v1")); g.coins=777; localStorage.setItem("md2026_garden_v1", JSON.stringify(g))}')

@@ -10,8 +10,8 @@
 2. Проверь локальный запуск и обе страницы. Быстрые регрессии из корня:
 
 ```powershell
-python tests/check_pages_assets.py
-python tests/test_local_launcher.py
+cargo run --manifest-path tools/Cargo.toml --locked --offline --bin md-pages-check
+cargo test --manifest-path tools/Cargo.toml --locked --offline
 python tests/playtest_pages_prefix.py
 ```
 

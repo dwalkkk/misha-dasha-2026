@@ -705,3 +705,194 @@
 #season-scene[data-layout="archive"] .bed:focus-visible {outline:1px dashed #fff3a0;}
 
 #season-scene.is-dacha header :is(.dacha-places-toggle,button[data-role="back"]) {min-height:44px;}
+
+
+/* Native mobile-farm HUD. All artwork originates in the archived UI atlas.
+   CSS positions the decoded source frames; interactive hit boxes stay >= 44 CSS px. */
+#season-scene.native-farm-hud {
+  --farm-safe-left:max(6px,env(safe-area-inset-left,0px));
+  --farm-safe-right:max(6px,env(safe-area-inset-right,0px));
+  --farm-safe-top:max(6px,env(safe-area-inset-top,0px));
+  --farm-safe-bottom:max(5px,env(safe-area-inset-bottom,0px));
+  --farm-slot-size:44px;
+}
+#season-scene.native-farm-hud .farm-sr {
+  display:block!important;position:absolute!important;width:1px!important;height:1px!important;padding:0!important;
+  margin:-1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;pointer-events:none;
+}
+#season-scene.native-farm-hud header {
+  top:var(--farm-safe-top);left:var(--farm-safe-left);right:var(--farm-safe-right);
+  display:flex;align-items:flex-start;justify-content:flex-end;gap:4px;
+}
+#season-scene.native-farm-hud .dacha-places-toggle {margin:0 auto 0 0;}
+#season-scene.native-farm-hud .native-clock{
+  max-width:none;padding:0;border:0;box-shadow:none;background:none;display:flex;flex-direction:column;align-items:flex-end;
+  gap:0;text-shadow:none;color:#5a2c01;pointer-events:none;position:relative;
+}
+#season-scene.native-farm-hud .native-calendar{
+  width:142px;height:86px;position:relative;
+}
+#season-scene.native-farm-hud .native-calendar-art,
+#season-scene.native-farm-hud .native-gold-art,
+#season-scene.native-farm-hud .native-water-art {
+  width:100%;height:100%;position:absolute;inset:0;image-rendering:pixelated;
+}
+#season-scene.native-farm-hud .native-date,
+#season-scene.native-farm-hud .native-time {
+  position:absolute;left:36%;width:59%;text-align:center;line-height:1;
+  font-size:12px;font-weight:400;color:#59320e;overflow:hidden;white-space:nowrap;
+}
+#season-scene.native-farm-hud .native-date {top:11%;}
+#season-scene.native-farm-hud .native-time {top:64%;font-size:11px;}
+#season-scene.native-farm-hud .native-clock-sun,
+#season-scene.native-farm-hud .native-clock-season,
+#season-scene.native-farm-hud .native-clock-hand {position:absolute;width:18px;height:12px;object-fit:contain;image-rendering:pixelated;}
+#season-scene.native-farm-hud .native-clock-sun{left:76%;top:38%;}
+#season-scene.native-farm-hud .native-clock-season{left:46%;top:38%;}
+#season-scene.native-farm-hud .native-clock-hand{left:25%;top:40%;width:14px;height:38px;transform:rotate(-60deg);transform-origin:50% 0;}
+#season-scene.native-farm-hud .native-gold{position:relative;width:130px;height:34px;margin-top:-3px;margin-right:0;}
+#season-scene.native-farm-hud .native-money{
+  position:absolute;left:16%;right:5%;top:24%;font-size:14px;line-height:1;color:#69370f;text-align:right;white-space:nowrap;
+}
+#season-scene.native-farm-hud .native-water {position:relative;width:80px;height:16px;margin-right:0;}
+#season-scene.native-farm-hud .native-water-amount{position:absolute;inset:1px;display:grid;place-items:center;font-size:10px;color:#59320e;line-height:1;}
+#season-scene.native-farm-hud .farm-icon,
+#season-scene.native-farm-hud header [data-role="back"],
+#season-scene.native-farm-hud .dacha-places-toggle{
+  display:grid;place-items:center;width:44px;height:44px;min-height:44px;min-width:44px;
+  padding:0;background:none!important;border:0!important;box-shadow:none!important;text-shadow:none;border-radius:0;
+}
+#season-scene.native-farm-hud .farm-icon canvas {width:34px;height:34px;object-fit:contain;image-rendering:pixelated;pointer-events:none;}
+#season-scene.native-farm-hud footer {
+  gap:0;padding:0;border:0;box-shadow:none;background:none;bottom:var(--farm-safe-bottom);
+  width:max-content;max-width:calc(100% - var(--farm-safe-left) - var(--farm-safe-right));
+  display:grid;grid-template-columns:repeat(12,var(--farm-slot-size));overflow:visible;
+}
+#season-scene.native-farm-hud .dacha-native-slot {
+  position:relative;width:var(--farm-slot-size);height:var(--farm-slot-size);min-width:44px;min-height:44px;
+  padding:0;background:none!important;box-shadow:none;border:0;border-radius:0;transform:none;
+}
+#season-scene.native-farm-hud .dacha-native-slot .native-slot-frame{
+  position:absolute;inset:1px;width:calc(100% - 2px);height:calc(100% - 2px);image-rendering:pixelated;
+}
+#season-scene.native-farm-hud .dacha-native-slot .native-slot-item{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;image-rendering:pixelated;
+}
+#season-scene.native-farm-hud .native-slot-number,
+#season-scene.native-farm-hud .native-slot-key{
+  position:absolute;right:4px;bottom:4px;font-size:11px;color:#fff4d8;text-shadow:1px 1px #582b06,-1px -1px #582b06;
+  font-weight:400;line-height:1;
+}
+#season-scene.native-farm-hud .native-slot-key{right:auto;left:3px;bottom:auto;top:3px;font-size:9px;color:#65420d;text-shadow:0 1px #f4d18c;}
+#season-scene.native-farm-hud .dacha-native-slot.is-active .native-slot-frame{filter:none;}
+#season-scene.native-farm-hud .dacha-use-btn{
+  position:fixed;right:var(--farm-safe-right);bottom:calc(var(--farm-safe-bottom) + 52px);opacity:.45;
+  background:var(--farm-slot) center/34px 34px no-repeat!important;
+}
+#season-scene.native-farm-hud .dacha-use-btn.is-available{opacity:1;}
+#season-scene.native-farm-hud .dacha-joy {
+  width:64px;height:64px;left:var(--farm-safe-left);bottom:calc(var(--farm-safe-bottom) + 52px);
+}
+#season-scene.native-farm-hud .dacha-joy[hidden]{display:none!important;}
+#season-scene.native-farm-hud .dacha-joy-base{width:100%;height:100%;image-rendering:pixelated;}
+#season-scene.native-farm-hud .dacha-joy-knob{width:30px;height:30px;margin:-15px;}
+#season-scene.native-farm-hud .dacha-hint-pill {
+  display:block;bottom:calc(var(--farm-safe-bottom) + 47px);opacity:.92;
+  padding:3px 7px;font-size:11px;line-height:1.2;color:#5b3512;
+  background:#ffdf9a;border:2px solid #aa5a14;box-shadow:none;
+}
+#season-scene.native-farm-hud .dacha-hint-pill.hidden{opacity:0;}
+#season-scene.native-farm-hud .dacha-toast{
+  top:var(--farm-safe-top);max-width:55vw;white-space:normal;text-align:center;
+  padding:6px 10px;border:3px solid #a85813;background:#ffe2a3;color:#60360c;font-size:13px;
+  box-shadow:0 2px #663805;
+}
+#season-scene.native-farm-hud .dacha-places,
+#season-scene.native-farm-hud .farm-confirm-panel{
+  border:14px solid #b56b22;border-image:var(--farm-panel) 20 fill;
+  background:#ffda8c;color:#6b3a12;box-shadow:none;
+}
+#season-scene.native-farm-hud .dacha-places {
+  top:calc(var(--farm-safe-top) + 45px);left:var(--farm-safe-left);right:auto;
+  padding:0;gap:2px;max-width:min(490px,calc(100vw - var(--farm-safe-left) - var(--farm-safe-right) - 30px));
+  width:max-content;max-height:calc(100dvh - var(--farm-safe-top) - var(--farm-safe-bottom) - 84px);
+  grid-template-columns:repeat(3,minmax(91px,1fr));
+}
+#season-scene.native-farm-hud .dacha-places h2 {
+  grid-column:1/-1;font-weight:400;font-size:18px;line-height:1.15;margin:0;text-align:center;color:#663a12;
+}
+#season-scene.native-farm-hud .farm-menu-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:center;gap:3px;}
+#season-scene.native-farm-hud .dacha-places button,
+#season-scene.native-farm-hud .farm-confirm-panel button {
+  min-height:44px;padding:4px 8px;font-size:13px;color:#65370b;background:#ffdea1;
+  border:2px solid #b96c20;box-shadow:inset 0 0 0 1px #fff3bd;
+}
+#season-scene.native-farm-hud .farm-tap-tip{
+  grid-column:1/-1;line-height:1.25;font-size:12px;margin:2px 6px;text-align:center;
+}
+#season-scene.native-farm-hud .farm-sleep-confirm{
+  position:fixed;inset:0;z-index:18;background:#23150c80;display:grid;place-items:center;
+}
+#season-scene.native-farm-hud .farm-confirm-panel{
+  padding:8px;display:flex;justify-content:center;gap:6px;flex-wrap:wrap;max-width:min(85vw,300px);
+}
+#season-scene.native-farm-hud .farm-confirm-panel p{width:100%;text-align:center;font-size:18px;margin:0 0 6px;}
+#season-scene.native-farm-hud .farm-confirm-panel button{min-width:85px;}
+#season-scene.native-farm-hud.is-admiring header,
+#season-scene.native-farm-hud.is-admiring footer,
+#season-scene.native-farm-hud.is-admiring .dacha-touch{display:none!important;}
+@media(max-height:320px){
+ #season-scene.native-farm-hud .native-calendar{width:114px;height:69px;}
+ #season-scene.native-farm-hud .native-gold{width:104px;height:27px;}
+ #season-scene.native-farm-hud .native-date{font-size:10px;}
+ #season-scene.native-farm-hud .native-time{font-size:10px;}
+ #season-scene.native-farm-hud .native-clock-sun,#season-scene.native-farm-hud .native-clock-season{width:14px;height:10px;}
+ #season-scene.native-farm-hud .native-clock-hand{width:11px;height:30px;}
+ #season-scene.native-farm-hud .native-money{font-size:12px;}
+}
+@media(max-width:600px){
+ #season-scene.native-farm-hud footer{grid-template-columns:repeat(6,var(--farm-slot-size));}
+ #season-scene.native-farm-hud .dacha-use-btn,#season-scene.native-farm-hud .dacha-joy{bottom:calc(var(--farm-safe-bottom) + 94px);}
+ #season-scene.native-farm-hud .dacha-hint-pill{bottom:calc(var(--farm-safe-bottom) + 92px);}
+ #season-scene.native-farm-hud .dacha-places{max-width:calc(100vw - var(--farm-safe-left) - var(--farm-safe-right) - 29px);grid-template-columns:repeat(2,minmax(85px,1fr));}
+}
+
+
+#season-scene.native-farm-hud footer {
+  border:5px solid #aa631e;border-image:var(--farm-panel) 20 fill;
+  background:none;
+}
+#season-scene.native-farm-hud .dacha-native-slot .native-slot-frame{
+  inset:1px;
+}
+#season-scene.native-farm-hud:not(.is-admiring) .admire-wake{display:none!important;}
+#season-scene.native-farm-hud .dacha-use-btn:not(.is-available){visibility:hidden;pointer-events:none;}
+#season-scene.native-farm-hud .native-water {
+ width:70px;height:20px;display:flex;justify-content:center;align-items:center;
+ border:3px solid #bd782e;border-image:var(--farm-panel) 20 fill;
+ background:none;color:#60300b;
+}
+#season-scene.native-farm-hud .native-water canvas{position:relative;width:14px;height:14px;inset:auto;object-fit:contain;}
+#season-scene.native-farm-hud .native-water-amount {position:static;font-size:12px;padding-left:4px;}
+#season-scene.native-farm-hud .dacha-places{
+  grid-template-columns:repeat(4,minmax(95px,1fr));max-width:min(575px,calc(100vw - var(--farm-safe-left) - var(--farm-safe-right) - 30px));
+  scrollbar-width:thin;scrollbar-color:#ad661b #f7cc85;overscroll-behavior:contain;
+}
+#season-scene.native-farm-hud .dacha-places::-webkit-scrollbar{width:7px;}
+#season-scene.native-farm-hud .dacha-places::-webkit-scrollbar-thumb{background:#a65d17;border:1px solid #e3a34e;}
+@media(max-width:600px){
+ #season-scene.native-farm-hud .dacha-places{grid-template-columns:repeat(2,minmax(85px,1fr));}
+}
+
+
+#season-scene.native-farm-hud .native-money{right:11%;}
+#season-scene.native-farm-hud .dacha-hint-pill{
+ left:auto;right:calc(var(--farm-safe-right) + 48px);transform:none;
+ max-width:175px;white-space:normal;text-align:center;bottom:calc(var(--farm-safe-bottom) + 61px);
+}
+#season-scene.native-farm-hud .dacha-joy .dacha-joy-base,
+#season-scene.native-farm-hud .dacha-joy .dacha-joy-knob{position:absolute;pointer-events:none;}
+#season-scene.native-farm-hud .dacha-joy .dacha-joy-knob{opacity:.9;}
+@media(max-width:600px){
+ #season-scene.native-farm-hud .dacha-hint-pill{bottom:calc(var(--farm-safe-bottom) + 103px);}
+}

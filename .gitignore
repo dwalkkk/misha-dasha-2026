@@ -8,3 +8,5 @@ Thumbs.db
 __pycache__/
 media/sfx/local/*
 !media/sfx/local/README.md
+.tgcloud/
+dist-tgcloud/

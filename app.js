@@ -15417,6 +15417,31 @@
     e.preventDefault();
   }, { passive: false });
 
+  function isTelegramMiniApp() {
+    try {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg && (tg.initData || (tg.platform && tg.platform !== "unknown"))) return true;
+      if (window.TelegramWebviewProxy) return true;
+      if (/[?#&]tgWebApp(?:Data|Version|Platform)=/i.test(window.location.href)) return true;
+    } catch (_) {}
+    return false;
+  }
+
+  function initTelegramWebApp() {
+    try {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (!tg) return false;
+      if (typeof tg.ready === "function") tg.ready();
+      if (typeof tg.expand === "function") tg.expand();
+      if (typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes();
+      if (typeof tg.setHeaderColor === "function") tg.setHeaderColor("#24191e");
+      if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor("#24191e");
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function initIosInstallGate() {
     const gate = $("ios-install-gate");
     const step1 = $("ios-step-1");
@@ -15428,11 +15453,17 @@
     const iosParam = params.get("ios");
     const forceIos = iosParam === "1" || iosParam === "safari" || iosParam === "inapp";
 
+    const inTelegramMiniApp = isTelegramMiniApp();
+    if (inTelegramMiniApp) {
+      initTelegramWebApp();
+      window.addEventListener("load", () => { initTelegramWebApp(); }, { once: true });
+    }
+
     const isStandalone = Boolean(
       (window.navigator && window.navigator.standalone === true)
       || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
     );
-    if (isStandalone || (studio && window.parent !== window)) {
+    if (isStandalone || (inTelegramMiniApp && !forceIos) || (studio && window.parent !== window)) {
       gate.classList.add("hidden");
       document.body.classList.remove("ios-install-required");
       return false;
@@ -15475,6 +15506,14 @@
 
   function tryRequestAppFullscreen() {
     try {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) {
+        if (typeof tg.expand === "function") tg.expand();
+        if (typeof tg.requestFullscreen === "function" && !tg.isFullscreen) {
+          tg.requestFullscreen();
+        }
+        return;
+      }
       if (document.fullscreenElement || document.webkitFullscreenElement) return;
       if (window.navigator && window.navigator.standalone) return;
       if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return;

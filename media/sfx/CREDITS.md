@@ -113,3 +113,5 @@ The first Dot polish version used original Web Audio triangle envelopes synthesi
 
 ### Farm interaction cues (2026-12-24)
 Six short clips from the owner-provided project sound bank (used with the owner's explicit permission). Only farm tools and petting use these files. Sources: XACT cues `hoeHit` (wave 13), `seeds` (17), `wateringCan` (154), `cluck` (31), `cow` (81), `cat` (332). The selected source takes were converted to mono 24 kHz PCM and level-matched with brief edge fades; the bank itself is not shipped. The short chicken cluck is not reused as a chick voice.
+
+Farm-fidelity pass: three further owner-bank cues from the same source: harvest (wave 326), waterSlosh (258), Ship (96). PCM mono at 24 kHz with the same level matching and edge fades; only actual harvest, refill and shipping transactions use them.

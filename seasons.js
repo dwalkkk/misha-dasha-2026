@@ -855,6 +855,9 @@ window.Seasons = (() => {
       ],
     },
   };
+  // Archive Data/Crops.xnb: field plants advance only on watered nights.
+  // The eight story beds deliberately retain their short gift-game progression.
+  const FIELD_GROW = {carrot:{days:3},strawberry:{days:8,regrow:4},sunflower:{days:8},pumpkin:{days:13}};
   const CROP_ORDER = ["carrot", "strawberry", "sunflower", "pumpkin"];
 
   function drawToolIconCanvas(kind, size = 16) {
@@ -863,6 +866,8 @@ window.Seasons = (() => {
     c.height = size;
     const g = c.getContext("2d");
     g.imageSmoothingEnabled = false;
+    if(window.FarmReferenceObjects?.draw(g,kind.startsWith("seed:")?kind:"icon:"+kind,8,16))return c;
+    if(kind.startsWith("seed:"))kind=kind.slice(5);
     if (kind === "hoe") {
       stampTo(g, 2, 1, [
         ".....MMM",
@@ -1592,6 +1597,7 @@ window.Seasons = (() => {
     }
     if (!sitting) drawShadow(ctx, x, y + 1, 7, 3);
     ctx.drawImage(icon, Math.round(x)-12, Math.round(y)-27);
+    if(liftingCrop && window.FarmReferenceObjects?.draw(ctx,"icon:"+liftingCrop,x,y-30)) return;
     if (liftingCrop && CROPS[liftingCrop]) {
       const st = CROPS[liftingCrop].stages[3];
       stampTo(ctx, x - st.rows[0].length, y - 38, st.rows, st.pal, 2);
@@ -1599,14 +1605,49 @@ window.Seasons = (() => {
   }
 
   /* ==================== MAIN FULL-VIEWPORT FARM SESSION ==================== */
+  const FARM_SCRIPT = new URL(document.currentScript?.src || document.baseURI);
+  const FARM_BASE = new URL(".", FARM_SCRIPT);
+  const FARM_BUILD = FARM_SCRIPT.searchParams.get("v");
+  function farmModuleURL(file) { const u = new URL(file,FARM_BASE); if(FARM_BUILD) u.searchParams.set("v",FARM_BUILD); return u.href; }
+  const farmModules = new Map();
+  function farmModule(file) {
+    if (!farmModules.has(file)) {
+      const job = new Promise((ok, no) => {
+        const s = document.createElement("script"); s.src = farmModuleURL(file);
+        s.onload = ok; s.onerror = () => {s.remove(); no(Error("farm module unavailable"));};
+        document.head.append(s);
+      }).catch(e => {farmModules.delete(file); throw e;});
+      farmModules.set(file, job);
+    }
+    return farmModules.get(file);
+  }
   function openDacha(opts = {}) {
     loadFarmAnimals();
+    const s = createDialog("Через 60 лет · Наша дача", opts.onClose, true);
+    s.status.textContent = "Открываем ворота…";
+    s.root.dataset.layout = "loading";
+    // Existing callers receive a synchronously usable close handle even on slow mobile networks.
+    let settled = false;
+    function enter(pack) {
+      if(settled || !s.root.open) return;
+      settled = true; clearTimeout(limit);
+      startGarden(opts, s, pack);
+    }
+    const limit = setTimeout(()=>enter(null), 6500);
+    Promise.all([farmModule("farm-layout.js").then(()=>window.FarmLayout.load()),
+      farmModule("media/farm-reference-objects.js").then(()=>window.FarmReferenceObjects.load()).then(ok=>{if(ok===false) throw Error("missing farm objects");})])
+      .then(([pack])=>enter(pack),()=>enter(null));
+    return { close: () => s.close(false) };
+  }
+  function startGarden(opts, s, pack) {
     const storage = opts.storage || localStorage;
-    const onClose = opts.onClose || (() => {});
     const fromEpilogue = Boolean(opts.fromEpilogue);
-
-    const s = createDialog("Через 60 лет · Наша дача", onClose, true);
     const { root, ctx, main, foot, wakeBtn, canvas, status, waterFill, button, close, setBeforeClose } = s;
+    const layout = pack ? window.FarmLayout.geometry(pack) : null;
+    const WW = layout ? pack.data.width*TILE : MAP_TW*TILE;
+    const WH = layout ? pack.data.height*TILE : MAP_TH*TILE;
+    root.dataset.layout = layout ? "archive" : "classic";
+    const objects = layout ? window.FarmReferenceObjects : null;
 
     // Detect touch / compact mode
     const hasTouch = ("ontouchstart" in window) || navigator.maxTouchPoints > 0 || /[?&]touch=1\b/.test(location.search) || window.innerWidth <= 900;
@@ -1619,6 +1660,8 @@ window.Seasons = (() => {
       beds: Array(8).fill(0),
       bedCrops: Array(8).fill("carrot"),
       plots: {},
+      nativePlots: {},
+      cleared: [],
       water: MAX_WATER,
       shipped: 0,
       coins: 0,
@@ -1630,18 +1673,20 @@ window.Seasons = (() => {
         g.day = Number.isInteger(raw.day) && raw.day >= 1 ? raw.day : 1;
         g.harvest = Number.isInteger(raw.harvest) && raw.harvest >= 0 ? raw.harvest : 0;
         g.beds = raw.beds.slice();
+        if(Array.isArray(raw.cleared))g.cleared=[...new Set(raw.cleared.filter(v=>Number.isSafeInteger(v)&&v>=0&&v<5200))];
         if (Array.isArray(raw.bedCrops) && raw.bedCrops.length === 8) {
           g.bedCrops = raw.bedCrops.map((c) => (CROPS[c] ? c : "carrot"));
         }
-        if (raw.plots && typeof raw.plots === "object") {
-          for (const [k, v] of Object.entries(raw.plots)) {
-            if (v && typeof v === "object" && (v.crop === null || CROPS[v.crop])) {
-              g.plots[k] = {
-                crop: v.crop || null,
-                stage: clamp(Number(v.stage) || 0, 0, 3),
-                watered: Boolean(v.watered),
-              };
-            }
+        for (const zone of ["plots","nativePlots"]) {
+          const values = raw[zone];
+          if (!values || typeof values !== "object") continue;
+          for (const [k,v] of Object.entries(values)) {
+            if (!/^\d{1,2},\d{1,2}$/.test(k) || !v || !(v.crop === null || Object.hasOwn(CROPS,v.crop))) continue;
+            const crop=v.crop||null,stage=clamp(Math.trunc(Number(v.stage)||0),0,3);
+            // Keep old ripe plants ripe; an old intermediate stage keeps its proportional progress.
+            const days=crop ? FIELD_GROW[crop].days : 1;
+            g[zone][k]={crop,stage,watered:Boolean(v.watered),
+              age:Number.isSafeInteger(v.age) ? clamp(v.age,0,days) : Math.ceil(stage*days/3)};
           }
         }
         if (Number.isInteger(raw.water)) g.water = clamp(raw.water, 0, MAX_WATER);
@@ -1661,26 +1706,27 @@ window.Seasons = (() => {
     saveGarden();
     setBeforeClose(saveGarden);
 
-    const groundBuf = bakeDachaGround();
+    if(layout) layout.seedResources(new Set(g.cleared));
+    const groundBuf = layout ? pack.back : bakeDachaGround();
 
     // Key landmark coordinates (in 768x448 art-px)
-    const BED_POS = Array.from({ length: 8 }, (_, i) => ({
+    const BED_POS = layout ? layout.beds : Array.from({ length: 8 }, (_, i) => ({
       x: 300 + (i % 4) * 36,
       y: 126 + Math.floor(i / 4) * 34,
       w: 32,
       h: 24,
     }));
-    const BENCH = { x: 8 * TILE, y: 11 * TILE };          // (128, 176)
-    const WELL = { x: 15 * TILE + 12, y: 12 * TILE + 12 }; // (252, 204)
-    const DOOR = { x: 10 * TILE + 46, y: 8 * TILE + 14 };  // (206, 142)
-    const BIN = { x: 18 * TILE + 7, y: 8 * TILE + 16 };    // (295, 144)
-    const MAILBOX = { x: 10 * TILE + 2, y: 9 * TILE + 12 };// (162, 156)
-    const CAT = { x: 10 * TILE + 28, y: 8 * TILE + 8 };    // (188, 136)
+    const BENCH = layout ? layout.points.bench : { x: 8 * TILE, y: 11 * TILE };          // (128, 176)
+    const WELL = layout ? layout.points.well : { x: 15 * TILE + 12, y: 12 * TILE + 12 }; // (252, 204)
+    const DOOR = layout ? layout.points.door : { x: 10 * TILE + 46, y: 8 * TILE + 14 };  // (206, 142)
+    const BIN = layout ? layout.points.bin : { x: 18 * TILE + 7, y: 8 * TILE + 16 };    // (295, 144)
+    const MAILBOX = layout ? layout.points.mailbox : { x: 10 * TILE + 2, y: 9 * TILE + 12 };// (162, 156)
+    const CAT = layout ? layout.points.cat : { x: 10 * TILE + 28, y: 8 * TILE + 8 };    // (188, 136)
 
     const ACTIONS = ["Посадить", "Полить", "Полито", "Полить", "Полито", "Собрать"];
 
     // Static decorative trees & bushes (sorted by Y for proper 3/4 overlap!)
-    const TREES = [
+    const TREES = layout ? [] : [
       { x: 40, y: 74, k: "pine" }, { x: 82, y: 76, k: "oak" }, { x: 124, y: 72, k: "apple" },
       { x: 312, y: 60, k: "pine" }, { x: 356, y: 58, k: "orange" }, { x: 416, y: 62, k: "pine" },
       { x: 468, y: 58, k: "oak" }, { x: 642, y: 68, k: "pine" }, { x: 686, y: 72, k: "apple" }, { x: 728, y: 68, k: "pine" },
@@ -1692,18 +1738,18 @@ window.Seasons = (() => {
       { x: 486, y: 386, k: "orange" }, { x: 604, y: 368, k: "pine" }, { x: 696, y: 294, k: "oak" },
       { x: 702, y: 186, k: "orange" }, { x: 716, y: 394, k: "pine" },
     ];
-    const BUSHES = [
+    const BUSHES = layout ? [] : [
       { x: 146, y: 148, b: true }, { x: 274, y: 128, b: false }, { x: 466, y: 152, b: true },
       { x: 492, y: 222, b: false }, { x: 132, y: 260, b: true }, { x: 220, y: 268, b: false },
       { x: 656, y: 224, b: true }, { x: 468, y: 332, b: true },
     ];
-    const LILIES = [
+    const LILIES = layout ? [] : [
       { x: 528, y: 228, f: true }, { x: 598, y: 254, f: false }, { x: 546, y: 270, f: false }, { x: 618, y: 226, f: true },
     ];
 
     // Keep poultry feet out of the coop footprint; the roof/ramp is scenery, not walkable ground.
     // The west strip and south apron are connected, so a blocked diagonal can slide round the corner.
-    const insideHenHouse = (x, y) => x > 520 && y < 117;
+    const insideHenHouse = (x, y) => layout ? layout.solid(x,y) : x > 520 && y < 117;
     // Living animals AI
     const animals = [
       { kind: "hen", v: "white", x: 496, y: 108, tx: 520, ty: 112, dir: "right", wt: 1.4, peck: false, frame: 0 },
@@ -1721,6 +1767,17 @@ window.Seasons = (() => {
       { x: 594, y: 262, dir: -1, ph: 2.1 },
     ];
 
+    const FIELD_ORIGIN = layout ? layout.field : {tx:19,ty:13};
+    if (layout) {
+      const {mid,nearest,walkable,points} = layout;
+      animals.forEach((a,i)=>{
+        const land=a.kind==="cow"?points.cow:points.hens;
+        const p=nearest(Math.floor(land.x/TILE)+(i%3)-1,Math.floor(land.y/TILE)+Math.floor(i/3),walkable);
+        Object.assign(a,{...p,tx:p.x,ty:p.y});
+      });
+      Object.assign(horse, points.horse);
+      ducks.forEach((d,i)=>Object.assign(d,points.ducks[i]));
+    }
     // Particles (hearts, splashes, dust, sparkles, smoke, petals, coins)
     let particles = [];
     let smoke = [];
@@ -1749,8 +1806,8 @@ window.Seasons = (() => {
 
     // Player state
     const pl = {
-      x: 268,
-      y: 164,
+      x: layout ? layout.points.spawn.x : 268,
+      y: layout ? layout.points.spawn.y : 164,
       dir: "right",
       frame: 0,
       walkT: 0,
@@ -1768,11 +1825,11 @@ window.Seasons = (() => {
     let admiring = false;
     let duskBlend = 0;
     let sleeping = false;
-    let binLidT = 0;
+    let binLidT = 0, binFrame = 0, binPhase = 0;
     let toastTimer = null;
 
     // Camera state (smooth follow + hard clamp)
-    let viewW = 422;
+    let viewW = 422, farmLead = .68;
     let viewH = 195;
     let pixelScale = 2;
     let camX = 81;
@@ -1914,7 +1971,7 @@ window.Seasons = (() => {
         b.setAttribute("aria-pressed", String(activeTool === tl.id));
         b.className = "dacha-tool-btn" + (activeTool === tl.id ? " is-active" : "");
         b.innerHTML = `<span class="slot-key">${tl.key}</span>`;
-        b.appendChild(drawToolIconCanvas(tl.id === "seed" ? activeSeed : tl.id, 16)).className = "tool-ico";
+        b.appendChild(drawToolIconCanvas(tl.id === "seed" ? "seed:"+activeSeed : tl.id, 16)).className = "tool-ico";
         const span = document.createElement("span");
         span.className = "tool-lbl";
         span.textContent = tl.label;
@@ -1954,7 +2011,7 @@ window.Seasons = (() => {
       admiring = Boolean(sit && hideUi);
       root.classList.toggle("is-admiring", admiring);
       if (seated) {
-        pl.target = null;
+        stopRoute();
         pl.pendingBed = -1;
         pl.x = BENCH.x;
         pl.y = BENCH.y;
@@ -1965,7 +2022,7 @@ window.Seasons = (() => {
 
     function triggerSleep() {
       if (sleeping) return;
-      sleeping = true;
+      stopRoute(); sleeping = true;
       if (seated) setBenchRest(false, false);
       fadeEl.querySelector(".dacha-fade-title").textContent = `День ${g.day + 1}`;
       fadeEl.querySelector(".dacha-fade-sub").textContent = "Утро на нашей даче · Все политые грядки выросли";
@@ -1973,15 +2030,19 @@ window.Seasons = (() => {
       // Commit the chosen day once, before a player can leave during the fade.
       g.day++;
       g.beds = g.beds.map((v) => (v === 2 || v === 4 ? v + 1 : v));
-      for (const p of Object.values(g.plots)) {
-        if (p.watered && p.crop && p.stage < 3) p.stage++;
-        p.watered = false;
+      for (const zone of [g.plots,g.nativePlots]) for(const p of Object.values(zone)) {
+        if (p.watered && p.crop) {
+          const days=FIELD_GROW[p.crop].days;
+          p.age=Math.min(days,(p.age||0)+1);
+          p.stage=p.age===days ? 3 : p.age>=days*.6 ? 2 : p.age>0 ? 1 : 0;
+        }
+        p.watered=false;
       }
       saveGarden();
       setTimeout(() => {
         if (!root.open) return;
         syncBedButtons();
-        spawnParticles(360, 160, "#ffe88a", 12);
+        spawnParticles(layout ? pl.x : 360, layout ? pl.y : 160, "#ffe88a", 12);
       }, 550);
       setTimeout(() => {
         if (!root.open) return;
@@ -2002,6 +2063,8 @@ window.Seasons = (() => {
     }
 
     function refillWater() {
+      if (g.water === MAX_WATER) { showToast("Лейка уже полная"); return; }
+      window.__playFoley?.("farm_refill", 0.15);
       g.water = MAX_WATER;
       saveGarden();
       syncBedButtons();
@@ -2025,7 +2088,7 @@ window.Seasons = (() => {
         pl.workT = 0.45;
         spawnParticles(cx, cy, CROPS[cropId].color, 14);
         showToast("Собрано: " + CROPS[cropId].name + "!");
-        window.__playUiCue?.("pickup");
+        window.__playFoley?.("farm_harvest", 0.13);
       } else if (v === 0) {
         g.beds[i] = 1;
         g.bedCrops[i] = activeTool === "seed" ? activeSeed : (g.bedCrops[i] || "carrot");
@@ -2053,16 +2116,17 @@ window.Seasons = (() => {
       const standX = b.x + b.w / 2;
       const standY = b.y + b.h + 6;
       if (dist(pl.x, pl.y, standX, standY) < 28) {
-        pl.target = null; pl.pendingBed = -1;
+        stopRoute();
         interactBed(i);
       } else {
-        pl.target = { x: standX, y: standY };
-        pl.pendingBed = i;
+        navigate({x:standX,y:standY},()=>interactBed(i));
       }
     }
 
     function isOpenFieldTile(tx, ty) {
-      return tx >= 19 && tx <= 28 && ty >= 13 && ty <= 18;
+      return layout ? layout.bit("diggable",tx,ty) && !layout.tileSolid(tx,ty) &&
+        !BED_POS.some(b => tx*TILE>=b.x && tx*TILE<b.x+b.w && ty*TILE>=b.y && ty*TILE<b.y+b.h) :
+        tx >= 19 && tx <= 28 && ty >= 13 && ty <= 18;
     }
 
     function tileInFront() {
@@ -2075,15 +2139,22 @@ window.Seasons = (() => {
     }
 
     function applyToolAtTile(tx, ty) {
-      if (!isOpenFieldTile(tx, ty)) return false;
-      const key = `${tx},${ty}`;
-      const plot = g.plots[key];
+      if(layout && activeTool==="hand"){
+        const removed=layout.clear(tx,ty);
+        if(removed!==null){g.cleared.push(removed); saveGarden(); pl.workT=.35; showToast("Место расчищено");return true;}
+      }
+      if (!isOpenFieldTile(tx, ty) || layout?.flora.has(ty*pack.data.width+tx)) return false;
+      // Map the historic 10×6 field onto a safe patch; keep its save keys byte-for-byte compatible.
+      const lx=tx-FIELD_ORIGIN.tx+19, ly=ty-FIELD_ORIGIN.ty+13;
+      const native=layout && !(lx>=19 && lx<=28 && ly>=13 && ly<=18);
+      const zone=native?g.nativePlots:g.plots, key=native?`${tx},${ty}`:`${lx},${ly}`;
+      const plot = zone[key];
       const wx = tx * TILE + 8;
       const wy = ty * TILE + 8;
 
       if (activeTool === "hoe") {
         if (!plot) {
-          g.plots[key] = { crop: null, stage: 0, watered: false };
+          zone[key] = { age:0, crop: null, stage: 0, watered: false };
           pl.workT = 0.35;
           window.__playFoley?.("farm_hoe", 0.13);
           spawnParticles(wx, wy, "#8f5932", 8);
@@ -2094,10 +2165,10 @@ window.Seasons = (() => {
       }
       if (activeTool === "seed") {
         if (!plot) {
-          g.plots[key] = { crop: activeSeed, stage: 0, watered: false };
+          zone[key] = { age:0, crop: activeSeed, stage: 0, watered: false };
         } else if (!plot.crop) {
           plot.crop = activeSeed;
-          plot.stage = 0;
+          plot.stage = 0; plot.age = 0;
         } else return false;
         pl.workT = 0.35;
         window.__playFoley?.("farm_seed", 0.12);
@@ -2130,11 +2201,13 @@ window.Seasons = (() => {
           pl.liftCrop = cid;
           pl.liftT = 0.9;
           pl.workT = 0.45;
-          plot.crop = null;
-          plot.stage = 0;
+          const regrow=FIELD_GROW[cid].regrow;
+          if(regrow) {plot.age=FIELD_GROW[cid].days-regrow; plot.stage=2;}
+          else {plot.crop=null; plot.stage=0; plot.age=0;}
+          plot.watered=false;
           spawnParticles(wx, wy, CROPS[cid].color, 14);
           showToast("Собрано: " + CROPS[cid].name + "!");
-          window.__playUiCue?.("pickup");
+          window.__playFoley?.("farm_harvest", 0.13);
           saveGarden();
           syncBedButtons();
           return true;
@@ -2145,13 +2218,23 @@ window.Seasons = (() => {
 
     function dismountHorse() {
       horse.mounted = false;
-      horse.x = clamp(pl.x - 16, 48, WW - 48);
-      horse.y = clamp(pl.y, 88, WH - 32);
+      if(layout) {
+        const p=layout.nearest(Math.floor((pl.x-16)/TILE),Math.floor(pl.y/TILE),layout.walkable);
+        Object.assign(horse,p||{x:pl.x,y:pl.y});
+      } else {
+        horse.x=clamp(pl.x-16,48,WW-48); horse.y=clamp(pl.y,88,WH-32);
+      }
       showToast("Спешились");
       syncBedButtons();
     }
 
     function isNearPond(px, py) {
+      if(layout) {
+        const x=Math.floor(px/TILE),y=Math.floor(py/TILE);
+        for(let j=y-2;j<=y+2;j++) for(let i=x-2;i<=x+2;i++)
+          if(layout.bit("water",i,j) && dist(px,py,(i+.5)*TILE,(j+.5)*TILE)<=33) return true;
+        return false;
+      }
       const dx = (px - 35.8 * TILE) / (4.9 * TILE + 22);
       const dy = (py - 15.2 * TILE) / (3.1 * TILE + 22);
       return Math.hypot(dx, dy) <= 1.05;
@@ -2168,6 +2251,7 @@ window.Seasons = (() => {
 
     function performContextAction() {
       if (sleeping) return;
+      stopRoute();
       if (admiring) { setBenchRest(true, false); return; }
       if (seated) { setBenchRest(false, false); return; }
       if (horse.mounted) { dismountHorse(); return; }
@@ -2192,7 +2276,7 @@ window.Seasons = (() => {
           const earned = g.basket * 20;
           g.shipped += g.basket;
           g.coins += earned;
-          window.__playFoley?.("clink", 0.10);
+          window.__playFoley?.("farm_ship", 0.13);
           showToast(`Отправлено ${g.basket} (+${earned} мон.)`);
           g.basket = 0;
           spawnParticles(BIN.x, BIN.y - 10, "#ffd866", 14);
@@ -2264,6 +2348,7 @@ window.Seasons = (() => {
       const nearBed = nearestBed();
       if (nearBed >= 0) return `E — ${ACTIONS[g.beds[nearBed]]}`;
       const front = tileInFront();
+      if(layout?.flora.has(front.ty*pack.data.width+front.tx) && activeTool==="hand") return "E — расчистить";
       if (isOpenFieldTile(front.tx, front.ty)) {
         const names = { hoe: "вскопать", seed: `посадить (${CROPS[activeSeed].name})`, can: "полить", hand: "собрать" };
         return `E — ${names[activeTool]}`;
@@ -2294,11 +2379,13 @@ window.Seasons = (() => {
     function resize() {
       const cssW = Math.max(1, root.clientWidth || window.innerWidth);
       const cssH = Math.max(1, root.clientHeight || window.innerHeight);
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = Math.min(layout?3:2, window.devicePixelRatio || 1);
       const devW = Math.round(cssW * dpr);
       const devH = Math.round(cssH * dpr);
       // Choose crisp integer art-pixel scale targeting cozy Stardew view (~380..480 art-px wide)
-      pixelScale = Math.max(1, Math.round(Math.max(devW / 440, devH / 230)));
+      const compactFarm=layout && cssH<=305 && cssW>cssH;
+      farmLead=compactFarm?.74:.68;
+      pixelScale = Math.max(1, Math.round(Math.max(devW / (layout?(compactFarm?630:510):440), devH / (layout?270:230))));
       while (devW / pixelScale > WW || devH / pixelScale > WH) pixelScale++;
       viewW = Math.ceil(devW / pixelScale);
       viewH = Math.ceil(devH / pixelScale);
@@ -2312,43 +2399,88 @@ window.Seasons = (() => {
     setBeforeClose(() => { saveGarden(); window.removeEventListener("resize", resize); extJoy.x = 0; extJoy.y = 0; });
     resize();
     camX = clamp(pl.x - viewW / 2 + 24, 0, Math.max(0, WW - viewW));
-    camY = clamp(pl.y - viewH / 2 - 12, 0, Math.max(0, WH - viewH));
+    camY = clamp(pl.y - (layout?viewH*farmLead:viewH/2+12), 0, Math.max(0, WH - viewH));
 
-    // Canvas click/tap: use tool on field, interact with props, or walk there
+    function stopRoute() {pl.target=null;pl.route=[];pl.pendingBed=-1;pl.pendingAction=null;}
+    function navigate(point,done=null) {
+      stopRoute();
+      const route=layout?layout.path(pl.x,pl.y,point.x,point.y):[point];
+      if(!route?.length){if(route&&done)done();else if(!route)showToast("Здесь не пройти");return;}
+      pl.route=route;pl.target=pl.route.shift();
+      pl.pendingAction=done?()=>{if(!layout||dist(pl.x,pl.y,point.x,point.y)<24)done();}:null;
+    }
+    function orient(point) {
+      const dx=point.x-pl.x,dy=point.y-pl.y;
+      pl.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?"right":"left"):(dy>0?"down":"up");
+    }
+    function destinations(){
+      const place=(name,at,run=null,hit=null)=>({name,at:typeof at==="function"?at:()=>at,run,hit,noTap:name==="Поле"||name==="Грядки"});
+      const horseSpot=()=>({x:horse.x,y:horse.y});
+      return [
+        place("Дом",DOOR,triggerSleep,{x:DOOR.x,y:DOOR.y-8}),place("Ящик отправки",BIN,null,{x:72*TILE,y:15*TILE-9}),
+        place("Грядки",()=>({x:BED_POS[0].x+8,y:BED_POS[0].y+22})),
+        place("Поле",()=>({x:FIELD_ORIGIN.tx*TILE+8,y:FIELD_ORIGIN.ty*TILE+8})),
+        place("Колодец",WELL,refillWater,{x:53.5*TILE,y:25*TILE-18}),place("Письмо",MAILBOX,null,{x:1098,y:260}),
+        place("Кот",CAT),place("Лошадь",horseSpot),
+        place("Курятник",()=>({...animals[0]})),place("Коровка",()=>({...animals[animals.length-1]})),
+        place("Лавочка",BENCH,()=>setBenchRest(true,false))];
+    }
+    if(layout) {
+      const header=s.head, menu=document.createElement("section"); menu.className="dacha-places"; menu.hidden=true;
+      menu.setAttribute("aria-label","Места на ферме"); root.append(menu);
+      const toggle=document.createElement("button"); toggle.type="button"; toggle.className="dacha-places-toggle";
+      toggle.textContent="Места"; toggle.setAttribute("aria-expanded","false"); header.insertBefore(toggle,header.lastChild);
+      function places(open) {menu.hidden=!open; toggle.setAttribute("aria-expanded",String(open));}
+      toggle.onclick=()=>places(menu.hidden);
+      for(const v of destinations()) {
+        button(v.name,()=>{
+          places(false);if(seated)setBenchRest(false,false);
+          navigate(v.at());root.focus({preventScroll:true});
+        },menu);
+      }
+    }
+    // A native-sized tile can be tapped from across the screen: approach along the real
+    // collision grid first, then apply exactly once, never farming through scenery remotely.
     canvas.onpointerdown = (e) => {
-      if (sleeping) return;
-      if (admiring) { setBenchRest(true, false); return; }
-      const r = canvas.getBoundingClientRect();
-      const wx = clamp(camX + ((e.clientX - r.left) / Math.max(1, r.width)) * viewW, 24, WW - 24);
-      const wy = clamp(camY + ((e.clientY - r.top) / Math.max(1, r.height)) * viewH, 76, WH - 20);
-      const tx = Math.floor(wx / TILE);
-      const ty = Math.floor(wy / TILE);
-
-      if (dist(wx, wy, BENCH.x, BENCH.y) < 28) {
-        pl.pendingBed = -1;
-        if (dist(pl.x, pl.y, BENCH.x, BENCH.y) < 34) setBenchRest(true, false);
-        else { pl.target = { x: BENCH.x, y: BENCH.y }; pl.pendingAction = () => setBenchRest(true, false); }
-        return;
+      if(sleeping) return;
+      if(admiring){setBenchRest(true,false);return;}
+      if(seated)setBenchRest(false,false);
+      const r=canvas.getBoundingClientRect();
+      const wx=clamp(camX+(e.clientX-r.left)*viewW/Math.max(1,r.width),1,WW-1);
+      const wy=clamp(camY+(e.clientY-r.top)*viewH/Math.max(1,r.height),1,WH-1);
+      const tx=Math.floor(wx/TILE),ty=Math.floor(wy/TILE);
+      if(layout) {
+        const poi = destinations().filter(v => !v.noTap).map(v=>{
+          const p=v.hit||v.at();return {v,d:dist(wx,wy,p.x,p.y-4)};
+        }).sort((a,b)=>a.d-b.d)[0];
+        if(poi && poi.d<14) {const v=poi.v; navigate(v.at(),()=>{if(v.run)v.run();else performContextAction();});return;}
+        if(!horse.mounted && activeTool==="hand" && layout.flora.has(ty*pack.data.width+tx)) {
+          const point={x:tx*TILE+8,y:ty*TILE+8};
+          navigate(point,()=>applyToolAtTile(tx,ty));return;
+        }
+        if(!horse.mounted && isOpenFieldTile(tx,ty) && (activeTool!=="hand"||g.plots[`${tx-FIELD_ORIGIN.tx+19},${ty-FIELD_ORIGIN.ty+13}`]||g.nativePlots[`${tx},${ty}`])) {
+          const point={x:tx*TILE+8,y:ty*TILE+8};
+          if(dist(pl.x,pl.y,point.x,point.y)<24) applyToolAtTile(tx,ty);
+          else navigate(point,()=>{orient(point);applyToolAtTile(tx,ty);});
+          return;
+        }
+      } else {
+        if(dist(wx,wy,BENCH.x,BENCH.y)<28){navigate(BENCH,()=>setBenchRest(true,false));return;}
+        if(dist(wx,wy,WELL.x,WELL.y)<26 && dist(pl.x,pl.y,WELL.x,WELL.y)<42){refillWater();return;}
+        if(dist(wx,wy,horse.x,horse.y)<22 && dist(pl.x,pl.y,horse.x,horse.y)<40){performContextAction();return;}
+        if(isOpenFieldTile(tx,ty)&&dist(pl.x,pl.y,wx,wy)<44&&applyToolAtTile(tx,ty))return;
       }
-      if (dist(wx, wy, WELL.x, WELL.y) < 26 && dist(pl.x, pl.y, WELL.x, WELL.y) < 42) { refillWater(); return; }
-      if (dist(wx, wy, horse.x, horse.y) < 22 && dist(pl.x, pl.y, horse.x, horse.y) < 40) { performContextAction(); return; }
-      if (isOpenFieldTile(tx, ty) && dist(pl.x, pl.y, wx, wy) < 44) {
-        if (applyToolAtTile(tx, ty)) return;
-      }
-      if (seated) setBenchRest(false, false);
-      pl.target = { x: wx, y: wy };
-      pl.pendingBed = -1;
-      pl.pendingAction = null;
+      navigate({x:wx,y:wy});
     };
 
     wakeBtn.onclick = () => setBenchRest(true, false);
 
     root.addEventListener("keydown", (e) => {
       if (admiring) { setBenchRest(true, false); return; }
-      if (e.code === "ArrowLeft" || e.code === "KeyA") { e.preventDefault(); keys.left = true; if (seated) setBenchRest(false, false); pl.target = null; }
-      else if (e.code === "ArrowRight" || e.code === "KeyD") { e.preventDefault(); keys.right = true; if (seated) setBenchRest(false, false); pl.target = null; }
-      else if (e.code === "ArrowUp" || e.code === "KeyW") { e.preventDefault(); keys.up = true; if (seated) setBenchRest(false, false); pl.target = null; }
-      else if (e.code === "ArrowDown" || e.code === "KeyS") { e.preventDefault(); keys.down = true; if (seated) setBenchRest(false, false); pl.target = null; }
+      if (e.code === "ArrowLeft" || e.code === "KeyA") { e.preventDefault(); keys.left = true; if (seated) setBenchRest(false, false); stopRoute(); }
+      else if (e.code === "ArrowRight" || e.code === "KeyD") { e.preventDefault(); keys.right = true; if (seated) setBenchRest(false, false); stopRoute(); }
+      else if (e.code === "ArrowUp" || e.code === "KeyW") { e.preventDefault(); keys.up = true; if (seated) setBenchRest(false, false); stopRoute(); }
+      else if (e.code === "ArrowDown" || e.code === "KeyS") { e.preventDefault(); keys.down = true; if (seated) setBenchRest(false, false); stopRoute(); }
       else if (e.code === "Digit1") { activeTool = "hoe"; syncHotbar(); }
       else if (e.code === "Digit2") { activeTool = "seed"; syncHotbar(); }
       else if (e.code === "Digit3") { activeTool = "can"; syncHotbar(); }
@@ -2373,6 +2505,7 @@ window.Seasons = (() => {
     });
 
     function isSolid(x, y) {
+      if(layout) return layout.solid(x,y);
       // Pond oval collision
       const pdx = (x - 35.8 * TILE) / (4.55 * TILE);
       const pdy = (y - 15.2 * TILE) / (2.7 * TILE);
@@ -2413,6 +2546,13 @@ window.Seasons = (() => {
       const cropId = g.bedCrops[idx] || "carrot";
       const crop = CROPS[cropId] || CROPS.carrot;
       const wet = v === 2 || v === 4;
+      if(layout) {
+        for(let y=b.y;y<b.y+b.h;y+=16) for(let x=b.x;x<b.x+b.w;x+=16) {
+          objects.draw(ctx,wet?"soil:wet":"soil:dry",x+8,y+16);
+          if(v) objects.draw(ctx,"crop:"+cropId+":"+(v<=2?0:v<=4?2:3),x+8,y+16);
+        }
+        return;
+      }
       // Cedar raised planter box with NW->SE shadow
       drawShadow(ctx, b.x + b.w * 0.5 + 1, b.y + b.h + 1, b.w * 0.5, 4);
       fillBox(ctx, b.x, b.y, b.w, b.h, "#422415");
@@ -2440,10 +2580,15 @@ window.Seasons = (() => {
     }
 
     function drawOpenFieldPlots() {
-      for (const [key, p] of Object.entries(g.plots)) {
-        const [tx, ty] = key.split(",").map(Number);
+      for (const [zone,native] of (layout ? [[g.plots,false],[g.nativePlots,true]] : [[g.plots,false]])) for (const [key,p] of Object.entries(zone)) {
+        let [tx,ty]=key.split(",").map(Number);
+        if(!native) {tx+=FIELD_ORIGIN.tx-19; ty+=FIELD_ORIGIN.ty-13;}
         const x = tx * TILE;
         const y = ty * TILE;
+        if(layout && objects.draw(ctx,p.watered?"soil:wet":"soil:dry",x+8,y+16)) {
+          if(p.crop) objects.draw(ctx,"crop:"+p.crop+":"+p.stage,x+8,y+16);
+          continue;
+        }
         // Rich furrowed tilled soil tile
         fillBox(ctx, x + 1, y + 1, TILE - 2, TILE - 2, p.watered ? "#40261d" : "#78482c");
         fillBox(ctx, x + 2, y + 4, TILE - 4, 2, p.watered ? "#2f1b14" : "#5e3720");
@@ -2466,6 +2611,17 @@ window.Seasons = (() => {
       }
     }
 
+    const reduceFarmMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
+    function drawMapMotion(layer,x,y) {
+      if(!pack.motion||reduceFarmMotion.matches)return;
+      const columns=pack.data.animationColumns||16;
+      for(const a of pack.data.animations||[]){
+        const dx=a.x*TILE,dy=a.y*TILE;
+        if(a.layer!==layer||dx+16<x||dx>x+viewW||dy+16<y||dy>y+viewH)continue;
+        const id=a.frames[Math.floor(t*1000/a.ms)%a.frames.length];
+        ctx.drawImage(pack.motion,(id%columns)*16,Math.floor(id/columns)*16,16,16,dx,dy,16,16);
+      }
+    }
     function frame(now) {
       if (!root.open) return;
       const dt = document.hidden ? 0 : Math.min(0.05, Math.max(0, (now - (lastTs || now)) / 1000));
@@ -2475,11 +2631,15 @@ window.Seasons = (() => {
       if (pl.workT > 0) pl.workT = Math.max(0, pl.workT - dt);
       if (pl.liftT > 0) { pl.liftT = Math.max(0, pl.liftT - dt); if (pl.liftT <= 0) pl.liftCrop = null; }
       if (binLidT > 0) binLidT = Math.max(0, binLidT - dt);
+      if(layout){
+        const near=pl.x>=70*TILE&&pl.x<74*TILE&&pl.y>=13*TILE&&pl.y<16*TILE;
+        binFrame=clamp(binFrame+(near||binLidT>0?1:-1)*dt*50,0,12);binPhase=Math.round(binFrame);
+      }
 
       // Chimney smoke puffs
       smokeT -= dt;
       if (smokeT <= 0) {
-        smoke.push({ x: 242, y: 34, vx: 4 + Math.random() * 4, vy: -9 - Math.random() * 4, r: 3, life: 2.8 });
+        smoke.push({ x: layout?1046:242, y: layout?135:34, vx: 4 + Math.random() * 4, vy: -9 - Math.random() * 4, r: 3, life: 2.8 });
         smokeT = 0.55;
       }
       for (let i = smoke.length - 1; i >= 0; i--) {
@@ -2495,7 +2655,7 @@ window.Seasons = (() => {
       for (const pt of petals) {
         pt.x += (pt.vx + Math.sin(t + pt.ph) * 4) * dt;
         pt.y += pt.vy * dt;
-        if (pt.y > 205) { pt.x = 76 + Math.random() * 68; pt.y = 118; }
+        if (pt.y > BENCH.y+32 || pt.y<BENCH.y-95) {pt.x=BENCH.x-36+Math.random()*65;pt.y=BENCH.y-48;}
       }
 
       // Update animals AI
@@ -2507,15 +2667,20 @@ window.Seasons = (() => {
           const nx = a.x + ((a.tx - a.x) / d) * sp * dt;
           const ny = a.y + ((a.ty - a.y) / d) * sp * dt;
           const px = a.x, py = a.y;
-          if (a.kind === "cow" || !insideHenHouse(nx, a.y)) a.x = nx;
-          if (a.kind === "cow" || !insideHenHouse(a.x, ny)) a.y = ny;
+          if (layout ? !layout.solid(nx,a.y) : a.kind==="cow" || !insideHenHouse(nx,a.y)) a.x=nx;
+          if (layout ? !layout.solid(a.x,ny) : a.kind==="cow" || !insideHenHouse(a.x,ny)) a.y=ny;
+          if(layout && Math.abs(px-a.x)+Math.abs(py-a.y)<.04 && dt>0) {a.tx=a.x;a.ty=a.y;}
           const dx = a.x - px, dy = a.y - py;
           a.dir = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
           a.frame = Math.floor(t * (a.kind === "cow" ? 4 : 7)) % 4;
         } else {
           a.frame = 0;
           if (a.wt <= 0) {
-            if (a.kind === "cow") {
+            if(layout) {
+              const home=a.kind==="cow"?layout.points.cow:layout.points.hens;
+              const p=layout.nearest(Math.floor(home.x/TILE)+Math.floor(Math.random()*5)-2,Math.floor(home.y/TILE)+Math.floor(Math.random()*3)-1,layout.walkable);
+              a.tx=p.x; a.ty=p.y; a.peck=a.kind!=="cow" && Math.random()<.30; a.wt=1+Math.random()*2.2;
+            } else if (a.kind === "cow") {
               a.tx = 468 + Math.random() * 116;
               a.ty = 300 + Math.random() * 44;
               a.wt = 2.6 + Math.random() * 2.5;
@@ -2530,23 +2695,27 @@ window.Seasons = (() => {
         }
       }
       for (const dk of ducks) {
-        dk.x += dk.dir * 8 * dt;
-        if (dk.x > 616) dk.dir = -1;
-        if (dk.x < 536) dk.dir = 1;
+        const nx=dk.x+dk.dir*8*dt;
+        if(layout) {if(layout.bit("water",Math.floor((nx+dk.dir*5)/TILE),Math.floor(dk.y/TILE)))dk.x=nx;else dk.dir*=-1;}
+        else {dk.x=nx;if(dk.x>616)dk.dir=-1;if(dk.x<536)dk.dir=1;}
       }
 
       // Update player movement (WASD + Arrows + built-in Touch Joystick + external sync)
       if (!seated && !sleeping) {
         let mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + touchJoy.x + extJoy.x;
         let my = (keys.down ? 1 : 0) - (keys.up ? 1 : 0) + touchJoy.y + extJoy.y;
+        if(Math.hypot(mx,my)>=0.1 && pl.target) stopRoute();
         if (Math.hypot(mx, my) < 0.1 && pl.target) {
           const dx = pl.target.x - pl.x;
           const dy = pl.target.y - pl.y;
           const d = Math.hypot(dx, dy);
-          if (d <= 6) {
-            pl.target = null;
-            if (pl.pendingBed >= 0) { const bi = pl.pendingBed; pl.pendingBed = -1; interactBed(bi); }
-            else if (pl.pendingAction) { const fn = pl.pendingAction; pl.pendingAction = null; fn(); }
+          if (d <= (layout?2:6)) {
+            if(layout && !isSolid(pl.target.x,pl.target.y)) {pl.x=pl.target.x;pl.y=pl.target.y;}
+            pl.target=pl.route?.shift()||null;
+            if(!pl.target) {
+              if(pl.pendingBed>=0){const bi=pl.pendingBed;pl.pendingBed=-1;interactBed(bi);}
+              else if(pl.pendingAction){const fn=pl.pendingAction;pl.pendingAction=null;fn();}
+            }
           } else {
             mx = dx / d; my = dy / d;
           }
@@ -2554,8 +2723,9 @@ window.Seasons = (() => {
         const mag = Math.hypot(mx, my);
         if (mag > 0.1) {
           const spd = horse.mounted ? 158 : 76;
-          const nx = pl.x + (mx / Math.max(1, mag)) * spd * dt;
-          const ny = pl.y + (my / Math.max(1, mag)) * spd * dt;
+          const step=pl.target ? Math.min(spd*dt,dist(pl.x,pl.y,pl.target.x,pl.target.y)) : spd*dt;
+          const nx = pl.x + (mx / Math.max(1, mag)) * step;
+          const ny = pl.y + (my / Math.max(1, mag)) * step;
           if (!isSolid(nx, pl.y)) pl.x = nx;
           if (!isSolid(pl.x, ny)) pl.y = ny;
           pl.dir = Math.abs(mx) > Math.abs(my) ? (mx < 0 ? "left" : "right") : (my < 0 ? "up" : "down");
@@ -2581,7 +2751,7 @@ window.Seasons = (() => {
 
       // Smooth camera follow with strict world clamping
       const txCam = clamp(pl.x - viewW / 2, 0, Math.max(0, WW - viewW));
-      const tyCam = clamp(pl.y - viewH / 2 - 6, 0, Math.max(0, WH - viewH));
+      const tyCam = clamp(pl.y - (layout?viewH*farmLead:viewH/2+6), 0, Math.max(0, WH - viewH));
       camX += (txCam - camX) * (1 - Math.exp(-7 * dt));
       camY += (tyCam - camY) * (1 - Math.exp(-7 * dt));
       const cX = Math.round(camX);
@@ -2602,10 +2772,11 @@ window.Seasons = (() => {
       // ==================== RENDER FARM ====================
       ctx.save();
       ctx.translate(-cX, -cY);
-      ctx.drawImage(groundBuf, 0, 0);
-
+      if(layout) ctx.drawImage(groundBuf,cX,cY,viewW,viewH,cX,cY,viewW,viewH);
+      else ctx.drawImage(groundBuf,0,0);
+      if(layout) drawMapMotion("back",cX,cY);
       // Shimmering animated water ripples & lily pads on pond
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; !layout && i < 6; i++) {
         const rx = Math.round(528 + ((i * 23 + t * 8) % 92));
         const ry = 216 + (i % 4) * 14;
         fillBox(ctx, rx, ry, 7, 1, "rgba(198, 244, 255, 0.55)");
@@ -2623,7 +2794,7 @@ window.Seasons = (() => {
       for (let i = 0; i < 8; i++) drawCanonicalBed(BED_POS[i], i);
 
       // Y-sorted world drawables!
-      const drawables = [
+      const drawables = layout ? [] : [
         { y: 8 * TILE + 12, draw: () => drawCabin(ctx, duskBlend, t) },
         { y: CAT.y, draw: () => drawCat(ctx, CAT.x, CAT.y, t) },
         { y: BIN.y, draw: () => drawShippingBin(ctx, binLidT) },
@@ -2641,6 +2812,25 @@ window.Seasons = (() => {
           }
         }},
       ];
+      if(layout) {
+        for(const f of [...layout.fixtures,...layout.visible(cX,cY,viewW,viewH)]) {
+          if(f.x<cX-120 || f.x>cX+viewW+120 || f.y<cY-40 || f.y>cY+viewH+170)continue;
+          drawables.push({y:f.depth,draw:()=>{
+            const key=f.key==="bin" ? "bin:"+binPhase : f.key==="coop" ? "coop:open" : (f.visual||f.key);
+            const frame=objects.frame(key) || objects.frame(f.key);
+            const behind=!seated && frame && pl.y<f.depth && pl.y>=f.y-frame.h+8 && Math.abs(pl.x-f.x)<frame.w*.45;
+            ctx.save();if(behind)ctx.globalAlpha=.68;
+            if(!objects.draw(ctx,key,f.x,f.y))objects.draw(ctx,f.key,f.x,f.y);
+            ctx.restore();
+          }});
+        }
+        drawables.push({y:CAT.y,draw:()=>drawCat(ctx,CAT.x,CAT.y,t)});
+        if(seated) drawables.push({y:BENCH.y+8,draw:()=>{
+          drawElder(ctx,"dasha",BENCH.x-8,BENCH.y-2,"right",0,false,true,null);
+          drawElder(ctx,"misha",BENCH.x+8,BENCH.y-2,"left",0,false,true,null);
+          stampTo(ctx,BENCH.x-5,BENCH.y-33,[".h.h.","hhhhh",".hhh.","..h.."],{h:"#ff6b8b"},2);
+        }});
+      }
       for (const tr of TREES) drawables.push({ y: tr.y, draw: () => drawTreeSprite(ctx, tr.x, tr.y, tr.k, t) });
       for (const bu of BUSHES) drawables.push({ y: bu.y, draw: () => drawBush(ctx, bu.x, bu.y, bu.b, t) });
       for (const a of animals) {
@@ -2673,7 +2863,10 @@ window.Seasons = (() => {
 
       drawables.sort((a, b) => a.y - b.y);
       for (const d of drawables) d.draw();
-
+      if(layout) {
+        ctx.drawImage(pack.front,cX,cY,viewW,viewH,cX,cY,viewW,viewH);
+        drawMapMotion("foreground",cX,cY);
+      }
       // Chimney smoke
       for (const sm of smoke) {
         const a = clamp(sm.life / 2.8, 0, 1) * 0.65;
@@ -2690,8 +2883,8 @@ window.Seasons = (() => {
       if (duskBlend > 0.04) {
         fillBox(ctx, cX, cY, viewW, viewH, `rgba(242, 138, 76, ${(0.20 * duskBlend).toFixed(2)})`);
         for (let i = 0; i < 16; i++) {
-          const fx = 110 + ((i * 47 + Math.sin(t * 0.9 + i) * 26) % 420);
-          const fy = 110 + ((i * 29 + Math.cos(t * 1.1 + i) * 16) % 160);
+          const fx = (layout?cX:110) + ((i * 47 + Math.sin(t * 0.9 + i) * 26) % 420);
+          const fy = (layout?cY:110) + ((i * 29 + Math.cos(t * 1.1 + i) * 16) % 160);
           const a = duskBlend * (0.35 + 0.55 * Math.abs(Math.sin(t * 2.5 + i)));
           fillBox(ctx, fx, fy, 2, 2, `rgba(255, 244, 150, ${a.toFixed(2)})`);
         }

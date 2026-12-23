@@ -695,3 +695,13 @@
     height: 52px;
   }
 }
+
+
+#season-scene .dacha-places-toggle {margin-left:auto; background:#583c29;color:#fff4d5;}
+#season-scene .dacha-places {position:fixed; z-index:9; top:max(58px,calc(env(safe-area-inset-top) + 52px)); right:max(8px,env(safe-area-inset-right)); max-width:min(330px,90vw);max-height:calc(100dvh - 115px);overflow:auto; display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px;border:2px solid #a87e49;background:#33271c;}
+#season-scene .dacha-places[hidden] {display:none;}
+#season-scene .dacha-places button {background:#685039;color:#fff4d5;font-size:13px;min-height:44px;padding:3px;}
+#season-scene[data-layout="archive"] .bed {font-size:0;text-shadow:none;}
+#season-scene[data-layout="archive"] .bed:focus-visible {outline:1px dashed #fff3a0;}
+
+#season-scene.is-dacha header :is(.dacha-places-toggle,button[data-role="back"]) {min-height:44px;}

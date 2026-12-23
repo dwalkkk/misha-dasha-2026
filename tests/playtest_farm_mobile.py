@@ -17,7 +17,13 @@ def run(page, url, baseline, evidence):
     page.goto(url + '/__farm_regression__')
     start = {'day':7, 'harvest':0, 'beds':[5,1,0,0,0,0,0,0], 'bedCrops':['pumpkin']+['carrot']*7, 'water':0,'shipped':0,'coins':0}
     page.evaluate('(v)=>localStorage.setItem("md2026_garden_v1",JSON.stringify(v))', start)
-    openfarm = lambda: page.evaluate('Seasons.openDacha({storage:localStorage}) && true')
+    def openfarm():
+        page.evaluate('Seasons.openDacha({storage:localStorage}) && true')
+        page.locator('#season-scene[data-layout="archive"]').wait_for()
+    def walk_to(name, prompt):
+        page.get_by_role('button',name='Места',exact=True).tap()
+        page.locator('.dacha-places').get_by_role('button',name=name,exact=True).tap()
+        page.wait_for_function("(text)=>document.querySelector('.dacha-use-btn').getAttribute('aria-label').includes(text)",arg=prompt,timeout=14000)
     saved = lambda: page.evaluate('JSON.parse(localStorage.getItem("md2026_garden_v1"))')
     leave = lambda: page.locator('#season-scene [data-role="back"]').tap()
     page.evaluate('() => {window.cues=[]; window.__playUiCue=k=>cues.push(k); window.__playFoley=k=>cues.push(k)}')
@@ -29,8 +35,11 @@ def run(page, url, baseline, evidence):
     # Both elders used to show both eyes walking north (no rear silhouette).
     page.keyboard.down('ArrowUp'); page.wait_for_timeout(190); page.keyboard.up('ArrowUp')
     page.wait_for_timeout(200)
-    shot('before-north-844' if baseline else 'after-north-844')
+    shot('native-north-'+str(page.viewport_size['height']))
     # Root is modal, with real touch events on moving world-space beds.
+    page.get_by_role('button',name='Места',exact=True).tap()
+    page.locator('.dacha-places').get_by_role('button',name='Грядки',exact=True).tap()
+    page.wait_for_timeout(2300)
     beds.nth(1).tap(force=True)
     page.wait_for_timeout(2000)
     dry = saved()['beds'][1]
@@ -39,8 +48,7 @@ def run(page, url, baseline, evidence):
     leave(); openfarm(); page.wait_for_timeout(200)
     basket = saved().get('basket')
     # Move next to shipping bin, approach by keyboard, then tap real context action.
-    page.keyboard.down('ArrowRight'); page.keyboard.down('ArrowUp')
-    page.wait_for_timeout(400); page.keyboard.up('ArrowRight'); page.keyboard.up('ArrowUp')
+    walk_to('Ящик отправки','отправить')
     page.locator('.dacha-use-btn').tap(force=True)
     page.wait_for_timeout(100)
     shipped = saved()['shipped']; coins = saved()['coins']
@@ -56,18 +64,18 @@ def run(page, url, baseline, evidence):
                   viewport=page.viewport_size,dpr=page.evaluate('devicePixelRatio'))
     print(json.dumps(result,ensure_ascii=True), flush=True)
     if not baseline:
-        assert dry == 1 and basket == 1 and shipped == 1 and coins == 20 and stable and cues == ["pickup", "clink"] and not errors, result
+        assert dry == 1 and basket == 1 and shipped == 1 and coins == 20 and stable and cues == ["farm_harvest", "farm_ship"] and not errors, result
         assert page.locator('#season-scene header [role="status"]').inner_text().find('Урожай') >= 0
     leave()
 
 if __name__ == '__main__':
-    a=argparse.ArgumentParser(); a.add_argument('--baseline',action='store_true'); a.add_argument('--evidence',action='store_true'); a.add_argument('--browser',choices=['chromium','webkit'],default='chromium'); args=a.parse_args()
+    a=argparse.ArgumentParser(); a.add_argument('--baseline',action='store_true'); a.add_argument('--evidence',action='store_true'); a.add_argument('--height',type=int,choices=[285,390],default=390); a.add_argument('--browser',choices=['chromium','webkit'],default='chromium'); args=a.parse_args()
     http=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(ROOT))); http.daemon_threads=True
     threading.Thread(target=http.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as pw:
             browser = getattr(pw,args.browser).launch()
-            ctx = browser.new_context(**{**pw.devices['iPhone 13'], 'viewport':{'width':844,'height':390}, 'screen':{'width':844,'height':390}})
+            ctx = browser.new_context(**{**pw.devices['iPhone 13'], 'viewport':{'width':844,'height':args.height}, 'screen':{'width':844,'height':args.height}})
             run(ctx.new_page(),f'http://127.0.0.1:{http.server_port}',args.baseline,args.evidence)
             browser.close()
     finally:

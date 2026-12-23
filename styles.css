@@ -4691,6 +4691,24 @@ body.joy-lg .mc-joy-knob {
   text-overflow: ellipsis;
 }
 #rpg-dialogue #rpg-speaker { color: #ffd68f; font-size: var(--story-name-size); }
+#rpg-dialogue[data-speaker="misha"] { border-color: #e6b85c; }
+#rpg-dialogue[data-speaker="misha"] #rpg-speaker { color: #ffd670; }
+#rpg-dialogue[data-speaker="misha"] #rpg-speaker::before { background: #ffd260; }
+#rpg-dialogue[data-speaker="dasha"] { border-color: #e88db0; }
+#rpg-dialogue[data-speaker="dasha"] #rpg-speaker { color: #ffb3d1; }
+#rpg-dialogue[data-speaker="dasha"] #rpg-speaker::before { background: #ff8cb8; }
+#rpg-dialogue[data-speaker="koroleva"],
+#rpg-dialogue[data-speaker="gopnik"] { border-color: #e87a6b; }
+#rpg-dialogue[data-speaker="koroleva"] #rpg-speaker,
+#rpg-dialogue[data-speaker="gopnik"] #rpg-speaker { color: #ff9c8f; }
+#rpg-dialogue[data-speaker="koroleva"] #rpg-speaker::before,
+#rpg-dialogue[data-speaker="gopnik"] #rpg-speaker::before { background: #ff7b6b; }
+#rpg-dialogue[data-speaker="cashier"],
+#rpg-dialogue[data-speaker="npc"] { border-color: #9cd47b; }
+#rpg-dialogue[data-speaker="cashier"] #rpg-speaker,
+#rpg-dialogue[data-speaker="npc"] #rpg-speaker { color: #c4f0a4; }
+#rpg-dialogue[data-speaker="cashier"] #rpg-speaker::before,
+#rpg-dialogue[data-speaker="npc"] #rpg-speaker::before { background: #a8e070; }
 #rpg-speaker::before {
   content: "";
   display: inline-block;
@@ -4775,4 +4793,77 @@ body.cinematic-open #cine-bar-bot #btn-cine-skip {
 }
 @media (prefers-reduced-motion: reduce) {
   #rpg-dialogue, #cine-bar-bot { animation: none; transition: none; }
+}
+
+/* 16x16 blinking pixel portrait inside #rpg-dialogue */
+#rpg-portrait.rpg-portrait {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background: #1b1521;
+  border: 2px solid #d6aa73;
+  box-shadow: inset 0 0 0 1px #3e2b38, 0 2px 0 rgba(12, 8, 16, 0.7);
+  border-radius: 3px;
+  display: block;
+}
+#rpg-dialogue[data-speaker="misha"] #rpg-portrait { border-color: #e6b85c; background: #1d1a26; }
+#rpg-dialogue[data-speaker="dasha"] #rpg-portrait { border-color: #e88db0; background: #261624; }
+#rpg-dialogue[data-speaker="koroleva"] #rpg-portrait,
+#rpg-dialogue[data-speaker="gopnik"] #rpg-portrait { border-color: #e87a6b; background: #29161b; }
+#rpg-dialogue[data-speaker="cashier"] #rpg-portrait,
+#rpg-dialogue[data-speaker="barista"] #rpg-portrait,
+#rpg-dialogue[data-speaker="baker"] #rpg-portrait,
+#rpg-dialogue[data-speaker="florist"] #rpg-portrait,
+#rpg-dialogue[data-speaker="npc"] #rpg-portrait { border-color: #9cd47b; background: #19221c; }
+#rpg-dialogue[data-speaker="bus"] #rpg-portrait { border-color: #79b8ff; background: #161f2c; }
+
+@media (max-width: 1000px), (max-height: 600px) {
+  #rpg-portrait.rpg-portrait {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* Studio live preview (/admin/ iframe): hide non-essential HUD so characters & subtitles stay clear */
+body.studio-mode #screen-map #trail-chapters-panel,
+body.studio-mode #screen-map #diary-panel,
+body.studio-mode #screen-map #trail-top-right,
+body.studio-mode #screen-map #trail-bottom-nav,
+body.studio-mode #screen-map #trail-quick-poses,
+body.studio-mode #screen-map #chapter-banner,
+body.studio-mode #screen-map .map-hud-top,
+body.studio-mode #screen-map #quest-pill,
+body.studio-mode #screen-map #minimap-wrap,
+body.studio-mode #screen-map .gamepad-controls,
+body.studio-mode #screen-map #map-prompt,
+body.studio-mode #screen-map #school-scenario-hud {
+  display: none !important;
+}
+body.studio-mode #screen-map #rpg-dialogue {
+  bottom: 12px !important;
+  z-index: 60;
+}
+
+/* Rich Finale Heart animations: warm pulsing shimmer & gentle polaroid entrance */
+#screen-finale .heart-polaroid {
+  transition:
+    left 0.92s cubic-bezier(0.20, 1.05, 0.36, 1),
+    top 0.92s cubic-bezier(0.20, 1.05, 0.36, 1),
+    opacity 0.62s ease,
+    transform 0.34s cubic-bezier(0.22, 1.15, 0.38, 1),
+    box-shadow 0.28s ease;
+}
+#screen-finale .heart-polaroid.is-entering {
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(-32deg) scale(0.62);
+}
+#screen-finale .heart-polaroid.is-dragging {
+  box-shadow: 0 0 18px rgba(255, 168, 204, 0.85), 0 8px 18px rgba(10, 6, 18, 0.85) !important;
+  z-index: 30;
+}
+@media (prefers-reduced-motion: reduce) {
+  #screen-finale .heart-polaroid { transition: none !important; }
 }

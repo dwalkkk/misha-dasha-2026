@@ -16,9 +16,10 @@
   <link rel="manifest" href="manifest.json?v=98" />
   <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=115" />
+  <link rel="stylesheet" href="styles.css?v=121" />
   <link rel="stylesheet" href="map-ui.css?v=99" />
-  <link rel="stylesheet" href="story-polish.css?v=99" />
+  <link rel="stylesheet" href="story-polish.css?v=119" />
+  <link rel="stylesheet" href="seasons.css?v=121" />
   <link rel="stylesheet" href="finale-controls.css?v=99" />
 </head>
 <body class="app-loading">
@@ -212,6 +213,7 @@
         <div class="ss-top-row">
           <span id="ss-title" class="ss-title">Урок в гимназии</span>
           <span id="ss-hearts" class="ss-hearts">5 / 5</span>
+          <button type="button" class="pixel-btn pixel-btn-xs pixel-btn-dark hidden" id="btn-yard-leave">Уйти без боя</button>
         </div>
         <div class="ss-bar-track">
           <div id="ss-bar-fill" class="ss-bar-fill" style="width: 0%"></div>
@@ -223,8 +225,9 @@
         </div>
       </div>
 
-      <!-- 16-битный RPG-диалог (без громоздких портретов) -->
+      <!-- 16-битный RPG-диалог с живым моргающим 16x16 портретом говорящего -->
       <button id="rpg-dialogue" class="rpg-dialogue hidden" type="button" aria-live="polite">
+        <canvas id="rpg-portrait" class="rpg-portrait" width="48" height="48" aria-hidden="true"></canvas>
         <div class="rpg-dialogue-body">
           <div class="rpg-dialogue-head">
             <span id="rpg-speaker" class="rpg-speaker">Миша</span>
@@ -359,6 +362,9 @@
         <button id="btn-epilogue" class="pixel-btn pixel-btn-dark epilogue-btn" type="button">
           Эпилог 2035 <img class="px-ui-icon" src="media/sprites/ui/arrow_right.png" alt="" draggable="false" />
         </button>
+        <button id="btn-dacha" class="pixel-btn pixel-btn-dark" type="button" aria-label="Вернуться на дачу через 60 лет">
+          На дачу · 60 лет
+        </button>
       </div>
     </section>
 
@@ -402,6 +408,8 @@
         </div>
 
         <div class="mem-text-col">
+          <div id="mem-load-feedback" class="hidden"><p id="mem-load-note" class="mem-caption" style="font-family:var(--font-pixel);font-size:clamp(14px,3.8vmin,18px);line-height:1.35" role="status"></p>
+          <button type="button" class="pixel-btn pixel-btn-sm pixel-btn-light hidden" id="btn-mem-retry" style="min-height:44px">Повторить</button></div>
           <span id="mem-badge" class="mem-badge hidden"></span>
           <p id="mem-caption" class="mem-caption"></p>
           <p id="mem-date" class="mem-date"></p>
@@ -638,7 +646,7 @@
             <p class="gset-shortcut-note">Громкость и внешний вид можно менять и с карты.</p>
             <div class="gset-link-list">
               <button id="btn-gset-open-sound" class="pixel-btn pixel-btn-xs pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/sound_on.png" alt="" draggable="false" /> Настройки звука</button>
-              <a class="pixel-btn pixel-btn-xs pixel-btn-light" href="admin/" title="Редактор содержания игры">Редактор содержания</a>
+              <a id="settings-editor-link" class="pixel-btn pixel-btn-xs pixel-btn-light hidden" href="admin/" title="Редактор содержания игры">Редактор содержания</a>
               <button id="btn-gset-open-wardrobe" class="pixel-btn pixel-btn-xs pixel-btn-light" type="button"><img class="px-ui-icon" src="media/sprites/ui/wardrobe.png?v=98" alt="" draggable="false" /> Гардероб</button>
             </div>
             <div class="gset-actions">
@@ -755,18 +763,19 @@
     })();
   </script>
   <script src="pixelkit.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="sprites.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="interiors.js?v=115" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="minigames.js?v=107" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="trail.js?v=115" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="sprites.js?v=121" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="interiors.js?v=121" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="minigames.js?v=118" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="trail.js?v=121" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
   <script src="data.js?v=99" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
   <script src="content-catalog.js?v=115"></script>
-  <script src="content-runtime.js?v=115"></script>
-  <script src="media/sfx/sfx-data.js?v=99"></script>
-  <script src="media/sfx/sfx-cozy.js?v=114"></script>
-  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=114"><\/script>')</script>
-  <script src="epilogue.js?v=115" async></script>
+  <script src="content-runtime.js?v=121"></script>
+  <script src="media/sfx/sfx-data.js?v=121"></script>
+  <script src="media/sfx/sfx-cozy.js?v=121"></script>
+  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=121"><\/script>')</script>
+  <script src="seasons.js?v=121"></script>
+  <script src="epilogue.js?v=121" async></script>
   <script src="story-polish.js?v=99"></script>
-  <script src="app.js?v=115" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="app.js?v=121" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
 </body>
 </html>

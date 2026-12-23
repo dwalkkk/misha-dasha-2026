@@ -17,7 +17,8 @@ def check_trip(page, url):
     boot_info = page.evaluate("""() => ({
       bootReady: window.__mdBootReady === true,
       loadingRemoved: !document.body.classList.contains('app-loading'),
-      sfxReady: Boolean(window.SFX_CATALOG?.step_snow?.length && !window.SFX_COZY_CATALOG),
+      sfxReady: Boolean(window.SFX_CATALOG?.step_snow?.length &&
+        window.SFX_COZY_CATALOG?.step_snow?.length && window.SFX_COZY_CATALOG?.type_click?.length === 2),
       epilogueAsync: Boolean(document.querySelector('script[src*="epilogue.js"]') && document.querySelector('script[src*="epilogue.js"]').async),
       startLabel: document.querySelector('#btn-start-label').textContent.trim(),
     })""")
@@ -168,8 +169,14 @@ def check_trip(page, url):
             page.wait_for_function("n=>JSON.parse(localStorage.md2026_story_v1).flowers.length===n",arg=n)
         finally:
             page.keyboard.up("ArrowUp")
-    if page.evaluate("__mdState().cinematicActive || __mdState().dialogueOpen()"):
-        page.keyboard.press("Escape")
+    # The third flower now starts the bouquet camera sequence, then its dialogue.
+    # Skipping the camera must not skip the exchange, and controls unlock after both.
+    page.wait_for_function("__mdState().cinematicActive || __mdState().dialogueOpen()")
+    if page.evaluate("__mdState().cinematicActive"):
+        page.click("#btn-cine-skip")
+    page.wait_for_function("__mdState().dialogueOpen()")
+    page.keyboard.press("Escape")
+    page.wait_for_function("!__mdState().cinematicActive && !__mdState().dialogueOpen()")
     bxy=page.evaluate("(() => {const p=TrailWorld.spots.find(s=>s.id==='story-bonya');return [p.doorX,p.doorY]})()")
     page.evaluate("([x,y])=>__mdState().teleport(x,y)",bxy)
     page.wait_for_function("__mdState().near==='story-bonya'")

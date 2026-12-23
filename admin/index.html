@@ -1,26 +1,226 @@
 <!doctype html>
-<html lang="ru"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light"><meta name="theme-color" content="#263a34"><meta name="robots" content="noindex,nofollow">
-<title>Мастерская · Миша и Даша</title>
-<link rel="stylesheet" href="admin.css?v=115">
-</head><body>
-<a class="skip" href="#formTitle">К редактированию</a>
-<header><div class="topline"><a class="brand" href="../" aria-label="Вернуться в игру"><span class="mark" aria-hidden="true">♥</span><span>Миша и Даша</span></a><span class="header-divider">/</span><span class="where">Мастерская</span><a class="to-game" href="../">В игру ↗</a></div></header>
-<main><div class="hero"><div><p class="eyebrow"><span aria-hidden="true">✦</span> АЛЬБОМ 2026</p><h1>Мастерская</h1><p class="intro">Реплики, воспоминания и детали игры в одном месте.</p></div><div class="counter"><i></i><span id="saveState" role="status">Открываем каталог…</span></div></div>
-<noscript>Для работы мастерской включите JavaScript.</noscript>
-<section id="fatal" role="alert" hidden></section>
-<div id="workspace" hidden>
-<nav class="actions" aria-label="Действия с черновиком"><div><button id="preview" type="button" class="secondary">▶ Проверить в игре</button><button id="undo" type="button" disabled>↶ Отменить</button><button id="redo" type="button" disabled>↷ Повторить</button></div><button id="publish" type="button" class="primary">Публикация через GitHub ↗</button></nav>
-<section id="publishing" aria-labelledby="pubtitle" hidden><div class="panelhead"><div><p class="eyebrow">ДОСТУП ВЛАДЕЛЬЦА</p><h2 id="pubtitle" tabindex="-1">Из черновика в игру</h2></div><button type="button" id="closePub" aria-label="Закрыть публикацию">Закрыть</button></div>
-<p>Правки пока видны только в этом браузере. Страница редактора открыта всем, но менять публичную игру может только тот, у кого есть права в GitHub.</p>
-<ol class="steps"><li><strong>Подготовьте содержимое.</strong> Скопируйте готовый JSON или скачайте резервную копию.<div class="btns"><button type="button" class="secondary" id="copy">Скопировать JSON</button><button type="button" id="download">Скачать JSON</button></div><textarea id="copyFallback" aria-label="Готовый JSON для копирования" hidden readonly></textarea></li>
-<li><strong>Сохраните файл в GitHub.</strong> Войдите в свой аккаунт, откройте файл, замените всё его содержимое скопированным JSON и нажмите <b>Commit changes</b> в ветку <code>main</code>. Если GitHub предложит создать ветку, потребуется объединить pull request.<div class="btns"><a class="button secondary" href="https://github.com/dwalkkk/misha-dasha-2026/edit/main/content-overrides.json" target="_blank" rel="noopener noreferrer">Открыть файл на GitHub ↗</a></div></li>
-<li><strong>Проверьте публикацию.</strong> Дождитесь <a href="https://github.com/dwalkkk/misha-dasha-2026/actions" target="_blank" rel="noopener noreferrer">сборки Pages</a>, затем откройте <a href="../" target="_blank" rel="noopener">игру без черновика</a>. Фотографии и видео должны уже находиться в репозитории по указанным путям.</li></ol>
-<details><summary>Восстановить или перенести черновик</summary><p>Импорт заменит текущий черновик после проверки. Его можно отменить.</p><div class="btns"><label class="button filelabel">Импортировать JSON<input id="import" type="file" accept=".json,application/json"></label><button type="button" id="reset">Вернуть опубликованную версию</button></div></details><p role="status" id="pubStatus" class="note"></p></section>
-<section class="layout" aria-label="Каталог и редактирование"><aside class="catalog"><div class="panelhead"><div><p class="eyebrow">01 / НАВИГАЦИЯ</p><h2>Каталог</h2></div><span class="countpill" id="total"></span></div><label class="search">Поиск по тексту или названию<input type="search" id="search" placeholder="Например: Миша, март, букет…" autocomplete="off"></label>
-<div class="filters"><label>Раздел<select id="group"></select></label><label>Глава<select id="chapter"></select></label></div>
-<div class="btns"><button type="button" class="secondary" id="addMemory">＋ Новое воспоминание</button></div><div class="box" id="newMemory" hidden><label>Выберите месяц<select id="newMonth"></select></label><div class="btns"><button type="button" id="openAddition">Продолжить</button></div></div><label class="check"><input type="checkbox" id="changes"> Отличия от опубликованной версии</label><div class="listhead"><span id="hits" aria-live="polite"></span><button type="button" id="clear" class="linkbtn">Сбросить фильтры</button></div><div id="list"></div><nav id="pages" class="pages" aria-label="Страницы каталога"><button id="prev" type="button" aria-label="Предыдущая страница">←</button><span id="page"></span><button id="next" type="button" aria-label="Следующая страница">→</button></nav></aside>
-<article class="editor" id="editor"><div class="panelhead"><div><p class="eyebrow">02 / РЕДАКТИРОВАНИЕ</p><h2 id="formTitle" tabindex="-1">Выберите запись</h2></div><button class="mobile-back" type="button" id="back">К списку ↑</button></div><div id="body"></div></article></section>
-</div></main><footer><span aria-hidden="true">✦</span> Миша и Даша · Мастерская истории</footer>
-<script src="../data.js?v=115"></script><script src="../content-catalog.js?v=115"></script><script src="../content-runtime.js?v=115"></script><script src="admin.js?v=116"></script></body></html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#244638">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Мастерская · Миша и Даша</title>
+  <link rel="stylesheet" href="admin.css?v=121">
+</head>
+<body>
+  <a class="skip" href="#formTitle">К редактированию</a>
+
+  <header class="topbar">
+    <div class="topline">
+      <a class="brand" href="../" aria-label="Вернуться в игру">
+        <span class="mark" aria-hidden="true"><img class="px-icon" src="../media/sprites/ui/heart.png" alt=""></span>
+        <span>Миша и Даша</span>
+      </a>
+      <span class="header-divider" aria-hidden="true">/</span>
+      <span class="where">Мастерская</span>
+      <a class="to-game" href="../">
+        <span>В игру</span>
+        <img class="px-icon" src="../media/sprites/ui/arrow_right.png" alt="" aria-hidden="true">
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">АЛЬБОМ 2026</p>
+        <h1>Мастерская</h1>
+        <p class="intro">Выберите запись слева, правьте текст или фото — изменения сразу видны в живом окне игры.</p>
+      </div>
+      <div class="counter" id="saveStateWrap">
+        <i aria-hidden="true"></i>
+        <span id="saveState" role="status">Открываем каталог…</span>
+      </div>
+    </div>
+
+    <noscript>Для работы мастерской включите JavaScript.</noscript>
+    <section id="fatal" role="alert" hidden></section>
+
+    <div id="workspace" hidden>
+      <nav class="actions" aria-label="Действия с черновиком">
+        <div class="actions-left">
+          <button id="preview" type="button" class="secondary">
+            <img class="px-icon" src="../media/sprites/ui/arrow_right.png" alt="" aria-hidden="true">
+            <span>Проверить в игре</span>
+          </button>
+          <button id="undo" type="button" disabled title="Отменить последнее изменение">
+            <img class="px-icon" src="../media/sprites/ui/arrow_left.png" alt="" aria-hidden="true">
+            <span>Отменить</span>
+          </button>
+          <button id="redo" type="button" disabled title="Повторить отменённое изменение">
+            <img class="px-icon" src="../media/sprites/ui/arrow_right.png" alt="" aria-hidden="true">
+            <span>Повторить</span>
+          </button>
+        </div>
+        <div class="actions-right">
+          <button id="publish" type="button" class="primary">
+            <img class="px-icon" src="../media/sprites/ui/settings.png" alt="" aria-hidden="true">
+            <span id="publishLabel">Сохранить и перенести</span>
+          </button>
+        </div>
+      </nav>
+
+      <section id="publishing" aria-labelledby="pubtitle" hidden>
+        <div class="panelhead">
+          <div>
+            <p class="eyebrow">ЭКСПОРТ И ПУБЛИКАЦИЯ</p>
+            <h2 id="pubtitle" tabindex="-1">Сохранение и перенос правок</h2>
+          </div>
+          <button type="button" id="closePub" aria-label="Закрыть панель сохранения">
+            <img class="px-icon" src="../media/sprites/ui/close.png" alt="" aria-hidden="true">
+            <span>Закрыть</span>
+          </button>
+        </div>
+
+        <p class="pub-lead">Все правки автоматически сохраняются как локальный черновик в этом браузере. Чтобы опубликовать их в игре на GitHub Pages, сохраните готовый <code>content-overrides.json</code> в репозиторий.</p>
+
+        <ol class="steps">
+          <li>
+            <strong>Скачайте или скопируйте готовый JSON.</strong>
+            <div class="btns">
+              <button type="button" class="primary" id="download">Скачать content-overrides.json</button>
+              <button type="button" class="secondary" id="copy">Скопировать JSON</button>
+            </div>
+            <textarea id="copyFallback" aria-label="Готовый JSON для копирования" hidden readonly></textarea>
+          </li>
+          <li>
+            <strong>Сохраните файл в GitHub и опубликуйте на Pages.</strong>
+            Откройте файл <code>content-overrides.json</code> в репозитории, замените его содержимое новым JSON и нажмите <b>Commit changes</b> в ветку <code>main</code> — после этого GitHub Pages автоматически обновит игру.
+            <div class="btns">
+              <a class="button secondary" href="https://github.com/dwalkkk/misha-dasha-2026/edit/main/content-overrides.json" target="_blank" rel="noopener noreferrer">Открыть файл на GitHub</a>
+            </div>
+          </li>
+        </ol>
+
+        <details class="pub-details">
+          <summary>Резервная копия, импорт и сброс черновика</summary>
+          <p class="note">Импорт заменит текущий черновик содержимым файла после проверки. Любую замену можно отменить кнопкой «Отменить».</p>
+          <div class="btns">
+            <label class="button filelabel">Импортировать JSON<input id="import" type="file" accept=".json,application/json"></label>
+            <button type="button" id="reset" class="danger-soft">Вернуть опубликованную версию</button>
+          </div>
+        </details>
+
+        <p role="status" id="pubStatus" class="note pub-status"></p>
+      </section>
+
+      <section class="layout" aria-label="Каталог и редактирование">
+        <aside class="catalog">
+          <div class="panelhead">
+            <div>
+              <p class="eyebrow">01 / КАТАЛОГ</p>
+              <h2>Что меняем</h2>
+            </div>
+            <span class="countpill" id="total">0</span>
+          </div>
+
+          <div id="catChips" class="cat-chips" role="tablist" aria-label="Категории каталога"></div>
+
+          <label class="search">Поиск по тексту, имени или месяцу
+            <span class="search-wrap">
+              <input type="search" id="search" placeholder="Например: Миша, март, букет…" autocomplete="off">
+            </span>
+          </label>
+
+          <div class="filters">
+            <label>Раздел<select id="group"></select></label>
+            <label id="chapterLabel">Глава / месяц<select id="chapter"></select></label>
+          </div>
+
+          <div class="catalog-tools">
+            <label class="check">
+              <input type="checkbox" id="changes">
+              <span>Только изменённые</span>
+              <span class="changed-badge" id="changedBadge" hidden>0</span>
+            </label>
+            <button type="button" class="secondary small-btn" id="addMemory">
+              <img class="px-icon" src="../media/sprites/ui/edit.png" alt="" aria-hidden="true">
+              <span>Новое фото / видео</span>
+            </button>
+          </div>
+
+          <div class="box" id="newMemory" hidden>
+            <label>В какой месяц добавить
+              <select id="newMonth"></select>
+            </label>
+            <div class="btns">
+              <button type="button" class="primary" id="openAddition">Открыть месяц</button>
+              <button type="button" id="cancelNewMemory">Отмена</button>
+            </div>
+          </div>
+
+          <div class="listhead">
+            <span id="hits" aria-live="polite"></span>
+            <button type="button" id="clear" class="linkbtn">Сбросить фильтры</button>
+          </div>
+
+          <div id="list" role="list"></div>
+
+          <nav id="pages" class="pages" aria-label="Страницы каталога">
+            <button id="prev" type="button" aria-label="Предыдущая страница">
+              <img class="px-icon" src="../media/sprites/ui/arrow_left.png" alt="" aria-hidden="true">
+            </button>
+            <span id="page"></span>
+            <button id="next" type="button" aria-label="Следующая страница">
+              <img class="px-icon" src="../media/sprites/ui/arrow_right.png" alt="" aria-hidden="true">
+            </button>
+          </nav>
+        </aside>
+
+        <article class="editor" id="editor">
+          <div class="panelhead">
+            <div class="editor-heading">
+              <p class="eyebrow">02 / РЕДАКТИРОВАНИЕ</p>
+              <h2 id="formTitle" tabindex="-1">Выберите запись</h2>
+            </div>
+            <button class="mobile-back" type="button" id="back">
+              <img class="px-icon" src="../media/sprites/ui/arrow_up.png" alt="" aria-hidden="true">
+              <span>К списку</span>
+            </button>
+          </div>
+
+          <!-- Постоянно смонтированный контейнер живого предпросмотра (iframe загружается 1 раз!) -->
+          <section id="live" hidden>
+            <div class="live-bar">
+              <div class="live-title">
+                <b>Живой предпросмотр</b>
+                <span class="live-pill" id="liveBadge">Стало</span>
+              </div>
+              <div class="live-controls" role="group" aria-label="Режим предпросмотра">
+                <div class="seg-group">
+                  <button id="liveModeBefore" type="button" aria-pressed="false">Было</button>
+                  <button id="liveModeAfter" type="button" aria-pressed="true">Стало</button>
+                </div>
+                <button id="replayLive" type="button" class="secondary">Повторить сцену</button>
+                <button id="restartLive" type="button">Заново</button>
+              </div>
+            </div>
+            <div class="stage">
+              <iframe id="play" title="Игра с черновиком" width="844" height="390"></iframe>
+            </div>
+            <p class="hint live-note" id="liveNote" role="status"></p>
+          </section>
+
+          <div id="body"></div>
+        </article>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span>Миша и Даша · Мастерская альбома 2026</span>
+  </footer>
+
+  <script src="../data.js?v=115"></script>
+  <script src="../content-catalog.js?v=115"></script>
+  <script src="../content-runtime.js?v=120"></script>
+  <script src="admin.js?v=121"></script>
+</body>
+</html>

@@ -169,6 +169,6 @@
     if(!doc){try{doc=await loadPublished();}catch(e){if(location.protocol!=='file:')console.warn('Оригинальное содержание игры сохранено: '+e.message);doc=blank();}}
     preferPublished=preview||Object.keys(doc.values).length>0;apply(doc);
   }
-  window.MDContent=Object.freeze({version:1,draftKey,baseURL:baseURL.href,catalog:()=>clone(rows),check,validate,loadPublished,start,line,
+  window.MDContent=Object.freeze({version:1,draftKey,baseURL:baseURL.href,catalog:()=>clone(rows),check,validate,apply,loadPublished,start,line,
     hasOverrides:()=>preferPublished,publishedURL:publishedURL.href});
 })();

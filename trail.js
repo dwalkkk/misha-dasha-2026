@@ -261,9 +261,9 @@
     // Летний парковый променад вокруг июньского пруда, пергол и сухого фонтана (строго севернее крыши таунхауса!)
     { hw: 20, pts: [[2250, blvdY(2250)], [2224, 2095], [2254, 2175], [2340, 2225], [2445, 2245]] },
     { hw: 19, pts: [[2445, 2245], [2540, 2175], [2670, 2125], [2830, 2075], [3010, 2088], [3180, 2100], [3325, 2035], [3365, blvdY(3365)]] },
-    // Изогнутые входные аллеи к К&Б и Астрону
+    // Изогнутые входные аллеи к К&Б и Астрону (ровно к стеклянным дверям входа!)
     { hw: 28, pts: [[2510, 1742], [2512, 1810], [2516, blvdY(2516)]] },
-    { hw: 28, pts: [[3390, 1720], [3392, 1790], [3390, blvdY(3390)]] },
+    { hw: 28, pts: [[3501, 1700], [3498, 1776], [3488, blvdY(3488)]] },
     // Короткая дорожка к пекарне
     { hw: 20, pts: [[2095, 1742], [2110, 1830], [2155, blvdY(2155)]] },
   ];
@@ -295,11 +295,11 @@
     }
     // A compact paved pull-out joins the boulevard; one shared distance
     // produces the whole verge instead of drawing a second curb across the turn.
-    if (wx >= 3416 && wx <= 3770 && wy >= 1729 && wy <= 1873) {
-      const sx = Math.abs(wx - 3602) - 117;
-      const sy = Math.abs(wy - 1784) - 25;
+    if (wx >= 3440 && wx <= 3790 && wy >= 1768 && wy <= 1930) {
+      const sx = Math.abs(wx - 3638) - 110;
+      const sy = Math.abs(wy - 1852) - 34;
       const padDist = Math.hypot(Math.max(0, sx), Math.max(0, sy)) + Math.min(Math.max(sx, sy), 0) - 12;
-      const accessDist = distToSegment(wx, wy, 3494, 1795, 3470, 1844) - 23;
+      const accessDist = distToSegment(wx, wy, 3530, 1864, 3485, 1876) - 32;
       blvdDist = Math.min(blvdDist, padDist, accessDist);
     }
     if (blvdDist <= 0) return "blvd";
@@ -432,6 +432,31 @@
     });
     terrainAtlas = { grass, dirt };
     return terrainAtlas;
+  }
+
+  // Bake blue hour into geography, not the camera. HUD, keepsakes and
+  // characters retain their true colors; there is no per-frame screen filter.
+  function bakeWinterDusk(ctx, x0, y0, aw, ah) {
+    // Includes both the noisy seasonal border and the snowy house porch.
+    if (x0 >= HALF_X + 160 || y0 >= HALF_Y + 285) return;
+    ctx.save();
+    ctx.fillStyle = "#2b3154";
+    if (x0 + 2 * aw < HALF_X - 245 && y0 + 2 * ah < HALF_Y - 245) {
+      ctx.globalAlpha = 0.30;
+      ctx.fillRect(0, 0, aw, ah);
+    } else {
+      const tile = 6;
+      for (let y = 0; y < ah; y += tile) {
+        for (let x = 0; x < aw; x += tile) {
+          const a = seasonAxes(x0 + 2*x + tile, y0 + 2*y + tile);
+          const edge = clamp(-Math.max(a.east, a.south)/90, 0, 1);
+          if (!edge) continue;
+          ctx.globalAlpha = 0.30 * edge*edge*(3-2*edge);
+          ctx.fillRect(x, y, tile, tile);
+        }
+      }
+    }
+    ctx.restore();
   }
 
   function bakeChunk(cx, cy) {
@@ -735,6 +760,7 @@
     });
 
 
+    bakeWinterDusk(ctx, x0, y0, aw, ah);
     return c;
   }
 
@@ -748,7 +774,7 @@
 
   const forestSprites = new Map();
   const buildingSilhouettes = new WeakMap();
-  const solidDecorKinds = new Set(["gazebo", "house", "kiosk", "midrise5", "townhouse2", "yasnaya_tower"]);
+  const solidDecorKinds = new Set(["bus_stop", "gazebo", "house", "kiosk", "midrise5", "townhouse2", "yasnaya_tower"]);
 
   // Та же детерминированная опушка, но её кроны не запекаются в фон и
   // не обрезаются границами чанков: проходим сортировку мира вместе с героями.
@@ -1197,8 +1223,8 @@
         actionText: "Войти",
         x: 3390,
         y: 1685,
-        doorX: 3390,
-        doorY: 1742,
+        doorX: 3501,
+        doorY: 1732,
       },
     ];
 
@@ -1221,11 +1247,12 @@
       reservedZones.push({ x: b.x, y: b.y - 40, r: 195 });
     });
 
-    // Автобусная остановка и Маршрутка №30 рядом с залом «Астрон» (на обочине, не на проезжей части!)
-    decorItems.push({ kind: "bus_stop", x: 3474, y: 1730, s: 2.3 });
-    decorItems.push({ kind: "bus30", x: 3610, y: 1780, s: 3 });
-    reservedZones.push({ x: 3474, y: 1712, r: 72 });
-    reservedZones.push({ x: 3615, y: 1760, r: 132 });
+    // Автобусная остановка и Маршрутка №30 на обочине в стороне от входной аллеи «Астрона»
+    decorItems.push({ kind: "bus_stop", x: 3640, y: 1762, s: 2.3 });
+    decorItems.push({ kind: "bus30", x: 3640, y: 1844, s: 3 });
+    reservedZones.push({ x: 3501, y: 1755, r: 80 });
+    reservedZones.push({ x: 3640, y: 1750, r: 78 });
+    reservedZones.push({ x: 3640, y: 1844, r: 132 });
 
     // 3. Сюжетные точки и живые события (проходятся в ЛЮБОМ порядке!)
     // 3a. Март (весна NE): 3 цветочка вдоль весеннего проспекта
@@ -1301,6 +1328,7 @@
       radius: 70,
     });
     reservedZones.push({ x: jBenchX, y: jBenchY, r: 124 });
+    reservedZones.push({ x: jBenchX, y: jBenchY + 58, r: 78 });
 
     // Бульварные лавочки и Г-образные фонари (аккуратно вне дороги и вдали от К&Б!)
     [2280, 2960, 3140, 3310].forEach((bx, bi) => {
@@ -1309,6 +1337,7 @@
       if (!isRoadAt(bx, by, 18) && Math.hypot(bx - 2520, by - 1705) > 190 && Math.hypot(bx - fountX, by - fountY) > 105) {
         decorItems.push({ kind: "bench", variant: bi % 2 === 0 ? "boulevard" : "stone", x: bx, y: by, s: 2.1 });
         reservedZones.push({ x: bx, y: by, r: 46 });
+        reservedZones.push({ x: bx, y: by + 56, r: 74 });
       }
     });
     [2240, 2400, 2760, 3040, 3260, 3490].forEach((lx, li) => {
@@ -1343,14 +1372,12 @@
       radius: 78,
     });
 
-    // Оформление Центральной площади (4 каменных вазона, двойные фонари, мраморные скамьи)
+    // Оформление Центральной площади (4 каменных вазона и двойные фонари; лавочки у кромки брусчатки убраны!)
     [[-126, -114], [126, -114], [-126, 114], [126, 114]].forEach(([dx, dy]) => {
       decorItems.push({ kind: "planter", x: HALF_X + dx, y: HALF_Y + dy, s: 2.2, season: seasonAt(HALF_X + dx, HALF_Y + dy) });
     });
     decorItems.push({ kind: "lamp", variant: "double", x: HALF_X - 134, y: HALF_Y - 46, s: 2.2 });
     decorItems.push({ kind: "lamp", variant: "double", x: HALF_X + 134, y: HALF_Y - 46, s: 2.2 });
-    decorItems.push({ kind: "bench", variant: "stone", x: HALF_X - 80, y: HALF_Y + 102, s: 2, withHeart: true });
-    decorItems.push({ kind: "bench", variant: "stone", x: HALF_X + 80, y: HALF_Y + 102, s: 2, withHeart: true });
 
     // 5. РАЗНООБРАЗНАЯ ГОРОДСКАЯ ЗАСТРОЙКА (реалистичный масштаб s=3: 1-й этаж выше персонажей, крупные пекарня, дома и 5-этажки!)
     const townBuildings = [
@@ -1362,7 +1389,7 @@
       { kind: "gazebo", x: 760, y: 816, s: 2.6, winter: true },
       { kind: "kiosk", x: 1140, y: 1155, s: 3, kioskKind: "coffee" },
       { kind: "notice_board", x: 1240, y: 558, s: 2.2, winter: true },
-      { kind: "year_sign", x: 1090, y: 562, s: 2.2, text: String((data && data.meta && data.meta.year) || 2026) },
+      { kind: "year_sign", x: 1090, y: 562, s: 2.2, winter: true, text: String((data && data.meta && data.meta.year) || 2026) },
 
       // Весенний луг и улочки (NE)
       { kind: "kiosk", x: 2140, y: 525, s: 3, kioskKind: "flowers" },
@@ -1427,17 +1454,20 @@
       { kind: "birch", x: SPRING_POOL.x + 76, y: SPRING_POOL.y - 52, s: 3, season: "spring" },
       { kind: "round_tree", x: SPRING_POOL.x - 76, y: SPRING_POOL.y - 38, s: 3, season: "spring" },
       // Уютная смотровая площадка на северном развороте (граница зимы и весны!)
-      { kind: "bench", variant: "iron", x: Math.round(midRoadX(330) - 66), y: 316, s: 2.0, withHeart: true },
+      { kind: "bench", variant: "iron", x: Math.round(midRoadX(330) - 82), y: 316, s: 2.0, withHeart: true },
       { kind: "lamp", variant: "vintage", x: Math.round(midRoadX(330) + 64), y: 314, s: 2.0 },
       { kind: "flower_bed", x: Math.round(midRoadX(330) + 64), y: 364, s: 2.0, season: "spring" },
       // Уютный уголок у южного разворота (граница осени и лета!)
-      { kind: "bench", variant: "classic", x: Math.round(midRoadX(2220) - 66), y: 2224, s: 2.0, withHeart: true },
+      { kind: "bench", variant: "classic", x: Math.round(midRoadX(2220) - 84), y: 2224, s: 2.0, withHeart: true },
       { kind: "lamp", variant: "vintage", x: Math.round(midRoadX(2220) + 62), y: 2226, s: 2.0 },
     ];
     streetAccents.forEach((sa) => {
       if (!isRoadAt(sa.x, sa.y, 12) && !isWaterAt(sa.x, sa.y, 12)) {
         decorItems.push(sa);
-        reservedZones.push({ x: sa.x, y: sa.y, r: 40 });
+        reservedZones.push({ x: sa.x, y: sa.y, r: sa.kind === "bench" ? 56 : 40 });
+        if (sa.kind === "bench") {
+          reservedZones.push({ x: sa.x, y: sa.y + 56, r: 80 });
+        }
       }
     });
 
@@ -2034,6 +2064,75 @@
     return typeof it.octLampIdx !== "number" || story?.octLamps?.includes(it.octLampIdx);
   }
 
+  // One small world-space light stamp, drawn behind the actors, reused by
+  // lamps and real door thresholds. No gradients or CSS filters per frame.
+  let glowStamp = null;
+  let litPairBuffer = null;
+  const winterLampInfo = new WeakMap();
+  function getWinterLampInfo(it) {
+    if (winterLampInfo.has(it)) return winterLampInfo.get(it);
+    let lamp = null;
+    if (seasonAt(it.x, it.y) === "winter") {
+      const short = it.variant === "bollard", wide = it.variant === "double";
+      lamp = { x: it.x, y: it.y + (short ? 3 : 7),
+        rx: short ? 32 : wide ? 76 : 64, ry: short ? 15 : wide ? 32 : 29,
+        power: short ? 0.58 : 0.79 };
+    }
+    winterLampInfo.set(it, lamp);
+    return lamp;
+  }
+
+  function drawWarmSource(ctx, lamp, anchors) {
+    if (!glowStamp) {
+      glowStamp = document.createElement("canvas");
+      glowStamp.width = glowStamp.height = 65;
+      const g = glowStamp.getContext("2d");
+      const glow = g.createRadialGradient(32.5,32.5,0,32.5,32.5,32.5);
+      glow.addColorStop(0, "rgba(255,217,138,.80)");
+      glow.addColorStop(.38, "rgba(255,207,129,.54)");
+      glow.addColorStop(.72, "rgba(242,176,107,.21)");
+      glow.addColorStop(1, "rgba(232,161,91,0)");
+      g.fillStyle = glow;
+      g.fillRect(0,0,65,65);
+    }
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha = alpha * lamp.power;
+    ctx.drawImage(glowStamp, Math.round(lamp.x-lamp.rx), Math.round(lamp.y-lamp.ry),
+      2*lamp.rx, 2*lamp.ry);
+    ctx.globalAlpha = alpha;
+    let warmth = 0;
+    if (anchors) for (const a of anchors) {
+      const dx = (a.x-lamp.x)/lamp.rx, dy = (a.y-lamp.y)/lamp.ry;
+      warmth = Math.max(warmth, lamp.power*(1-dx*dx-dy*dy));
+    }
+    return warmth;
+  }
+
+  function drawLitPair(ctx, entry, warmth) {
+    // The pair is drawn exactly once, in normal depth order. Source-atop
+    // warms only the opaque sprite pixels, never the gap between the pair.
+    if (!litPairBuffer) {
+      litPairBuffer = document.createElement("canvas");
+      litPairBuffer.width = 224;
+      litPairBuffer.height = 160;
+    }
+    const buf = litPairBuffer, g = buf.getContext("2d");
+    const x = 2*Math.floor(entry.x/2)-112, y = 2*Math.floor(entry.y/2)-126;
+    g.save();
+    g.setTransform(1,0,0,1,0,0);
+    g.clearRect(0,0,buf.width,buf.height);
+    g.imageSmoothingEnabled = false;
+    g.translate(-x,-y);
+    entry.draw(g);
+    g.setTransform(1,0,0,1,0,0);
+    g.globalCompositeOperation = "source-atop";
+    g.globalAlpha = Math.min(.13, warmth*.16);
+    g.fillStyle = "#ffd98a";
+    g.fillRect(0,0,buf.width,buf.height);
+    g.restore();
+    ctx.drawImage(buf,x,y);
+  }
+
   function drawStreetLightPool(ctx, it, story) {
     if (!streetLightOn(it, story) || it.variant === "l_lamp") return;
     const short = it.variant === "bollard", wide = it.variant === "double";
@@ -2071,6 +2170,39 @@
       }
     }
     ctx.restore();
+  }
+
+  // Knit wool on the year sign; evergreen swags on the winter pavilion.
+  // Both share the object's snapped origin, depth and fade (never the HUD).
+  function drawWinterTrim(ctx, it) {
+    const s = Math.max(1, Math.round(it.s));
+    const x = Math.round(it.x / s) * s, y = Math.round(it.y / s) * s;
+    const px = (dx, dy, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x + dx*s, y + dy*s, w*s, h*s);
+    };
+    if (it.kind === "year_sign") {
+      // The snow rests on the board, the scarf below it leaves the year clear.
+      px(-13,-25,19,2,"#b5cadc"); px(-12,-26,13,2,"#f1f7fa");
+      px(8,-25,4,2,"#e1edf4");
+      px(-3,-11,7,3,"#693645"); px(-3,-11,5,1,"#e78a72");
+      px(1,-9,3,5,"#aa4b52"); px(3,-6,3,4,"#bf5d5b");
+      px(3,-4,3,1,"#eed199"); px(4,-2,1,1,"#80515a");
+      return;
+    }
+    for (const start of [-17, 0]) {
+      for (let i=0; i<17; i++) {
+        const sag = Math.round(3*Math.sin(Math.PI*i/16)), dy = -23+sag;
+        px(start+i,dy,1,2,"#2c5045");
+        if (!(i%3)) px(start+i,dy+1,2,1,"#54816a");
+        if (i===4 || i===12) {
+          px(start+i,dy+2,1,2,"#b97c51");
+          px(start+i,dy+2,1,1,"#ffe6a3");
+        }
+      }
+    }
+    px(-2,-24,2,2,"#aa4c51"); px(1,-24,2,2,"#bc5d5a");
+    px(0,-23,1,3,"#d28a62");
   }
 
   function drawPorchDetail(ctx, it, t) {
@@ -2139,7 +2271,12 @@
       case "townhouse2": if (S.drawTownhouse2F) S.drawTownhouse2F(pctx, it.x, it.y, it.s, it.style, it.winter); break;
       case "midrise5": if (S.drawMidRise5F) S.drawMidRise5F(pctx, it.x, it.y, it.s, it.style, it.winter); break;
       case "kiosk": if (S.drawKiosk) S.drawKiosk(pctx, it.x, it.y, it.s, it.kioskKind, t); break;
-      case "gazebo": if (S.drawGazebo) S.drawGazebo(pctx, it.x, it.y, it.s, it.winter); break;
+      case "gazebo":
+        if (S.drawGazebo) {
+          S.drawGazebo(pctx, it.x, it.y, it.s, it.winter);
+          if (it.winter) drawWinterTrim(pctx, it);
+        }
+        break;
       case "planter": if (S.drawPlanterUrn) S.drawPlanterUrn(pctx, it.x, it.y, it.s, it.season); break;
       case "notice_board": if (S.drawNoticeBoard) S.drawNoticeBoard(pctx, it.x, it.y, it.s, it.winter); break;
       case "mailbox": S.drawMailbox(pctx, it.x, it.y, it.s, it.color); break;
@@ -2151,7 +2288,10 @@
         else S.drawStreetlamp(pctx, it.x, it.y, it.s, fl);
         break;
       }
-      case "year_sign": S.drawYearSign(pctx, it.x, it.y, it.s); break;
+      case "year_sign":
+        S.drawYearSign(pctx, it.x, it.y, it.s);
+        if (it.winter) drawWinterTrim(pctx, it);
+        break;
       case "bus_stop": S.drawBusStop(pctx, it.x, it.y, it.s, null, t, { winter: false }); break;
       case "bus30":
         S.drawMarshrutka30(pctx, it.x, it.y, it.s, false, t, {skipLabel: true, ...busBoard});
@@ -2208,6 +2348,8 @@
     const maxY = snapCamY + vh + padY;
     const renderList = [];
     const story = o.story || null;
+    const couple = Array.isArray(o.actors) ? o.actors.find(a => a.revealAnchors) : null;
+    let pairWarmth = 0;
     for (const tree of forestEdge) {
       if (tree.x < snapCamX - 100 || tree.x > snapCamX + vw + 100
           || tree.y < snapCamY - 38 || tree.y > snapCamY + vh + 148) continue;
@@ -2262,7 +2404,11 @@
     for (let i = 0; i < decorItems.length; i++) {
       const it = decorItems[i];
       if (it.x < minX || it.x > maxX || it.y < minY || it.y > maxY) continue;
-      if (it.kind === "lamp") drawStreetLightPool(pctx, it, story);
+      if (it.kind === "lamp" && streetLightOn(it, story)) {
+        const lamp = getWinterLampInfo(it);
+        if (lamp) pairWarmth = Math.max(pairWarmth, drawWarmSource(pctx, lamp, couple?.revealAnchors));
+        else drawStreetLightPool(pctx, it, story);
+      }
       if (it.kind === "pond") {
         drawDecorItem(pctx, it, t, story);
       } else {
@@ -2317,6 +2463,12 @@
         });
       } else if (sp.kind === "building") {
         const bSeason = seasonAt(sp.x, sp.y);
+        if (bSeason === "winter" && !sp.isPavilion) {
+          // doorY is an interaction target out in the street; draw the spill
+          // from the actual façade threshold, not under that invisible target.
+          const door = { x: sp.doorX, y: sp.y+12, rx: 66, ry: 36, power: .74 };
+          pairWarmth = Math.max(pairWarmth, drawWarmSource(pctx, door, couple?.revealAnchors));
+        }
         const doorAnim = (o.openDoor && o.openDoor.id === sp.id) ? o.openDoor.progress : 0;
         if (sp.isPavilion) {
           if (doorAnim > 0.02 && S.drawBuildingOpenDoor) {
@@ -2398,6 +2550,21 @@
       }
     }
 
+    // Светящиеся пиксельные предметы 4 уютных побочных заданий
+    if (!o.hideSideQuestItems && sideQuestItems.length) {
+      const colSet = o.collectedSideQuestItems || collectedSideQuestIds;
+      for (let i = 0; i < sideQuestItems.length; i++) {
+        const sqi = sideQuestItems[i];
+        if (isSideQuestItemInSet(sqi.id, colSet)) continue;
+        if (sqi.x < snapCamX - 48 || sqi.x > snapCamX + vw + 48 || sqi.y < snapCamY - 48 || sqi.y > snapCamY + vh + 64) continue;
+        renderList.push({
+          x: sqi.x,
+          y: sqi.y,
+          draw: (c) => drawSingleSideQuestItem(c, sqi, t),
+        });
+      }
+    }
+
     let actorReveal = null;
     if (Array.isArray(o.actors)) {
       for (const act of o.actors) {
@@ -2422,6 +2589,7 @@
           x: nx,
           y: Math.round(ny),
           draw: (c) => {
+            if (window.__mdReportActor) window.__mdReportActor(`npc:${n.id}`, nx, ny, 58, true);
             S.drawNpcCharacter(c, n.preset, nx, ny, 2, n.frame, mode, n.dir);
             if (n.bubble && Math.sin(t * 1.05 + i * 1.7) > 0.38 && S.drawNpcBubble) {
               S.drawNpcBubble(c, nx, ny - 54, n.bubble, t + i * 0.4);
@@ -2436,6 +2604,7 @@
     for (let i = 0; i < renderList.length; i++) {
       const entry = renderList[i];
       if (reveal && entry.depthMix) drawWithDepthReveal(pctx, entry, reveal, sx, sy, snapCamX, snapCamY);
+      else if (entry === couple && pairWarmth > .02) drawLitPair(pctx, entry, pairWarmth);
       else entry.draw(pctx);
     }
 
@@ -2634,6 +2803,18 @@
       }
     }
 
+    // Подсказки к ближайшим предметам побочных заданий
+    if (!o.hideSideQuestItems && sideQuestItems.length && CT) {
+      const colSet = o.collectedSideQuestItems || collectedSideQuestIds;
+      for (let i = 0; i < sideQuestItems.length; i++) {
+        const sqi = sideQuestItems[i];
+        if (isSideQuestItemInSet(sqi.id, colSet)) continue;
+        if (sqi.x < minX || sqi.x > maxX || sqi.y < minY || sqi.y > maxY) continue;
+        const nearItem = o.nearSideQuestItemId === sqi.id;
+        putLabel(sqi.x, sqi.y - 26, sqi.label, nearItem ? "#ffe066" : "#fff5db", 12);
+      }
+    }
+
     // Пиксельный 8-направленный компас за экраном (БЕЗ ctx.rotate!) + золотая прыгающая стрелка 12x10 прямо над целью на экране!
     if (o.waypoint && typeof o.waypoint.x === "number" && typeof o.waypoint.y === "number") {
       const wx = o.waypoint.x;
@@ -2665,11 +2846,19 @@
     }
 
     // Атмосферные сезонные частицы по текущему району камеры (с поддержкой настройки плотности погоды)
+    // Outdoor weather is decorative. Keep navigation markers and world art
+    // intact, but spare a reduced-motion player the full-screen particle drift.
+    if (quietWeather?.matches) return;
     const curSeason = seasonAt(snapCamX + vw / 2, snapCamY + vh / 2);
     const camPar = 0.00024;
     const weatherStep = Math.max(1, (o && o.weatherStep) || 1);
     WEATHER.forEach((p, wIdx) => {
       if (weatherStep > 1 && (wIdx % weatherStep !== 0)) return;
+      // Keep the existing snowfall/parallax system. At most seven rather
+      // than 26 close flakes, drifting slowly through the foreground.
+      const closeSnow = curSeason === "winter" && p.layer === 2;
+      if (closeSnow && Math.floor(wIdx/3) % 4 !== 0) return;
+      const fall = closeSnow ? p.speed*.58 : p.speed;
       const parScale = 0.45 + p.layer * 0.35;
       const swayAmp = curSeason === "autumn" ? 0.026 : (curSeason === "spring" ? 0.022 : 0.015);
       const camShiftX = -(snapCamX * camPar * parScale);
@@ -2677,7 +2866,7 @@
       const fx = ((((p.x + camShiftX + t * p.drift + Math.sin(t * (1.15 + p.layer * 0.25) + p.phase) * swayAmp) % 1) + 1) % 1);
       const fy = curSeason === "summer"
         ? ((((p.y + camShiftY - t * p.speed * 0.36 + Math.cos(t * 1.35 + p.phase) * 0.024) % 1) + 1) % 1)
-        : ((((p.y + camShiftY + t * p.speed) % 1) + 1) % 1);
+        : ((((p.y + camShiftY + t * fall) % 1) + 1) % 1);
       const sx = Math.round((fx * vw) / 2) * 2;
       const sy = Math.round((fy * vh) / 2) * 2;
       const spinFrame = Math.floor(t * p.spin + p.phase) & 3;
@@ -2836,57 +3025,496 @@
     }
   }
 
-  /* -------------------- Живые жители открытого города (Вариант 4А, 27 NPC) -------------------- */
+  /* -------------------- 4 уютных побочных задания и пиксельные находки -------------------- */
+  const SIDE_QUESTS = [
+    {
+      id: "sq_glasses",
+      npcId: "w5",
+      npcName: "Дедушка Николай",
+      title: "Очки дедушки",
+      need: 1,
+      itemIds: ["sq_glasses_item"],
+      itemKind: "glasses",
+      hint: "Очки лежат рядом со скамейкой на зимней аллее в Медведево.",
+      thanksLine: "Ох, нашли мои очки! Спасибо, золотые мои — сразу весь мир стал ярче!",
+      rewardText: "Дедушка Николай счастлив!",
+    },
+    {
+      id: "sq_croissant",
+      npcId: "au1",
+      npcName: "Бабушка Нина",
+      title: "Свежий круассан",
+      need: 1,
+      itemIds: ["sq_croissant_item"],
+      itemKind: "croissant",
+      hint: "Загляни к пекарне на бульваре и возьми тёплый круассан.",
+      thanksLine: "Ах, какой аромат! Спасибо, милые мои, пусть ваш дом всегда пахнет уютом!",
+      rewardText: "Бабушка Нина благодарит вас!",
+    },
+    {
+      id: "sq_maple_leaves",
+      npcId: "su3",
+      npcName: "Художница Алина",
+      title: "3 кленовых листа",
+      need: 3,
+      itemIds: ["sq_leaf_1", "sq_leaf_2", "sq_leaf_3"],
+      itemKind: "maple_leaf",
+      hint: "Найди 3 ярких осенних листа в парке слева от площади.",
+      thanksLine: "Какие огненные листья! Я обязательно нарисую ваш портрет в этом октябре!",
+      rewardText: "Алина собрала гербарий!",
+    },
+    {
+      id: "sq_water",
+      npcId: "sp6",
+      npcName: "Спортсменка Полина",
+      title: "Бутылка воды",
+      need: 1,
+      itemIds: ["sq_water_item"],
+      itemKind: "water_bottle",
+      hint: "Полина забыла воду у магазина «К&Б» на летнем бульваре.",
+      thanksLine: "Спасли мою тренировку! Бежим к новым рекордам вместе!",
+      rewardText: "Полина снова в тонусе!",
+    },
+  ];
+
+  const sideQuestItems = [
+    { id: "sq_glasses_item", questId: "sq_glasses", kind: "glasses", label: "Очки дедушки", x: 1396, y: 762 },
+    { id: "sq_croissant_item", questId: "sq_croissant", kind: "croissant", label: "Свежий круассан", x: 2178, y: 1756 },
+    { id: "sq_leaf_1", questId: "sq_maple_leaves", kind: "maple_leaf", label: "Кленовый лист", x: 1210, y: 1965 },
+    { id: "sq_leaf_2", questId: "sq_maple_leaves", kind: "maple_leaf", label: "Кленовый лист", x: 960, y: 2140 },
+    { id: "sq_leaf_3", questId: "sq_maple_leaves", kind: "maple_leaf", label: "Кленовый лист", x: 1468, y: 2112 },
+    { id: "sq_water_item", questId: "sq_water", kind: "water_bottle", label: "Бутылка воды", x: 2566, y: 1758 },
+  ];
+
+  const collectedSideQuestIds = new Set();
+
+  function isSideQuestItemInSet(id, colSet) {
+    if (!colSet) return false;
+    if (typeof colSet.has === "function") return colSet.has(id);
+    if (Array.isArray(colSet)) return colSet.includes(id);
+    return Boolean(colSet[id]);
+  }
+
+  function getSideQuests() {
+    return SIDE_QUESTS.map((q) => ({ ...q, itemIds: q.itemIds.slice() }));
+  }
+
+  function getSideQuestItems() {
+    return sideQuestItems.map((it) => ({ ...it }));
+  }
+
+  function isSideQuestItemCollected(id) {
+    return collectedSideQuestIds.has(id);
+  }
+
+  function setCollectedSideQuestItems(ids) {
+    collectedSideQuestIds.clear();
+    if (!ids) return;
+    if (Array.isArray(ids) || ids instanceof Set) {
+      for (const id of ids) collectedSideQuestIds.add(id);
+    } else if (typeof ids === "object") {
+      for (const k of Object.keys(ids)) if (ids[k]) collectedSideQuestIds.add(k);
+    }
+  }
+
+  function resetSideQuestItems() {
+    collectedSideQuestIds.clear();
+  }
+
+  function findNearSideQuestItem(wx, wy, colSet) {
+    const set = colSet || collectedSideQuestIds;
+    let best = null;
+    let bestD = 54;
+    for (let i = 0; i < sideQuestItems.length; i++) {
+      const it = sideQuestItems[i];
+      if (isSideQuestItemInSet(it.id, set)) continue;
+      const d = Math.hypot(wx - it.x, wy - it.y);
+      if (d < bestD) {
+        bestD = d;
+        best = it;
+      }
+    }
+    return best ? { ...best } : null;
+  }
+
+  function collectSideQuestItem(id) {
+    const found = sideQuestItems.find((it) => it.id === id);
+    if (!found) return null;
+    collectedSideQuestIds.add(id);
+    return { ...found };
+  }
+
+  function drawSingleSideQuestItem(ctx, it, t) {
+    const bob = Math.round(Math.sin((t || 0) * 3.8 + it.x * 0.05) * 2) * 2;
+    const cx = Math.round(it.x / 2) * 2;
+    const footY = Math.round(it.y / 2) * 2;
+    const u = 2;
+    const S = window.PixelSprites;
+    if (S && S.drawUnifiedShadowWorld) {
+      S.drawUnifiedShadowWorld(ctx, cx, footY, u, { kind: "oval", rx: 6, ry: 2, castY: 2, yBase: 0 });
+    } else {
+      ctx.fillStyle = "rgba(18, 24, 42, 0.26)";
+      ctx.fillRect(cx - 10, footY - 2, 22, 6);
+    }
+
+    // Мягкое тёплое пиксельное сияние под находкой
+    const pulse = (Math.sin((t || 0) * 5.2 + it.y * 0.03) + 1) * 0.5;
+    ctx.fillStyle = `rgba(255, 226, 118, ${(0.22 + pulse * 0.22).toFixed(2)})`;
+    ctx.fillRect(cx - 12, footY - 18 + bob, 24, 16);
+    const px = (dx, dy, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(cx + dx * u, footY + (-12 + dy) * u + bob, w * u, h * u);
+    };
+
+    if (it.kind === "glasses") {
+      // Пиксельные очки в тёплой оправе
+      px(-6, 1, 5, 4, "#2c2230");
+      px(1, 1, 5, 4, "#2c2230");
+      px(-1, 2, 2, 1, "#2c2230");
+      px(-5, 2, 3, 2, "#8fd6ff");
+      px(2, 2, 3, 2, "#8fd6ff");
+      px(-5, 2, 1, 1, "#e8f8ff");
+      px(2, 2, 1, 1, "#e8f8ff");
+      px(-6, 0, 2, 1, "#5c4230");
+      px(4, 0, 2, 1, "#5c4230");
+    } else if (it.kind === "croissant") {
+      // Румяный золотистый круассан
+      px(-6, 2, 12, 3, "#4f2c16");
+      px(-5, 1, 10, 4, "#d98236");
+      px(-4, 0, 8, 3, "#f0a94d");
+      px(-2, 0, 4, 1, "#ffe08c");
+      px(-4, 2, 1, 2, "#9c5321");
+      px(0, 1, 1, 3, "#9c5321");
+      px(3, 2, 1, 2, "#9c5321");
+    } else if (it.kind === "maple_leaf") {
+      // Яркий осенний кленовый лист
+      px(-1, -1, 2, 6, "#54221b");
+      px(-3, 0, 6, 4, "#e04628");
+      px(-5, 1, 10, 2, "#f0682d");
+      px(-2, -1, 4, 2, "#ff8b38");
+      px(0, -2, 1, 2, "#ffc952");
+      px(-2, 1, 2, 2, "#ffaa3b");
+      px(0, 4, 1, 2, "#54221b");
+    } else if (it.kind === "water_bottle") {
+      // Прохладная спортивная бутылка воды
+      px(-2, -2, 4, 2, "#2c4673");
+      px(-1, -2, 2, 1, "#4aa6eb");
+      px(-3, 0, 6, 7, "#243a59");
+      px(-2, 1, 4, 5, "#6ec8ff");
+      px(-2, 1, 1, 4, "#dff4ff");
+      px(-2, 3, 4, 2, "#3580c4");
+    }
+
+    // Блестящие пиксельные искорки вокруг предмета
+    const spPhase = Math.floor((t || 0) * 4 + it.x) % 4;
+    if (spPhase === 0 || spPhase === 2) {
+      px(-7, -2, 1, 1, "#fff8d6");
+      px(6, 0, 1, 1, "#ffe066");
+    } else {
+      px(6, -3, 1, 1, "#fff8d6");
+      px(-6, 4, 1, 1, "#ffe066");
+    }
+  }
+
+  function drawSideQuestItems(ctx, camX, camY, vw, vh, t, colSet) {
+    const set = colSet || collectedSideQuestIds;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (let i = 0; i < sideQuestItems.length; i++) {
+      const it = sideQuestItems[i];
+      if (isSideQuestItemInSet(it.id, set)) continue;
+      if (it.x < camX - 48 || it.x > camX + vw + 48 || it.y < camY - 48 || it.y > camY + vh + 64) continue;
+      drawSingleSideQuestItem(ctx, it, t);
+    }
+    ctx.restore();
+  }
+
+  /* -------------------- Живые жители открытого города (27 уникальных NPC) -------------------- */
   let worldNpcs = [];
 
   function buildWorldNpcs() {
     const specs = [
-      // Зимнее Медведево (NW, 7 NPC)
-      { id: "w1", preset: "babushka", pts: [[780, northRoadY(780) - 48], [1020, northRoadY(1020) - 48]], speed: 24, quote: "Снежок в Медведево сегодня такой пушистый! Гуляйте, родные" },
-      { id: "w2", preset: "school_f1", mode: "winter", x: 516, y: 594, dir: "right", bubble: "chat", quote: "У гимназии всегда так уютно зимой, правда?" },
-      { id: "w3", preset: "school_m1", mode: "winter", x: 548, y: 594, dir: "left", quote: "Скоро снова к урокам, а вы уже успели погулять!" },
-      { id: "w4", preset: "egor", pts: [[westRoadX(780) + 46, 780], [westRoadX(1040) + 46, 1040]], speed: 34, quote: "Хороший морозный денёк — самое то пройтись по району" },
-      { id: "w5", preset: "ded", pts: [[1240, midRoadY(1240) - 48], [1500, midRoadY(1500) - 48]], speed: 24, quote: "Берегите друг друга, ребята! Красивая вы пара" },
-      { id: "w6", preset: "sonya", pts: [[1440, northRoadY(1440) + 48], [1740, northRoadY(1740) + 48]], speed: 34, quote: "Говорят, дальше на восток уже настоящая весна наступила!" },
-      { id: "w7", preset: "mama", x: 676, y: 1216, dir: "left", quote: "У вашего дома на Мира, 18 всегда светло в окошках" },
+      // Зимнее Медведево (NW, 7 уникальных NPC)
+      {
+        id: "w1", name: "Бабушка Галина", preset: "babushka_galina",
+        pts: [[780, northRoadY(780) - 48], [1020, northRoadY(1020) - 48]], speed: 24,
+        quotes: [
+          "Снежок в Медведево сегодня такой пушистый! Гуляйте, родные.",
+          "Только шарфики не забывайте, ветерок с утра свежий.",
+          "Приятно видеть такую дружную и светлую пару на нашей улице.",
+        ],
+      },
+      {
+        id: "w2", name: "Варя", preset: "school_f1", mode: "winter", x: 516, y: 594, dir: "right", bubble: "chat",
+        quotes: [
+          "У гимназии всегда так уютно зимой, правда?",
+          "Смотри, какие сугробы намело у крыльца!",
+          "Сегодня контрольной нет — можно спокойно погулять после уроков.",
+        ],
+      },
+      {
+        id: "w3", name: "Никита", preset: "school_m1", mode: "winter", x: 548, y: 594, dir: "left",
+        quotes: [
+          "Скоро снова к урокам, а вы уже успели погулять!",
+          "Мы с Варей спорим, когда весна доберётся до нашего двора.",
+          "У Королёвой сегодня вроде настроение нормальное… но лучше быть начеку!",
+        ],
+      },
+      {
+        id: "w4", name: "Егор", preset: "egor",
+        pts: [[westRoadX(780) + 46, 780], [westRoadX(1040) + 46, 1040]], speed: 34,
+        quotes: [
+          "Хороший морозный денёк — самое то пройтись по району.",
+          "На 30-й маршрутке до «Астрона» сейчас быстро долетите!",
+          "У меня в кармане запасные варежки — зима любит шутить.",
+        ],
+      },
+      {
+        id: "w5", name: "Дедушка Николай", preset: "ded_nikolay",
+        pts: [[1240, midRoadY(1240) - 48], [1500, midRoadY(1500) - 48]], speed: 24,
+        sideQuestId: "sq_glasses",
+        sideQuestLines: {
+          ask: "Ребята, выручайте старика! Потерял очки где-то у скамейки на зимней аллее…",
+          waiting: "Не видали мои очки? Они, вроде, у деревянной лавочки севернее остались.",
+          ready: "Ой, да это ж мои очки! Вот спасибо вам, родные, прямо выручили!",
+          done: "Теперь снова каждую снежинку вижу! Берегите друг друга, молодёжь!",
+        },
+        quotes: [
+          "Берегите друг друга, ребята! Красивая вы пара.",
+          "Раньше на этой улице только тропинка была, а теперь целый городок!",
+          "Снег под ногами так славно хрустит — душа поёт.",
+        ],
+      },
+      {
+        id: "w6", name: "Соня", preset: "sonya",
+        pts: [[1440, northRoadY(1440) + 48], [1740, northRoadY(1740) + 48]], speed: 34,
+        quotes: [
+          "Говорят, дальше на восток уже настоящая весна наступила!",
+          "Так классно, что у нас можно пройти от зимы прямо в лето.",
+          "Шапку новую связала — правда же, синий к снегу подходит?",
+        ],
+      },
+      {
+        id: "w7", name: "Тётя Вера", preset: "mama", x: 676, y: 1216, dir: "left",
+        quotes: [
+          "У вашего дома на Мира, 18 всегда светло и тепло в окошках.",
+          "Заглядывайте в гости на чай с вареньем!",
+          "Соседский кот опять греется на батарее в подъезде.",
+        ],
+      },
 
-      // Центральная площадь 2026 (2 NPC)
-      { id: "cp1", preset: "alina", mode: "spring", x: HALF_X - 104, y: HALF_Y + 62, dir: "right", bubble: "heart", quote: "Какие красивые ворота-сердце на площади в этом году!" },
-      { id: "cp2", preset: "sasha", mode: "spring", x: HALF_X - 72, y: HALF_Y + 62, dir: "left", quote: "Здесь сходятся все четыре времени года — настоящее чудо" },
+      // Центральная площадь 2026 (2 уникальных NPC)
+      {
+        id: "cp1", name: "Аня", preset: "anya_plaza", mode: "spring", x: HALF_X - 104, y: HALF_Y + 62, dir: "right", bubble: "heart",
+        quotes: [
+          "Какие красивые ворота-сердце на площади в этом году!",
+          "Мы с Димой любим приходить сюда и смотреть на фонарики.",
+          "Загадайте желание прямо под аркой — оно точно сбудется!",
+        ],
+      },
+      {
+        id: "cp2", name: "Дима", preset: "dima_plaza", mode: "spring", x: HALF_X - 72, y: HALF_Y + 62, dir: "left",
+        quotes: [
+          "Здесь сходятся все четыре времени года — настоящее чудо.",
+          "Аня уже десять фото сделала на фоне ворот!",
+          "Если пройдёте на юг, попадёте на золотую осеннюю аллею.",
+        ],
+      },
 
-      // Весенний луг и ручей (NE, 6 NPC)
-      { id: "sp1", preset: "olya", pts: [[2080, northRoadY(2080) + 48], [2360, northRoadY(2360) + 48]], speed: 32, quote: "Из цветочной лавки на всю улицу пахнет свежими пионами!" },
-      { id: "sp2", preset: "max", pts: [[2740, northRoadY(2740) - 48], [2970, northRoadY(2970) - 48]], speed: 36, quote: "Весенний ручеёк за мостиком сегодня так весело журчит" },
-      { id: "sp3", preset: "katya", pts: [[eastRoadX(760) - 48, 760], [eastRoadX(1040) - 48, 1040]], speed: 34, quote: "На лугу за ручьём видела милого щенка в фиолетовой шапочке!" },
-      { id: "sp4", preset: "ilya", x: 3202, y: 1064, dir: "right", bubble: "chat", quote: "У весенней беседки так тихо — слышно, как птички поют" },
-      { id: "sp5", preset: "vika", x: 3236, y: 1064, dir: "left", quote: "Обожаю май за такие тёплые прогулки вдвоём!" },
-      { id: "sp6", preset: "polina", mode: "gym", pts: [[2240, midRoadY(2240) - 48], [2620, midRoadY(2620) - 48]], speed: 50, quote: "Утренняя пробежка заряжает на весь день!" },
+      // Весенний луг и ручей (NE, 6 уникальных NPC)
+      {
+        id: "sp1", name: "Оля", preset: "olya",
+        pts: [[2080, northRoadY(2080) + 48], [2360, northRoadY(2360) + 48]], speed: 32,
+        quotes: [
+          "Из цветочной лавки на всю улицу пахнет свежими пионами!",
+          "Купила букет маме — пусть дома будет настоящая весна.",
+          "Как же здорово гулять без зимних пуховиков!",
+        ],
+      },
+      {
+        id: "sp2", name: "Максим", preset: "max",
+        pts: [[2740, northRoadY(2740) - 48], [2970, northRoadY(2970) - 48]], speed: 36,
+        quotes: [
+          "Весенний ручеёк за мостиком сегодня так весело журчит.",
+          "У берега уже проклюнулись первые белые подснежники!",
+          "С моста отличный вид — обязательно задержитесь на минутку.",
+        ],
+      },
+      {
+        id: "sp3", name: "Катя", preset: "katya",
+        pts: [[eastRoadX(760) - 48, 760], [eastRoadX(1040) - 48, 1040]], speed: 34,
+        quotes: [
+          "На лугу за ручьём видела милого щенка в фиолетовой шапочке!",
+          "Кажется, его зовут Боня — такой ласковый и весёлый!",
+          "В рюкзаке у меня блокнот — зарисовываю весенние деревья.",
+        ],
+      },
+      {
+        id: "sp4", name: "Илья", preset: "ilya", x: 3202, y: 1064, dir: "right", bubble: "chat",
+        quotes: [
+          "У весенней беседки так тихо — слышно, как птички поют.",
+          "Люблю слушать музыку на прогулке, когда солнышко греет.",
+          "Вечером здесь включают огоньки — прямо сказочно!",
+        ],
+      },
+      {
+        id: "sp5", name: "Настя", preset: "nastya_spring", x: 3236, y: 1064, dir: "left",
+        quotes: [
+          "Обожаю май за такие тёплые прогулки вдвоём!",
+          "Вон там на полянке расцвели тюльпаны всех оттенков.",
+          "Мы с Ильёй договорились не спешить сегодня никуда.",
+        ],
+      },
+      {
+        id: "sp6", name: "Спортсменка Полина", preset: "polina", mode: "gym",
+        pts: [[2960, blvdY(2960) - 52], [3260, blvdY(3260) - 52]], speed: 46,
+        sideQuestId: "sq_water",
+        sideQuestLines: {
+          ask: "Ох, ребята! Я перед пробежкой забыла бутылку воды у «К&Б». Принесёте, если будет по пути?",
+          waiting: "Бутылка воды где-то рядом с входом в «К&Б» на бульваре. Буду очень благодарна!",
+          ready: "Ура, моя вода! Спасибо огромное — спасли пробежку!",
+          done: "Теперь сил хватит на пять километров! Отличного вам дня!",
+        },
+        quotes: [
+          "Утренняя пробежка заряжает на весь день!",
+          "В «Астроне» сегодня классная музыка и отличная атмосфера.",
+          "Главное — не забывать разминку и глоток прохладной воды!",
+        ],
+      },
 
-      // Летний Бульвар «Ясная поляна» и Астрон (SE, 7 NPC)
-      { id: "su1", preset: "artem", mode: "gym", pts: [[2260, blvdY(2260) - 52], [2540, blvdY(2540) - 52], [2860, blvdY(2860) - 52]], speed: 52, quote: "Разминка перед залом «Астрон»! Увидимся на тренировке!" },
-      { id: "su2", preset: "denis", pts: [[2760, blvdY(2760) + 56], [3060, blvdY(3060) + 56], [3320, blvdY(3320) + 56]], speed: 34, quote: "Летний бульвар 75-летия Победы — лучшее место на закате" },
-      { id: "su3", preset: "alina", x: 2892, y: 2068, dir: "right", bubble: "chat", quote: "У сухого фонтана летом такая приятная прохлада!" },
-      { id: "su4", preset: "egor", x: 2924, y: 2068, dir: "left", quote: "В «К&Б» напротив всегда есть холодная газява и хрумки" },
-      { id: "su5", preset: "sonya", pts: [[2140, 1790], [2330, 1812]], speed: 30, quote: "В пекарне только что вынули свежие круассаны с корицей!" },
-      { id: "su6", preset: "vika", mode: "gym", x: 3528, y: 1776, dir: "left", bubble: "music", quote: "Бегу в «Астрон» на растяжку — там новая уютная студия!" },
-      { id: "su7", preset: "mama", pts: [[2540, 2170], [2720, 2116]], speed: 28, quote: "Как хорошо гулять в тени пергол в тёплый июльский вечер" },
+      // Летний Бульвар «Ясная поляна» и Астрон (SE, 7 уникальных NPC)
+      {
+        id: "su1", name: "Артём", preset: "artem", mode: "gym",
+        pts: [[2260, blvdY(2260) - 52], [2540, blvdY(2540) - 52], [2860, blvdY(2860) - 52]], speed: 48,
+        quotes: [
+          "Разминка перед залом «Астрон»! Увидимся на тренировке!",
+          "Сегодня отличный темп — лето само тянет на улицу.",
+          "После подхода обязательно зайдите на закатный бульвар!",
+        ],
+      },
+      {
+        id: "su2", name: "Денис", preset: "denis",
+        pts: [[2760, blvdY(2760) + 56], [3060, blvdY(3060) + 56], [3320, blvdY(3320) + 56]], speed: 34,
+        quotes: [
+          "Летний бульвар 75-летия Победы — лучшее место на закате.",
+          "Под этой песней в наушниках идти одно удовольствие.",
+          "Видели, как красиво блестит сухой фонтан в лучах солнца?",
+        ],
+      },
+      {
+        id: "su3", name: "Художница Алина", preset: "alina", x: 2892, y: 2068, dir: "right", bubble: "chat",
+        sideQuestId: "sq_maple_leaves",
+        sideQuestLines: {
+          ask: "Привет, ребята! Я пишу картину о вашем годе — найдёте мне 3 ярких кленовых листа в осеннем парке?",
+          waiting: "Нужно ещё немного огненных листьев из осеннего квартала слева от площади!",
+          ready: "Какая красота! Эти три листа станут самым тёплым акцентом на моей картине!",
+          done: "Спасибо за вдохновение! У вас правда очень красивый 2026 год!",
+        },
+        quotes: [
+          "У сухого фонтана летом такая приятная прохлада!",
+          "Свет здесь просто идеальный для акварели.",
+          "Берет всегда спасает от солнца, когда рисую на пленере.",
+        ],
+      },
+      {
+        id: "su4", name: "Кирилл", preset: "kirill_kb", x: 2924, y: 2068, dir: "left",
+        quotes: [
+          "В «К&Б» напротив всегда есть холодная газява и хрумки.",
+          "С Алиной спорим, какой вкус чипсов самый топовый!",
+          "На закате скамейка у бульвара просто создана для отдыха.",
+        ],
+      },
+      {
+        id: "su5", name: "Лера", preset: "lera_bakery",
+        pts: [[2140, 1790], [2330, 1812]], speed: 30,
+        quotes: [
+          "В пекарне только что вынули свежие круассаны с корицей!",
+          "Аромат ванили долетает аж до середины бульвара!",
+          "Бабушка Нина с улицы Кирова их просто обожает.",
+        ],
+      },
+      // ВАЖНО: инвариант v120 выхода из «Астрона» — координаты (3395, 1744) не менять!
+      {
+        id: "su6", name: "Вика", preset: "vika", mode: "gym", x: 3395, y: 1744, dir: "right", bubble: "music",
+        quotes: [
+          "Бегу в «Астрон» на растяжку — там новая уютная студия!",
+          "На маршрутке №30 сюда добираться супер удобно.",
+          "Удачи вам на тренировке, чемпионы!",
+        ],
+      },
+      {
+        id: "su7", name: "Марина", preset: "marina_blvd",
+        pts: [[2540, 2170], [2720, 2116]], speed: 28,
+        quotes: [
+          "Как хорошо гулять в тени пергол в тёплый июльский вечер.",
+          "Соломенная шляпа — мой главный секрет хорошего настроения!",
+          "В парке вечерами пахнет липой и скошенной травой.",
+        ],
+      },
 
-      // Осенний квартал (SW, 5 NPC)
-      { id: "au1", preset: "babushka", pts: [[940, southRoadY(940) - 48], [1260, southRoadY(1260) - 48]], speed: 24, quote: "Осенью под золотыми фонарями здесь прямо как в кино" },
-      { id: "au2", preset: "sasha", pts: [[westRoadX(1480) - 48, 1480], [westRoadX(1780) - 48, 1780]], speed: 34, quote: "Шуршать осенними листьями вдвоём — особое удовольствие" },
-      { id: "au3", preset: "olya", x: 1018, y: 1656, dir: "right", bubble: "chat", quote: "Заходите в кофейню за горячим какао и рафом!" },
-      { id: "au4", preset: "max", x: 1052, y: 1656, dir: "left", quote: "Тёплый кофе в осенний вечер согревает лучше всего" },
-      { id: "au5", preset: "ded", pts: [[1380, midRoadY(1380) + 48], [1660, midRoadY(1660) + 48]], speed: 25, quote: "Красивый у вас получился год, ребята — столько света!" },
+      // Осенний квартал (SW, 5 уникальных NPC)
+      {
+        id: "au1", name: "Бабушка Нина", preset: "babushka_nina",
+        pts: [[940, southRoadY(940) - 48], [1260, southRoadY(1260) - 48]], speed: 24,
+        sideQuestId: "sq_croissant",
+        sideQuestLines: {
+          ask: "Милые мои, на улице Кирова сегодня прохладно… Так хочется свежего круассана из пекарни!",
+          waiting: "Пекарня на летнем бульваре — там всегда самые румяные круассаны!",
+          ready: "Ой, ещё тёплый! Спасибо вам огромное, порадовали старушку!",
+          done: "Пусть каждый ваш день будет таким же тёплым и сладким!",
+        },
+        quotes: [
+          "Осенью под золотыми фонарями здесь прямо как в кино.",
+          "Люблю гулять по улице Кирова, когда падают листья.",
+          "Молодость и доброта — самое красивое украшение.",
+        ],
+      },
+      {
+        id: "au2", name: "Саша", preset: "sasha",
+        pts: [[westRoadX(1480) - 48, 1480], [westRoadX(1780) - 48, 1780]], speed: 34,
+        quotes: [
+          "Шуршать осенними листьями вдвоём — особое удовольствие.",
+          "Люблю октябрь за тёплые свитеры и уютные вечера.",
+          "Не забудьте зажечь все фонарики вдоль этой аллеи!",
+        ],
+      },
+      {
+        id: "au3", name: "Ксюша", preset: "ksyusha_coffee", x: 1018, y: 1656, dir: "right", bubble: "chat",
+        quotes: [
+          "Заходите в кофейню за горячим какао и рафом!",
+          "С Пашей пробуем здесь каждый новый осенний напиток.",
+          "Коричный латте согревает лучше любого пледа!",
+        ],
+      },
+      {
+        id: "au4", name: "Павел", preset: "pavel_coffee", x: 1052, y: 1656, dir: "left",
+        quotes: [
+          "Тёплый кофе в осенний вечер согревает лучше всего.",
+          "В кофейне такой уютный свет — можно просидеть весь вечер.",
+          "Если ищете тихий уголок — загляните в беседку южнее.",
+        ],
+      },
+      {
+        id: "au5", name: "Дедушка Пётр", preset: "ded_petr",
+        pts: [[1380, midRoadY(1380) + 48], [1660, midRoadY(1660) + 48]], speed: 25,
+        quotes: [
+          "Красивый у вас получился год, ребята — столько света!",
+          "Осень учит ценить каждый тёплый миг рядом с любимым человеком.",
+          "Отличной прогулки вам по нашему городу!",
+        ],
+      },
     ];
     worldNpcs = specs.map((sp, i) => ({
       ...sp,
+      quote: sp.quote || (sp.quotes && sp.quotes[0]) || "",
       cx: sp.pts ? sp.pts[0][0] : sp.x,
       cy: sp.pts ? sp.pts[0][1] : sp.y,
       wp: 1,
       pause: (i % 4) * 0.7,
       dir: sp.dir || "down",
       frame: 0,
-      animT: i * 0.5,
+      walkDistance: (i * 11) % 44,
+      animT: 0,
       dodgeX: 0,
       dodgeY: 0,
     }));
@@ -2899,7 +3527,7 @@
     const carActive = Boolean(car && car.driving);
     for (let i = 0; i < worldNpcs.length; i++) {
       const n = worldNpcs[i];
-      // 1. Базовый маршрут / пауза
+      // 1. Базовый маршрут / пауза + плавный шаг по пройденной дистанции [1, 0, 2, 0]
       if (n.pts && n.pts.length >= 2) {
         if (n.pause > 0) {
           n.pause -= stepDt;
@@ -2911,15 +3539,16 @@
           const d = Math.hypot(dx, dy);
           if (d < 4) {
             n.wp = (n.wp + 1) % n.pts.length;
-            n.pause = 1.4 + (i % 3) * 0.9;
+            n.pause = 1.6 + (i % 3) * 0.9;
             n.frame = 0;
           } else {
             const mv = Math.min(d, (n.speed || 32) * stepDt);
             n.cx += (dx / d) * mv;
             n.cy += (dy / d) * mv;
             n.dir = Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? "down" : "up") : (dx > 0 ? "right" : "left");
-            n.animT += stepDt * ((n.speed || 32) > 44 ? 8.5 : 5.8);
-            n.frame = (Math.floor(n.animT) % 2) + 1;
+            n.walkDistance = ((n.walkDistance || 0) + mv) % 44;
+            const stride = Math.floor(n.walkDistance / 11);
+            n.frame = stride === 0 ? 1 : (stride === 2 ? 2 : 0);
           }
         }
       } else {
@@ -2947,6 +3576,11 @@
       n.dodgeX += (tgtDx - n.dodgeX) * ease;
       n.dodgeY += (tgtDy - n.dodgeY) * ease;
     }
+  }
+
+  function getWorldNpcs() {
+    if (!worldNpcs.length) buildWorldNpcs();
+    return worldNpcs;
   }
 
   function findNearNpc(wx, wy) {
@@ -3076,7 +3710,16 @@
     drawMinimap,
     isNameOccluded,
     updateNpcs,
+    getWorldNpcs,
     findNearNpc,
     getNpcCount,
+    getSideQuests,
+    getSideQuestItems,
+    findNearSideQuestItem,
+    collectSideQuestItem,
+    isSideQuestItemCollected,
+    setCollectedSideQuestItems,
+    resetSideQuestItems,
+    drawSideQuestItems,
   };
 })();

@@ -1144,8 +1144,9 @@
       // 5 беговых дорожек: бежит №1 (под NPC) и №3 (когда бежит Даша), остальные спокойно выключены!
       for (let i = 0; i < 5; i++) {
         const idx = i;
-        const tmActive = (idx === 0 && hasNpcs) || (idx === 2 && window.__gymActive === "treadmill");
-        list.push({ y: 618, draw: (c) => self.drawTreadmill(c, 566 + idx * 56, 558, t + idx * 0.7, tmActive) });
+        const pair = (idx === 2 || idx === 3) && o.gymLive && o.gymLive.gameId === "treadmill" ? o.gymLive : null;
+        const tmActive = pair ? pair.treadmillStarted && pair.lift > 0 : idx === 0 && hasNpcs;
+        list.push({ y: 618, draw: (c) => self.drawTreadmill(c, 566 + idx * 56, 558, t + idx * 0.7, tmActive, pair ? pair.stridePhase : null) });
       }
 
       // Зона 4: Свободные веса
@@ -1288,6 +1289,10 @@
       drawRoomShadow(ctx, 1094 - sway, 238, 12, 4);
       S.drawCharacter(ctx, "dasha", 1036 + sway - 18, 238 - 54 - lift, 2.4, 0, "summer", false, "right", { t });
       S.drawCharacter(ctx, "misha", 1094 - sway - 18, 238 - 54 - lift, 2.4, 0, "summer", false, "left", { t });
+      if (window.__mdReportActor) {
+        window.__mdReportActor("dasha", 1036 + sway, 238 - lift, 58, true);
+        window.__mdReportActor("misha", 1094 - sway, 238 - lift, 58, true);
+      }
       if (S.drawPixelHeart) {
         S.drawPixelHeart(ctx, 1059, 172 + Math.round(Math.sin(t * 4.5) * 2), 2, "#ff4d6d", "#ffe07d");
       }
@@ -1310,12 +1315,13 @@
           },
         });
       });
-      // Polina already has a planted two-frame run on the treadmill.
+      // Polina uses a smooth 4-beat stride [1, 0, 2, 0] on the treadmill.
       list.push({
         y: 620,
         draw: (c) => {
-          const runF = (Math.floor(t * 8) % 2) + 1;
-          const hop = Math.floor(t * 16) % 2;
+          const st = Math.floor(t * 10) % 4;
+          const runF = st === 0 ? 1 : (st === 2 ? 2 : 0);
+          const hop = st % 2 === 1 ? 0 : 1;
           S.drawNpcCharacter(c, "polina", 588, 594 - hop, 2, runF, "gym", "down", { noShadow: true });
         },
       });
@@ -2072,7 +2078,7 @@
       }
     },
 
-    drawTreadmill(ctx, x, y, t, active) {
+    drawTreadmill(ctx, x, y, t, active, stridePhase = null) {
       const OUT = "#1c202d";
       drawRoomShadow(ctx, x + 21, y + 60, 22, 5);
       px(ctx, x - 2, y - 2, 46, 65, OUT);
@@ -2085,7 +2091,9 @@
       // Беговое полотно (крутится только если на дорожке кто-то бежит!)
       px(ctx, x + 6, y + 5, 30, 41, "#32384a");
       px(ctx, x + 7, y + 5, 4, 41, "#3d4459");
-      const off = active ? Math.floor((t * 28) % 10) : 2;
+      // The runners face the console at the bottom; the belts travel away from it.
+      const travel = stridePhase == null ? t * 28 : stridePhase * 20;
+      const off = active ? (12 - Math.floor(travel % 10)) % 10 : 2;
       for (let py = y + 6 + off; py < y + 45; py += 10) {
         px(ctx, x + 8, py, 26, 2, "rgba(230, 238, 252, 0.20)");
       }
@@ -2285,7 +2293,7 @@
       }
     },
 
-    drawExercise(ctx, gameId, lift, t) {
+    drawExercise(ctx, gameId, lift, t, live = null) {
       const S = window.PixelSprites;
       if (!S || !S.drawCharacter) return;
       const L = Math.max(0, Math.min(1, lift || 0));
@@ -2528,30 +2536,21 @@
       }
 
       if (gameId === "treadmill") {
-        // 3. Беговая дорожка (3-я дорожка на 678, 558): Даша бежит в масштабе sc=2.4, Миша подбадривает рядом
-        px(ctx, 684, 563, 30, 41, "#2c3345");
-        const fastOff = Math.floor((t * (48 + L * 76)) % 10);
-        for (let py = 564 + fastOff; py < 603; py += 10) {
-          px(ctx, 686, py, 26, 2, "rgba(235, 244, 255, 0.30)");
-        }
-        px(ctx, 685, 608, 17, 5, "#38d9a9");
-        px(ctx, 687, 609, Math.max(3, Math.round(3 + L * 11)), 3, "#ffffff");
-
-        drawRoomShadow(ctx, 699, 593, 10, 3);
-        const runFrame = (Math.floor(t * (7 + L * 6)) % 2) + 1;
-        const runBounce = Math.round(L * 3) + (Math.floor(t * (14 + L * 12)) % 2);
-        S.drawCharacter(ctx, "dasha", Math.round(699 - 8 * sc), Math.round(594 - 23 * sc) - runBounce, sc, runFrame, false, false, "down");
-        if (L > 0.45) {
-          px(ctx, 680, 554 + (Math.floor(t * 14) % 4), 2, 5, "#b8e6ff");
-          px(ctx, 716, 556 + (Math.floor(t * 14 + 2) % 4), 2, 5, "#b8e6ff");
-        }
-
-        drawRoomShadow(ctx, 748, 600, 12, 4);
-        const mHop = L > 0.65 ? Math.round(Math.abs(Math.sin(t * 9)) * 3) : 0;
-        S.drawCharacter(ctx, "misha", Math.round(748 - 8 * sc), Math.round(598 - 23 * sc) - mHop, sc, L > 0.5 ? 1 : 0, false, false, "left");
-        if (L > 0.6 && S.drawPixelHeart) {
-          S.drawPixelHeart(ctx, 760, 536 + Math.round(Math.sin(t * 8) * 3), 2, "#ff4d6d", "#ffd0d9");
-        }
+        // Both occupied lanes face their own console. Reuse wardrobe sprites and their
+        // four planted walk cells; the phase advances with accumulated strides, never t*pace.
+        const running = Boolean(live && live.treadmillStarted && L > 0 && live.stumbleVisual <= 0);
+        const phase = running ? live.stridePhase : 0;
+        const drawRunner = (who, cx, offset) => {
+          const stride = (phase + offset) % 1;
+          const frame = running ? 1 + Math.floor(stride * 4) : 0;
+          // Contact frames keep one sole at deck height. No permanently floating hop at high pace.
+          const rise = running && (frame === 2 || frame === 4) ? 2 : 0;
+          drawRoomShadow(ctx, cx, 593, 10, 3);
+          S.drawCharacter(ctx, who, cx - 8 * sc, 592 - rise - 23 * sc,
+            sc, frame, "summer", false, "down", { t });
+        };
+        drawRunner("dasha", 699, 0);
+        drawRunner("misha", 755, 0.37);
         return;
       }
 
@@ -3185,14 +3184,17 @@
       if (!window.__schoolPoopTrophy && window.PixelSprites?.drawKorolevaBoss) {
         list.push({
           y: 206,
-          draw: (ctx) => window.PixelSprites.drawKorolevaBoss(ctx, 640, 206, 2, {
-            state: window.__korolevaDefeated ? "defeated" : "idle",
-            pose: "idle_book",
-            t,
-            phase2: false,
-            noAura: true,
-            planted: true,
-          }),
+          draw: (ctx) => {
+            if (window.__mdReportActor) window.__mdReportActor("koroleva", 640, 206, 84, true);
+            window.PixelSprites.drawKorolevaBoss(ctx, 640, 206, 2, {
+              state: window.__korolevaDefeated ? "defeated" : "idle",
+              pose: "idle_book",
+              t,
+              phase2: false,
+              noAura: true,
+              planted: true,
+            });
+          },
         });
       }
       return list;
@@ -3656,6 +3658,41 @@
     px(ctx, 610, room.h - 40, room.w - 610, 4, "#3d4559");
     px(ctx, 470, room.h - 14, 140, 14, "#394052");
 
+    // This wire is fastened to the facade, not the camera. Bake the 23
+    // shaded bulbs with the building instead of repainting them over actors.
+    for (let wx = 44; wx < 1036; wx += 4) {
+      const u = (wx - 44) / (1036 - 44);
+      const sag = 4 * u * (1 - u);
+      const wy = Math.round((70 * (1 - u) + 52 * u + sag * 34) / 2) * 2;
+      px(ctx, wx, wy, 4, 2, "rgba(24, 30, 48, 0.62)");
+      if ((wx - 44) % 44 === 0) {
+        const amber = wx % 88 === 0;
+        px(ctx, wx, wy + 2, 4, 5, "#4c4146");
+        pixelDisc(ctx, wx + 2, wy + 10, 11, 10, amber ? "rgba(255,182,65,.25)" : "rgba(255,122,102,.22)", 2);
+        px(ctx, wx - 1, wy + 7, 6, 6, amber ? "#ffb453" : "#ff8c77");
+        px(ctx, wx, wy + 7, 3, 4, "#fff5c3");
+      }
+      if (wx % 12 === 0) {
+        px(ctx, wx, wy - 1, 4, 1, "rgba(225, 240, 255, 0.35)");
+      }
+    }
+
+    // The old pine was rooted in the middle of a passable driveway. Plant
+    // it at the base of the solid facade instead, clear of the entrance.
+    if (window.PixelSprites) {
+      window.PixelSprites.drawPineTree(ctx, 626, 208, 2, "winter");
+      // A folded paper star and a few small ornaments, not quest markers.
+      const starX = 626, starY = 144;
+      px(ctx, starX-2, starY-6, 4, 12, "#d59856");
+      px(ctx, starX-6, starY-2, 12, 4, "#e8b866");
+      px(ctx, starX-2, starY-2, 4, 4, "#fff0bc");
+      const glass = ["#ba575b", "#ddae5c", "#8ba6ae"];
+      for (const [dx,dy,k] of [[-5,-46,1],[6,-41,0],[-13,-30,0],[1,-28,2],[13,-24,1],[-19,-16,1],[-6,-12,2],[9,-14,0],[20,-10,2]]) {
+        px(ctx, 625+dx, 207+dy, 4, 4, glass[k]);
+        px(ctx, 625+dx, 207+dy, 2, 2, "#f5d6a2");
+      }
+    }
+
     return c;
   }
 
@@ -3737,7 +3774,7 @@
       ctx.drawImage(dashaYardStaticCanvas, 0, 0);
 
       // Фактурные деревянно-кованые качели двора (ТОЧНЫЕ координаты рамы: top 148,280,68,8; стойки 150 и 206 для drawSwingScene!)
-      const swingX = Math.round(Math.sin(t * 2.1) * 4);
+      const swingX = stillAir?.matches ? 0 : Math.round(Math.sin(t * 2.1) * 4);
       drawRoomShadow(ctx, 154, 342, 12, 4, 3);
       drawRoomShadow(ctx, 210, 342, 12, 4, 3);
       if (!window.__swingActive) {
@@ -3793,44 +3830,20 @@
       }
 
       // Фонарные столбы двора + пышная зимняя ёлка Stardew + рыжий кот у подъезда
-      const flicker = Math.sin(t * 4.5) * 0.5 + 0.5;
+      const flicker = stillAir?.matches ? 0.65 : Math.sin(t * 4.5) * 0.5 + 0.5;
       if (window.PixelSprites) {
         window.PixelSprites.drawStreetlamp(ctx, 324, 224, 2, flicker);
         window.PixelSprites.drawStreetlamp(ctx, 836, 224, 2, flicker);
-        window.PixelSprites.drawPineTree(ctx, 560, 226, 2, "winter");
         window.PixelSprites.drawPixelCat(ctx, 396, 224, 2, t);
       }
     },
 
     drawOverlay(ctx, t) {
-      // Пиксельный ступенчатый провод через зимний двор с инеем
-      for (let wx = 44; wx < 1036; wx += 4) {
-        const u = (wx - 44) / (1036 - 44);
-        const sag = 4 * u * (1 - u);
-        const wy = Math.round((70 * (1 - u) + 52 * u + sag * 34) / 2) * 2;
-        px(ctx, wx, wy, 4, 2, "rgba(24, 30, 48, 0.62)");
-        if ((wx - 44) % 44 === 0) {
-          const amber = wx % 88 === 0;
-          px(ctx, wx, wy + 2, 4, 5, "#4c4146");
-          pixelDisc(ctx, wx + 2, wy + 10, 11, 10, amber ? "rgba(255,182,65,.25)" : "rgba(255,122,102,.22)", 2);
-          px(ctx, wx - 1, wy + 7, 6, 6, amber ? "#ffb453" : "#ff8c77");
-          px(ctx, wx, wy + 7, 3, 4, "#fff5c3");
-        }
-        if (wx % 12 === 0) {
-          px(ctx, wx, wy - 1, 4, 1, "rgba(225, 240, 255, 0.35)");
-        }
-      }
-
       // Гопники стоят во дворе только на зимнем Шаге 7 (на осеннем Шаге 6а двор тихий и мирный!)
       const G = window.PixelSprites;
       const yq = window.__yardQuest;
-      if (!window.__yardGopniksDefeated && !window.__yardPeacefulAutumn && G && G.drawGopnik) {
-        if (!yq) {
-          G.drawGopnik(ctx, 350, 340, 2.1, { t, variant: "skinny", state: "squat", facingLeft: false });
-          G.drawGopnik(ctx, 540, 310, 2.1, { t, variant: "adidas", state: "squat", facingLeft: false });
-          G.drawGopnik(ctx, 730, 345, 2.1, { t, variant: "adidas", state: "squat", facingLeft: true });
-        }
-        if (!yq || yq.wave === 1) {
+      if (yq && !window.__yardGopniksDefeated && !window.__yardPeacefulAutumn && G && G.drawGopnik) {
+        if (yq.wave === 1) {
           G.drawGopnik(ctx, 262, 300, 2.1, { t, variant: "adidas", state: "squat", facingLeft: false });
           G.drawGopnik(ctx, 650, 252, 2.4, { t, variant: "boss_gopnik", state: "squat", facingLeft: true });
           G.drawGopnik(ctx, 840, 330, 2.1, { t, variant: "adidas", state: "squat", facingLeft: true });
@@ -4105,6 +4118,19 @@
     px(ctx, 770, 145, 48, 14, "#8c4652");
     px(ctx, 774, 147, 40, 10, "#ad5a68");
 
+    // A neighbor's homemade wreath, low on the wooden door and away from
+    // the peephole, handle and apartment number. The hollow centre is wood.
+    px(ctx, 788, 101, 12, 4, "#31574a"); px(ctx, 786, 105, 5, 9, "#385d4b");
+    px(ctx, 798, 104, 5, 9, "#2c4b40"); px(ctx, 789, 112, 11, 4, "#456b50");
+    px(ctx, 787, 106, 3, 5, "#7b9270"); px(ctx, 799, 105, 2, 3, "#799372");
+    px(ctx, 790, 112, 3, 3, "#b15157"); px(ctx, 795, 112, 3, 3, "#c56862");
+    px(ctx, 793, 114, 2, 4, "#b65753");
+    // A paper snowflake in the upper pane; leave the night view unobscured.
+    px(ctx, 485, 34, 2, 15, "#ede8d2"); px(ctx, 479, 40, 14, 2, "#ede8d2");
+    px(ctx, 481, 36, 2, 2, "#d4dccd"); px(ctx, 489, 36, 2, 2, "#d4dccd");
+    px(ctx, 481, 44, 2, 2, "#d4dccd"); px(ctx, 489, 44, 2, 2, "#d4dccd");
+    px(ctx, 483, 38, 6, 6, "#e4e6d6");
+
     // Dasha's woven welcome mat and a small rosemary pot on the winter sill.
     for (let n=0; n<4; n++) {
       const tx=776+n*10;
@@ -4249,6 +4275,7 @@
       if (!podiezdStaticCanvas) podiezdStaticCanvas = buildPodiezdStaticLayer(this);
       px(ctx, -260, -260, this.w + 520, this.h + 520, this.bgColor);
       ctx.drawImage(podiezdStaticCanvas, 0, 0);
+      if (stillAir?.matches) t = 0;
 
       // Живой падающий зимний снежок за стеклом подъездного окна!
       const paneBoxes = [
@@ -4315,6 +4342,7 @@
 
     drawOverlay(ctx, t) {
       // Уютный ореол вокруг жёлтых ламп подъезда и золотая прыгающая стрелка текущей сюжетной цели!
+      if (stillAir?.matches) t = 0;
       const kissBoost = window.__podiezdKissActive ? 1.35 : 1.0;
       const glowA = Math.min(0.36, (0.20 + 0.04 * Math.sin(t * 3.4)) * kissBoost);
       pixelDisc(ctx, 402, 51, 26, 18, `rgba(255, 222, 118, ${glowA.toFixed(3)})`, 2);
@@ -4824,6 +4852,10 @@
     const dir = distance < 145 && player && Math.abs(dx) > 44 ? (dx < 0 ? "left" : "right") : "down";
     const anchorX = Math.round(x / 2) * 2;
     const anchorY = Math.round(footY / 2) * 2;
+    if (window.__mdReportActor) {
+      window.__mdReportActor("cashier", anchorX, anchorY, 64, false);
+      window.__mdReportActor(preset, anchorX, anchorY, 64, false);
+    }
     ctx.save();
     // NPC находится за передней полкой: только проекция выше физической кромки.
     ctx.beginPath();
@@ -5466,39 +5498,165 @@
     },
   };
 
-  /* ==================== ЖИВЫЕ NPC ВНУТРИ ПОМЕЩЕНИЙ (Вариант 4А) ==================== */
+  /* ==================== ЖИВЫЕ NPC ВНУТРИ ПОМЕЩЕНИЙ ==================== */
   const INTERIOR_NPC_SPECS = {
     gym: [
-      { id: "g_artem", preset: "artem", mode: "gym", x: 630, y: 360, fixed: true, quote: "Вертикальная тяга — огонь! Хорошей тренировки вам двоим" },
-      { id: "g_vika", preset: "vika", mode: "gym", x: 692, y: 358, fixed: true, quote: "В «Астроне» сегодня отличная атмосфера, правда?" },
-      { id: "g_denis", preset: "denis", mode: "gym", x: 776, y: 358, fixed: true, quote: "Ещё один подход — и за коктейлем на бар!" },
-      { id: "g_polina", preset: "polina", mode: "gym", x: 588, y: 594, fixed: true, quote: "Бежим к лету! Вы вдвоём такие заряженные" },
-      { id: "g_katya", preset: "katya", mode: "gym", x: 1154, y: 232, fixed: true, quote: "Обожаю эту студию — тёплый паркет и огромное зеркало" },
+      {
+        id: "g_artem", name: "Артём", preset: "artem", mode: "gym", x: 630, y: 360, fixed: true,
+        quotes: [
+          "Вертикальная тяга — огонь! Хорошей тренировки вам двоим.",
+          "Держите спину ровно — прогресс не заставит себя ждать!",
+          "После зала обязательно попробуйте коктейль на баре.",
+        ],
+      },
+      {
+        id: "g_vika", name: "Вика", preset: "vika", mode: "gym", x: 692, y: 358, fixed: true,
+        quotes: [
+          "В «Астроне» сегодня отличная атмосфера, правда?",
+          "Вы с Мишей такая классная команда — даже трените вместе!",
+          "Не пропускайте растяжку в студии после силовой.",
+        ],
+      },
+      {
+        id: "g_denis", name: "Денис", preset: "denis", mode: "gym", x: 776, y: 358, fixed: true,
+        quotes: [
+          "Ещё один подход — и за коктейлем на бар!",
+          "Сегодня в зале музыка прямо качает.",
+          "Главное — стабильность и хорошее настроение!",
+        ],
+      },
+      {
+        id: "g_polina", name: "Полина", preset: "polina", mode: "gym", x: 588, y: 594, fixed: true,
+        quotes: [
+          "Бежим к лету! Вы вдвоём такие заряженные.",
+          "Пять километров на дорожке — отличный старт дня!",
+          "Только бутылку воды не забывайте, как я иногда!",
+        ],
+      },
+      {
+        id: "g_katya", name: "Катя", preset: "katya", mode: "gym", x: 1154, y: 232, fixed: true,
+        quotes: [
+          "Обожаю эту студию — тёплый паркет и огромное зеркало.",
+          "Заходите потанцевать или потянуться вдвоём!",
+          "Здесь так уютно и спокойно после силовых тренажёров.",
+        ],
+      },
     ],
     school: [
-      { id: "s_1", preset: "school_f1", mode: "school", pts: [[124, 240], [124, 382], [268, 382], [268, 240]], speed: 34, quote: "Скоро звонок! Говорят, Королёва сегодня в боевом настроении" },
-      { id: "s_2", preset: "school_m1", mode: "school", x: 235, y: 190, dir: "right", bubble: "chat", quote: "Вы снова на камчатке вдвоём сидите? Классика!" },
-      { id: "s_3", preset: "school_f2", mode: "school", x: 279, y: 190, dir: "left", quote: "На переменке в коридоре так шумно, зато весело" },
-      { id: "s_4", preset: "school_m2", mode: "school", pts: [[212, 412], [296, 412]], speed: 28, quote: "После уроков на 30-ю маршрутку в город?" },
+      {
+        id: "s_1", name: "Варя", preset: "school_f1", mode: "school", pts: [[124, 240], [124, 382], [268, 382], [268, 240]], speed: 34,
+        quotes: [
+          "Скоро звонок! Говорят, Королёва сегодня в боевом настроении.",
+          "Вы к уроку готовы или снова записки писать будете?",
+          "На переменке в коридоре лучше не бегать — заметит!",
+        ],
+      },
+      {
+        id: "s_2", name: "Никита", preset: "school_m1", mode: "school", x: 235, y: 190, dir: "right", bubble: "chat",
+        quotes: [
+          "Вы снова на камчатке вдвоём сидите? Классика!",
+          "Если что, прикрою с задней парты, пока она пишет на доске.",
+          "Скорее бы уже каникулы!",
+        ],
+      },
+      {
+        id: "s_3", name: "Лена", preset: "school_f2", mode: "school", x: 279, y: 190, dir: "left",
+        quotes: [
+          "На переменке в коридоре так шумно, зато весело.",
+          "Мы с Никитой пытаемся вспомнить домашку по русскому.",
+          "Удачи вам на уроке у Королёвой!",
+        ],
+      },
+      {
+        id: "s_4", name: "Стёпа", preset: "school_m2", mode: "school", pts: [[212, 412], [296, 412]], speed: 28,
+        quotes: [
+          "После уроков на 30-ю маршрутку в город?",
+          "Говорят, у «Астрона» новую остановку открыли — просторную!",
+          "Не забудьте сдать тетрадки перед выходом.",
+        ],
+      },
     ],
     dasha_house: [
-      { id: "d_1", preset: "babushka", mode: "winter", pts: [[266, 260], [344, 260], [344, 446], [266, 446]], speed: 24, quote: "Какие вы хорошие, ребята! Заходите греться домой" },
-      { id: "d_2", preset: "ded", mode: "winter", x: 642, y: 424, dir: "down", quote: "Снежок сегодня мягкий — самое то для прогулки по Медведево" },
+      {
+        id: "d_1", name: "Бабушка Галина", preset: "babushka_galina", mode: "winter", pts: [[266, 260], [344, 260], [344, 446], [266, 446]], speed: 24,
+        quotes: [
+          "Какие вы хорошие, ребята! Заходите греться домой.",
+          "Качели во дворе я сама от снега с утра сметала.",
+          "У вашей пары прямо особая теплота чувствуется!",
+        ],
+      },
+      {
+        id: "d_2", name: "Дедушка Николай", preset: "ded_nikolay", mode: "winter", x: 642, y: 424, dir: "down",
+        quotes: [
+          "Снежок сегодня мягкий — самое то для прогулки по Медведево.",
+          "Посидите на качелях, а потом в подъезд №2 греться!",
+          "Славный у вас выдался год, ребята.",
+        ],
+      },
     ],
     kb_shop: [
-      { id: "k_1", preset: "max", mode: "summer", pts: [[304, 198], [304, 360]], speed: 30, quote: "Газява в холодильнике слева, а хрумки прямо на полке!" },
-      { id: "k_2", preset: "olya", mode: "summer", x: 634, y: 342, dir: "up", quote: "На закате на бульваре с холодным напитком — кайф" },
+      {
+        id: "k_1", name: "Максим", preset: "max", mode: "summer", pts: [[304, 198], [304, 360]], speed: 30,
+        quotes: [
+          "Газява в холодильнике слева, а хрумки прямо на полке!",
+          "Летом здесь прохладно — не хочется даже выходить на жару.",
+          "Только не забудьте оплатить всё на кассе у входа!",
+        ],
+      },
+      {
+        id: "k_2", name: "Оля", preset: "olya", mode: "summer", x: 634, y: 342, dir: "up",
+        quotes: [
+          "На закате на бульваре с холодным напитком — кайф.",
+          "Интересно, какой вкус чипсов вы выберете сегодня?",
+          "Мы тут ещё воды взяли — в жару очень спасает.",
+        ],
+      },
     ],
     coffee_shop: [
-      { id: "c_1", preset: "sonya", mode: "autumn", x: 162, y: 350, dir: "right", bubble: "chat", quote: "Ванильный раф здесь самый вкусный в районе!" },
-      { id: "c_2", preset: "sasha", mode: "autumn", x: 274, y: 350, dir: "left", quote: "В осенний день нет ничего лучше горячего какао" },
+      {
+        id: "c_1", name: "Соня", preset: "sonya", mode: "autumn", x: 162, y: 350, dir: "right", bubble: "chat",
+        quotes: [
+          "Ванильный раф здесь самый вкусный в районе!",
+          "В такую осень только за тёплым столиком и сидеть.",
+          "Бариста сегодня рисует особенно милые сердечки на пенке.",
+        ],
+      },
+      {
+        id: "c_2", name: "Саша", preset: "sasha", mode: "autumn", x: 274, y: 350, dir: "left",
+        quotes: [
+          "В осенний день нет ничего лучше горячего какао.",
+          "А с корицей и зефирками вообще сказка!",
+          "Хорошо, что вы заглянули погреться.",
+        ],
+      },
     ],
     bakery_shop: [
-      { id: "b_1", preset: "mama", mode: "summer", x: 596, y: 294, dir: "up", quote: "Свежие круассаны только вынули из печи — аромат на всю улицу!" },
-      { id: "b_2", preset: "ded", mode: "summer", x: 248, y: 326, dir: "up", quote: "Хлеб из печи на дровах пахнет на весь бульвар!" },
+      {
+        id: "b_1", name: "Тётя Вера", preset: "mama", mode: "summer", x: 596, y: 294, dir: "up",
+        quotes: [
+          "Свежие круассаны только вынули из печи — аромат на всю улицу!",
+          "Возьмите с собой и макаруны, Даша точно обрадуется!",
+          "Тепло у печи прямо как в детстве у бабушки.",
+        ],
+      },
+      {
+        id: "b_2", name: "Дедушка Пётр", preset: "ded_petr", mode: "summer", x: 248, y: 326, dir: "up",
+        quotes: [
+          "Хлеб из печи на дровах пахнет на весь бульвар!",
+          "Хрустящая корочка — вот настоящий секрет пекаря.",
+          "Приятного вам чаепития вдвоём!",
+        ],
+      },
     ],
     flower_shop: [
-      { id: "f_1", preset: "alina", mode: "spring", x: 292, y: 324, dir: "up", bubble: "heart", quote: "Пионы сегодня раскрылись просто волшебно!" },
+      {
+        id: "f_1", name: "Алина", preset: "alina", mode: "spring", x: 292, y: 324, dir: "up", bubble: "heart",
+        quotes: [
+          "Пионы сегодня раскрылись просто волшебно!",
+          "Белые и розовые вместе смотрятся как облако.",
+          "Цветы всегда напоминают о самых тёплых днях весны.",
+        ],
+      },
     ],
   };
 
@@ -5509,6 +5667,7 @@
     const specs = INTERIOR_NPC_SPECS[roomId] || [];
     const list = specs.map((sp, i) => ({
       ...sp,
+      quote: sp.quote || (sp.quotes && sp.quotes[0]) || "",
       cx: sp.pts ? sp.pts[0][0] : sp.x,
       cy: sp.pts ? sp.pts[0][1] : sp.y,
       wp: 1,

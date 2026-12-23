@@ -1,0 +1,697 @@
+/* ==========================================================================
+   seasons.css — Сезонные боссы и полноэкранная 16-битная дача «Через 60 лет»
+   100% оригинальный пиксельный стиль, MinecraftPixel, 0 эмодзи, без полос.
+   ========================================================================== */
+
+#season-scene {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow: hidden;
+  background: #1c1726;
+  color: #fff4d8;
+  font: 400 clamp(12px, 3.2vmin, 16px) var(--font-pixel, "MinecraftPixel", monospace);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#season-scene::backdrop {
+  background: #12101a;
+}
+
+/* ==================== РЕЖИМ БОССОВ (сохранён 100%) ==================== */
+#season-scene[open]:not(.is-dacha) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+}
+
+#season-scene:not(.is-dacha) main {
+  position: relative;
+  width: min(96vw, calc((100dvh - 102px) * 2));
+  aspect-ratio: 416 / 208;
+  background: #1a221d;
+  border: 2px solid #d6aa73;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.45);
+}
+
+#season-scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+}
+
+#season-scene:not(.is-dacha) :is(header, footer) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: min(96vw, 960px);
+  min-height: 42px;
+  flex-wrap: wrap;
+}
+
+#season-scene header b {
+  color: #ffe07d;
+  letter-spacing: 0.02em;
+  font-weight: 400;
+}
+
+#season-scene header [role="status"] {
+  color: #fff4dc;
+  text-align: center;
+  flex: 1 1 auto;
+}
+
+#season-scene:not(.is-dacha) footer {
+  justify-content: center;
+}
+
+#season-scene footer .hint-line {
+  color: #e7d7bf;
+  font-size: 0.88em;
+  text-align: center;
+  flex: 1 1 auto;
+}
+
+#season-scene button {
+  font: inherit;
+  min-width: 44px;
+  min-height: 40px;
+  border: 2px solid #e6b85c;
+  border-radius: 0;
+  color: #fff9db;
+  background: #3a2736;
+  touch-action: manipulation;
+  padding: 4px 10px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #1b111b;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#season-scene button:hover:not(:disabled) {
+  background: #4d3348;
+}
+
+#season-scene button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+
+#season-scene button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+
+#season-scene button.primary {
+  background: #2f643e;
+  border-color: #a8e070;
+  color: #f5ffe8;
+}
+
+/* ==================== ПОЛНОЭКРАННАЯ ДАЧА «ЧЕРЕЗ 60 ЛЕТ» ==================== */
+#season-scene.is-dacha {
+  background: #2d4c2c;
+  font-size: 16px;
+}
+
+#season-scene.is-dacha[open] {
+  display: block;
+}
+
+#season-scene.is-dacha main {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  border: 0;
+  box-shadow: none;
+  background: #2d4c2c;
+  overflow: hidden;
+}
+
+#season-scene.is-dacha canvas.dacha-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+  cursor: pointer;
+}
+
+/* Плавающая деревянная шапка (Stardew cozy parchment/wood) */
+#season-scene.is-dacha header {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top, 0px));
+  left: max(8px, env(safe-area-inset-left, 0px));
+  right: max(8px, env(safe-area-inset-right, 0px));
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  flex-wrap: nowrap;
+  transition: opacity 0.35s ease;
+}
+
+#season-scene.is-dacha header > * {
+  pointer-events: auto;
+}
+
+#season-scene.is-dacha .dacha-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: linear-gradient(180deg, #f3ddb0 0%, #dfc08b 100%);
+  border: 2px solid #59331c;
+  box-shadow: inset 0 0 0 2px #8e5630, 0 3px 0 rgba(20, 14, 10, 0.5);
+  color: #3a1f10;
+  text-shadow: 0 1px 0 rgba(255, 245, 214, 0.8);
+  font-size: 16px;
+  line-height: 16px;
+  max-width: min(74vw, 620px);
+}
+
+#season-scene.is-dacha .dacha-badge b {
+  color: #7a2d1b;
+  white-space: nowrap;
+}
+
+#season-scene.is-dacha .dacha-badge [role="status"] {
+  color: #2f1a0d;
+  text-align: left;
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#season-scene.is-dacha .dacha-water-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  background: #2f2017;
+  border: 2px solid #59331c;
+  flex: 0 0 auto;
+}
+
+#season-scene.is-dacha .dacha-water-fill {
+  display: block;
+  width: 48px;
+  height: 8px;
+  background: #1b2838;
+  position: relative;
+}
+
+#season-scene.is-dacha .dacha-water-fill > i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #329ad6 0%, #7ae2ff 100%);
+  transition: width 0.2s ease;
+}
+
+#season-scene.is-dacha header button[data-role="back"] {
+  background: linear-gradient(180deg, #8a4c2d 0%, #63341d 100%);
+  border: 2px solid #2b160c;
+  box-shadow: inset 0 0 0 2px #b97547, 0 3px 0 rgba(20, 14, 10, 0.55);
+  color: #fff6de;
+  text-shadow: 1px 1px 0 #2b160c;
+  font-size: 16px;
+  min-height: 40px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+#season-scene.is-dacha header button[data-role="back"]:hover {
+  background: linear-gradient(180deg, #a15b37 0%, #753e23 100%);
+}
+
+/* Подсказка взаимодействия по центру сверху/снизу */
+#season-scene.is-dacha .dacha-hint-pill {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 68px);
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 4px 10px;
+  background: rgba(38, 22, 14, 0.88);
+  border: 2px solid #e6b85c;
+  color: #fff5d4;
+  font-size: 16px;
+  line-height: 16px;
+  pointer-events: none;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  transition: opacity 0.2s ease;
+}
+
+#season-scene.is-dacha .dacha-hint-pill.hidden {
+  opacity: 0;
+}
+
+/* Компактный деревянный хотбар инструментов снизу (Stardew style) */
+#season-scene.is-dacha footer {
+  position: fixed;
+  left: 50%;
+  bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 6px;
+  background: linear-gradient(180deg, #d7a66a 0%, #a97342 100%);
+  border: 2px solid #3c2011;
+  box-shadow: inset 0 0 0 2px #f2cd91, 0 4px 0 rgba(18, 11, 7, 0.58);
+  flex-wrap: nowrap;
+  max-width: calc(100vw - 16px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  transition: opacity 0.35s ease;
+}
+
+#season-scene.is-dacha footer::-webkit-scrollbar {
+  display: none;
+}
+
+#season-scene.is-dacha .dacha-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 8px;
+  background: #f5e2ba;
+  border: 2px solid #6b3e22;
+  box-shadow: inset 0 0 0 1px #fff6df;
+  color: #361e10;
+  font-size: 16px;
+  line-height: 16px;
+  text-shadow: none;
+  white-space: nowrap;
+  position: relative;
+}
+
+#season-scene.is-dacha .dacha-tool-btn:hover:not(:disabled) {
+  background: #fff0cc;
+}
+
+#season-scene.is-dacha .dacha-tool-btn.is-active {
+  background: #fff6d1;
+  border-color: #d94e26;
+  box-shadow: inset 0 0 0 2px #ff9a3c, 0 0 0 2px #ffd866;
+  transform: translateY(-2px);
+}
+
+#season-scene.is-dacha .dacha-tool-btn .slot-key {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 8px;
+  line-height: 8px;
+  color: #7c4b2a;
+}
+
+#season-scene.is-dacha .dacha-tool-btn canvas.tool-ico {
+  width: 24px;
+  height: 24px;
+  display: block;
+  flex: 0 0 auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+#season-scene.is-dacha .dacha-sep {
+  width: 2px;
+  height: 34px;
+  background: #6b3e22;
+  margin: 0 2px;
+  flex: 0 0 auto;
+}
+
+#season-scene.is-dacha .dacha-act-btn {
+  min-height: 44px;
+  padding: 4px 10px;
+  background: linear-gradient(180deg, #5f9446 0%, #3d6b2d 100%);
+  border: 2px solid #1f3618;
+  box-shadow: inset 0 0 0 1px #9ce06c, 0 2px 0 rgba(0, 0, 0, 0.35);
+  color: #f6ffea;
+  text-shadow: 1px 1px 0 #1f3618;
+  font-size: 16px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+#season-scene.is-dacha .dacha-act-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #70ab54 0%, #4b7d38 100%);
+}
+
+#season-scene.is-dacha .dacha-act-btn.is-warm {
+  background: linear-gradient(180deg, #c97c46 0%, #8f4f28 100%);
+  border-color: #3a1d0d;
+  box-shadow: inset 0 0 0 1px #ffd089, 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+#season-scene.is-dacha .dacha-act-btn.is-warm:hover:not(:disabled) {
+  background: linear-gradient(180deg, #de8c52 0%, #a35a2d 100%);
+}
+
+/* Плашка выбора семян (появляется над хотбаром при активных семенах) */
+#season-scene.is-dacha .dacha-seed-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 60px);
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: #472817;
+  border: 2px solid #e6b85c;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
+}
+
+#season-scene.is-dacha .dacha-seed-bar.hidden {
+  display: none;
+}
+
+#season-scene.is-dacha .dacha-seed-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  min-width: 36px;
+  padding: 2px 8px;
+  background: #e9d2a2;
+  border: 2px solid #6b3e22;
+  color: #331b0e;
+  font-size: 16px;
+  line-height: 16px;
+  box-shadow: none;
+}
+
+#season-scene.is-dacha .dacha-seed-btn.is-active {
+  background: #fff8d4;
+  border-color: #d94e26;
+  box-shadow: inset 0 0 0 1px #ff9a3c;
+}
+
+#season-scene.is-dacha .dacha-seed-btn canvas {
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+}
+
+/* Невидимые кликабельные кнопки 8 каноничных грядок (синхронизируются с канвасом!) */
+#season-scene .bed {
+  position: absolute;
+  width: 64px;
+  height: 44px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  font-size: 8px;
+  line-height: 8px;
+  color: rgba(255, 248, 220, 0.92);
+  text-shadow: 1px 1px 0 #2b1810, -1px 0 0 #2b1810;
+  z-index: 3;
+}
+
+#season-scene .bed:hover:not(:disabled) {
+  background: rgba(255, 232, 140, 0.14);
+  outline: 2px dashed rgba(255, 244, 178, 0.65);
+  outline-offset: -2px;
+}
+
+#season-scene .bed[hidden] {
+  display: none;
+}
+
+#season-scene .bed:disabled {
+  color: rgba(168, 234, 255, 0.95);
+  opacity: 0.9;
+}
+
+/* Сенсорный джойстик и кнопка E (только на тач-устройствах / ?touch=1) */
+#season-scene.is-dacha .dacha-touch {
+  display: none;
+  pointer-events: none;
+}
+
+#season-scene.is-dacha.has-touch .dacha-touch {
+  display: block;
+}
+
+#season-scene.is-dacha .dacha-joy {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 68px);
+  width: 96px;
+  height: 96px;
+  z-index: 7;
+  pointer-events: auto;
+  touch-action: none;
+  opacity: 0.85;
+}
+
+#season-scene.is-dacha .dacha-joy img {
+  position: absolute;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+#season-scene.is-dacha .dacha-joy-base {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#season-scene.is-dacha .dacha-joy-knob {
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+}
+
+#season-scene.is-dacha .dacha-use-btn {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 74px);
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  z-index: 7;
+  pointer-events: auto;
+  touch-action: manipulation;
+  background: radial-gradient(circle at 32% 30%, #78c456 0%, #3d7529 100%);
+  border: 3px solid #f7e6a8;
+  box-shadow: 0 4px 0 rgba(18, 12, 8, 0.55);
+  color: #fffde8;
+  font-size: 16px;
+  line-height: 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-shadow: 1px 1px 0 #1b3314;
+}
+
+/* Ночной переход (Сон -> Следующий день) и интро-карточка из эпилога */
+#season-scene.is-dacha .dacha-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #141124;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.55s ease;
+  color: #fff4d8;
+  text-shadow: 2px 2px 0 #0a0814;
+}
+
+#season-scene.is-dacha .dacha-fade.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#season-scene.is-dacha .dacha-fade-title {
+  font-size: clamp(24px, 5vw, 40px);
+  color: #ffd866;
+  text-align: center;
+}
+
+#season-scene.is-dacha .dacha-fade-sub {
+  font-size: 16px;
+  color: #f3e6d0;
+  text-align: center;
+}
+
+/* Всплывающий тост (урожай, лошадь, лейка) */
+#season-scene.is-dacha .dacha-toast {
+  position: fixed;
+  left: 50%;
+  top: calc(max(8px, env(safe-area-inset-top, 0px)) + 56px);
+  transform: translateX(-50%);
+  z-index: 8;
+  padding: 6px 14px;
+  background: rgba(58, 32, 18, 0.92);
+  border: 2px solid #ffd866;
+  color: #fff8df;
+  font-size: 16px;
+  line-height: 16px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+
+#season-scene.is-dacha .dacha-toast.is-on {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Режим отдыха без интерфейса (.is-admiring) */
+#season-scene.is-admiring header,
+#season-scene.is-admiring footer,
+#season-scene.is-admiring .dacha-seed-bar,
+#season-scene.is-admiring .dacha-hint-pill,
+#season-scene.is-admiring .dacha-touch,
+#season-scene.is-admiring .dacha-toast {
+  opacity: 0;
+  pointer-events: none;
+  height: 0;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+#season-scene:not(.is-dacha).is-admiring main {
+  width: min(98vw, calc(96dvh * 2));
+  border-color: rgba(214, 170, 115, 0.45);
+}
+
+#season-scene .admire-wake {
+  position: fixed;
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  z-index: 12;
+  opacity: 0.78;
+  font-size: 16px;
+  min-height: 40px;
+  padding: 6px 12px;
+  background: rgba(38, 22, 14, 0.84);
+  border: 2px solid #e6b85c;
+  color: #fff4d6;
+}
+
+#season-scene:not(.is-admiring) .admire-wake {
+  display: none;
+}
+
+/* Компактные экраны (iPhone Safari Landscape 844x390, 667x270) */
+@media (max-width: 900px), (max-height: 430px) {
+  #season-scene.is-dacha .dacha-badge {
+    padding: 4px 8px;
+    gap: 6px;
+    font-size: 16px;
+  }
+  #season-scene.is-dacha .dacha-badge b {
+    display: none;
+  }
+  #season-scene.is-dacha .dacha-tool-btn {
+    padding: 4px 6px;
+    min-height: 40px;
+    min-width: 40px;
+  }
+  #season-scene.is-dacha .dacha-tool-btn .tool-lbl {
+    display: none;
+  }
+  #season-scene.is-dacha .dacha-act-btn {
+    padding: 4px 8px;
+    min-height: 40px;
+    font-size: 16px;
+  }
+  #season-scene.is-dacha .dacha-joy {
+    width: 80px;
+    height: 80px;
+    bottom: calc(max(6px, env(safe-area-inset-bottom, 0px)) + 58px);
+  }
+  #season-scene.is-dacha .dacha-use-btn {
+    width: 58px;
+    height: 58px;
+    bottom: calc(max(6px, env(safe-area-inset-bottom, 0px)) + 64px);
+  }
+  #season-scene.is-dacha .dacha-seed-bar {
+    bottom: calc(max(6px, env(safe-area-inset-bottom, 0px)) + 56px);
+  }
+  #season-scene.is-dacha .dacha-hint-pill {
+    display: none;
+  }
+}
+
+@media (max-height: 320px) {
+  #season-scene:not(.is-dacha)[open] {
+    gap: 2px;
+    padding: 2px 4px;
+  }
+  #season-scene:not(.is-dacha) :is(header, footer) {
+    min-height: 34px;
+    font-size: 12px;
+  }
+  #season-scene:not(.is-dacha) button {
+    min-height: 34px;
+    padding: 2px 8px;
+  }
+  #season-scene:not(.is-dacha) main {
+    width: min(96vw, calc((100dvh - 76px) * 2));
+  }
+  #season-scene.is-dacha .dacha-badge .dacha-water-meter {
+    display: none;
+  }
+  #season-scene.is-dacha .dacha-joy {
+    width: 68px;
+    height: 68px;
+  }
+  #season-scene.is-dacha .dacha-use-btn {
+    width: 52px;
+    height: 52px;
+  }
+}

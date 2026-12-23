@@ -1259,17 +1259,37 @@
         shadow: "#ff5c8a",
         out: "#14182e",
         maxW: W * 0.90,
-        alpha: fA
+        alpha: fA * (1 - smoothstep(sc.dur - 1.9, sc.dur - 0.9, t))
       });
       var hu = Math.max(2, Math.round(finRes.size / 12));
       var heartPad = hu * 10;
       if (finRes.x0 - heartPad > 8 * dpr) {
         ctx.save();
-        ctx.globalAlpha = fA;
+        ctx.globalAlpha = fA * (1 - smoothstep(sc.dur - 1.9, sc.dur - 0.9, t));
         var hy = finY + Math.round((finRes.size - 6 * hu) * 0.5);
         pixelHeart(ctx, finRes.x0 - heartPad, hy, hu, "#ff528a", "#ffd8e8", "#bd2056");
         pixelHeart(ctx, finRes.x0 + finRes.w + hu * 3, hy, hu, "#ff528a", "#ffd8e8", "#bd2056");
         ctx.restore();
+      }
+      // Warm cinematic fade & title card transitioning straight into the cozy playable Farm!
+      if (t >= sc.dur - 2.2) {
+        var fadeP = smoothstep(sc.dur - 2.2, sc.dur - 0.45, t);
+        var cardA = smoothstep(sc.dur - 1.6, sc.dur - 0.85, t);
+        ctx.save();
+        ctx.fillStyle = "rgba(20, 17, 36, " + (fadeP * 0.96).toFixed(3) + ")";
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+        if (cardA > 0.02) {
+          var cSize = snap8(clamp(H * 0.056, 24, 40));
+          var cSub = snap8(clamp(H * 0.032, 16, 24));
+          var cy0 = Math.round(H * 0.44);
+          var cRes = drawCrispText(ctx, authoredText("Прошли годы..."), cx, cy0, cSize, {
+            col: "#ffd866", shadow: "#6b381e", out: "#100c1e", maxW: W * 0.88, alpha: cardA
+          });
+          drawCrispText(ctx, authoredText("Наша уютная дача"), cx, cy0 + cRes.size + Math.round(10 * dpr), cSub, {
+            col: "#fff4d8", shadow: "#3a2216", out: "#100c1e", maxW: W * 0.88, alpha: cardA
+          });
+        }
       }
     }
   }
@@ -1312,6 +1332,12 @@
 
   function updateSceneDots() {
     if (!S || !S.dots) return;
+    if(S.nextBtn){
+      var last=S.scene===SCENES.length-1;
+      S.nextBtn.title=last?"Через 60 лет · На дачу":"Следующая сцена";
+      S.nextBtn.setAttribute("aria-label",S.nextBtn.title);
+      S.nextBtn.replaceChildren(last?document.createTextNode("На дачу"):makePixelIcon("media/sprites/ui/arrow_right.png",">"));
+    }
     for (var i = 0; i < S.dots.length; i++) {
       var d = S.dots[i];
       var active = i === S.scene;
@@ -1362,6 +1388,7 @@
 
   function goScene(nextIdx, dir, playSound) {
     if (!S) return;
+    if (nextIdx === SCENES.length) return exit(true);
     var target = ((nextIdx % SCENES.length) + SCENES.length) % SCENES.length;
     if (S.worldBuf && S.transBuf) {
       var tg = S.transBuf.getContext("2d");
@@ -1394,6 +1421,7 @@
     var curSc = SCENES[S.scene];
     if (S.autoAdvance && S.sceneT >= curSc.dur) {
       goScene(S.scene + 1, 1, false);
+      if (!S) return;
     }
 
     updateCurrentScene(dt);
@@ -1552,13 +1580,29 @@
   function onResize() { resize(); }
   function prevent(e) { if (e.cancelable) e.preventDefault(); }
 
-  function exit() {
+  function exit(garden) {
     if (!S) return;
     window.__playUiCue?.("back");
     var cb = S.onExit;
+    var farmCb = S.onContinueToFarm;
+    var goFarm = garden === true;
     stop();
+    if (goFarm) {
+      if (typeof farmCb === "function") {
+        try { farmCb({ fromEpilogue: true }); } catch (e) { if (window.console) console.error(e); }
+        return;
+      }
+      if (typeof cb === "function") {
+        try { cb(true); } catch (e) { if (window.console) console.error(e); }
+        return;
+      }
+      if (window.Seasons && typeof window.Seasons.openDacha === "function") {
+        window.Seasons.openDacha({ storage: localStorage, fromEpilogue: true });
+      }
+      return;
+    }
     if (typeof cb === "function") {
-      try { cb(); } catch (e) { if (window.console) console.error(e); }
+      try { cb(false); } catch (e) { if (window.console) console.error(e); }
     }
   }
 
@@ -1605,6 +1649,7 @@
 
     S = {
       onExit: typeof onExit === "function" ? onExit : null,
+      onContinueToFarm: typeof opts.onContinueToFarm === "function" ? opts.onContinueToFarm : null,
       priorFocus: document.activeElement,
       font: fontFamily(),
       portraitPause: window.matchMedia("(orientation: portrait) and (max-width: 900px)"),
@@ -1803,4 +1848,5 @@
   function isOpen() { return !!S; }
 
   window.Epilogue = { start: start, stop: stop, isOpen: isOpen };
+  window.Epilogue2035 = window.Epilogue;
 })();

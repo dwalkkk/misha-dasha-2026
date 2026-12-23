@@ -42,6 +42,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         route = self.path.partition("?")[0]
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
         if route in ("/", "/__dot_build__") or route.endswith((".html",".js",".css",".json")):
             self.send_header("Cache-Control", "no-store")
         super().end_headers()

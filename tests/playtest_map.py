@@ -62,7 +62,17 @@ def run_full_playtest():
             assert len(chest_coords) == 12, f"Expected 12 chests, got {len(chest_coords)}"
             for ch in chest_coords:
                 pg.evaluate(f"() => window.__mdState().teleport({ch['x']}, {ch['y']})")
-                pg.wait_for_timeout(45)
+                if ch["idx"] in (3, 6, 11):
+                    pg.wait_for_selector("#season-scene")
+                    assert not pg.evaluate("n => __mdState().openedChapters.includes(n)", ch["idx"])
+                    pg.evaluate("() => {window.originalRandom=Math.random;Math.random=()=>.5}")
+                    for label in ("начать", "раунд 2", "раунд 3", "Открыть главу"):
+                        pg.locator("#season-scene footer button").filter(has_text=label).click(timeout=30000)
+                    pg.evaluate("() => {Math.random=window.originalRandom;delete window.originalRandom}")
+                    pg.locator("#btn-to-map").click()
+                    pg.wait_for_selector("#map-canvas")
+                # A chapter is recorded in the next simulation frame, not at teleport().
+                pg.wait_for_function("n => __mdState().openedChapters.includes(n)", arg=ch["idx"], timeout=5000)
             opened_before = pg.evaluate("() => window.__mdState().openedChapters.length")
             print(f"[1A] Chapters unlocked by visiting all 12 chests: {opened_before}/12")
             assert opened_before == 12, f"Expected 12 unlocked chapters, got {opened_before}"
@@ -342,9 +352,12 @@ def run_full_playtest():
             assert len(all_buildings) == 7, f"Expected 7 distinct interiors, got {len(all_buildings)}"
             for bld in all_buildings:
                 pg.evaluate(f"() => window.__mdState().teleport({bld['doorX']}, {bld['doorY']})")
-                pg.wait_for_timeout(160)
+                pg.wait_for_function("id => __mdState().near === id", arg=bld["id"])
                 pg.keyboard.press("KeyE")
-                pg.wait_for_timeout(1900)
+                # Street subtitles now deliberately finish before entering. Exercise the
+                # natural completion path instead of assuming the old 1.9-second door.
+                pg.wait_for_function("() => __mdState().dialogueOpen() && !__mdState().interior")
+                pg.wait_for_function("room => __mdState().interior === room", arg=bld["landmark"], timeout=25000)
                 cur_int = pg.evaluate("() => window.__mdState().interior")
                 assert cur_int == bld["landmark"], f"Failed to enter {bld['landmark']}, got {cur_int}"
                 pg.screenshot(path=os.path.join(OUT_DIR, f"room_{cur_int}.png"))

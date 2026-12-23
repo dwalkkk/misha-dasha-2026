@@ -2590,6 +2590,9 @@
           y: Math.round(ny),
           draw: (c) => {
             if (window.__mdReportActor) window.__mdReportActor(`npc:${n.id}`, nx, ny, 58, true);
+            if (window.__mdIsSpeakerNpc && window.__mdIsSpeakerNpc(n.id) && window.__mdDrawSpeakerBackGlow) {
+              window.__mdDrawSpeakerBackGlow(c, nx, ny, "npc", t, 2);
+            }
             S.drawNpcCharacter(c, n.preset, nx, ny, 2, n.frame, mode, n.dir);
             if (n.bubble && Math.sin(t * 1.05 + i * 1.7) > 0.38 && S.drawNpcBubble) {
               S.drawNpcBubble(c, nx, ny - 54, n.bubble, t + i * 0.4);
@@ -2773,20 +2776,19 @@
         const topOff = sp.landmark === "kb_shop"
           ? 645
           : (sp.landmark === "dasha_house" ? 282 : (sp.landmark === "gym" ? 246 : 238));
-        const hudTopPad = Math.round(Math.max(28, Math.min(31, vh * 0.088)));
-        const by = Math.max(snapCamY + hudTopPad, Math.round(sp.y - topOff));
+        const by = Math.round(sp.y - topOff);
         const boxX = sp.landmark === "gym" ? (sp.x - 54) : sp.x;
+        const inView = boxX >= snapCamX + 64 && boxX <= snapCamX + vw - 64 && by >= snapCamY + 26 && by <= snapCamY + vh - 36;
         if (CT) {
-          if (sp.landmark === "kb_shop" && by + 32 < sp.y - 76) {
+          if (sp.landmark === "kb_shop" && sp.x >= snapCamX + 48 && sp.x <= snapCamX + vw - 48 && sp.y - 72 >= snapCamY + 24 && sp.y - 72 <= snapCamY + vh - 24) {
             CT.label(sp.x - 16, sp.y - 72, "Красное", { color: "#e02a2a", size: 12, outline: "#3a0d0d", align: "right" });
             CT.label(sp.x - 14, sp.y - 72, "&Белое", { color: "#f2f0ec", size: 12, outline: "#2b2b2b", align: "left" });
-          } else if (sp.landmark === "gym") {
-            // На самой правой башне уже сияет настоящий графический логотип «Астрон» со звездой!
-            if (by + 30 < sp.y - 144) {
-              CT.label(sp.x - 54, sp.y - 139, "фитнес-клуб", { color: "#fff5d6", size: 12, outline: "#5c1218" });
-            }
+          } else if (sp.landmark === "gym" && boxX >= snapCamX + 48 && boxX <= snapCamX + vw - 48 && sp.y - 139 >= snapCamY + 24 && sp.y - 139 <= snapCamY + vh - 24) {
+            CT.label(sp.x - 54, sp.y - 139, "фитнес-клуб", { color: "#fff5d6", size: 12, outline: "#5c1218" });
           }
-          CT.box(boxX, by, sp.label, sp.place, isNear);
+          if (inView) {
+            putLabel(boxX, by, sp.label, isNear ? "#ffe066" : "#fff5db", 12);
+          }
         }
       } else if (sp.kind === "story") {
         const aq = o.activeQuestId;

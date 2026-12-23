@@ -4190,9 +4190,48 @@
     return { x: p.x + bank + (left ? -offset : offset), y: p.y, height: state.interior ? 64 : 56, grounded: true, who: d.who };
   }
 
+  const SPEAKER_GLOW_PAL = {
+    misha:    { core: "rgba(255, 224, 118, 0.56)", mid: "rgba(255, 190, 74, 0.24)",  edge: "rgba(255, 190, 74, 0)" },
+    dasha:    { core: "rgba(255, 152, 196, 0.56)", mid: "rgba(255, 108, 168, 0.24)", edge: "rgba(255, 108, 168, 0)" },
+    koroleva: { core: "rgba(255, 118, 102, 0.56)", mid: "rgba(255, 82, 68, 0.24)",   edge: "rgba(255, 82, 68, 0)" },
+    gopnik:   { core: "rgba(255, 118, 102, 0.56)", mid: "rgba(255, 82, 68, 0.24)",   edge: "rgba(255, 82, 68, 0)" },
+    cashier:  { core: "rgba(176, 240, 140, 0.54)", mid: "rgba(124, 214, 106, 0.22)", edge: "rgba(124, 214, 106, 0)" },
+    barista:  { core: "rgba(176, 240, 140, 0.54)", mid: "rgba(124, 214, 106, 0.22)", edge: "rgba(124, 214, 106, 0)" },
+    baker:    { core: "rgba(176, 240, 140, 0.54)", mid: "rgba(124, 214, 106, 0.22)", edge: "rgba(124, 214, 106, 0)" },
+    florist:  { core: "rgba(176, 240, 140, 0.54)", mid: "rgba(124, 214, 106, 0.22)", edge: "rgba(124, 214, 106, 0)" },
+    npc:      { core: "rgba(176, 240, 140, 0.54)", mid: "rgba(124, 214, 106, 0.22)", edge: "rgba(124, 214, 106, 0)" },
+  };
+
+  function drawSpeakerBackGlow(ctx, cx, footY, who, t, sc = 2) {
+    if (!ctx || !Number.isFinite(cx) || !Number.isFinite(footY)) return;
+    const pal = SPEAKER_GLOW_PAL[who] || SPEAKER_GLOW_PAL.npc;
+    const pulse = 1 + 0.07 * Math.sin((t || 0) * 4.6);
+    const gx = Math.round(cx);
+    const gy = Math.round(footY - 12 * sc);
+    const r = Math.round(11.5 * sc * pulse);
+    ctx.save();
+    const grad = ctx.createRadialGradient(gx, gy, Math.max(2, r * 0.14), gx, gy, r);
+    grad.addColorStop(0, pal.core);
+    grad.addColorStop(0.55, pal.mid);
+    grad.addColorStop(1, pal.edge);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(gx, gy, r * 0.86, r * 1.06, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  window.__mdDrawSpeakerBackGlow = drawSpeakerBackGlow;
+  window.__mdIsSpeakerNpc = (npcId) => Boolean(
+    state.dialogue && state.dialogue.active && state.dialogue.actor && state.dialogue.actor.id === npcId
+  );
+
+  function getActiveSpeakerKey() {
+    const a = speakingActor();
+    return a ? a.who : null;
+  }
+
   function drawSpeakerCue() {
-    // Speaker floor glow oval and floating triangle removed per user feedback.
-    // Focus is now handled cleanly by smooth camera zoom + live 16x16 #rpg-portrait.
+    // Ground ring & overhead triangle stay removed; subtle glow is drawn strictly behind the speaker.
     return;
   }
 
@@ -4202,12 +4241,12 @@
       return { target: 1, fx: null, fy: null, speed: 6.5 };
     }
     const a = speakingActor();
-    const allowSpeakerZoom = a && !shotMotion.matches && !state.actionCutscene && !state.storyCutscene &&
+    const allowSpeakerZoom = a && !state.actionCutscene && !state.storyCutscene &&
       !state.cinematic && !state.gymLive && !state.porchScene && !state.swing &&
       Number.isFinite(a.x + a.y) &&
       !(state.worldPose?.kind === "gym_lounge_sit" || state.worldPose?.kind === "gym_studio_stretch" || state.worldPose?.kind === "snow_angels");
     if (allowSpeakerZoom) {
-      return { target: touchControls() ? 1.54 : 1.62, fx: a.x, fy: a.y - 24, speed: 5.2, isSpeaker: true };
+      return { target: touchControls() ? 1.60 : 1.72, fx: a.x, fy: a.y - 26, speed: 5.5, isSpeaker: true };
     }
     if (state.cinematic) {
       const kf = sampleCinematicFrame(state.cinematic);
@@ -9116,7 +9155,7 @@
 
   function updateCamera(vw, vh, dt) {
     const rawDesired = getDesiredCameraZoom();
-    const allowZoom = gameSettings.camZoom && !shotMotion.matches;
+    const allowZoom = Boolean(gameSettings.camZoom);
     const desired = allowZoom
       ? rawDesired
       : { target: 1, fx: rawDesired.isSpeaker ? null : rawDesired.fx, fy: rawDesired.isSpeaker ? null : rawDesired.fy, speed: 6, isSpeaker: false };
@@ -10511,11 +10550,13 @@
     const py = Math.round(p.y / 2) * 2;
 
     // Во время драки с гопниками во дворе Даша стоит в безопасности у подъезда, а Миша дерётся спереди!
+    const speakerNow = getActiveSpeakerKey();
     if (state.yardQuest && (state.yardQuest.stage === "fight" || state.yardQuest.stage === "intro" || state.yardQuest.stage === "lost")) {
       if (window.PixelSprites && window.PixelSprites.drawUnifiedShadowWorld) {
         window.PixelSprites.drawUnifiedShadowWorld(ctx, px, py, 2, { kind: "oval", rx: 6, ry: 2, castY: 3, yBase: 0 });
       }
       const dy = Math.round((py - 23 * sc - bob) / 2) * 2;
+      if (speakerNow === "misha") drawSpeakerBackGlow(ctx, px, py, "misha", t, sc);
       window.PixelSprites.drawCharacter(ctx, "misha", Math.round((px - 8 * sc) / 2) * 2, dy, sc, p.frame, "winter", false, dir);
       reportActor("misha", px, py, Math.round(25 * sc), true);
       if (state.yardQuest) reportActor("dasha", state.yardQuest.dashaX, state.yardQuest.dashaY, 64, true);
@@ -10541,7 +10582,9 @@
     if (forceIndoor && state.worldPose && state.worldPose.kind === "indoor_sit" && window.PixelSprites.drawSitLieCharacter) {
       const sx = Math.round(state.worldPose.x / 2) * 2;
       const sy = Math.round(state.worldPose.y / 2) * 2;
+      if (speakerNow === "dasha") drawSpeakerBackGlow(ctx, sx - 12, sy, "dasha", t, sc);
       window.PixelSprites.drawSitLieCharacter(ctx, "dasha", "sit", sx - 12, sy, sc, season, t, "right");
+      if (speakerNow === "misha") drawSpeakerBackGlow(ctx, sx + 12, sy, "misha", t, sc);
       window.PixelSprites.drawSitLieCharacter(ctx, "misha", "sit", sx + 12, sy, sc, season, t, "left");
       reportActor("dasha", sx - 12, sy, 58, true);
       reportActor("misha", sx + 12, sy, 58, true);
@@ -10554,6 +10597,8 @@
 
     // Обнимашки на месте: объятие, чмок, кружение, бум лбами, сердечки
     if (state.emote) {
+      if (speakerNow === "dasha") drawSpeakerBackGlow(ctx, px - 10, py, "dasha", t, sc);
+      if (speakerNow === "misha") drawSpeakerBackGlow(ctx, px + 10, py, "misha", t, sc);
       drawEmotePose(ctx, px, py, sc, season, t);
       reportActor("dasha", px - 10, py, Math.round(25 * sc), true);
       reportActor("misha", px + 10, py, Math.round(25 * sc), true);
@@ -10570,7 +10615,9 @@
       const talkBob = typing && Math.sin(t * 11) > 0.3 ? 2 : 0;
       const dBob = (typing && state.dialogue.who === "dasha") ? talkBob : 0;
       const mBob = (typing && state.dialogue.who === "misha") ? talkBob : 0;
+      if (speakerNow === "dasha") drawSpeakerBackGlow(ctx, dashaX + 8 * sc, py - dBob, "dasha", t, sc);
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy - dBob, sc, 0, season, false, "right", { t });
+      if (speakerNow === "misha") drawSpeakerBackGlow(ctx, mishaX + 8 * sc, py - mBob, "misha", t, sc);
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - mBob, sc, 0, season, false, "left", { t });
       reportActor("dasha", dashaX + 8 * sc, py, Math.round(25 * sc), true);
       reportActor("misha", mishaX + 8 * sc, py, Math.round(25 * sc), true);
@@ -10578,7 +10625,9 @@
       const a = getCoupleWalkingAnchors(px, py, forceIndoor);
       const mishaX = Math.round((a.mX - 8 * sc) / 2) * 2;
       const dashaX = Math.round((a.dX - 8 * sc) / 2) * 2;
+      if (speakerNow === "misha") drawSpeakerBackGlow(ctx, a.mX, a.mY, "misha", t, sc);
       window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy + a.mY - py, sc, mishaFrame, season, false, dir);
+      if (speakerNow === "dasha") drawSpeakerBackGlow(ctx, a.dX, a.dY, "dasha", t, sc);
       window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + a.dY - py, sc, p.frame, season, false, dir);
       reportActor("dasha", a.dX, a.dY, Math.round(25 * sc), true);
       reportActor("misha", a.mX, a.mY, Math.round(25 * sc), true);
@@ -13173,6 +13222,15 @@
       depthList.push({
         y: Math.round(state.player.y),
         draw: (c) => drawCoupleOnMap(c, t, true),
+      });
+    }
+
+    // Мягкое свечение строго ЗА говорящим NPC/боссом в интерьере (Y-сортировка на 0.5px позади)
+    const indoorSpeaker = speakingActor();
+    if (indoorSpeaker && indoorSpeaker.who !== "misha" && indoorSpeaker.who !== "dasha" && Number.isFinite(indoorSpeaker.x + indoorSpeaker.y)) {
+      depthList.push({
+        y: Math.round(indoorSpeaker.y) - 0.5,
+        draw: (c) => drawSpeakerBackGlow(c, indoorSpeaker.x, indoorSpeaker.y, indoorSpeaker.who, t, 2.2),
       });
     }
 

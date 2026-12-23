@@ -5310,6 +5310,27 @@
     });
     const corners = getCarObbCorners(x, y, angle);
     const obs = TW.getObstacles().filter((o) => o.x1 >= x - 240 && o.x0 <= x + 240 && o.y1 >= y - 190 && o.y0 <= y + 190);
+    // Check the *rendered* walking/door paths, not just the two final poses.
+    // The animation may tuck into its own car, but never into a world obstacle.
+    // Sweep each 16x12 foot box exactly along a segment (expanded AABB slabs).
+    const validTransfer = (routes) => {
+      const inWorld = p => p && Number.isFinite(p.x + p.y) &&
+        p.x >= 115 && p.x <= TW.W - 115 && p.y >= 125 && p.y <= TW.H - 116;
+      const throughWall = (a, b, wall) => {
+        let start = 0, end = 1;
+        const axis = (pos, delta, low, high) => {
+          if (Math.abs(delta) < 1e-8) return pos > low && pos < high;
+          const u = (low - pos) / delta, v = (high - pos) / delta;
+          start = Math.max(start, Math.min(u, v));
+          end = Math.min(end, Math.max(u, v));
+          return start < end;
+        };
+        return axis(a.x, b.x - a.x, wall.x0 - 8, wall.x1 + 8) &&
+               axis(a.y, b.y - a.y, wall.y0 - 6, wall.y1 + 6);
+      };
+      return routes.every(points => points?.length >= 2 && points.every(inWorld) &&
+        points.slice(1).every((b, i) => !obs.some(wall => throughWall(points[i], b, wall))));
+    };
     const safeFoot = (p) => {
       if (p.x < 115 || p.x > TW.W - 115 || p.y < 125 || p.y > TW.H - 116) return false;
       const foot = {x0: p.x - 8, x1: p.x + 8, y0: p.y - 6, y1: p.y + 6};
@@ -5431,6 +5452,8 @@
       const dToDoor = path(dStand, dDoor.apron);
       const mToPass = path(mStand, mHold);
       const mAround = path(mHold, mDoor.apron);
+      if (!validTransfer([dToDoor?.points, mToPass?.points, mAround?.points,
+        [mDoor.sill, mDoor.apron], [dDoor.sill, dDoor.apron]])) return null;
       const walkToPassT = Math.max(0.32, Math.max(dToDoor.length, mToPass.length) / walkSpeed);
       const dOpenStart = walkToPassT;
       const dStepStart = dOpenStart + openDur;
@@ -5462,6 +5485,8 @@
       const mAround = path(mDoor.apron, mHold);
       const dToStand = path(dDoor.apron, dStand);
       const mToStand = path(mHold, mStand);
+      if (!validTransfer([mAround?.points, dToStand?.points, mToStand?.points,
+        [mDoor.sill, mDoor.apron], [dDoor.sill, dDoor.apron]])) return null;
       const mOpenStart = 0.08;
       const mStepStart = mOpenStart + openDur;
       const mStepEnd = mStepStart + stepDur;
@@ -5881,6 +5906,15 @@
     }
   }
 
+  function boardingDistance(spot, baseDistance, radius) {
+    // Rotated car: include a small interaction patch at its actual safe exit,
+    // without enlarging the global range or stealing priority from a closer door.
+    const anchor = state.trailCar.boardingAnchor;
+    if (!anchor || anchor.carX !== spot.x || anchor.carY !== spot.y) return baseDistance;
+    const fromAnchor = Math.hypot(state.player.x - anchor.x, state.player.y - anchor.y);
+    return Math.min(baseDistance, radius - 28 + fromAnchor);
+  }
+
   function makeTrailCarSpot() {
     const car = ensureTrailCar();
     const pos = car.driving ? { x: state.player.x, y: state.player.y } : trailCarPos();
@@ -6276,6 +6310,10 @@
         return;
       }
       const transfer = getTrailCarTransferPlan(safePark.x, safePark.y, parkAngle, parkDir, p, false);
+      if (!transfer) {
+        setSpeech("Дверь загорожена. Подойдём с другой стороны?", 2.6, "misha");
+        return;
+      }
       car.dir8 = parkDir;
       car.angle = parkAngle;
       car.facingLeft = parkDir >= 3 && parkDir <= 5;
@@ -6288,7 +6326,7 @@
         kind: "car_board",
         t: 0,
         pullDur,
-        dur: transfer ? (pullDur + transfer.duration) : (pullDur + 2.55),
+        dur: pullDur + transfer.duration,
         fromCarX: needPullUp ? (safePark.x - (sideDir === 4 ? -140 : 140)) : safePark.x,
         fromCarY: safePark.y,
         carX: safePark.x,
@@ -6320,6 +6358,7 @@
       car.driving = false;
       car.x = x;
       car.y = y;
+      car.boardingAnchor = {carX: x, carY: y, x: transfer.stand.x, y: transfer.stand.y};
       car.vx = 0;
       car.vy = 0;
       car.brake = false;
@@ -9407,7 +9446,7 @@
         best = carSpot;
         bestDist = -1;
       } else {
-        const dCar = Math.hypot(state.player.x - carSpot.x, state.player.y - (carSpot.y + 10));
+        const dCar = boardingDistance(carSpot, Math.hypot(state.player.x - carSpot.x, state.player.y - (carSpot.y + 10)), 88);
         if (dCar < 88) {
           best = carSpot;
           bestDist = dCar;
@@ -9864,7 +9903,7 @@
         best = carSpot;
         bestDist = -1;
       } else {
-        const dCar = Math.hypot(state.player.x - carSpot.x, state.player.y - carSpot.y);
+        const dCar = boardingDistance(carSpot, Math.hypot(state.player.x - carSpot.x, state.player.y - carSpot.y), 64);
         if (dCar < 64) {
           best = carSpot;
           bestDist = dCar;
@@ -15475,31 +15514,6 @@
     e.preventDefault();
   }, { passive: false });
 
-  function isTelegramMiniApp() {
-    try {
-      const tg = window.Telegram && window.Telegram.WebApp;
-      if (tg && (tg.initData || (tg.platform && tg.platform !== "unknown"))) return true;
-      if (window.TelegramWebviewProxy) return true;
-      if (/[?#&]tgWebApp(?:Data|Version|Platform)=/i.test(window.location.href)) return true;
-    } catch (_) {}
-    return false;
-  }
-
-  function initTelegramWebApp() {
-    try {
-      const tg = window.Telegram && window.Telegram.WebApp;
-      if (!tg) return false;
-      if (typeof tg.ready === "function") tg.ready();
-      if (typeof tg.expand === "function") tg.expand();
-      if (typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes();
-      if (typeof tg.setHeaderColor === "function") tg.setHeaderColor("#24191e");
-      if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor("#24191e");
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
   function initIosInstallGate() {
     const gate = $("ios-install-gate");
     const step1 = $("ios-step-1");
@@ -15511,17 +15525,11 @@
     const iosParam = params.get("ios");
     const forceIos = iosParam === "1" || iosParam === "safari" || iosParam === "inapp";
 
-    const inTelegramMiniApp = isTelegramMiniApp();
-    if (inTelegramMiniApp) {
-      initTelegramWebApp();
-      window.addEventListener("load", () => { initTelegramWebApp(); }, { once: true });
-    }
-
     const isStandalone = Boolean(
       (window.navigator && window.navigator.standalone === true)
       || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
     );
-    if (isStandalone || (inTelegramMiniApp && !forceIos) || (studio && window.parent !== window)) {
+    if (isStandalone || (studio && window.parent !== window)) {
       gate.classList.add("hidden");
       document.body.classList.remove("ios-install-required");
       return false;
@@ -15564,14 +15572,6 @@
 
   function tryRequestAppFullscreen() {
     try {
-      const tg = window.Telegram && window.Telegram.WebApp;
-      if (tg) {
-        if (typeof tg.expand === "function") tg.expand();
-        if (typeof tg.requestFullscreen === "function" && !tg.isFullscreen) {
-          tg.requestFullscreen();
-        }
-        return;
-      }
       if (document.fullscreenElement || document.webkitFullscreenElement) return;
       if (window.navigator && window.navigator.standalone) return;
       if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return;
@@ -16406,7 +16406,9 @@
     document.querySelectorAll("[data-gset-group]").forEach((grp) => {
       const key = grp.getAttribute("data-gset-group");
       grp.querySelectorAll("[data-gset-val]").forEach((btn) => {
-        btn.classList.toggle("is-active", btn.getAttribute("data-gset-val") === gameSettings[key]);
+        const selected = btn.getAttribute("data-gset-val") === gameSettings[key];
+        btn.classList.toggle("is-active", selected);
+        btn.setAttribute("aria-pressed", String(selected));
       });
     });
     const setTgl = (id, on) => {

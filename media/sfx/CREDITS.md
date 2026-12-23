@@ -89,9 +89,6 @@ In **v88**, all 47 active audio files in `media/sfx/` comprise the 3 preserved c
 | File | Font | Author | Source | License |
 |---|---|---|---|---|
 | `fonts/minecraft.ttf` | Minecraft Rus Regular (`MinecraftPixel`, active 8px pixel font across UI and `CrispText`) | Local user-supplied Cyrillic/Latin pixel font | `fonts/minecraft.ttf` | Bundled local font |
-| `fonts/ark-pixel-12px.woff2` | Ark Pixel Font (12px proportional/monospaced pixel font) | TakWolf | https://github.com/TakWolf/ark-pixel-font | SIL Open Font License 1.1 |
-| `fonts/minecraft-pixel.woff2`, `fonts/minecraft-pixel-bold.woff2` | MinecraftPixel (derived from Pixeloid Sans) | GGBotNet | https://ggbot.net/fonts/ | SIL Open Font License 1.1 (`fonts/LICENSE-FONT.txt`) |
-| `fonts/monocraft.woff2`, `fonts/monocraft-bold.woff2` | Monocraft v4.2.1 | Idrees Hassan | https://github.com/IdreesInc/Monocraft | SIL Open Font License 1.1 (`fonts/Monocraft-OFL.txt`) |
 
 
 ## Previous Dot polish: UI cues (superseded)
@@ -105,3 +102,10 @@ The first Dot polish version used original Web Audio triangle envelopes synthesi
 - [Imported CC0 sources](imported/SOURCES.md): the short `paper-turn-1.mp3`, `building-door-open.mp3`, `building-door-close.mp3`, `ui-wood-tap.mp3`, and `ui-pickup-soft.mp3` are active. The longer two paper cuts are alternate masters, not triggered in the quick page-turn pool.
 - The reference was the organization of cue types in Stardew Valley, not its audio data. No proprietary samples or extracted game sounds were used. Personal voice, photo-associated audio and music are unchanged.
 - v121 original additions/replacements: `firework_1..3.m4a`, `firework_crackle.m4a`, `cozy/ui-firework-1..4.mp3`, `cozy/ui-firework-launch-1..2.mp3`, and `cozy/ui-card-spread-1..3.mp3` (physically modeled original audio, 44.1 kHz mono, no third-party samples, no music). Full transfer & comparison report: `docs/SFX_COMPARISON.md`.
+
+## Active UI instruments and snow (v124, replaces the older pickup/achievement mappings)
+
+- **Pickup**: `cozy/ui-pickup-marimba-1.wav`, one quiet C4 wooden marimba contact (255 ms). Source: [Marimba C4, outrigger](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Percussion/Marimba/Marimba_hit_Outrigger_C4_loud_01.wav).
+- **Achievement**: `cozy/ui-achievement-harp-1.wav`, a short ascending pair of harp plucks (699 ms; second note after 159 ms). Sources: [A4](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Harp/KSHarp_A4_mf.wav) and [C5](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Harp/KSHarp_C5_mf.wav).
+- Source library: **Versilian Studios Chamber Orchestra: Community Edition**, recorded by Sam Gossner and Simon Dalzell; sample cutting credited to Elan Hickler/Soundemote. [Original CC0 1.0 dedication](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE). Edits: collapsed stereo to mono, trimmed leading silence and long room tails, click-free attack/release, matched gain. Derived cues ship as 32 kHz 16-bit PCM WAV. PCM peaks: -5.68 and -5.04 dBFS, respectively, before the existing game mixer. These are recordings, not new synthesized oscillators.
+- **Snow**: only the existing `cozy/step-snow-m1-4.wav` is active. The original file is byte-identical; the other three takes no longer enter either the shuffled game pool or the offline sound bank. All other surfaces, dialogue, music, transport and fireworks are unchanged.

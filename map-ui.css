@@ -170,3 +170,36 @@ html.force-touch #app.on-trail .map-prompt,
   #app.on-trail .map-prompt { bottom: calc(env(safe-area-inset-bottom, 0px) + 58px); }
 }
 #app.is-touch-hud :is(.action-btn, .boss-dash-btn) { touch-action: none; }
+
+/* Touch settings: give every choice a full finger target. On a short
+   landscape screen the three independent switches share one row. */
+@media (pointer: coarse) {
+  #game-settings-modal :is(button, .gset-link-list a) {
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  #game-settings-modal .gset-body,
+  #game-settings-modal .gset-body :is(button, a) { touch-action: pan-y; }
+}
+@media (pointer: coarse) and (max-height: 320px) and (orientation: landscape) {
+  #game-settings-modal {
+    padding-block: calc(env(safe-area-inset-top, 0px) + 4px) calc(env(safe-area-inset-bottom, 0px) + 4px);
+  }
+  #game-settings-modal .gset-card { max-height: 100%; }
+  #game-settings-modal .gset-shortcut-note { display: none; }
+  #game-settings-modal .gset-col:first-child {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: start;
+  }
+  #game-settings-modal .gset-col:first-child > :not(.gset-toggle-row) {
+    grid-column: 1 / -1;
+  }
+  #game-settings-modal .gset-toggle-row {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    gap: 4px;
+  }
+}

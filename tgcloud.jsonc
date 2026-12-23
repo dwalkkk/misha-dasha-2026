@@ -1,6 +1,0 @@
-{
-  // Static Mini App bundle built by: python tools/build_tgcloud_dist.py
-  "static": {
-    "source": "dist-tgcloud"
-  }
-}

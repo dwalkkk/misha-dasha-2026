@@ -36,11 +36,14 @@ def run_all():
             # Reduced motion check
             br.cmd("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": "reduce"}]})
             br.eval("__mdState().startTestDialogue()")
-            time.sleep(0.4)
-            assert br.eval("__mdState().camZoom === 1"), "Reduced motion zoomed!"
-            br.eval("__mdState().finishDialogueSeq()")
+            # v123 deliberately makes the explicit in-game camera setting authoritative
+            # even on Windows with system animations disabled (CHANGES_SUMMARY, section 1).
+            br.wait_for("__mdState().camZoom > 1.04", timeout=3.0)
+            br.eval("document.querySelector('#btn-gset-zoom').click()")
+            br.wait_for("__mdState().camZoom === 1", timeout=3.0)
+            br.eval("__mdState().finishDialogueSeq(); document.querySelector('#btn-gset-zoom').click()")
             br.cmd("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": "no-preference"}]})
-            print("1. Dialogue framing & reduced motion PASS")
+            print("1. Dialogue framing & explicit zoom setting under reduced motion PASS")
 
             # 2. Koroleva classroom intro -> active combat zoom=1
             br.eval("""(() => {
@@ -104,7 +107,7 @@ def run_all():
             br.wait_for("Boolean(document.querySelector('#season-scene'))", timeout=5.0)
             assert "День 2" in br.eval("document.querySelector('#season-scene header [role=\"status\"]').textContent")
             br.eval("document.querySelector('#season-scene .bed').click()")
-            br.wait_for("document.querySelector('#season-scene header [role=\"status\"]').textContent.includes('Морковь 5')", timeout=6.0)
+            br.wait_for("document.querySelector('#season-scene header [role=\"status\"]').textContent.includes('Урожай 5')", timeout=6.0)
             br.eval("[...document.querySelectorAll('#season-scene footer button')].find(b=>b.textContent.includes('Сесть')).click()")
             time.sleep(0.3)
             assert br.eval("document.querySelector('#season-scene').classList.contains('is-admiring')")

@@ -1497,82 +1497,59 @@ window.Seasons = (() => {
     ], { o: "#2c3d47", W: "#f7f3e6", g: "#2f784a", G: "#4cb06b", y: "#f5b83d" }, 1, dir < 0);
   }
 
+  // Original farm portraits: separate nape/profile/front planes, not a mirrored front.
+  // Prepared once; the walking loop draws two tiny transparent canvases, not pixel rows per frame.
+  const FARM_ELDERS = {
+    misha: {
+      pal: { o:"#322726", s:"#9c9fa7", S:"#dedfd7", h:"#777e89", p:"#ebbc99", P:"#ffdab7", e:"#392e31", c:"#eee1ca", v:"#915c3a", V:"#ad774f", t:"#545662", d:"#3a2c28" },
+      front: ["...ooooo...",".oosSSsso..","osSSssSSso.",".osSssSso..",".opPppPpo..",".opeppepo..","..oppppo..."],
+      back:  ["...ooooo...",".oosSSsso..","osSSssSSso.",".osSssSsso.",".ohsssssho.","..ohhhhho..","...occco..."],
+      side:  ["...oooo....","..osSSsso..",".osSSssSso.",".ossshpPpo.",".ohshpppeo.","..ohpPpPpo.","...oppppo.."],
+      coat: [".ocvVVvco..","occvvvvcco.",".opvvvvpo..",".otttttto.."],
+      rearCoat: [".ocVVVvco..","occvVvvcco.",".opvvvvpo..",".otttttto.."],
+      profile: ["..ocVVvco..","..ocVvvcco.","..opvvvpo..","..ottttto.."],
+    },
+    dasha: {
+      pal: { o:"#362630", s:"#9ca0ae", S:"#e1e2e6", h:"#777988", p:"#efc3a4", P:"#ffdbba", e:"#21805c", r:"#a5506c", R:"#c67787", a:"#ede3ce", t:"#796474", d:"#47383e" },
+      front: ["..oooooo...",".osSSSSso..","osSshssSso.","ossPppPsso.","osseppesoo.",".ospppppo.."],
+      back:  ["..oooooo...",".osSSSSso..","osSssSsSso.","osShssssso.","oshhsSSsso.",".ohhoSSoho."],
+      side:  ["...ooooo...","..osSSSSo..",".osSSshsso.",".osshpPpeo.","osShhpPPpo.",".ohhoPPpo.."],
+      coat: [".orrRarro..","orrrraarro.",".opraarpo..",".orarraao..",".oaaaaaao.."],
+      rearCoat: [".orrRRrro..","orrraaarro.",".oprrarpo..",".oraarrao..",".orrrrrro.."],
+      profile: ["..orrRrro..","..orraaaro.","..oprraPo..","..orarrao..","..oaaaaao.."],
+    },
+  };
+  const farmElderCache = new Map();
   function drawElder(ctx, who, x, y, dir, frame, working, sitting, liftingCrop) {
-    const step = frame === 1 ? -1 : frame === 3 ? 1 : 0;
-    const bend = working ? 2 : 0;
-    if (!sitting) drawShadow(ctx, x, y + 1, 7, 3);
+    const view = dir === "up" ? "back" : dir === "down" ? "front" : "side";
     const flip = dir === "left";
-
-    if (who === "misha") {
-      // Elderly Misha: silver tousled hair, warm brown knit vest, cream shirt sleeves
-      const rows = sitting ? [
-        "...ooooo...",
-        ".oosSSsso..",
-        "osSSssSSso.",
-        ".osSssSso..",
-        ".oppppppo..",
-        ".opeppepo..",
-        "..oppppo...",
-        ".ocvvvvco..",
-        "occvvvvcco.",
-        ".otttttto..",
-      ] : [
-        "...ooooo...",
-        ".oosSSsso..",
-        "osSSssSSso.",
-        ".osSssSso..",
-        ".oppppppo..",
-        ".opeppepo..",
-        "..oppppo...",
-        ".ocvvvvco..",
-        "occvvvvcco.",
-        ".opvvvvpo..",
-        ".otttttto..",
-        ".oot..too..",
-        ".ood..doo..",
-      ];
-      stampTo(ctx, x - 11, y - (sitting ? 20 : 25) + bend, rows, {
-        o: "#2c1e1a", s: "#98a2b2", S: "#dce2eb", p: "#f5c79e", e: "#3a251d",
-        c: "#f4ebd6", v: "#8f5b38", t: "#474a54", d: "#36241c",
-      }, 2, flip);
-      if (!sitting && step) {
-        fillBox(ctx, x - 5 + step * 2, y - 3, 4, 3, "#36241c");
+    const stride = sitting ? 0 : frame === 1 ? -1 : frame === 3 ? 1 : 0;
+    const key = [who, dir, stride, Boolean(sitting), Boolean(working)].join("/");
+    let icon = farmElderCache.get(key);
+    if (!icon) {
+      const art = FARM_ELDERS[who], pal = art.pal;
+      const { c, g } = makeOffscreen(24, 28);
+      const coat = view === "back" ? art.rearCoat : view === "side" ? art.profile : art.coat;
+      const rows = art[view].concat(sitting ? coat.slice(0, 3) : coat);
+      const top = sitting ? 27 - rows.length * 2 - 2 : 27 - rows.length * 2 - 4 + (working ? 1 : 0);
+      stampTo(g, 1, top, rows, pal, 2, flip);
+      const ankle = top + rows.length * 2;
+      if (sitting) {
+        fillBox(g, 5, ankle, 13, 2, pal.t);
+      } else {
+        for (let k=0; k<2; k++) {
+          const phase = k ? stride : -stride;
+          const dx = view === "side" ? phase * (flip ? -2 : 2) : 0;
+          const lift = phase < 0 ? 1 : 0;
+          const lx = 6 + k*7 + dx;
+          fillBox(g, lx, ankle-1, 4, 3-lift, pal.t);
+          fillBox(g, lx + (flip ? -1 : 0), ankle+2-lift, 5, 2, pal.d);
+        }
       }
-    } else {
-      // Elderly Dasha: soft silver wavy hair, SIGNATURE emerald-green eyes (#24b868), rose cardigan & cream apron
-      const rows = sitting ? [
-        "..oooooo..",
-        ".osSSSSso.",
-        "osSsdssSso",
-        "ossppppsso",
-        "ossgppgsso",
-        ".ospppppo.",
-        ".orraarro.",
-        "orrraaarro",
-        ".osaaaaao.",
-      ] : [
-        "..oooooo..",
-        ".osSSSSso.",
-        "osSsdssSso",
-        "ossppppsso",
-        "ossgppgsso",
-        ".ospppppo.",
-        ".orraarro.",
-        "orrraaarro",
-        ".opraarpo.",
-        ".orrrrrro.",
-        ".oaaaaaao.",
-        ".ood..doo.",
-      ];
-      stampTo(ctx, x - 10, y - (sitting ? 19 : 24) + bend, rows, {
-        o: "#2b1c24", s: "#9ba3b5", S: "#e0e6f0", d: "#5c6475", p: "#fad0b0",
-        g: "#24b868", r: "#a84c68", a: "#f5ebd8",
-      }, 2, flip);
-      if (!sitting && step) {
-        fillBox(ctx, x - 5 + step * 2, y - 3, 4, 3, "#3b2429");
-      }
+      farmElderCache.set(key, icon = c);
     }
-
+    if (!sitting) drawShadow(ctx, x, y + 1, 7, 3);
+    ctx.drawImage(icon, Math.round(x)-12, Math.round(y)-27);
     if (liftingCrop && CROPS[liftingCrop]) {
       const st = CROPS[liftingCrop].stages[3];
       stampTo(ctx, x - st.rows[0].length, y - 38, st.rows, st.pal, 2);
@@ -1602,6 +1579,7 @@ window.Seasons = (() => {
       water: MAX_WATER,
       shipped: 0,
       coins: 0,
+      basket: 0,
     };
     try {
       const raw = JSON.parse(storage.getItem(GARDEN_KEY) || "null");
@@ -1626,6 +1604,11 @@ window.Seasons = (() => {
         if (Number.isInteger(raw.water)) g.water = clamp(raw.water, 0, MAX_WATER);
         if (Number.isInteger(raw.shipped) && raw.shipped >= 0) g.shipped = raw.shipped;
         if (Number.isInteger(raw.coins) && raw.coins >= 0) g.coins = raw.coins;
+        // Pre-basket saves tracked all harvest and shipments independently.
+        const unshipped = Math.max(0, g.harvest - g.shipped);
+        g.basket = Number.isSafeInteger(raw.basket)
+          ? clamp(raw.basket, 0, unshipped)
+          : (Number.isSafeInteger(raw.shipped) ? unshipped : 0);
       }
     } catch {}
 
@@ -1731,7 +1714,6 @@ window.Seasons = (() => {
       workT: 0,
       liftCrop: null,
       liftT: 0,
-      basket: 0,
     };
 
     let activeTool = opts.initialTool || "hand"; // "hoe" | "seed" | "can" | "hand"
@@ -1835,6 +1817,8 @@ window.Seasons = (() => {
       knobEl.style.transform = `translate(${kx}px, ${ky}px)`;
       if (seated && d > 8) setBenchRest(false, false);
       pl.target = null;
+      pl.pendingBed = -1;
+      pl.pendingAction = null;
     }
 
     function showToast(msg) {
@@ -1858,7 +1842,7 @@ window.Seasons = (() => {
 
     function syncBedButtons() {
       const coinTxt = g.coins > 0 ? ` · Монеты ${g.coins}` : "";
-      status.textContent = `День ${g.day} · Морковь ${g.harvest}${coinTxt}` + (seated ? " · Отдыхаем на лавочке" : horse.mounted ? " · Верхом" : "");
+      status.textContent = `День ${g.day} · Урожай ${g.harvest}${coinTxt}` + (seated ? " · Отдыхаем на лавочке" : horse.mounted ? " · Верхом" : "");
       if (waterFill) waterFill.style.width = `${Math.round((g.water / MAX_WATER) * 100)}%`;
       bedBtns.forEach((b, i) => {
         const v = g.beds[i];
@@ -1880,6 +1864,8 @@ window.Seasons = (() => {
       for (const tl of tools) {
         const b = document.createElement("button");
         b.type = "button";
+        b.setAttribute("aria-label", tl.id === "seed" ? `Семена: ${CROPS[activeSeed].name}` : tl.label);
+        b.setAttribute("aria-pressed", String(activeTool === tl.id));
         b.className = "dacha-tool-btn" + (activeTool === tl.id ? " is-active" : "");
         b.innerHTML = `<span class="slot-key">${tl.key}</span>`;
         b.appendChild(drawToolIconCanvas(tl.id === "seed" ? activeSeed : tl.id, 16)).className = "tool-ico";
@@ -1938,20 +1924,21 @@ window.Seasons = (() => {
       fadeEl.querySelector(".dacha-fade-title").textContent = `День ${g.day + 1}`;
       fadeEl.querySelector(".dacha-fade-sub").textContent = "Утро на нашей даче · Все политые грядки выросли";
       fadeEl.classList.add("is-on");
+      // Commit the chosen day once, before a player can leave during the fade.
+      g.day++;
+      g.beds = g.beds.map((v) => (v === 2 || v === 4 ? v + 1 : v));
+      for (const p of Object.values(g.plots)) {
+        if (p.watered && p.crop && p.stage < 3) p.stage++;
+        p.watered = false;
+      }
+      saveGarden();
       setTimeout(() => {
-        g.day++;
-        // Canonical beds growth (exact md2026_garden_v1 rule preserved!)
-        g.beds = g.beds.map((v) => (v === 2 || v === 4 ? v + 1 : v));
-        // Open-field tilled plots growth
-        for (const p of Object.values(g.plots)) {
-          if (p.watered && p.crop && p.stage < 3) p.stage++;
-          p.watered = false;
-        }
-        saveGarden();
+        if (!root.open) return;
         syncBedButtons();
         spawnParticles(360, 160, "#ffe88a", 12);
       }, 550);
       setTimeout(() => {
+        if (!root.open) return;
         fadeEl.classList.remove("is-on");
         sleeping = false;
       }, 1350);
@@ -1966,6 +1953,7 @@ window.Seasons = (() => {
     }
 
     function interactBed(i) {
+      if (sleeping) return;
       const v = g.beds[i];
       const b = BED_POS[i];
       const cx = b.x + b.w / 2;
@@ -1974,18 +1962,20 @@ window.Seasons = (() => {
         g.harvest++;
         const cropId = g.bedCrops[i] || "carrot";
         g.beds[i] = 0;
-        pl.basket++;
+        g.basket++;
         pl.liftCrop = cropId;
         pl.liftT = 0.9;
         pl.workT = 0.45;
         spawnParticles(cx, cy, CROPS[cropId].color, 14);
         showToast("Собрано: " + CROPS[cropId].name + "!");
+        window.__playUiCue?.("pickup");
       } else if (v === 0) {
         g.beds[i] = 1;
         g.bedCrops[i] = activeTool === "seed" ? activeSeed : (g.bedCrops[i] || "carrot");
         pl.workT = 0.4;
         spawnParticles(cx, cy, "#9e6b3e", 8);
       } else if (v === 1 || v === 3) {
+        if (g.water <= 0) { showToast("Лейка пуста · К колодцу или пруду"); return; }
         g.beds[i]++;
         g.water = Math.max(0, g.water - 1);
         pl.workT = 0.45;
@@ -1998,10 +1988,13 @@ window.Seasons = (() => {
     function walkAndTendBed(i) {
       if (seated || admiring) setBenchRest(false, false);
       if (horse.mounted) dismountHorse();
+      if (sleeping) return;
+      pl.pendingAction = null;
       const b = BED_POS[i];
       const standX = b.x + b.w / 2;
       const standY = b.y + b.h + 6;
       if (dist(pl.x, pl.y, standX, standY) < 28) {
+        pl.target = null; pl.pendingBed = -1;
         interactBed(i);
       } else {
         pl.target = { x: standX, y: standY };
@@ -2071,7 +2064,7 @@ window.Seasons = (() => {
         if (plot && plot.crop && plot.stage >= 3) {
           const cid = plot.crop;
           g.harvest++;
-          pl.basket++;
+          g.basket++;
           pl.liftCrop = cid;
           pl.liftT = 0.9;
           pl.workT = 0.45;
@@ -2079,6 +2072,7 @@ window.Seasons = (() => {
           plot.stage = 0;
           spawnParticles(wx, wy, CROPS[cid].color, 14);
           showToast("Собрано: " + CROPS[cid].name + "!");
+          window.__playUiCue?.("pickup");
           saveGarden();
           syncBedButtons();
           return true;
@@ -2101,7 +2095,17 @@ window.Seasons = (() => {
       return Math.hypot(dx, dy) <= 1.05;
     }
 
+    function nearestBed() {
+      let nearest = -1, shortest = 36;
+      BED_POS.forEach((b, i) => {
+        const d = dist(pl.x, pl.y, b.x + b.w / 2, b.y + b.h / 2);
+        if (d < shortest) { shortest = d; nearest = i; }
+      });
+      return nearest;
+    }
+
     function performContextAction() {
+      if (sleeping) return;
       if (admiring) { setBenchRest(true, false); return; }
       if (seated) { setBenchRest(false, false); return; }
       if (horse.mounted) { dismountHorse(); return; }
@@ -2122,12 +2126,13 @@ window.Seasons = (() => {
       // 3. Shipping bin -> Ship basket
       if (dist(pl.x, pl.y, BIN.x, BIN.y) < 28) {
         binLidT = 0.6;
-        if (pl.basket > 0) {
-          const earned = pl.basket * 20;
-          g.shipped += pl.basket;
+        if (g.basket > 0) {
+          const earned = g.basket * 20;
+          g.shipped += g.basket;
           g.coins += earned;
-          showToast(`Отправлено ${pl.basket} (+${earned} мон.)`);
-          pl.basket = 0;
+          window.__playFoley?.("clink", 0.10);
+          showToast(`Отправлено ${g.basket} (+${earned} мон.)`);
+          g.basket = 0;
           spawnParticles(BIN.x, BIN.y - 10, "#ffd866", 14);
           saveGarden();
           syncBedButtons();
@@ -2138,6 +2143,7 @@ window.Seasons = (() => {
       }
       // 4. Mailbox
       if (dist(pl.x, pl.y, MAILBOX.x, MAILBOX.y) < 24) {
+        window.__playFoley?.("paper", 0.09);
         showToast("Письмо: «Всегда рядом, твоя Даша»");
         spawnParticles(MAILBOX.x, MAILBOX.y - 12, "#ff7aa2", 8, "heart");
         return;
@@ -2167,7 +2173,7 @@ window.Seasons = (() => {
         }
       }
       // 9. Canonical raised bed nearby
-      const nearBed = BED_POS.findIndex((b) => dist(pl.x, pl.y, b.x + b.w / 2, b.y + b.h / 2) < 36);
+      const nearBed = nearestBed();
       if (nearBed >= 0) { interactBed(nearBed); return; }
 
       // 10. Open field tile under/in front of player
@@ -2183,15 +2189,15 @@ window.Seasons = (() => {
       if (horse.mounted) return "E — спешиться";
       if (dist(pl.x, pl.y, horse.x, horse.y) < 32) return "E — сесть на лошадку";
       if (dist(pl.x, pl.y, DOOR.x, DOOR.y) < 28) return "E — спать (следующий день)";
-      if (dist(pl.x, pl.y, BIN.x, BIN.y) < 28) return pl.basket > 0 ? `E — отправить (${pl.basket})` : "Ящик отправки";
+      if (dist(pl.x, pl.y, BIN.x, BIN.y) < 28) return g.basket > 0 ? `E — отправить (${g.basket})` : "Ящик отправки";
       if (dist(pl.x, pl.y, MAILBOX.x, MAILBOX.y) < 24) return "E — прочитать письмо";
       if (dist(pl.x, pl.y, WELL.x, WELL.y) < 34 || isNearPond(pl.x, pl.y)) return "E — набрать воду";
       if (dist(pl.x, pl.y, BENCH.x, BENCH.y) < 32) return "E — сесть на лавочку";
       if (dist(pl.x, pl.y, CAT.x, CAT.y) < 26) return "E — погладить котика";
       for (const a of animals) {
-        if (dist(pl.x, pl.y, a.x, a.y) < 26) return a.kind === "cow" ? "E — погладить коровку" : "E — погладить курочку";
+        if (dist(pl.x, pl.y, a.x, a.y) < 26) return a.kind === "cow" ? "E — погладить коровку" : a.kind === "chick" ? "E — погладить цыплёнка" : "E — погладить курочку";
       }
-      const nearBed = BED_POS.findIndex((b) => dist(pl.x, pl.y, b.x + b.w / 2, b.y + b.h / 2) < 36);
+      const nearBed = nearestBed();
       if (nearBed >= 0) return `E — ${ACTIONS[g.beds[nearBed]]}`;
       const front = tileInFront();
       if (isOpenFieldTile(front.tx, front.ty)) {
@@ -2199,6 +2205,25 @@ window.Seasons = (() => {
         return `E — ${names[activeTool]}`;
       }
       return "";
+    }
+
+    // The compact layout hides the separate keyboard hint; name the touch action itself.
+    if (hasTouch) useBtn.style.fontSize = "12px";
+    function shortFarmAction(s) {
+      if (!s) return "Дело";
+      if (s.includes("спешиться")) return "Сойти";
+      if (s.includes("лошадку") || s.includes("лавочку")) return "Сесть";
+      if (s.includes("спать")) return "Сон";
+      if (s.includes("отправ")) return "Ящик";
+      if (s.includes("письмо")) return "Почта";
+      if (s.includes("вод")) return "Вода";
+      if (s.includes("погладить")) return "Гладить";
+      if (/посадить/i.test(s) || s === "Посадить") return "Сеять";
+      if (s === "Полито") return "Ждать";
+      if (s === "Полить" || s === "полить") return "Полив";
+      if (s === "Собрать" || s === "собрать") return "Сбор";
+      if (s === "вскопать") return "Копать";
+      return s;
     }
 
     // Resize & crisp integer pixel scaling (100% viewport edge-to-edge!)
@@ -2227,6 +2252,7 @@ window.Seasons = (() => {
 
     // Canvas click/tap: use tool on field, interact with props, or walk there
     canvas.onpointerdown = (e) => {
+      if (sleeping) return;
       if (admiring) { setBenchRest(true, false); return; }
       const r = canvas.getBoundingClientRect();
       const wx = clamp(camX + ((e.clientX - r.left) / Math.max(1, r.width)) * viewW, 24, WW - 24);
@@ -2235,6 +2261,7 @@ window.Seasons = (() => {
       const ty = Math.floor(wy / TILE);
 
       if (dist(wx, wy, BENCH.x, BENCH.y) < 28) {
+        pl.pendingBed = -1;
         if (dist(pl.x, pl.y, BENCH.x, BENCH.y) < 34) setBenchRest(true, false);
         else { pl.target = { x: BENCH.x, y: BENCH.y }; pl.pendingAction = () => setBenchRest(true, false); }
         return;
@@ -2269,6 +2296,7 @@ window.Seasons = (() => {
         syncHotbar();
         showToast("Семена: " + CROPS[activeSeed].name);
       } else if (e.code === "KeyE" || e.code === "Space" || e.code === "Enter") {
+        if (e.code !== "KeyE" && e.target.closest?.("button")) return;
         e.preventDefault();
         performContextAction();
       }
@@ -2492,8 +2520,15 @@ window.Seasons = (() => {
 
       // Context hint pill
       const pt = getPromptText();
-      hintPill.textContent = pt;
+      if (hintPill.textContent !== pt) hintPill.textContent = pt;
       hintPill.classList.toggle("hidden", !pt);
+      if (hasTouch) {
+        const action = seated ? "Встать" : pt.replace(/^E — /, "");
+        const short = shortFarmAction(action);
+        if (useBtn.textContent !== short) useBtn.textContent = short;
+        const label = action || "Рядом нет действия";
+        if (useBtn.getAttribute("aria-label") !== label) useBtn.setAttribute("aria-label", label);
+      }
 
       // ==================== RENDER FARM ====================
       ctx.save();

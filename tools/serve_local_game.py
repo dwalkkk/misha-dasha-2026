@@ -14,12 +14,20 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST = "127.0.0.1"
 PORT = 8104
 URL = f"http://{HOST}:{PORT}/"
-APP_SCRIPT = re.search(rb'<script\s+src="app\.js\?v=([^"]+)"', (ROOT / "index.html").read_bytes())
-if not APP_SCRIPT:
-    raise RuntimeError("Cannot identify the app build in index.html")
-BUILD = APP_SCRIPT.group(1).decode("ascii")
-OPEN_URL = URL + "?build=" + BUILD
+APP_SCRIPT = re.compile(rb'<script\s+src="app\.js\?v=([A-Za-z0-9._-]+)"')
 DIRECT = build_opener(ProxyHandler({}))
+
+
+def parse_build(html):
+    match = APP_SCRIPT.search(html)
+    if not match:
+        raise ValueError("Cannot identify the app build in index.html")
+    return match.group(1).decode("ascii")
+
+
+def current_build():
+    return parse_build((ROOT / "index.html").read_bytes())
+
 
 class LocalServer(ThreadingHTTPServer):
     allow_reuse_address = False
@@ -33,7 +41,12 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path != "/__dot_build__":
             return super().do_GET()
-        payload = json.dumps({"build": BUILD, "root": str(ROOT)}).encode("utf-8")
+        try:
+            build = current_build()
+        except (OSError, ValueError):
+            self.send_error(HTTPStatus.SERVICE_UNAVAILABLE, "Game entry page is being updated")
+            return
+        payload = json.dumps({"build": build, "root": str(ROOT)}).encode("utf-8")
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type","application/json")
         self.send_header("Content-Length", str(len(payload)))
@@ -52,41 +65,33 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
+    build = current_build()
+    open_url = URL + "?build=" + build
     try:
         server = LocalServer((HOST, PORT), partial(Handler, directory=str(ROOT)))
     except OSError:
         same = False
-        foreign = False
         try:
             with DIRECT.open(URL + "__dot_build__", timeout=1.5) as response:
                 current = json.load(response)
-            foreign = Path(current["root"]).resolve() != ROOT
-            if not foreign and current["build"] == BUILD:
-                with DIRECT.open(OPEN_URL, timeout=1.5) as response:
-                    same = ('app.js?v=' + BUILD).encode() in response.read()
+            # Accept older launchers only when their marker confirms this exact checkout.
+            # The HTML, not a possibly stale process label, is what the player will run.
+            if Path(current["root"]).resolve() == ROOT:
+                with DIRECT.open(open_url, timeout=1.5) as response:
+                    same = parse_build(response.read()) == build
         except (OSError, ValueError, KeyError, TypeError):
             pass
-        if not same and not foreign:
-            # A running older launcher in this same checkout already serves the updated
-            # files, even though its in-memory build endpoint still reports the old label.
-            try:
-                with DIRECT.open(URL + "tools/serve_local_game.py", timeout=1.5) as response:
-                    same_script = response.read() == Path(__file__).read_bytes()
-                with DIRECT.open(OPEN_URL, timeout=1.5) as response:
-                    same = same_script and ('app.js?v=' + BUILD).encode() in response.read()
-            except OSError:
-                same = False
         if not same:
             print(f"Port {PORT} already belongs to another or older server. Close that server and start this file again.", flush=True)
             return 1
         if not args.no_browser:
-            webbrowser.open(OPEN_URL)
-        print(f"Already running: {URL} [{BUILD}]", flush=True)
+            webbrowser.open(open_url)
+        print(f"Already running: {URL} [{build}]", flush=True)
         return 0
     with server:
-        print(f"Local game: {URL} [{BUILD}]  |  {ROOT}", flush=True)
+        print(f"Local game: {URL} [{build}]  |  {ROOT}", flush=True)
         if not args.no_browser:
-            webbrowser.open(OPEN_URL)
+            webbrowser.open(open_url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

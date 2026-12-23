@@ -180,6 +180,8 @@ def check_trip(page, url):
     bxy=page.evaluate("(() => {const p=TrailWorld.spots.find(s=>s.id==='story-bonya');return [p.doorX,p.doorY]})()")
     page.evaluate("([x,y])=>__mdState().teleport(x,y)",bxy)
     page.wait_for_function("__mdState().near==='story-bonya'")
+    # Teleport skips the walk from the bouquet; let its 360 ms input guard expire.
+    page.wait_for_timeout(450)
     page.keyboard.press("KeyE")
     page.wait_for_function("JSON.parse(localStorage.md2026_story_v1).bonya")
     progress = page.evaluate("JSON.parse(localStorage.md2026_story_v1)")
@@ -328,7 +330,11 @@ def check_gym(page, url):
                     break
                 page.keyboard.press("Space")
         assert game in page.evaluate("JSON.parse(localStorage.md2026_story_v1).completed")
-        page.wait_for_function("__mdState().camZoom < 1.15")
+        # Completing an exercise starts a spoken reward line. The camera must
+        # focus its speaker while it types/holds, then settle after the line.
+        page.wait_for_function("__mdState().speaker?.who === 'misha' && __mdState().camZoom > 1.25")
+        page.wait_for_function("!__mdState().speaker", timeout=16000)
+        page.wait_for_function("__mdState().camZoom < 1.15", timeout=2500)
     page.goto(url + "?interior=gym")
     page.wait_for_function("document.querySelector('#hud-city').textContent.includes('5/5')")
     print("All five seamless canvas gym activities, zoom, studio/lounge, cinematics and honest 2x scale passed (0 modals)")

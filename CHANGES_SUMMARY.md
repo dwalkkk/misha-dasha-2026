@@ -61,7 +61,7 @@
 
 ---
 
-## 7. Хостинг: GitHub Pages и Telegram Serverless (`index.html`, `app.js`, `tgcloud.jsonc`, `tools/`)
-- Репозиторий переведён в публичный режим и подготовлен к публикации на **GitHub Pages** (`https://dwalkkk.github.io/misha-dasha-2026/`, ветка `main`, корень `/`, файл `.nojekyll` на месте).
-- Добавлена поддержка **Telegram Mini App** (`telegram-web-app.js`, пропуск iOS PWA-заглушки внутри Telegram, авто-разворот экрана).
-- Добавлены вспомогательные скрипты [tools/build_tgcloud_dist.py](tools/build_tgcloud_dist.py) и [tools/deploy_tgcloud.mjs](tools/deploy_tgcloud.mjs) (без хардкода токенов, с защитой через `.gitignore`).
+## 7. Хостинг: GitHub Pages
+
+- Игра и редактор работают как статический сайт GitHub Pages. Путь к файлам задаётся относительно страницы, поэтому адрес проекта может включать имя репозитория.
+- Внешний SDK мессенджера, его сборщик и файлы развёртывания больше не используются. На iPhone браузер показывает инструкцию установки на экран «Домой»; установленная игра запускается без этой подсказки.

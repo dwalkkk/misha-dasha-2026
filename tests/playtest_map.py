@@ -99,12 +99,15 @@ def run_full_playtest():
             # Scene 3 & 4 (3-skvoz-dom.jpg & 4-krysha.jpg): Ram full-speed into RIGHT 3D side wall of «Цветы» (2140, 525)!
             # The physical wall ends at x=2236; the visible bumper projects 14 px
             # beyond the OBB, so the west-facing car stops at x≈2312.
-            pg.evaluate(f"() => window.__mdState().boardCarInstant(2350, 496, {math.pi})")
+            # At x=2350 a street obstacle relocates the spawn to another lane.
+            # Start at a legal point on the same row; still use real collision and steering.
+            pg.evaluate(f"() => window.__mdState().boardCarInstant(2330, 496, {math.pi})")
+            assert pg.evaluate("() => {const s=__mdState(); return [s.px,s.py]}") == [2330, 496]
             pg.keyboard.down("ArrowLeft")
             pg.wait_for_timeout(750)
             pg.keyboard.up("ArrowLeft")
             st_side = pg.evaluate("() => window.__mdState()")
-            print(f"[1B] Rammed Flower Shop right 3D side wall at full speed -> stopped cleanly at x={st_side['px']:.1f} (wall x1=2236)")
+            print(f"[1B] Approached Flower Shop right 3D side wall -> stopped cleanly at x={st_side['px']:.1f} (wall x1=2236)")
             assert 2311 <= st_side["px"] <= 2315, f"Visible bumper did not stop at the right Flower Shop wall: {st_side['px']}"
             clipped_pixels = pg.evaluate("""() => {
                 const {px, py, dir8, carAngle} = window.__mdState();
@@ -332,6 +335,10 @@ def run_full_playtest():
             assert pg.evaluate("() => window.__mdState().dialogueOpen()") is False, "Spacebar failed to advance/close RPG dialogue!"
             assert pg.evaluate("() => window.__mdState().driving") is True, "Spacebar during dialogue ejected player from car!"
             print("[1F-2] Spacebar RPG dialogue non-regression PASSED!")
+
+            # The preceding last Space intentionally shields interaction for 380 ms.
+            # A fresh E after that guard should exit, not the dialogue-closing input.
+            pg.wait_for_timeout(430)
 
             # The deterministic drift can stop beside street furniture;
             # stage a legal open parking spot at the same heading to test E.

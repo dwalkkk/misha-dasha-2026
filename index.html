@@ -12,16 +12,16 @@
   <meta name="apple-mobile-web-app-title" content="Даша и Миша" />
   <meta name="theme-color" content="#24191e" />
   <title>Даша и Миша - Игра о нашем 2026</title>
-  <script src="https://telegram.org/js/telegram-web-app.js" async></script>
+  <link rel="preload" href="fonts/minecraft.ttf" as="font" type="font/ttf" crossorigin>
 
-  <link rel="manifest" href="manifest.json?v=123" />
+  <link rel="manifest" href="manifest.json?v=124" />
   <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=123" />
-  <link rel="stylesheet" href="map-ui.css?v=123" />
-  <link rel="stylesheet" href="story-polish.css?v=123" />
-  <link rel="stylesheet" href="seasons.css?v=123" />
-  <link rel="stylesheet" href="finale-controls.css?v=123" />
+  <link rel="stylesheet" href="styles.css?v=124" />
+  <link rel="stylesheet" href="map-ui.css?v=124" />
+  <link rel="stylesheet" href="story-polish.css?v=124" />
+  <link rel="stylesheet" href="seasons.css?v=124" />
+  <link rel="stylesheet" href="finale-controls.css?v=124" />
 </head>
 <body class="app-loading">
   <!-- Обязательный экран установки PWA на экран «Домой» (только для iOS вне standalone) -->
@@ -609,8 +609,8 @@
             <h3 class="gset-section-title">Игра и графика</h3>
 
             <div class="gset-row">
-              <span class="gset-label">Погода и частицы</span>
-              <div class="gset-seg" data-gset-group="weather">
+              <span class="gset-label" id="gset-label-weather">Погода и частицы</span>
+              <div class="gset-seg" data-gset-group="weather" role="group" aria-labelledby="gset-label-weather">
                 <button class="wd-seg-btn" data-gset-val="high" type="button">Макс</button>
                 <button class="wd-seg-btn" data-gset-val="medium" type="button">Сред.</button>
                 <button class="wd-seg-btn" data-gset-val="low" type="button">Эконом</button>
@@ -618,27 +618,27 @@
             </div>
 
             <div class="gset-row">
-              <span class="gset-label">Размер джойстика</span>
-              <div class="gset-seg" data-gset-group="joySize">
+              <span class="gset-label" id="gset-label-joySize">Размер джойстика</span>
+              <div class="gset-seg" data-gset-group="joySize" role="group" aria-labelledby="gset-label-joySize">
                 <button class="wd-seg-btn" data-gset-val="small" type="button">Мал.</button>
                 <button class="wd-seg-btn" data-gset-val="medium" type="button">Сред.</button>
                 <button class="wd-seg-btn" data-gset-val="large" type="button">Бол.</button>
               </div>
             </div>
 
-            <div class="gset-row">
-              <span class="gset-label">Имена над героями</span>
-              <button id="btn-gset-names" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
+            <div class="gset-row gset-toggle-row">
+              <span class="gset-label" id="gset-label-names">Имена над героями</span>
+              <button id="btn-gset-names" aria-labelledby="gset-label-names" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
             </div>
 
-            <div class="gset-row">
-              <span class="gset-label">Подсказки и стрелка</span>
-              <button id="btn-gset-hints" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
+            <div class="gset-row gset-toggle-row">
+              <span class="gset-label" id="gset-label-hints">Подсказки и стрелка</span>
+              <button id="btn-gset-hints" aria-labelledby="gset-label-hints" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
             </div>
 
-            <div class="gset-row">
-              <span class="gset-label">Динамический зум</span>
-              <button id="btn-gset-zoom" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
+            <div class="gset-row gset-toggle-row">
+              <span class="gset-label" id="gset-label-zoom">Динамический зум</span>
+              <button id="btn-gset-zoom" aria-labelledby="gset-label-zoom" class="ssp-mini-toggle is-on" type="button" aria-pressed="true">Вкл</button>
             </div>
           </div>
 
@@ -763,20 +763,20 @@
       }, 10000);
     })();
   </script>
-  <script src="pixelkit.js?v=123" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="sprites.js?v=123" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="interiors.js?v=123" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="minigames.js?v=123" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="trail.js?v=123" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="data.js?v=123" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="content-catalog.js?v=123"></script>
-  <script src="content-runtime.js?v=123"></script>
-  <script src="media/sfx/sfx-data.js?v=123"></script>
-  <script src="media/sfx/sfx-cozy.js?v=123"></script>
-  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=123"><\/script>')</script>
-  <script src="seasons.js?v=123"></script>
-  <script src="epilogue.js?v=123" async></script>
-  <script src="story-polish.js?v=123"></script>
-  <script src="app.js?v=123" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="pixelkit.js?v=124" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="sprites.js?v=124" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="interiors.js?v=124" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="minigames.js?v=124" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="trail.js?v=124" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="data.js?v=124" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="content-catalog.js?v=124"></script>
+  <script src="content-runtime.js?v=124"></script>
+  <script src="media/sfx/sfx-data.js?v=124"></script>
+  <script src="media/sfx/sfx-cozy.js?v=124"></script>
+  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=124"><\/script>')</script>
+  <script src="seasons.js?v=124"></script>
+  <script src="epilogue.js?v=124" async></script>
+  <script src="story-polish.js?v=124"></script>
+  <script src="app.js?v=124" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
 </body>
 </html>

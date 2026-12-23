@@ -1378,8 +1378,35 @@ window.Seasons = (() => {
     fillBox(ctx, bx + 13, by - 1, 3, 6, "#381e12");
   }
 
+  // One small texture for the farm only. Keep the original drawn animals below as a
+  // fallback on a slow/offline connection. Draw at native pixel scale with a shared foot anchor.
+  const FARM_ANIMAL_URL = new URL("media/sprites/archive-farm-animals.png", document.currentScript?.src || document.baseURI).href;
+  let farmAnimalAtlas = null;
+  function loadFarmAnimals() {
+    if (farmAnimalAtlas) return;
+    const im = new Image();
+    farmAnimalAtlas = im;
+    im.onerror = () => { if (farmAnimalAtlas === im) farmAnimalAtlas = null; };
+    im.src = FARM_ANIMAL_URL;
+  }
+  function farmAnimal(ctx, row, phase, x, y, flip = false) {
+    const im = farmAnimalAtlas;
+    if (!im || !im.complete || im.naturalWidth !== 128 || im.naturalHeight !== 608) return false;
+    const X = Math.round(x), Y = Math.round(y);
+    ctx.save();
+    ctx.translate(X, Y);
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(im, (phase & 3) * 32, row * 32, 32, 32, -16, -32, 32, 32);
+    ctx.restore();
+    return true;
+  }
+  function farmPose(dir, side, front, back) {
+    return dir === "down" ? front : dir === "up" ? back : side;
+  }
+
   function drawCat(ctx, x, y, t) {
     drawShadow(ctx, x, y + 2, 7, 3);
+    if (farmAnimal(ctx, 7, Math.floor(t * 1.5), x, y)) return;
     const breath = Math.sin(t * 2.2) > 0.65 ? -1 : 0;
     const tail = Math.round(Math.sin(t * 2.8));
     // Curled orange tabby cat on cabin porch
@@ -1394,8 +1421,11 @@ window.Seasons = (() => {
     fillBox(ctx, x + 4, y - 2 + tail, 3, 2, "#f28f3b");
   }
 
-  function drawHen(ctx, x, y, variant, dir, frame, peck) {
+  function drawHen(ctx, x, y, variant, dir, frame, peck, t) {
     drawShadow(ctx, x, y + 1, 6, 2);
+    const brown = variant === "brown", side = brown ? 2 : 0;
+    const row = peck ? side + 1 : farmPose(dir, side, brown ? 10 : 8, brown ? 11 : 9);
+    if (farmAnimal(ctx, row, peck ? Math.floor(t * 2.5 + x) : frame, x, y, dir === "left")) return;
     const bob = frame === 1 ? -1 : 0;
     const flip = dir === "left";
     const body = variant === "brown"
@@ -1422,6 +1452,7 @@ window.Seasons = (() => {
 
   function drawChick(ctx, x, y, dir, frame) {
     drawShadow(ctx, x, y + 1, 4, 2);
+    if (farmAnimal(ctx, farmPose(dir, 4, 12, 13), frame, x, y, dir === "left")) return;
     const bob = frame === 1 ? -1 : 0;
     stampTo(ctx, x - 4, y - 8 + bob, [
       ".ooo.",
@@ -1432,8 +1463,9 @@ window.Seasons = (() => {
     ], { o: "#6e4719", Y: "#ffe052", e: "#2b1b12" }, 2, dir === "left");
   }
 
-  function drawCow(ctx, x, y, dir, t) {
+  function drawCow(ctx, x, y, dir, t, frame) {
     drawShadow(ctx, x, y + 2, 14, 5);
+    if (farmAnimal(ctx, farmPose(dir, 6, 14, 15), frame, x, y, dir === "left")) return;
     const chew = Math.sin(t * 3.1) > 0.7 ? 1 : 0;
     const flip = dir === "left";
     const rows = [
@@ -1456,6 +1488,15 @@ window.Seasons = (() => {
     drawShadow(ctx, x, y + 2, 14, 5);
     const flip = dir === "left";
     const bob = riding && (frame === 1 || frame === 3) ? -1 : 0;
+    if (farmAnimal(ctx, farmPose(dir, 18, 16, 17), frame, x, y, flip)) {
+      if (riding) {
+        const side = dir === "left" || dir === "right";
+        const offset = side ? (flip ? -7 : 7) : 5;
+        drawElder(ctx, "dasha", x - offset, y - (side ? 17 : 21) + bob, dir, 0, false, true, false);
+        drawElder(ctx, "misha", x + offset, y - (side ? 15 : 14) + bob, dir, 0, false, true, false);
+      }
+      return;
+    }
     const step = frame === 1 ? -1 : frame === 3 ? 1 : 0;
     const rows = [
       "........oo..",
@@ -1488,6 +1529,7 @@ window.Seasons = (() => {
     // Gentle ripple ring
     ctx.fillStyle = "rgba(218, 248, 255, 0.55)";
     ctx.fillRect(Math.round(x - 7), Math.round(y + 1), 14, 1);
+    if (farmAnimal(ctx, 5, Math.floor(t * 2.2 + x * 0.02), x, y + bob, dir < 0)) return;
     stampTo(ctx, x - 5, y - 6 + bob, [
       "...gg...",
       "..gGGy..",
@@ -1558,6 +1600,7 @@ window.Seasons = (() => {
 
   /* ==================== MAIN FULL-VIEWPORT FARM SESSION ==================== */
   function openDacha(opts = {}) {
+    loadFarmAnimals();
     const storage = opts.storage || localStorage;
     const onClose = opts.onClose || (() => {});
     const fromEpilogue = Boolean(opts.fromEpilogue);
@@ -1658,14 +1701,17 @@ window.Seasons = (() => {
       { x: 528, y: 228, f: true }, { x: 598, y: 254, f: false }, { x: 546, y: 270, f: false }, { x: 618, y: 226, f: true },
     ];
 
+    // Keep poultry feet out of the coop footprint; the roof/ramp is scenery, not walkable ground.
+    // The west strip and south apron are connected, so a blocked diagonal can slide round the corner.
+    const insideHenHouse = (x, y) => x > 520 && y < 117;
     // Living animals AI
     const animals = [
       { kind: "hen", v: "white", x: 496, y: 108, tx: 520, ty: 112, dir: "right", wt: 1.4, peck: false, frame: 0 },
       { kind: "hen", v: "brown", x: 544, y: 118, tx: 512, ty: 122, dir: "left", wt: 2.1, peck: true, frame: 0 },
-      { kind: "hen", v: "white", x: 562, y: 106, tx: 548, ty: 126, dir: "left", wt: 0.9, peck: false, frame: 0 },
-      { kind: "hen", v: "brown", x: 486, y: 126, tx: 530, ty: 104, dir: "right", wt: 1.7, peck: false, frame: 0 },
+      { kind: "hen", v: "white", x: 562, y: 125, tx: 548, ty: 126, dir: "left", wt: 0.9, peck: false, frame: 0 },
+      { kind: "hen", v: "brown", x: 486, y: 126, tx: 516, ty: 104, dir: "right", wt: 1.7, peck: false, frame: 0 },
       { kind: "chick", x: 512, y: 118, tx: 524, ty: 122, dir: "right", wt: 0.7, frame: 0 },
-      { kind: "chick", x: 534, y: 112, tx: 544, ty: 118, dir: "left", wt: 1.1, frame: 0 },
+      { kind: "chick", x: 534, y: 119, tx: 544, ty: 118, dir: "left", wt: 1.1, frame: 0 },
       { kind: "chick", x: 554, y: 124, tx: 536, ty: 116, dir: "right", wt: 1.3, frame: 0 },
       { kind: "cow", x: 518, y: 318, tx: 552, ty: 322, dir: "right", wt: 2.5, frame: 0 },
     ];
@@ -1944,6 +1990,17 @@ window.Seasons = (() => {
       }, 1350);
     }
 
+    // Only successful actions make sound. Animal replies have a shared short cooldown
+    // so holding the action key cannot stack a chorus; normal mute/volume still applies.
+    let nextAnimalSoundAt = 0;
+    function petSound(kind) {
+      if (!["hen", "cow", "cat"].includes(kind)) return;
+      const now = performance.now();
+      if (now < nextAnimalSoundAt) return;
+      nextAnimalSoundAt = now + (kind === "cow" ? 1850 : kind === "cat" ? 850 : 550);
+      window.__playFoley?.("farm_" + kind, 0.13);
+    }
+
     function refillWater() {
       g.water = MAX_WATER;
       saveGarden();
@@ -1973,12 +2030,14 @@ window.Seasons = (() => {
         g.beds[i] = 1;
         g.bedCrops[i] = activeTool === "seed" ? activeSeed : (g.bedCrops[i] || "carrot");
         pl.workT = 0.4;
+        window.__playFoley?.("farm_seed", 0.12);
         spawnParticles(cx, cy, "#9e6b3e", 8);
       } else if (v === 1 || v === 3) {
         if (g.water <= 0) { showToast("Лейка пуста · К колодцу или пруду"); return; }
         g.beds[i]++;
         g.water = Math.max(0, g.water - 1);
         pl.workT = 0.45;
+        window.__playFoley?.("farm_water", 0.18);
         spawnParticles(cx, cy, "#78d8ff", 10);
       }
       saveGarden();
@@ -2026,6 +2085,7 @@ window.Seasons = (() => {
         if (!plot) {
           g.plots[key] = { crop: null, stage: 0, watered: false };
           pl.workT = 0.35;
+          window.__playFoley?.("farm_hoe", 0.13);
           spawnParticles(wx, wy, "#8f5932", 8);
           saveGarden();
           return true;
@@ -2040,6 +2100,7 @@ window.Seasons = (() => {
           plot.stage = 0;
         } else return false;
         pl.workT = 0.35;
+        window.__playFoley?.("farm_seed", 0.12);
         spawnParticles(wx, wy, "#c4e070", 7);
         saveGarden();
         return true;
@@ -2053,6 +2114,7 @@ window.Seasons = (() => {
           plot.watered = true;
           g.water = Math.max(0, g.water - 1);
           pl.workT = 0.4;
+          window.__playFoley?.("farm_water", 0.18);
           spawnParticles(wx, wy, "#78d8ff", 10);
           saveGarden();
           syncBedButtons();
@@ -2160,6 +2222,7 @@ window.Seasons = (() => {
       }
       // 7. Pet cat on porch
       if (dist(pl.x, pl.y, CAT.x, CAT.y) < 26) {
+        petSound("cat");
         spawnParticles(CAT.x, CAT.y - 12, "#ff6b98", 3, "heart");
         showToast("Мур-мур!");
         return;
@@ -2167,6 +2230,7 @@ window.Seasons = (() => {
       // 8. Pet hens, chicks or cow
       for (const a of animals) {
         if (dist(pl.x, pl.y, a.x, a.y) < 26) {
+          petSound(a.kind);
           spawnParticles(a.x, a.y - 12, "#ff6b98", 3, "heart");
           showToast(a.kind === "cow" ? "Муу! Коровка рада" : a.kind === "chick" ? "Пи-пи!" : "Ко-ко!");
           return;
@@ -2440,10 +2504,14 @@ window.Seasons = (() => {
         const d = dist(a.x, a.y, a.tx, a.ty);
         if (d > 3 && !a.peck) {
           const sp = a.kind === "cow" ? 14 : a.kind === "chick" ? 20 : 18;
-          a.x += ((a.tx - a.x) / d) * sp * dt;
-          a.y += ((a.ty - a.y) / d) * sp * dt;
-          a.dir = a.tx < a.x ? "left" : "right";
-          a.frame = Math.floor(t * 7) % 2;
+          const nx = a.x + ((a.tx - a.x) / d) * sp * dt;
+          const ny = a.y + ((a.ty - a.y) / d) * sp * dt;
+          const px = a.x, py = a.y;
+          if (a.kind === "cow" || !insideHenHouse(nx, a.y)) a.x = nx;
+          if (a.kind === "cow" || !insideHenHouse(a.x, ny)) a.y = ny;
+          const dx = a.x - px, dy = a.y - py;
+          a.dir = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
+          a.frame = Math.floor(t * (a.kind === "cow" ? 4 : 7)) % 4;
         } else {
           a.frame = 0;
           if (a.wt <= 0) {
@@ -2455,6 +2523,7 @@ window.Seasons = (() => {
               a.peck = Math.random() < 0.45;
               a.tx = 478 + Math.random() * 98;
               a.ty = 98 + Math.random() * 34;
+              if (insideHenHouse(a.tx, a.ty)) a.ty = 118 + Math.random() * 14;
               a.wt = 1.4 + Math.random() * 2.2;
             }
           }
@@ -2559,7 +2628,7 @@ window.Seasons = (() => {
         { y: CAT.y, draw: () => drawCat(ctx, CAT.x, CAT.y, t) },
         { y: BIN.y, draw: () => drawShippingBin(ctx, binLidT) },
         { y: MAILBOX.y, draw: () => drawMailbox(ctx) },
-        { y: 7 * TILE + 6, draw: () => drawCoop(ctx) },
+        { y: 7 * TILE, draw: () => drawCoop(ctx) },
         { y: WELL.y, draw: () => drawWell(ctx, t) },
         { y: 12 * TILE + 12, draw: () => drawScarecrow(ctx, t) },
         { y: BENCH.y, draw: () => {
@@ -2578,9 +2647,9 @@ window.Seasons = (() => {
         drawables.push({
           y: a.y,
           draw: () => {
-            if (a.kind === "hen") drawHen(ctx, a.x, a.y, a.v, a.dir, a.frame, a.peck);
+            if (a.kind === "hen") drawHen(ctx, a.x, a.y, a.v, a.dir, a.frame, a.peck, t);
             else if (a.kind === "chick") drawChick(ctx, a.x, a.y, a.dir, a.frame);
-            else if (a.kind === "cow") drawCow(ctx, a.x, a.y, a.dir, t);
+            else if (a.kind === "cow") drawCow(ctx, a.x, a.y, a.dir, t, a.frame);
           },
         });
       }

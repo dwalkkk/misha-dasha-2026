@@ -4364,8 +4364,12 @@
   }
 
   function getDesiredCameraZoom() {
-    const inActiveCombat = state.schoolQuest?.stage === "boss_fight" || state.yardQuest?.stage === "fight";
-    if (inActiveCombat) {
+    const school = state.schoolQuest;
+    if (school && school.stage !== "lesson_notes") {
+      // Keep the teacher's head below the toolbar on compact landscape displays.
+      return {target:1,fx:school.bossX,fy:school.bossY-8,speed:6.5};
+    }
+    if (state.yardQuest?.stage === "fight") {
       return { target: 1, fx: null, fy: null, speed: 6.5 };
     }
     const group = state.dialogueSeq?.focus;

@@ -3,6 +3,7 @@
    ========================================================================== */
 (async function () {
   "use strict";
+  if (window.__mdVersionBlocked) return;
   // Wait for this deployment's data before the engine snapshots LOVE_DATA.
   // file:// and offline/malformed overrides still start with the authored defaults.
   if (window.MDContent) {

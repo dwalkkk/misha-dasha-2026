@@ -1290,7 +1290,7 @@
     const key = who === "dasha" ? "dasha" : "misha";
     if (elderSheetImgs32.has(key)) return elderSheetImgs32.get(key);
     const img = new Image();
-    img.src = key === "dasha" ? "media/sprites/characters/dasha_elder_32.png?v=elder2" : "media/sprites/characters/misha_elder_32.png?v=130";
+    img.src = key === "dasha" ? "media/sprites/characters/dasha_elder_32.png?v=farm-gait1" : "media/sprites/characters/misha_elder_32.png?v=farm-eyes1";
     elderSheetImgs32.set(key, img);
     return img;
   }
@@ -1320,13 +1320,12 @@
 
     const f = frame || 0;
     let col = 0;
-    let bobY = 0;
+    // These sheets already register each contact foot at row 28. Translating
+    // a whole stride cell on top of that made the soles and head jump together.
     if (f === 1) {
       col = 1;
-      bobY = -unit32;
     } else if (f === 3) {
       col = 3;
-      bobY = -unit32;
     } else {
       const staticFrame = Boolean(opts && opts.staticFrame);
       const now = staticFrame
@@ -1342,7 +1341,7 @@
     ctx.imageSmoothingEnabled = false;
     if (opts?.closedEyes && row !== 3) col = 2;
     const crouch = Math.round(Math.max(0, Math.min(1, opts?.kneel || 0)) * 5);
-    const top = dy + bobY, sx = col * 32;
+    const top = dy, sx = col * 32;
     if (opts?.eightWay && d.includes("_") && !crouch) {
       // The four source rows are immutable. Turn the head towards the diagonal
       // while keeping the side-facing stride, with a one-pixel neck overlap.

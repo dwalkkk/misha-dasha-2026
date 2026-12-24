@@ -1,7 +1,7 @@
 /* Two walkable farm rooms. Tiles are 16 native pixels; actor coordinates are soles. */
 (function (host) {
   "use strict";
-  const T = 16, FONT = '"MinecraftPixel", monospace', WALK = 61, REACH = 14, FADE = .32;
+  const T = 16, FONT = '"MinecraftPixel"', WALK = 61, REACH = 14, FADE = .32;
   const P = { ink:"#39252b", wood:"#875535", oak:"#bc804d", honey:"#deaa6e", pale:"#f4d8a0",
     deep:"#563740", red:"#a24e50", rose:"#d67968", green:"#587568", blue:"#476775" };
   const rect = (x,y,w,h) => ({x,y,w,h});
@@ -212,8 +212,8 @@
       if(canStand(player.x,player.y+dy/n))player.y+=dy/n;
     }
     const moved=Math.hypot(player.x-x0,player.y-y0);player.moving=moved>.01;
-    if(moved>0){stride+=moved/4;stepDistance+=moved;
-      if(stepDistance>=13.5){stepDistance%=13.5;(cb.playStep||host.__mdPlayStep)?.(footSurface(player.x,player.y));}}
+    if(moved>0){stride+=moved/9;stepDistance+=moved;
+      if(stepDistance>=18){stepDistance%=18;(cb.playStep||host.__mdPlayStep)?.(footSurface(player.x,player.y));}}
     if(dy>0&&y0<H-9&&player.y>=H-9){requestExit();return false;}
     return moved>.001;
   }
@@ -901,10 +901,10 @@
   }
   function drawPerson(c,who,x,y,dir,frame,t,pose){
     const sprites=host.PixelSprites,X=Math.round(x)-8,Y=Math.round(y)-23,sc=1;
-    const opts={t,staticFrame:reduced,noShadow:true,shadow:false,eightWay:true,...pose};
+    const opts={t,staticFrame:reduced,noShadow:true,shadow:false,...pose};
     if(typeof sprites?.drawElderCharacter==="function"){sprites.drawElderCharacter(c,who,X,Y,sc,frame,dir,opts);return;}
     if(typeof sprites?.drawCharacter==="function"){sprites.drawCharacter(c,who,X,Y,sc,frame,"summer",false,dir,opts);return;}
-    const away=dir.startsWith("up"),side=dir.includes("left")?-1:dir.includes("right")?1:0;
+    const ink=P.ink,away=dir.startsWith("up"),side=dir.includes("left")?-1:dir.includes("right")?1:0;
     const shift=frame%2,coat=who==="misha"?"#879b85":"#b77a78";
     pattern(c,X+2,Y+2,["...hhhhh...","..hllllhh..",".hhlssshhh.",".hhsssss.h.","..hsssssh..","...sssss...","...cwwc....","..ccwccc...",
       ".sccccccs..",".sccccccs..","..cccccc...","..cccccc...","...bb.bb...","...bb.bb..."],{
@@ -1064,10 +1064,11 @@
     wrap(c,str,w,font).forEach((a,i)=>text(c,a,x,y+i*step,font,col));
   }
 
+  const touchMode=()=>typeof cb.touchMode==="function"?cb.touchMode():!!(host.navigator?.maxTouchPoints||host.matchMedia?.("(any-pointer:coarse), (max-width:900px)").matches);
   function floatingPrompt(c,v){
     promptHit=null;const s=nearestStation();if(!s||modal)return;
     const ux=Math.round((v.ox+s.pin.x*v.zoom)/v.u),uy=Math.round((v.oy+s.pin.y*v.zoom)/v.u);
-    const labelText="Нажми E: "+label(s),fs=13,ww=Math.ceil(width(c,labelText,fs))+14,h=23;
+    const labelText=(touchMode()?"":"[E] ")+label(s),fs=15,ww=Math.ceil(width(c,labelText,fs))+16,h=25;
     const left=clamp(Math.round(ux-ww/2),3,Math.max(3,Math.floor(v.uw)-ww-3));
     let top=clamp(uy-h-5,3,v.uh-h-3);
     const unit=v.zoom/v.u,ax=(v.ox+player.x*v.zoom)/v.u,ay=(v.oy+player.y*v.zoom)/v.u;
@@ -1083,12 +1084,12 @@
   function panelLayout(v){
     if(!modal)return null;
     const id=modal.id,n=recipes.length;
-    const w=Math.floor(Math.min(id==="bed"?420:500,v.uw-20));
-    const maxH=id==="kitchen"?286:id==="table"?266:id==="tv"?242:id==="bench"?226:id==="cow"?200:176;
+    const w=Math.floor(Math.min(id==="bed"?440:504,v.uw-24));
+    const maxH=id==="kitchen"?286:id==="table"?266:id==="tv"?242:id==="bench"?232:id==="cow"?206:182;
     const h=Math.floor(Math.min(maxH,v.uh-14)),x=Math.floor((v.uw-w)/2),y=Math.floor((v.uh-h)/2);
     const buttons=[],add=(action,r,label)=>buttons.push({action,r,label});
     add("close",rect(x+w-50,y+2,46,44),"");
-    const inner=x+13,iw=w-26,base=y+h-55;
+    const inner=x+18,iw=w-36,base=y+h-60;
     const duo=(a,b)=>{const aW=Math.floor((iw-8)/2);
       add(a[0],rect(inner,base,aW,44),a[1]);add(b[0],rect(inner+aW+8,base,iw-aW-8,44),b[1]);};
     if(id==="kitchen"){
@@ -1105,7 +1106,7 @@
       if(cb.onOpenUpgrades||host.FarmHUD?.openShop)duo(["shop","Каталог"],["closeTV","Закрыть"]);
       else add("closeTV",rect(inner,base,iw,44),"Понятно");
     }
-    else if(id==="bed")duo(["sleep","[E] Спать"],["closeBed","[Esc] Отмена"]);
+    else if(id==="bed")duo(["sleep","Спать"],["closeBed","Остаться"]);
     else add("closeTV",rect(inner,base,iw,44),"Выключить");
     return {x,y,w,h,buttons,inner,iw,base};
   }
@@ -1124,7 +1125,7 @@
     const r=b.r;
     if(b.action==="close"){
       const x=r.x+(r.w-18)/2,y=r.y+(r.h-18)/2;
-      box(c,x,y,18,18,"#5c6055","#91927a","#343e3b");
+      box(c,x-2,y-2,22,22,"#6f4632","#cb9c62","#3e2b27");
       for(let i=0;i<7;i++){px(c,x+5+i,y+5+i,2,2,"#f1d8ae");px(c,x+11-i,y+5+i,2,2,"#f1d8ae");}
       return;
     }
@@ -1138,9 +1139,11 @@
     }
     const focused=(modal.focus==="primary"&&b.action===primaryAction)||(modal.focus==="secondary"&&b.action===secondaryAction);
     const primary=b.action===primaryAction;
-    const fill=primary?"#4f6c60":"#bb9169";
-    box(c,r.x,r.y+1,r.w,r.h-2,fill,primary?"#a4b396":"#e4be8d",focused?"#3d4c42":"#876b55");
-    if(focused)px(c,r.x+3,r.y+r.h-5,r.w-6,2,primary?"#99ae8c":"#e1ba86");
+    const fill=primary?"#576642":"#b88450";
+    px(c,r.x,r.y+3,r.w,r.h-2,"#634530");
+    box(c,r.x,r.y,r.w,r.h-3,"#583b28","#f3d09a","#513828");
+    box(c,r.x+2,r.y+2,r.w-4,r.h-7,fill,primary?"#b8bd87":"#efbd82",primary?"#445332":"#996b42");
+    if(focused){px(c,r.x+5,r.y+6,3,r.h-18,primary?"#dce1aa":"#f5cb92");}
     let fs=16;if(width(c,b.label,fs)>r.w-10)fs=14;
     text(c,b.label,r.x+r.w/2,r.y+(r.h-fs)/2,fs,primary?"#fff1d2":"#352922","center");
   }
@@ -1148,12 +1151,16 @@
   function panel(c,v){
     const m=modal,l=panelLayout(v);if(!l)return;
     const {x,y,w,h,inner,iw,base}=l;
-    px(c,0,0,v.uw,v.uh,"rgba(27,22,26,.64)");
-    px(c,x+3,y+4,w,h,"rgba(27,19,24,.65)");
-    box(c,x,y,w,h,"#e8cda4","#ffebc1","#5a4538");box(c,x+3,y+3,w-6,h-6,"#e8cda4","#edd6b1","#b99a72");
-    px(c,x+4,y+4,w-8,39,"#42584e");px(c,x+4,y+40,w-8,2,"#c9ac79");
-    diamond(c,x+17,y+22,4,"#e0ad71");diamond(c,x+17,y+22,2,"#797e62");
-    text(c,headerNames[m.id],x+29,y+11,19,"#fff1c9");
+    px(c,0,0,v.uw,v.uh,"rgba(31,23,20,.56)");
+    px(c,x+4,y+5,w,h,"rgba(33,22,19,.58)");
+    box(c,x,y,w,h,"#6e4932","#d2a374","#37261f");
+    box(c,x+3,y+3,w-6,h-6,"#ae794d","#dfb580","#705036");
+    box(c,x+7,y+7,w-14,h-14,"#f1dfb8","#fff1d0","#bf9b69");
+    px(c,x+6,y+5,w-12,36,"#594033");px(c,x+7,y+7,w-14,2,"#8a6144");
+    px(c,x+7,y+38,w-14,3,"#422e26");px(c,x+8,y+42,w-16,2,"#d4ad78");
+    for(const xx of [x+3,x+w-6])for(const yy of [y+3,y+h-7]){px(c,xx,yy,3,3,"#5d4031");px(c,xx,yy,2,1,"#e9bf86");}
+    diamond(c,x+21,y+22,5,"#ac7948");diamond(c,x+21,y+22,3,"#f5d490");
+    text(c,headerNames[m.id],x+33,y+12,19,"#fff0cf");
     let pAction="closeTV",sAction="";
     if(m.id==="kitchen"){
       const r=recipes[m.index];pAction="cook";sAction="eat";

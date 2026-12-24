@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   if (window.FarmHUD) return;
+  const touchQuery=window.matchMedia("(any-pointer:coarse), (max-width:900px)");
   const LESSON_KEY = "md2026_dacha_tutorial_v2", QUEST_KEY = "md2026_dacha_quests_v1";
   const assetBase = new URL("media/sprites/ui/", document.currentScript?.src || document.baseURI);
   const crops = {carrot:"Морковь",strawberry:"Клубника",sunflower:"Подсолнух",pumpkin:"Тыква",blueberry:"Черника",melon:"Дыня"};
@@ -14,18 +15,18 @@
   const source = {
     ...Object.fromEntries(Object.keys(crops).map(id=>[id,"вырастить на огороде (семена в Магазине)"])),
     egg:"собрать в курятнике / у куриц", eggs:"собрать в курятнике / у куриц",
-    milk:"подоить корову в ангаре", fish:"поймать удочкой [5] в пруду (юго-восток)",
+    milk:"подоить корову в ангаре", fish:"поймать удочкой в пруду (юго-восток)",
     wood:"расчистить ветки и камни во дворе", stone:"расчистить ветки и камни во дворе"
   };
   const places = {house:"Дом",barn:"Ангар",field:"Огород",coop:"Курятник",pond:"Пруд",bench:"Скамейка"};
   // Intro, five real world actions, then a short epilogue. Never mutate the farm save.
   const guide = [
-    {title:"Знакомство с дачей", say:"Добро пожаловать на нашу дачу, Даша! Вот наш огород, курятник, ангар, пруд и тёплый домик. Ходи по дорожкам (WASD / стрелки / тап по земле) — заборы, стены и вода не пропускают, а на веранду дома и к дверям можно подойти вплотную!", cta:"Понятно, пойдём к грядкам!"},
-    {key:"hoed", title:"Вскопать грядку", cue:"[1] Мотыга · вскопай землю", targets:["hoe"], match:/вскоп/i, done:"Первая лунка готова", say:"Выбери Мотыгу [1], подойди к светлой земле огорода и нажми [E] (или тапни по земле), чтобы вскопать лунку. Вскапываем мы для того, чтобы посадить семена!", cta:"К грядке"},
-    {key:"planted", title:"Посадить семена", cue:"[2] Семена · посади в лунку", targets:["seed"], match:/посад|посе/i, done:"Семена посажены", say:"Отлично получилось! Теперь выбери Семена [2] и нажми [E] на вскопанной грядке — посадим первые ростки.", cta:"Посадить семена"},
-    {key:"watered", title:"Полить урожай", cue:"[3] Лейка · полей посев", targets:["water"], match:/полить|набра.*вод/i, done:"Грядка полита", say:"Без воды ростки не вырастут. Возьми Лейку [3] и полей грядку! Когда вода закончится, её легко набрать у колодца или пруда.", cta:"Взять лейку"},
-    {key:"animalOrFish", title:"Животные, ангар или рыбалка", cue:"[4] К животным · [5] К пруду", targets:["hand","rod"], match:/поглад|позабот|гнезд|ангар|сарай|заброс|подсеч|шкалу/i, done:"На даче стало уютнее", say:"На даче столько дел! Погладь кота, курицу или корову [4], загляни в ангар, или закинь Удочку [5] у пруда.", cta:"Пойти посмотреть"},
-    {key:"enteredHouse", title:"Наш домик и смена дня", cue:"Подойди к двери · войди в дом", targets:[], match:/войти (в дом|домой)|зайти в дом/i, done:"Мы дома", say:"Теперь поднимись на веранду и зайди в наш домик [E] — внутри можно приготовить ужин на плите, посмотреть прогноз погоды по телевизору и лечь спать, чтобы наступило утро и урожай вырос!", cta:"К дому"}
+    {title:"Знакомство с дачей", say:"Добро пожаловать на нашу дачу, Даша! Вот наш огород, курятник, ангар, пруд и тёплый домик. Ходи по дорожкам — заборы, стены и вода не пропускают, а на веранду дома и к дверям можно подойти вплотную!", cta:"Понятно, пойдём к грядкам!"},
+    {key:"hoed", title:"Вскопать грядку", cue:"Мотыга · вскопай землю", targets:["hoe"], match:/вскоп/i, done:"Первая лунка готова", say:"Выбери мотыгу, подойди к светлой земле и вскопай лунку. Вскапываем мы для того, чтобы посадить семена!", cta:"К грядке"},
+    {key:"planted", title:"Посадить семена", cue:"Семена · посади в лунку", targets:["seed"], match:/посад|посе/i, done:"Семена посажены", say:"Отлично получилось! Теперь выбери семена и посади их в лунку.", cta:"Посадить семена"},
+    {key:"watered", title:"Полить урожай", cue:"Лейка · полей посев", targets:["water"], match:/полить|набра.*вод/i, done:"Грядка полита", say:"Без воды ростки не вырастут. Возьми лейку и полей грядку! Когда вода закончится, её легко набрать у колодца или пруда.", cta:"Взять лейку"},
+    {key:"animalOrFish", title:"Животные, ангар или рыбалка", cue:"Рука · к животным, удочка · к пруду", targets:["hand","rod"], match:/поглад|позабот|гнезд|ангар|сарай|заброс|подсеч|шкалу/i, done:"На даче стало уютнее", say:"На даче столько дел! Погладь кота, курицу или корову, загляни в ангар или закинь удочку у пруда.", cta:"Пойти посмотреть"},
+    {key:"enteredHouse", title:"Наш домик и смена дня", cue:"Подойди к двери · войди в дом", targets:[], match:/войти (в дом|домой)|зайти в дом/i, done:"Мы дома", say:"Теперь поднимись на веранду и зайди в наш домик — внутри можно приготовить ужин на плите, посмотреть прогноз погоды по телевизору и лечь спать, чтобы наступило утро и урожай вырос!", cta:"К дому"}
   ];
   const finale={title:"Добро пожаловать домой",say:"Ты всё освоила! Теперь дача полностью в твоих руках — открылись уютные задания дня!",cta:"Открыть задания дня"};
   const questDefs={
@@ -40,7 +41,7 @@
   const landmarks = [
     ["Дом","Войди через дверь. Внутри есть плита, прогноз погоды и кровать."],
     ["Огород","Вскапывай светлую землю, сажай семена и поливай посевы. Зрелые растения собирай рукой."],
-    ["Ангар","Подойди к большим дверям сарая. Нажми E или коснись кнопки входа."],
+    ["Ангар","Подойди к большим дверям сарая. Выбери действие у входа."],
     ["Колодец","Выбери лейку и набери воды рядом с колодцем."],
     ["Курятник","Загляни к животным: рукой можно их погладить и собрать продукты."],
     ["Пруд","Здесь можно ловить рыбу удочкой и набирать воду."],
@@ -123,7 +124,8 @@
     if(!sheet){
       sheet=new Image();elderSheets.set(who,sheet);
       sheet.onload=()=>{if(u)paintFaces(performance.now());};
-      sheet.src=new URL("../characters/"+who+"_elder_32.png",assetBase).href;
+      const url=new URL("../characters/"+who+"_elder_32.png",assetBase);
+      url.searchParams.set("v",who==="dasha"?"farm-gait1":"farm-eyes1");sheet.src=url.href;
     }
     if(!sheet.complete || !sheet.naturalWidth)return;
     const blink=!u.motion?.matches && (now/1000+(who==="dasha"?.4:1.9))%3.9>=3.72;
@@ -142,7 +144,7 @@
   }
 
   function defaults() {
-    return {day:1,season:"summer",weather:"sunny",tomorrowWeather:"sunny",timeOfDay:"",
+    return {day:1,introSeen:true,storyChapter:null,freePlay:false,season:"summer",weather:"sunny",tomorrowWeather:"sunny",timeOfDay:"",
       coins:0,water:0,maxWater:0,hero:"dasha",inHouse:false,room:null,tool:"hoe",selectedSeed:"carrot",
       seeds:{},basket:{},dishes:{},resources:{},upgrades:{},prompt:null,joystickEnabled:false,
       minimap:null,partnerLocation:"yard",saveError:false,
@@ -189,7 +191,7 @@
       picker:false,mode:"",tab:"",quantity:1,dialogSig:"",questOpen:false,questSig:"",snapReady:false,
       lesson:null,book:null,lastSeal:"",writer:0,fullLine:"",lineDone:false,
       saveWarned:false,lessonAnim:null,timer:0,joyId:null,holdId:null,heldClick:false,returnTo:null,returnMode:null};
-    u.lesson=loadLesson(); u.motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    u.lesson=loadLesson();if(touchQuery.addEventListener)on(touchQuery,"change",()=>{renderHud();if(u.mode)renderPanel(true);}); u.motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
     const top=create("div","fh-top"), left=create("div","fh-left"), status=create("div","fh-status fh-panel");
     const day=create("div","fh-day"); u.weatherArt=icon("sun"); u.dayText=create("span");
     day.append(u.weatherArt,u.dayText);
@@ -227,8 +229,8 @@
     }
     u.belt.append(u.seedMenu,u.bar);
     u.action=button("act","Действие","fh-action");
-    u.actionVerb=create("span","fh-act-verb","Нажми"); u.actionKey=create("kbd","fh-act-key","[E]");
-    u.actionText=create("span","fh-act-name");u.action.append(u.actionVerb,u.actionKey,u.actionText);
+    u.actionIcon=icon("hand");u.actionText=create("span","fh-act-name","Действие");
+    u.action.append(u.actionIcon,u.actionText);
     u.joy=create("div","fh-joy"); u.joy.setAttribute("role","group"); u.joy.setAttribute("aria-label","Джойстик движения");
     const base=sprite("mc_joy_base"); u.knob=sprite("mc_joy_knob"); u.knob.classList.add("fh-knob"); u.joy.append(base,u.knob);
     u.toast=create("div","fh-toast fh-panel"); u.toast.setAttribute("role","status"); u.toast.hidden=true;
@@ -341,6 +343,11 @@
     const unlocked=u.lesson.unlocked;
     u.lesson={step:0,phase:"say",unlocked,base:null};u.lastSeal="";saveLesson();openPanel("lesson");
   }
+  function finishIntro(tutorial){
+    if(!u)return;
+    if(tutorial){beginLesson();return;}
+    if(u.lesson.phase==="say"&&u.lesson.step===0){finishLesson(false);u.scene.focus({preventScroll:true});}
+  }
   function finishLesson(openQuests){
     u.lesson.phase="closed";u.lesson.unlocked=true;u.lesson.base=null;u.lastSeal="";
     saveLesson();if(u.mode)closePanel();trackQuests();renderHud();
@@ -364,7 +371,7 @@
     saveLesson();trackQuests();showToast(u.lastSeal);openPanel("lesson");
   }
   function checkLesson(){
-    const t=u.lesson;if(t.phase==="closed" || u.mode || window.FarmInterior?.isModalOpen?.())return;
+    const t=u.lesson;if(!u.s.introSeen || u.scene.querySelector("[data-farm-story][open]") || t.phase==="closed" || u.mode || window.FarmInterior?.isModalOpen?.())return;
     if(t.phase==="say"){
       if(!u.scene.querySelector(".dacha-fade.is-on"))openPanel("lesson");
       return;
@@ -394,8 +401,29 @@
   const mapKeys=[
     ["house","Дом",64,15,"#f7b984"],["field","Грядки",51,26,"#e4be62"],
     ["well","Колодец",53,25,"#b2d8d5"],["coop","Курятник",50,17,"#fbdf9d"],
-    ["barn","Ангар",44,23,"#d69e9a"],["pond","Пруд",70,35,"#69e7ff"]
+    ["barn","Амбар",44,23,"#e99684"],["pond","Пруд",70,35,"#69e7ff"],
+    ["bench","Лавочка",53,18,"#c4a4e5"]
   ];
+  const mapGlyphs={
+    house:["...x...","..xxx..",".xxxxx.","xxxxxxx",".xxxxx.",".xx.xx.",".xx.xx."],
+    field:[".......",".xxxxx.",".......",".xxxxx.",".......",".xxxxx.","......."],
+    well:["..xxx..",".xxxxx.","xx...xx",".x...x.",".x...x.",".xxxxx.","..xxx.."],
+    coop:["...x...","..xxx..",".xx.xxx","xxxxx..",".xxx...","..x.x..","......."],
+    barn:["..xxx..",".xxxxx.","xxxxxxx","xx...xx","xx.x.xx","xx...xx","xxxxxxx"],
+    pond:[".......","...x...","..xxx..",".xxxxx.",".xxxxx.","..xxx..","......."],
+    bench:[".......",".xxxxx.",".x...x.","xxxxxxx",".x...x.",".x...x.","......."],
+    player:["...x...","..xxx..","..xxx..","..xxx..",".xxxxx.","...x...","......."],
+    partner:[".......",".xx.xx.","xxxxxxx","xxxxxxx",".xxxxx.","..xxx..","...x..."]};
+  function mapStamp(c,id,x,y,color,size=1){
+    const rows=mapGlyphs[id];if(!rows)return;
+    const points=[];rows.forEach((row,j)=>[...row].forEach((v,i)=>{if(v==="x")points.push([x+(i-3)*size,y+(j-3)*size]);}));
+    c.fillStyle="#32292a";for(const [a,b] of points)c.fillRect(a-1,b-1,size+2,size+2);
+    c.fillStyle=color;for(const [a,b] of points)c.fillRect(a,b,size,size);
+  }
+  function mapIcon(id,color){
+    const el=create("canvas");el.width=el.height=11;el.setAttribute("aria-hidden","true");
+    const c=el.getContext("2d");if(c){c.imageSmoothingEnabled=false;mapStamp(c,id,5,5,color);}return el;
+  }
   const mapAliases={door:"house",farmhouse:"house",garden:"field",beds:"field",gardenBeds:"field",
     barnDoor:"barn",pondSouth:"southPond",pond_south:"southPond",pond2:"southPond"};
   function makeMinimap(nav){
@@ -403,20 +431,22 @@
     u.mapToggle=textButton("map","Карта",undefined,"fh-map-toggle");
     const panel=create("section","fh-map-panel fh-panel");panel.id="fh-map-panel";attr(u.mapToggle,"aria-controls",panel.id);
     u.mapPanel=panel;u.mapDock=dock;
-    const plot=button("pond-hint","Показать, где находится пруд","fh-map-view");
-    u.mapCanvas=create("canvas");u.mapCanvas.width=160;u.mapCanvas.height=100;attr(u.mapCanvas,"aria-hidden","true");plot.append(u.mapCanvas);
+    const plot=button("map-scale","Показать всю дачу","fh-map-view");
+    u.mapCanvas=create("canvas");u.mapCanvas.width=288;u.mapCanvas.height=176;attr(u.mapCanvas,"aria-hidden","true");plot.append(u.mapCanvas);
     const legend=create("div","fh-map-legend");
     for(const [id,title,,,color] of mapKeys){
-      const key=create("span","fh-map-key",title);key.dataset.place=id;key.style.setProperty("--swatch",color);legend.append(key);
+      const key=create("span","fh-map-key",title);key.prepend(mapIcon(id,color));key.dataset.place=id;legend.append(key);
     }
     u.mapActors=create("p","fh-map-actors");u.mapPlayer=create("span","fh-map-player");u.mapPartner=create("span","fh-map-partner");
-    u.mapActors.append(u.mapPlayer,u.mapPartner);
+    u.mapActors.append(mapIcon("player","#fff9df"),u.mapPlayer,mapIcon("partner","#ff9bb2"),u.mapPartner);
     u.pondButton=textButton("pond-hint","Где пруд?",undefined,"fh-map-pond");
     u.mapHint=create("div","fh-map-hint");u.mapHint.id="fh-pond-hint";u.mapHint.hidden=true;
-    u.mapHint.append(create("p",null,"От дома иди вниз и вправо, к голубой воде. На берегу выбери удочку [5]."),
+    u.mapHint.append(create("p",null,"От дома иди вниз и вправо, к голубой воде. На берегу выбери удочку."),
       textButton("pond-go","К берегу пруда",undefined,"fh-btn"));
-    for(const b of [plot,u.pondButton])attr(b,"aria-controls",u.mapHint.id);u.mapPlot=plot;
-    panel.append(plot,legend,u.mapActors,u.pondButton,u.mapHint);dock.append(u.mapToggle,panel);nav.append(dock);
+    attr(u.pondButton,"aria-controls",u.mapHint.id);u.mapPlot=plot;
+    u.mapZoom=create("span","fh-map-zoom");plot.append(u.mapZoom);
+    const side=create("div","fh-map-side");u.mapGoal=create("p","fh-map-goal");
+    side.append(legend,u.mapActors,u.mapGoal,u.pondButton,u.mapHint);panel.append(plot,side);dock.append(u.mapToggle,panel);nav.append(dock);
     u.mapMedia=window.matchMedia("(min-width:1000px) and (min-height:600px)");u.mapChoice=null;u.pondHint=false;
     u.mapSeen=Object.create(null);u.mapSig="";u.mapClassic=u.scene.dataset.layout==="classic";
     if(u.mapMedia.addEventListener)on(u.mapMedia,"change",()=>renderMinimap());
@@ -458,9 +488,9 @@
     const entries=Array.isArray(src)?src.map(a=>[a?.id??a?.key??a?.kind,a]):Object.entries(obj(src));
     for(const [raw,v] of entries){const id=mapAliases[raw]||raw,p=mapPoint(v,w,h,tile,v?.units||m.units);if(p)points[id]=p;}
     const geo=g?{house:g.points.door,field:g.mid(g.field.tx,g.field.ty),barn:g.points.barnDoor,
-      coop:g.points.coop,well:g.points.well,pond:g.points.pond}:null;
+      coop:g.points.coop,well:g.points.well,pond:g.points.pond,bench:g.points.bench}:null;
     for(const [id,,x,y] of mapKeys)points[id]??=mapPoint(geo?.[id],w,h,tile,"px")||[x*w/80,y*h/65];
-    if(!g)points.southPond??=[38*w/80,52*h/65];
+    if(!g&&!m.terrain)points.southPond??=[38*w/80,52*h/65];
     const me=s.hero==="misha"?"misha":"dasha",other=me==="misha"?"dasha":"misha";
     const actors=m.actors||{},now=performance.now();
     const known=(who,live,location)=>{
@@ -475,40 +505,83 @@
     return {w,h,points,me,other,player:known(me,m.player??m.hero??actors[me],s.inHouse?s.room||"house":null),
       partner:known(other,m.partner??m.companion??actors[other],s.partnerLocation)};
   }
+  function mapObjective(d){
+    if(u.pondHint)return ["pond","Дорога к пруду"];
+    const t=u.lesson;
+    if(t.phase==="work"&&guide[t.step])return [[null,"field","field","field","coop","house"][t.step],guide[t.step].title];
+    const goal=!u.s.freePlay&&u.s.storyChapter?.goals?.find(q=>!q.done);
+    const story={firstPlot:"field",supper:"house",postcard:"mailbox",breakfast:"coop",barn:"barn",catch:"pond",
+      pondBench:"bench",pie:"house",hearth:"house",harvest:"field",sale:"bin",upgrade:"mailbox",letterHome:"mailbox",
+      treat:"partner",rare:"field",feast:"mailbox",sunset:"bench"};
+    if(goal&&story[goal.id])return [story[goal.id],goal.text];
+    const quest=u.book?.ids?.find(id=>!u.book.done?.includes(id));
+    const places={egg:"coop",milk:"barn",fish:"pond",cook:"house",ship:"bin",gift:"partner",can:"mailbox"};
+    return quest?[places[quest],questDefs[quest][0]]:[null,"Все дела на сегодня сделаны"];
+  }
+  function mapGround(d,m){
+    const revision=m.tilled?.length||0;
+    if(u.mapGround&&u.groundRev===revision&&u.groundTerrain===m.terrain&&u.groundArt===u.mapArt)return u.mapGround;
+    const g=create("canvas"),n=4;g.width=d.w*n;g.height=d.h*n;
+    const c=g.getContext("2d");if(!c)return null;c.imageSmoothingEnabled=false;
+    const paint=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
+    const palette={w:"#4d9ba4",t:"#60734e",g:"#91a765",p:"#e0ca9a",d:"#cdac78"};
+    for(let y=0;y<d.h;y++)for(let x=0;x<d.w;x++){
+      const ch=m.terrain?.[y]?.[x]||"g",a=x*n,b=y*n;
+      paint(a,b,n,n,palette[ch]);if(ch==="w"&&(x+2*y)%4===0)paint(a,b+2,3,1,"#86c6c1");
+      if((ch==="g"||ch==="t")&&(x*7+y*3)%11===0)paint(a+1,b+1,1,1,"#708657");
+    }
+    if(u.mapArt){c.globalAlpha=m.terrain?.length ? .36 : 1;c.drawImage(u.mapArt,0,0,g.width,g.height);c.globalAlpha=1;}
+    for(const trail of m.trails||[])for(let i=1;i<trail.length;i++){
+      const [x,y]=trail[i-1],[xx,yy]=trail[i],steps=Math.max(1,Math.ceil(Math.hypot(xx-x,yy-y)*n));
+      for(let j=0;j<=steps;j++){const v=j/steps;paint(Math.round((x+(xx-x)*v)*n),Math.round((y+(yy-y)*v)*n),2,2,"#e6cc98");}
+    }
+    for(const f of m.fixtures||[]){
+      const a=f.x*n,b=f.y*n,w=f.w*n,h=f.h*n;paint(a,b,w,h,"#795c48");paint(a+1,b+1,w-2,h-2,"#b58a69");
+      if(f.key==="coop"){ // The fenced run occupies the eastern half of the coop footprint.
+        const x=a+Math.floor(w*.5);paint(x,b+2,a+w-x-1,h-3,"#bdac71");
+        paint(x,b+h-3,a+w-x,1,"#604a35");for(let j=x;j<a+w;j+=4)paint(j,b+h-5,1,5,"#604a35");
+      }
+    }
+    const bed=(x,y,w,h)=>{paint(x*n,y*n,w*n,h*n,"#8e6245");for(let i=1;i<h*n;i+=3)paint(x*n+1,y*n+i,w*n-2,1,"#b98859");};
+    for(const b of m.beds||[])bed(b.x,b.y,b.w,b.h);
+    for(const [x,y] of m.tilled||[])bed(x,y,1,1);
+    u.mapGround=g;u.groundArt=u.mapArt;u.groundRev=revision;u.groundTerrain=m.terrain;return g;
+  }
   function renderMinimap(){
     if(!u?.mapPanel)return;
     const open=(u.mapChoice??u.mapMedia.matches) && !(u.questOpen&&!u.mapMedia.matches);
-    u.mapPanel.hidden=!open;attr(u.mapToggle,"aria-expanded",open);
-    u.mapToggle.title=open?"Свернуть карту":"Развернуть карту";
-    if(!open)return;
-    const d=mapData(),hint=u.pondHint,cn=u.mapCanvas,w=cn.width,h=cn.height;
-    u.mapHint.hidden=!hint;for(const b of [u.pondButton,u.mapPlot])attr(b,"aria-expanded",hint);
-    words(u.pondButton,hint?"Скрыть путь к пруду":"Где пруд?");
-    const xy=p=>p?[Math.max(2,Math.min(w-3,Math.round(p[0]/d.w*w))),Math.max(2,Math.min(h-3,Math.round(p[1]/d.h*h)))]:null;
-    const a=xy(d.player.p),b=xy(d.partner.p),hero=d.me==="misha"?"Миша":"Даша",other=d.other==="misha"?"Миша":"Даша";
-    const sig=JSON.stringify([d.w,d.h,d.points,a,b,d.player.last,d.partner.last,d.player.start,d.partner.start,hero,hint]);if(sig===u.mapSig)return;u.mapSig=sig;
+    u.mapPanel.hidden=!open;u.root.classList.toggle("fh-map-open",open);attr(u.mapToggle,"aria-expanded",open);
+    u.mapToggle.title=open?"Свернуть карту":"Развернуть карту";if(!open)return;
+    const d=mapData(),m=obj(u.s.minimap),hint=u.pondHint,cn=u.mapCanvas,w=cn.width,h=cn.height;
+    const [goal,caption]=mapObjective(d),gp=goal==="partner"?d.partner.p:d.points[goal];
+    u.mapHint.hidden=!hint;attr(u.pondButton,"aria-expanded",hint);words(u.pondButton,hint?"Скрыть путь":"Где пруд?");
+    words(u.mapZoom,u.fullMap?"Вся дача · приблизить":"Усадьба · отдалить");words(u.mapGoal,(goal?"Цель: ":"")+caption);
+    for(const k of u.mapPanel.querySelectorAll(".fh-map-key"))k.classList.toggle("fh-target",k.dataset.place===goal);
+    const hero=d.me==="misha"?"Миша":"Даша",other=d.other==="misha"?"Миша":"Даша";
+    words(u.mapPlayer,hero+(d.player.last?" · след":""));words(u.mapPartner,other+(d.partner.last?" · след":""));
+    attr(u.mapPlot,"aria-label",(u.fullMap?"Приблизить усадьбу":"Показать всю дачу")+". "+u.mapGoal.textContent);
+    const home=mapKeys.map(([id])=>d.points[id]).concat([d.player.p,d.partner.p,gp].filter(Boolean));
+    const xs=home.map(p=>p[0]),ys=home.map(p=>p[1]),margin=4;
+    let x0=0,y0=0,x1=d.w,y1=d.h;
+    if(!u.fullMap){x0=Math.max(0,Math.floor(Math.min(...xs))-margin);x1=Math.min(d.w,Math.ceil(Math.max(...xs))+margin+1);
+      y0=Math.max(0,Math.floor(Math.min(...ys))-margin);y1=Math.min(d.h,Math.ceil(Math.max(...ys))+margin+1);}
+    const scale=Math.min(w/(x1-x0),h/(y1-y0)),ox=(w-(x1-x0)*scale)/2,oy=(h-(y1-y0)*scale)/2;
+    const xy=p=>[Math.round(ox+(p[0]-x0)*scale),Math.round(oy+(p[1]-y0)*scale)];
+    const a=xy(d.player.p),b=xy(d.partner.p),focus=gp&&xy(gp);
+    const sig=JSON.stringify([x0,x1,y0,y1,d.points,a,b,goal,focus,hero,hint,m.tilled?.length,!!u.fullMap]);
+    if(sig===u.mapSig)return;u.mapSig=sig;
     const c=cn.getContext("2d");if(!c)return;c.imageSmoothingEnabled=false;
-    c.fillStyle="#47634c";c.fillRect(0,0,w,h);
-    if(u.mapArt){c.drawImage(u.mapArt,0,0,w,h);c.fillStyle="rgba(20,33,28,.46)";c.fillRect(0,0,w,h);}
-    else {c.fillStyle="#526f56";for(let i=8;i<w;i+=16)for(let j=7;j<h;j+=14)c.fillRect(i,j,2,1);}
-    const ink="#20232c";
-    function pond(p,main){if(!p)return;const [x,y]=xy(p);c.fillStyle=main&&hint?"#fff1a0":ink;c.fillRect(x-6,y-3,13,7);
-      c.fillStyle="#2785a9";c.fillRect(x-5,y-2,11,5);c.fillStyle="#69e7ff";c.fillRect(x-3,y-1,7,2);}
-    pond(d.points.southPond,false);
-    for(const [id,,,,color] of mapKeys){
-      if(id==="pond"){pond(d.points.pond,true);continue;}
-      const [x,y]=xy(d.points[id]);c.fillStyle=ink;c.fillRect(x-2,y-2,6,6);
-      c.fillStyle=color;c.fillRect(x-1,y-1,4,4);
-      if(id==="house" || id==="barn"){c.fillRect(x,y-3,2,2);c.fillStyle=ink;c.fillRect(x+1,y+1,1,2);}
-      else if(id==="field"){c.fillStyle=ink;c.fillRect(x-1,y,4,1);c.fillRect(x-1,y+2,4,1);}
-      else if(id==="well"){c.fillStyle=ink;c.fillRect(x,y,2,2);}
-    }
-    function pin(p,color,old){if(!p)return;const [x,y]=p;c.fillStyle=ink;c.fillRect(x-2,y-3,5,6);
-      c.fillStyle=color;c.fillRect(x-1,y-2,3,3);c.fillRect(x,y+1,1,1);if(old){c.fillStyle=ink;c.fillRect(x,y-1,1,1);}}
-    pin(b,"#ff9bb2",d.partner.last);pin(a,"#fff9df",d.player.last);
-    const actorTag=(name,data)=>name+(data.start?" · старт":data.last?" · посл. отметка":"");
-    words(u.mapPlayer,actorTag(hero,d.player));words(u.mapPartner,actorTag(other,d.partner));
-    attr(u.mapPlot,"aria-label","Миникарта: дом, грядки, колодец, курятник, ангар. Пруд на юго-востоке. Показать путь");
+    const ground=mapGround(d,m);c.fillStyle="#526747";c.fillRect(0,0,w,h);
+    // Expand the sampled world on a single square grid; do not squash a 65-row map.
+    if(ground)c.drawImage(ground,Math.round(ox-x0*scale),Math.round(oy-y0*scale),Math.round(d.w*scale),Math.round(d.h*scale));
+    if(focus){const [x,y]=focus;c.fillStyle="#573a24";c.fillRect(x-9,y-9,19,19);c.fillStyle="#ffe080";c.fillRect(x-8,y-8,17,17);
+      c.fillStyle="#735b3c";c.fillRect(x-6,y-6,13,13);}
+    for(const [id,,,,color] of mapKeys){const [x,y]=xy(d.points[id]);mapStamp(c,id,x,y,color);}
+    // Keep both figures readable when standing in the same doorway.
+    const shared=Math.hypot(a[0]-b[0],a[1]-b[1])<10;
+    if(shared){c.fillStyle="#423937";c.fillRect(a[0]-4,a[1]-1,9,2);}
+    mapStamp(c,"partner",b[0]-(shared?5:0),b[1]-3,"#ff9bb2");
+    mapStamp(c,"player",a[0]+(shared?5:0),a[1]-3,"#fff9df");
   }
 
   function makeQuestRail(){
@@ -570,13 +643,14 @@
     }));
   }
   function supportsTouch(){
-    return navigator.maxTouchPoints>0 || window.matchMedia?.("(any-pointer: coarse)").matches ||
+    return navigator.maxTouchPoints>0 || touchQuery.matches ||
       /[?&]touch=1\b/.test(location.search);
   }
   function renderHud() {
     if(!u) return;
     const s=u.s, weather=weatherName(s.weather), hero=s.hero==="misha"?"Миша":"Даша";
-    words(u.dayText,"День "+Math.max(1,number(s.day))+(s.inHouse?"":" · "+weather));
+    const touch=supportsTouch();u.root.classList.toggle("fh-touch",touch);
+    words(u.dayText,"День "+Math.max(1,number(s.day))+(s.inHouse||touch?"":" · "+weather));
     draw(u.weatherArt,s.weather==="rain"?"rain":"sun");
     const time={morning:"Утро",day:"День",evening:"Вечер",night:"Ночь"}[s.timeOfDay] || s.timeOfDay;
     const today=[seasons[s.season] || "",time,weather].filter(Boolean).join(" · ");
@@ -589,7 +663,7 @@
     u.root.classList.toggle("fh-cabin-panel",!!(s.inHouse && !u.mode && window.FarmInterior?.isModalOpen?.()));
     paintFaces(performance.now());
     if(u.roomKey!==s.room){u.questOpen=false;u.roomKey=s.room;}
-    const questRail=s.inHouse && !u.narrow.matches?u.status:u.aux;
+    const questRail=(s.inHouse||touch)&&!u.narrow.matches?u.status:u.aux;
     if(u.questWrap.parentElement!==questRail){u.questOpen=false;questRail.append(u.questWrap);}
     renderMinimap();
     words(u.indoor.firstElementChild,s.room==="barn"?"В ангаре":"В домике");
@@ -612,17 +686,16 @@
       const n=count(s.seeds?.[id]);words(qty,n);attr(b,"aria-pressed",id===selected);attr(b,"aria-label",crops[id]+": "+n);
     }}
     const pr=s.prompt || {};
-    u.action.hidden=!pr.available || u.picker;
-    if(pr.available){
-      const hold=s.fishingPhase==="catch",verb=hold?"Держи":"Нажми",key=String(pr.key || "E").replace(/[\[\]]/g,"");
-      const raw=String(pr.text || "Действие").replace(/^нажми(?:те)?\s+\[?[еe]\]?\s*(?:[,.:—–-]\s*)?(?:чтобы\s+)?/iu,"").trim();
-      const phrase=/^войти в сарай$/iu.test(raw)?"Войти в ангар":raw;
-      const name=hold?"Поднять шкалу":(phrase.charAt(0).toUpperCase()+phrase.slice(1) || "Действие");
-      words(u.actionVerb,verb);words(u.actionKey,"["+key+"]");words(u.actionText,"— "+name);
-      attr(u.action,"aria-label",verb+" ["+key+"] — "+name);
-    }
+    u.action.hidden=!touch||u.picker;
+    // The control stays under the thumb. The only contextual text in the world
+    // is the label anchored to the target, not a second lower-right prompt.
+    const hold=s.fishingPhase==="catch",actName=hold?"Держать":"Действие";
+    words(u.actionText,actName);draw(u.actionIcon,s.inHouse||!tools[s.tool]?"hand":s.tool==="seed"?selected:s.tool);
+    const description=pr.text||"Нет цели рядом";
+    attr(u.action,"aria-label",actName+": "+description);attr(u.action,"title",description);
+    attr(u.action,"aria-disabled",!pr.available);
     if(u.holdId!==null && s.fishingPhase!=="catch") endHold();
-    const joyVisible=!!s.joystickEnabled && supportsTouch();
+    const joyVisible=!!s.joystickEnabled && touch;
     u.root.classList.toggle("fh-with-stick",joyVisible);
     if(!joyVisible && u.joyId!==null) endJoy(); u.joy.hidden=!joyVisible;
     renderGuide();
@@ -731,7 +804,7 @@
       window.FarmInterior.keyDown?.("Escape");showKitchen();message="Посмотри, каких продуктов не хватает и где их найти.";
     }
     clearTimeout(u.timer);u.toast.hidden=!!u.mode;u.note.hidden=!u.mode;
-    u.note.toggleAttribute("data-storage",saveWarning===true);
+    u.toast.toggleAttribute("data-storage",saveWarning===true);u.note.toggleAttribute("data-storage",saveWarning===true);
     const which=u.mode?u.note:u.toast;words(which,message);
     const owner=u;u.timer=setTimeout(()=>{if(u===owner){u.toast.hidden=u.note.hidden=true;}},saveWarning===true?5400:2400);
   }
@@ -900,9 +973,9 @@
         attr(flag,"aria-label",done?"Выполнено":"Шаг "+(i+1));r.classList.toggle("is-done",done);r.prepend(flag);block.append(r);
       });
     }else if(u.tab==="controls"){
-      block.append(row("ПК · движение","WASD или стрелки. Можно также щёлкнуть по земле, куда хочешь пойти."));
-      block.append(row("ПК · действие","E рядом с предметом или животным. Клавиши 1–5 выбирают: мотыгу, семена, лейку, руку, удочку."));
-      block.append(row("Телефон · движение","Коснись свободной земли. Если удобнее ходить джойстиком, включи его в меню."));
+      if(!supportsTouch())block.append(row("ПК · движение","WASD или стрелки. Можно также щёлкнуть по земле, куда хочешь пойти."));
+      if(!supportsTouch())block.append(row("ПК · действие","E рядом с предметом или животным. Клавиши 1–5 выбирают: мотыгу, семена, лейку, руку, удочку."));
+      block.append(row("Телефон · движение","Веди джойстик слева или коснись места на земле. В меню джойстик можно скрыть."));
       block.append(row("Телефон · действие","Коснись нужного слота, затем клетки рядом с героем или кнопки действия. Повторное касание семян открывает выбор культуры."));
       block.append(row("Вместе на даче","Нажми имя вверху, чтобы сменить героя. Корзина открывает запасы, рецепты и готовые блюда."));
     }else landmarks.forEach(([title,desc])=>block.append(row(title,desc)));
@@ -955,6 +1028,7 @@
       case "known":if(u.lesson.phase==="work"&&u.lesson.base?.flag&&u.mode==="help")advanceStep();break;
       case "quests":setQuestOpen(!u.questOpen);break;
       case "map":{const next=u.mapPanel.hidden;if(next)setQuestOpen(false);u.mapChoice=next;renderMinimap();break;}
+      case "map-scale":u.fullMap=!u.fullMap;renderMinimap();break;
       case "pond-hint":u.pondHint=!u.pondHint;renderMinimap();break;
       case "pond-go":if(!u.mapMedia.matches)u.mapChoice=false;renderMinimap();call("teleportTo","pond");u.mapToggle.focus({preventScroll:true});break;
       case "help":showTutorial();break;
@@ -980,7 +1054,7 @@
     }
   }
   function keyDown(e){
-    if(!u || e.isComposing || e.ctrlKey || e.metaKey || e.altKey)return;
+    if(!u || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("[data-farm-story]"))return;
     if(u.stoveTap && /^(Key[WASD]|Arrow|Escape)/.test(e.code))u.stoveTap=0;
     if(u.mode){
       if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();if(u.mode==="lesson")finishLesson(false);else if(u.mode==="sleep")cancelSleep();else closePanel();return;}
@@ -1050,7 +1124,7 @@
     if(curr.dialog.open && typeof curr.dialog.close==="function")curr.dialog.close();
     curr.root.remove();curr.scene.classList.remove("farm-hud-mounted");u=null;
   }
-  window.FarmHUD={mount,update,showToast,showShop,openShop:showShop,showTutorial,showBasket,showKitchen,confirmSleep,
+  window.FarmHUD={mount,update,finishIntro,showToast,showShop,openShop:showShop,showTutorial,showBasket,showKitchen,confirmSleep,
     isModalOpen:()=>!!u?.mode,destroy};
 })();
 

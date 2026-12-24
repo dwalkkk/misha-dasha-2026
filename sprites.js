@@ -1285,7 +1285,71 @@
     }
   }
 
+  const elderSheetImgs32 = new Map();
+  function getElderSheetImg(who) {
+    const key = who === "dasha" ? "dasha" : "misha";
+    if (elderSheetImgs32.has(key)) return elderSheetImgs32.get(key);
+    const img = new Image();
+    img.src = `media/sprites/characters/${key}_elder_32.png?v=130`;
+    elderSheetImgs32.set(key, img);
+    return img;
+  }
+
+  function drawElderCharacter(ctx, who, x, y, scale, frame, dir, opts) {
+    const key = who === "dasha" ? "dasha" : "misha";
+    const img = getElderSheetImg(key);
+    if (!img || !img.complete || img.naturalWidth < 128 || img.naturalHeight < 128) {
+      drawCharacter(ctx, key, x, y, scale, frame, "autumn", false, dir, opts);
+      return false;
+    }
+    const sc = scale || 1;
+    const unit32 = sc >= 1.95 ? 2 : 1;
+    const drawW = 32 * unit32;
+    const drawH = 32 * unit32;
+    const cx = x + 8 * sc;
+    const footY = y + 23 * sc;
+    const snap = (v) => Math.round(v / unit32) * unit32;
+    const dx = snap(cx - 16 * unit32);
+    const dy = snap(footY - 29 * unit32);
+
+    const d = dir || "down";
+    let row = 0;
+    if (d === "left" || d === "down_left" || d === "up_left") row = 1;
+    else if (d === "right" || d === "down_right" || d === "up_right") row = 2;
+    else if (d === "up") row = 3;
+
+    const f = frame || 0;
+    let col = 0;
+    let bobY = 0;
+    if (f === 1) {
+      col = 1;
+      bobY = -unit32;
+    } else if (f === 3) {
+      col = 3;
+      bobY = -unit32;
+    } else {
+      const staticFrame = Boolean(opts && opts.staticFrame);
+      const now = staticFrame
+        ? 1.0
+        : ((opts && typeof opts.t === "number") ? opts.t : (typeof performance !== "undefined" ? performance.now() * 0.001 : 0));
+      const blinkCycle = (now + (key === "dasha" ? 0.4 : 1.9)) % 3.9;
+      if (!staticFrame && row !== 3 && blinkCycle > 3.72 && blinkCycle < 3.88) {
+        col = 2;
+      }
+    }
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, col * 32, row * 32, 32, 32, dx, dy + bobY, drawW, drawH);
+    ctx.restore();
+    return true;
+  }
+
   function drawCharacter(ctx, who, x, y, scale, frame, seasonOrWinter, flipX, dir, opts) {
+    if (seasonOrWinter === "elder") {
+      drawElderCharacter(ctx, who, x, y, scale, frame, dir, opts);
+      return;
+    }
     const { topKey, bottomKey, splitY, acc } = resolveWardrobeSheets(who, seasonOrWinter, opts);
     const unit32 = scale >= 1.95 ? 2 : 1;
     const drawW = 32 * unit32;
@@ -8054,6 +8118,7 @@
 
   window.PixelSprites = {
     drawCharacter,
+    drawElderCharacter,
     drawNpcCharacter,
     drawPortrait16,
     drawGymNpcExercise,

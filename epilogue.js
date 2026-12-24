@@ -1636,6 +1636,8 @@
   }
 
   function start(onExit, opts) {
+    window.__mdEpilogueOpen = true;
+    window.__mdStopFinale?.();
     preloadAssets();
     opts = opts || {};
     if (S) {
@@ -1832,6 +1834,7 @@
     if (!S) return;
     var st = S;
     S = null;
+    window.__mdEpilogueOpen = false;
     try { cancelAnimationFrame(st.raf); } catch (e) { /* ignore */ }
     if (st.listeners) {
       for (var i = 0; i < st.listeners.length; i++) {

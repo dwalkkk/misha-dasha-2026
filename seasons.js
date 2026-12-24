@@ -1352,14 +1352,39 @@ window.Seasons = (() => {
     im.onerror = () => { if (farmAnimalAtlas === im) farmAnimalAtlas = null; };
     im.src = FARM_ANIMAL_URL;
   }
+  // Archive frames include plum/black translucent ground ink (cat, cow, horse,
+  // well, furniture, trees). Strip only that ink from cached native-size copies;
+  // never edit the archive, opaque outlines or bright translucent glass.
+  function stripGroundInk(layer, allGround=false){
+    try{
+      const {g,c}=layer,w=c.width,h=c.height,im=g.getImageData(0,0,w,h),v=im.data;
+      for(let x=0;x<w;x++){
+        let lowest=-1;
+        for(let y=h-1;y>=0;y--)if(v[(y*w+x)*4+3]>=210){lowest=y;break;}
+        for(let y=0;y<h;y++){const i=(y*w+x)*4,a=v[i+3];
+          if(a>0&&a<195&&v[i]<74&&v[i+1]<49&&v[i+2]<76&&
+             (allGround||y>lowest||y>=h*.72))v[i+3]=0;
+        }
+      }
+      g.putImageData(im,0,0);return true;
+    }catch{return false;} // A tainted file: URL keeps the archive's own shadow instead.
+  }
+  const animalBodies=new Map();
   function farmAnimal(ctx, row, phase, x, y, flip = false) {
     const im = farmAnimalAtlas;
     if (!im || !im.complete || im.naturalWidth !== 128 || im.naturalHeight !== 608) return false;
     const X = Math.round(x), Y = Math.round(y);
+    const index=row*4+(phase&3);
+    if(!animalBodies.has(index)){
+      const layer=makeOffscreen(32,32);layer.g.drawImage(im,(phase&3)*32,row*32,32,32,0,0,32,32);
+      layer.cleaned=stripGroundInk(layer,true);animalBodies.set(index,layer);
+    }
+    const body=animalBodies.get(index),large=[6,14,15,16,17,18].includes(row);
+    if(body.cleaned||(!large&&row!==7))drawShadow(ctx,X,Y,large?12:row===7?7:[4,12,13].includes(row)?4:5,large?4:2);
     ctx.save();
     ctx.translate(X, Y);
     if (flip) ctx.scale(-1, 1);
-    ctx.drawImage(im, (phase & 3) * 32, row * 32, 32, 32, -16, -32, 32, 32);
+    ctx.drawImage(body.c,-16,-32);
     ctx.restore();
     return true;
   }
@@ -1368,8 +1393,8 @@ window.Seasons = (() => {
   }
 
   function drawCat(ctx, x, y, t) {
-    drawShadow(ctx, x, y + 2, 7, 3);
     if (farmAnimal(ctx, 7, Math.floor(t * 1.5), x, y)) return;
+    drawShadow(ctx, x, y, 7, 3);
     const breath = Math.sin(t * 2.2) > 0.65 ? -1 : 0;
     const tail = Math.round(Math.sin(t * 2.8));
     // Curled orange tabby cat on cabin porch
@@ -1385,10 +1410,10 @@ window.Seasons = (() => {
   }
 
   function drawHen(ctx, x, y, variant, dir, frame, peck, t) {
-    drawShadow(ctx, x, y + 1, 6, 2);
     const brown = variant === "brown", side = brown ? 2 : 0;
     const row = peck ? side + 1 : farmPose(dir, side, brown ? 10 : 8, brown ? 11 : 9);
     if (farmAnimal(ctx, row, peck ? Math.floor(t * 2.5 + x) : frame, x, y, dir === "left")) return;
+    drawShadow(ctx,x,y,6,2);
     const bob = frame === 1 ? -1 : 0;
     const flip = dir === "left";
     const body = variant === "brown"
@@ -1414,8 +1439,8 @@ window.Seasons = (() => {
   }
 
   function drawChick(ctx, x, y, dir, frame) {
-    drawShadow(ctx, x, y + 1, 4, 2);
     if (farmAnimal(ctx, farmPose(dir, 4, 12, 13), frame, x, y, dir === "left")) return;
+    drawShadow(ctx,x,y,4,2);
     const bob = frame === 1 ? -1 : 0;
     stampTo(ctx, x - 4, y - 8 + bob, [
       ".ooo.",
@@ -1427,8 +1452,8 @@ window.Seasons = (() => {
   }
 
   function drawCow(ctx, x, y, dir, t, frame) {
-    drawShadow(ctx, x, y + 2, 14, 5);
     if (farmAnimal(ctx, farmPose(dir, 6, 14, 15), frame, x, y, dir === "left")) return;
+    drawShadow(ctx,x,y,14,5);
     const chew = Math.sin(t * 3.1) > 0.7 ? 1 : 0;
     const flip = dir === "left";
     const rows = [
@@ -1448,11 +1473,11 @@ window.Seasons = (() => {
   }
 
   function drawHorse(ctx, x, y, dir, frame, riding, t) {
-    drawShadow(ctx, x, y + 2, 14, 5);
     const flip = dir === "left";
     const bob = riding && (frame === 1 || frame === 3) ? -1 : 0;
     // The yard renderer composites exactly one canonical rider at the saddle.
     if(farmAnimal(ctx,farmPose(dir,18,16,17),frame,x,y,flip))return;
+    drawShadow(ctx,x,y,14,5);
     const step = frame === 1 ? -1 : frame === 3 ? 1 : 0;
     const rows = [
       "........oo..",
@@ -1481,6 +1506,7 @@ window.Seasons = (() => {
     ctx.fillStyle = "rgba(218, 248, 255, 0.55)";
     ctx.fillRect(Math.round(x - 7), Math.round(y + 1), 14, 1);
     if (farmAnimal(ctx, 5, Math.floor(t * 2.2 + x * 0.02), x, y + bob, dir < 0)) return;
+    drawShadow(ctx,x,y,5,2);
     stampTo(ctx, x - 5, y - 6 + bob, [
       "...gg...",
       "..gGGy..",
@@ -1550,6 +1576,8 @@ window.Seasons = (() => {
       produce:counts(ids,v.produce),basket:0,seeds:counts(ids,v.seeds,{carrot:6,strawberry:2,sunflower:2,pumpkin:1,blueberry:1,melon:1}),
       resources:{...counts(["eggs","milk","wood","stone"],v.resources),fish:counts(Object.keys(FISH),v.resources?.fish)},
       dishes:counts(RECIPES.map(r=>r.id),v.dishes),upgrades:Object.fromEntries(SHOP.upgrades.map(u=>[u.id,v.upgrades?.[u.id]===true])),
+      partnerLocation:v.partnerLocation==="house"?"house":"yard",
+      tutorialCounts:counts(PROGRESS,v.tutorialCounts),
       water:count(v.water,MAX_WATER),hero:v.hero==="misha"?"misha":"dasha",weather:v.weather==="rain"?"rain":"sunny",
       tomorrowWeather:v.tomorrowWeather==="rain"?"rain":v.tomorrowWeather==="sunny"?"sunny":(count(v.day,1)%3===1?"rain":"sunny"),
       tutorialProgress:Object.fromEntries(PROGRESS.map(k=>[k,v.tutorialProgress?.[k]===true])),daily:{},debris:{},giftCount:count(v.giftCount),
@@ -1579,9 +1607,16 @@ window.Seasons = (() => {
     for(const [k,vv] of Object.entries(v.debris||{}))if(/^\d{1,2},\d{1,2}$/.test(k)&&["weed","twig","stone"].includes(vv))g.debris[k]=vv;
     return g;
   }
+  let activeDacha = null;
   function openDacha(opts={}) {
+    if(activeDacha) return activeDacha;
+    window.__mdDachaOpen = true;
+    window.__mdStopFinale?.();
     loadFarmAnimals();
-    const s=createDialog("Через 60 лет · Наша дача",opts.onClose,true);
+    const s=createDialog("Через 60 лет · Наша дача",result=>{
+      activeDacha=null;window.__mdDachaOpen=false;
+      try{opts.onClose?.(result);}finally{window.__mdResumeFinale?.();}
+    },true);
     s.status.textContent="Открываем ворота…";s.root.dataset.layout="loading";
     let settled=false,timer;
     const enter=pack=>{
@@ -1596,11 +1631,13 @@ window.Seasons = (() => {
     timer=setTimeout(()=>{if(window.FarmLayout)enter(null);},8000);
     Promise.all([core,modules]).then(([pack])=>enter(pack));
     s.setBeforeClose(()=>clearTimeout(timer));
-    return {close:()=>s.close(false)};
+    return activeDacha={close:()=>s.close(false)};
   }
   function startGarden(opts,s,pack) {
     const {root,ctx,canvas,head,main,foot,wakeBtn,status,waterFill,button,close}=s;
     const storage=opts.storage||localStorage, g=readFarm(storage), L=pack?window.FarmLayout.geometry(pack):window.FarmLayout.classic();
+    // A live, non-serialized view: a morning wake-up can change this while the room is open.
+    Object.defineProperty(g,"partnerInHouse",{get:()=>g.partnerLocation==="house"});
     const {data,points:P,beds:B,field:F,mid}=L, width=data.width*TILE,height=data.height*TILE,art=pack?window.FarmReferenceObjects:null;
     const base=pack?pack.back:bakeDachaGround(), motion=matchMedia("(prefers-reduced-motion: reduce)");
     const grid=p=>[Math.floor(p.x/TILE),Math.floor(p.y/TILE)], safe=(p,accept=()=>true)=>L.nearest(...grid(p),(x,y)=>L.walkable(x,y)&&accept(mid(x,y)),40);
@@ -1619,14 +1656,22 @@ window.Seasons = (() => {
     addAnimal("cow","cow",0);addAnimal("cat","cat",0);
     if(g.upgrades.extra_hen)addAnimal("hen","hen4",6);
     let HUD=window.FarmHUD||null,inside=false,seated=false,mounted=false,asleep=0,t=0,last=0,raf=0,nextHud=0,closed=false;
+    let room=null,doorTransit=null,doorLatch=null,afterExit=null,npcReturning=false,stepDistance=0;
     let camX=0,camY=0,vw=1,vh=1,joy=false,arrival=null,pointer=null,actionHeld=false,holdPulse=0,fish=null,feedback=null,work=null;
-    const keys=new Set(),vec={x:0,y:0}, particles=[],listeners=[];
+    const keys=new Set(),vec={x:0,y:0}, particles=[],listeners=[], actionCues=[];
     const initial=g.tool;if(opts.initialTool)g.tool=TOOLS.includes(opts.initialTool)?opts.initialTool:opts.initialTool==="can"?"water":initial;
     try{joy=storage.getItem("md2026_farm_joystick")==="1";}catch{}
     const observe=(node,key,fn,opts)=>{node.addEventListener(key,fn,opts);listeners.push(()=>node.removeEventListener(key,fn,opts));};
-    const play=(key,vol=.14)=>window.__playFoley?.(key,vol);
+    const play=(key,vol,who)=>window.__mdPlaySfx?.(key,vol,who);
+    const playStep=surface=>window.__mdPlayStep?.(surface);
+    // Tie impacts/rewards to their animation phase, not another immediate play()
+    // in the same gesture (mobile media players can otherwise swallow the first sound).
+    function cueAfter(seconds,key,volume){actionCues.push({at:t+seconds,key,volume});}
+    function tickCues(){for(let i=actionCues.length-1;i>=0;i--)if(actionCues[i].at<=t){
+      const c=actionCues.splice(i,1)[0];if(t-c.at<.24)play(c.key,c.volume);
+    }}
     function save(){try{storage.setItem(GARDEN_KEY,JSON.stringify(g));}catch{}nextHud=0;}
-    function mark(key){if(!g.tutorialProgress[key]){g.tutorialProgress[key]=true;save();}}
+    function mark(key){g.tutorialCounts[key]=Math.min(99999999,(g.tutorialCounts[key]||0)+1);g.tutorialProgress[key]=true;save();}
     function toast(msg){if(!msg)return;if(HUD?.showToast)HUD.showToast(msg);else{feedback={msg,until:t+2.7};status.textContent=msg;}}
     const ok=message=>({ok:true,message}), no=message=>({ok:false,message});
     const maxWater=()=>g.upgrades.watering_can_plus?24:MAX_WATER;
@@ -1666,9 +1711,10 @@ window.Seasons = (() => {
       if(r&&g.dishes[id]>0)g.dishes[id]--;
       else if(known(FARM_CROPS,id)&&g.produce[id]>0){g.produce[id]--;g.basket--;}
       else return no("Угощения в корзинке нет");
-      g.giftCount++;burst(npc,"#ec6a87",true);save();return ok(partnerName()+": «Как вкусно! Спасибо, что оставил"+(g.hero==="dasha"?"а":"")+" мне кусочек».");
+      g.giftCount++;play("action_hearts",.15);burst(npc,"#ec6a87",true);save();return ok(partnerName()+": «Как вкусно! Спасибо, что оставил"+(g.hero==="dasha"?"а":"")+" мне кусочек».");
     }
     function talk(){
+      play("type_click",undefined,npc.id);
       const dish=RECIPES.find(r=>g.dishes[r.id]>0);
       if(dish){toast(gift(dish.id).message);return;}
       const lines=["Посидим вечером на лавочке?","У колодца прохладно, даже в полдень.","Я придержу корзинку. Что сегодня сажаем?","На крыльце тебя ждёт чашка чая."];
@@ -1712,7 +1758,7 @@ window.Seasons = (() => {
       const id=p.crop;g.harvest++;g.basket++;g.produce[id]++;
       const c=FARM_CROPS[id];if(c.regrow){p.age=c.days-c.regrow;p.stage=stageOf(id,p.age);}else{p.crop=null;p.age=p.stage=0;}
       p.watered=g.weather==="rain";p.legacy=false;
-      work={id,until:t+.65,lift:true};burst(pos,CROPS[id].color);play("farm_harvest");toast("Собрано: "+CROPS[id].name);
+      swing("hand",pos,{crop:id});burst(pos,CROPS[id].color);play("farm_harvest");toast("Собрано: "+CROPS[id].name);
     }
     function seed(p){
       if(!g.seeds[g.selectedSeed]){toast("Семян нет. Новые продаются у почтового ящика.");return false;}
@@ -1723,9 +1769,14 @@ window.Seasons = (() => {
       const dry=[...new Set(plots)].filter(p=>p&&!p.watered&&p.stage!==3);
       if(!dry.length){toast("Здесь уже достаточно воды");return;}
       if(!g.water){toast("Лейка пуста. Набери воды у колодца или пруда.");return;}
-      dry.forEach(p=>{p.watered=true;});g.water--;burst(pos,"#8eddf3");play("farm_water");mark("watered");
+      dry.forEach(p=>{p.watered=true;});g.water--;swing("water",pos);play("farm_water");mark("watered");
     }
-    function swing(id,pos){work={id,until:t+.35,pos};}
+    function swing(id,pos,extra={}){
+      pl.dir=face(pos.x-pl.x,pos.y-pl.y,pl.dir);pl.frame=0;stop();
+      const duration=({hoe:.54,seed:.58,water:.7,hand:.7})[id]||.5;
+      work={id,pos:{x:pos.x,y:pos.y},start:t,duration,until:t+duration,...extra};
+      if(id==="hoe"){play("whoosh",.12);cueAfter(duration*.46,"farm_hoe",.19);}
+    }
     function bedTool(i){
       const b=B[i],pos={x:b.x+b.w/2,y:b.y+b.h-3};let p=g.bedPlots[i];
       if(p?.crop&&p.stage===3&&g.tool==="hand")harvest(p,pos);
@@ -1733,8 +1784,8 @@ window.Seasons = (() => {
       else if(p?.crop&&p.stage!==3&&(g.tool==="water"||g.tool==="hand")){
         const neighbours=[p];
         if(g.upgrades.watering_can_plus&&g.tool==="water")for(const j of [i-1,i+1])if((i>>2)===(j>>2)&&g.bedPlots[j]?.crop)neighbours.push(g.bedPlots[j]);
-        water(pos,neighbours);swing("water",pos);
-      }else if(g.tool==="hoe"&&!p?.crop){g.bedPlots[i]=newPlot();play("farm_hoe");mark("hoed");swing("hoe",pos);}
+        water(pos,neighbours);
+      }else if(g.tool==="hoe"&&!p?.crop){g.bedPlots[i]=newPlot();mark("hoed");swing("hoe",pos);}
       else{toast(p?.stage===3?"Собери урожай руками":"Выбери семена или лейку");return;}
       B.forEach((_,n)=>syncBed(n));save();
     }
@@ -1743,7 +1794,7 @@ window.Seasons = (() => {
       const k=kind==="stone"?"stone":"wood";g.resources[k]++;
       let msg=k==="stone"?"Камень +1":"Древесина +1";
       if(Math.random()<(kind==="weed" ? .38 : .18)){const id=Object.keys(FARM_CROPS)[Math.floor(Math.random()*6)];g.seeds[id]++;msg+=" · Семена: "+CROPS[id].name;}
-      swing(g.tool,mid(tx,ty));burst(mid(tx,ty),"#ba9b69");toast(msg);save();return true;
+      if(g.tool!=="hoe")play("pickup");swing(g.tool,mid(tx,ty));burst(mid(tx,ty),"#ba9b69");toast(msg);save();return true;
     }
     function fieldAction(tx,ty){
       const pos=mid(tx,ty),cropbed=bedAt(pos.x,pos.y);if(cropbed>=0){bedTool(cropbed);return;}
@@ -1751,13 +1802,13 @@ window.Seasons = (() => {
       if((g.tool==="hoe"||g.tool==="hand")&&(debris||wild))return clearDebris(tx,ty,debris||wild.key,!!debris);
       if(!openSoil(tx,ty))return;
       const {zone,key,p}=plotAt(tx,ty);
-      if(g.tool==="hoe"&&!p){zone[key]=newPlot();trackPlot(tx,ty,zone[key]);play("farm_hoe");mark("hoed");swing("hoe",pos);burst(pos,"#b58a62");}
+      if(g.tool==="hoe"&&!p){zone[key]=newPlot();trackPlot(tx,ty,zone[key]);mark("hoed");swing("hoe",pos);burst(pos,"#b58a62");}
       else if(g.tool==="seed"){if(!p){toast("Сначала вскопай землю мотыгой");return;}if(p.crop){toast("Здесь уже что-то растёт");return;}if(!seed(p))return;swing("seed",pos);burst(pos,"#a4c06b");}
       else if(g.tool==="water"&&p){
         const splash=[p];if(g.upgrades.watering_can_plus){
           const horiz=pl.dir==="up"||pl.dir==="down"||pl.dir.includes("_");
           for(const d of [-1,1])splash.push(plotAt(tx+(horiz?d:0),ty+(horiz?0:d)).p);
-        }water(pos,splash);swing("water",pos);
+        }water(pos,splash);
       }else if(g.tool==="hand"&&p?.crop&&p.stage===3)harvest(p,pos);else return;
       save();
     }
@@ -1771,7 +1822,10 @@ window.Seasons = (() => {
       }p.watered=g.weather==="rain";};
       for(const zone of [g.plots,g.nativePlots])Object.values(zone).forEach(grow);
       g.bedPlots.forEach((p,i)=>{grow(p);syncBed(i);});g.daily={};g.water=maxWater();g.boost=0;scatterDebris();
-      g.tutorialProgress.slept=true;asleep=motion.matches ? .35 : 1.15;fadeTitle.textContent="День "+g.day;
+      // After sleeping together the partner stays indoors until actually walking out later.
+      if(inside&&room==="house")g.partnerLocation="house";
+      npcReturning=false;npc.route=[];
+      g.tutorialProgress.slept=true;g.tutorialCounts.slept++;asleep=motion.matches ? .35 : 1.15;fadeTitle.textContent="День "+g.day;
       fadeSub.textContent=g.weather==="rain"?"Дождь сам напоил грядки":"Утро. В лейке свежая вода.";fadeEl.classList.add("is-on");
       save();return ok("Доброе утро! День "+g.day);
     }
@@ -1779,13 +1833,25 @@ window.Seasons = (() => {
       const key="pet:"+a.id,first=g.daily[key]!==g.day,prod=a.kind==="cow"?"milk":a.kind==="hen"?"egg":null;
       const replies={hen:"Курочка тихонько заквохтала.",chick:"Цыплёнок прижался к ладони.",cow:"Коровка ласково ткнулась носом.",cat:"Кот замурлыкал."};
       let msg=first?replies[a.kind]:"Сегодня вы уже поздоровались.";
-      if(first){g.daily[key]=g.day;burst(a,"#e96889",true,3);play("farm_"+(a.kind==="chick"?"hen":a.kind));}
-      if(prod&&g.daily[prod]!==g.day){g.daily[prod]=g.day;g.resources[prod==="egg"?"eggs":"milk"]++;msg+=prod==="egg"?" В корзинке яйцо.":" В кувшине свежее молоко.";}
+      if(first){g.daily[key]=g.day;swing("hand",a,{pet:true});burst(a,"#e96889",true,3);play("farm_"+(a.kind==="chick"?"hen":a.kind));}
+      if(prod&&g.daily[prod]!==g.day){g.daily[prod]=g.day;cueAfter(.34,"pickup");g.resources[prod==="egg"?"eggs":"milk"]++;msg+=prod==="egg"?" В корзинке яйцо.":" В кувшине свежее молоко.";}
       a.route=[];a.wait=2;mark("animalOrFish");toast(msg);save();
+    }
+    function barnAction(action){
+      if(!inside||room!=="barn")return no("Сначала войди в ангар");
+      if(action==="pet"){
+        if(g.daily["pet:cow"]===g.day)return no("Сегодня вы уже поздоровались.");
+        g.daily["pet:cow"]=g.day;play("farm_cow");mark("animalOrFish");return ok("Коровка ласково ткнулась носом.");
+      }
+      if(action==="milk"){
+        if(g.daily.milk===g.day)return no("Молоко уже собрано. Приходи завтра.");
+        g.daily.milk=g.day;g.resources.milk++;play("pickup");mark("animalOrFish");return ok("В кувшине свежее молоко.");
+      }
+      return no("Такого действия здесь нет");
     }
     function collectEgg(){
       if(g.daily.egg===g.day){toast("На сегодня все яйца собраны");return;}
-      g.daily.egg=g.day;g.resources.eggs++;mark("animalOrFish");play("farm_hen");burst(P.coop,"#f7e3ab");toast("В гнезде нашлось яйцо");save();
+      g.daily.egg=g.day;g.resources.eggs++;mark("animalOrFish");swing("hand",P.coop,{egg:true});play("pickup");burst(P.coop,"#f7e3ab");toast("В гнезде нашлось яйцо");save();
     }
     function ship(){
       let earnings=g.legacyProduce*20,n=g.basket;
@@ -1797,9 +1863,9 @@ window.Seasons = (() => {
       for(const id of Object.keys(g.produce))g.produce[id]=0;for(const id of Object.keys(FISH))g.resources.fish[id]=0;
       burst(P.bin,"#e6c46e");play("farm_ship");toast("Отправлено: "+n+" · +"+earnings+" мон.");save();
     }
-    function refill(){if(g.water===maxWater()){toast("Лейка уже полная");return;}g.water=maxWater();play("farm_refill");burst(pl,"#86ddf7");toast("Лейка полная");save();}
+    function refill(){if(g.water===maxWater()){toast("Лейка уже полная");return;}g.water=maxWater();swing("water",waterHere(pl)||P.well,{refill:true});play("farm_refill");burst(pl,"#86ddf7");toast("Лейка полная");save();}
     function walkTo(point,done=null,reach=25){
-      if(inside||asleep)return;stop();const route=L.path(pl.x,pl.y,point.x,point.y);
+      if(inside||asleep||doorTransit)return;stop();const route=L.path(pl.x,pl.y,point.x,point.y);
       if(!route){toast("Здесь не пройти");return;}
       pl.route=route;arrival=done?()=>{if(dist2(pl,point)<=reach)done();}:null;
       if(!route.length&&arrival){const cb=arrival;arrival=null;cb();}
@@ -1822,30 +1888,76 @@ window.Seasons = (() => {
       Object.assign(pl,q,{dir:"down"});mounted=false;horse.frame=0;stop();return true;
     }
     function mount(){stop();if(mounted){dismount();return;}Object.assign(pl,{x:horse.x,y:horse.y,dir:horse.dir});mounted=true;toast("Верхом. Нажми действие, чтобы спешиться.");}
-    function switchHero(){if(asleep||fish||inside){toast(inside?"Сменить героя можно во дворе":"Сначала закончи действие");return;}
+    function switchHero(){if(g.partnerLocation!=="yard"){toast(partnerName()+" сейчас в доме");return;}if(asleep||fish||inside||doorTransit){toast(inside?"Сменить героя можно во дворе":"Сначала закончи действие");return;}
       stand();if(!dismount())return;resetInput();const old={x:pl.x,y:pl.y,dir:pl.dir,id:pl.id};
       Object.assign(pl,{x:npc.x,y:npc.y,dir:npc.dir,id:npc.id,stride:0,frame:0});Object.assign(npc,old,{route:[],pause:3,frame:0});
       g.hero=pl.id;save();toast("Теперь играешь за "+(g.hero==="dasha"?"Дашу":"Мишу"));
     }
+    const roomDoor=id=>id==="barn"?P.barnDoor:P.door;
     function exitToYard(){
-      if(!inside)return;inside=false;resetInput();Object.assign(pl,home(P.door),{dir:"down",frame:0});
-      root.dataset.inHouse="false";resize();snapCamera();nextHud=0;
+      if(!inside)return;const previous=room;inside=false;room=null;doorLatch=previous;
+      doorTransit=closed?null:{id:previous,age:.36,opened:true,returning:true};
+      resetInput();Object.assign(pl,previous==="barn"?P.barnExit:P.houseExit,{dir:"down",frame:0});
+      root.dataset.inHouse="false";delete root.dataset.room;
+      if(doorTransit)root.dataset.doorTransition="returning";else delete root.dataset.doorTransition;
+      if(!closed){play("room_door_close");root.focus({preventScroll:true});}resize();snapCamera();nextHud=0;
+      if(closed)afterExit=null;
     }
-    function exitHouse(){if(!inside)return;window.FarmInterior?.exit?.();exitToYard();}
-    function enterHouse(){
-      if(inside||asleep)return;const house=window.FarmInterior;if(!house?.enter){toast("Домик пока не загрузился");return;}
-      stand();if(!dismount())return;resetInput();fish=null;
-      inside=true;root.dataset.inHouse="true";resize();
-      try{house.enter(g,{recipes:RECIPES,getTimeOfDay:timeOfDay,onExit:exitToYard,onSleep:dayAdvance,onCook:cookRecipe,onEat:eatDish,onGiftPartner:gift,onToast:toast,playSfx:play});}
-      catch{exitToYard();toast("Домик пока не открылся");return;}
-      mark("enteredHouse");nextHud=0;
+    function exitHouse(done){
+      if(!inside)return;if(typeof done==="function")afterExit=done;
+      const interior=window.FarmInterior;
+      if(!closed&&interior?.requestExit){interior.requestExit();return;}
+      interior?.exit?.();exitToYard();
+    }
+    function enterRoom(id){
+      if(inside||asleep||doorTransit||!["house","barn"].includes(id))return;
+      if(typeof window.FarmInterior?.enterRoom!=="function"){toast("Помещение пока не загрузилось");return;}
+      stand();if(!dismount())return;
+      const q=roomDoor(id);
+      // A context tap at the foot of the stairs approaches the same physical threshold as a walk.
+      if(dist2(pl,q)>10){walkTo(q,()=>enterRoom(id),9);return;}
+      resetInput();fish=null;work=null;actionCues.length=0;pl.dir="up";pl.frame=0;doorLatch=id;
+      doorTransit={id,age:0,opened:false};root.dataset.doorTransition="opening";play("room_door_open");nextHud=0;
+    }
+    const enterHouse=()=>enterRoom("house");
+    function tickDoor(dt){
+      const tr=doorTransit;if(!tr)return;
+      tr.age+=dt;
+      if(!tr.opened&&tr.age>=.36){
+        // Cross at full black. Clear held input so an E press can't immediately exit again.
+        tr.opened=true;resetInput();inside=true;room=tr.id;root.dataset.inHouse="true";
+        root.dataset.room=room;root.dataset.doorTransition="entering";resize();
+        try{
+          window.FarmInterior.enterRoom(room,g,{entryDoorSoundPlayed:true,recipes:RECIPES,getTimeOfDay:timeOfDay,
+            partnerInHouse:room==="house"&&g.partnerLocation==="house",onExit:exitToYard,
+            onSleep:dayAdvance,onCook:cookRecipe,onEat:eatDish,onGiftPartner:gift,onBarnAction:barnAction,onToast:toast,playSfx:play,playStep});
+          if(!window.FarmInterior.isActive())throw Error("room unavailable");
+        }catch{window.FarmInterior?.exit?.();exitToYard();toast("Не удалось открыть помещение");return;}
+        if(room==="house")mark("enteredHouse");else if(room==="barn")mark("animalOrFish");nextHud=0;
+      }
+      if(tr.age>=.61){doorTransit=null;delete root.dataset.doorTransition;
+        const done=afterExit;afterExit=null;if(!closed&&tr.returning)done?.();}
+    }
+    function doorFade(){
+      if(!doorTransit)return;const a=doorTransit.age;
+      const z=clamp(a<.36?(a-.16)/.20:1-(a-.36)/.25,0,1);
+      if(z)fillBox(ctx,0,0,vw,vh,"rgba(23,16,24,"+(z*z*(3-2*z))+")");
+    }
+    function checkThreshold(moved){
+      if(!moved||seated||mounted||fish||doorTransit||inside)return;
+      if(doorLatch&&dist2(pl,roomDoor(doorLatch))>17)doorLatch=null;
+      for(const id of ["house","barn"]){
+        const q=roomDoor(id);if(doorLatch!==id&&Math.abs(pl.x-q.x)<(id==="barn"?9:6)&&Math.abs(pl.y-q.y)<5){
+          enterRoom(id);return;
+        }
+      }
     }
     function teleportTo(id){
-      const dest={house:P.door,field:mid(F.tx,F.ty),coop:P.coop,pond:P.pond,bench:P.bench};
-      if(!known(dest,id)||asleep)return;
-      if(inside)exitHouse();stand();if(!dismount())return;
+      const dest={house:P.houseExit,barn:P.barnExit,field:mid(F.tx,F.ty),coop:P.coop,pond:P.pond,bench:P.bench};
+      if(!known(dest,id)||asleep||doorTransit)return;
+      if(inside){exitHouse(()=>teleportTo(id));return;}stand();if(!dismount())return;
       const q=home(dest[id]);if(!q||!L.path(P.spawn.x,P.spawn.y,q.x,q.y,0)){toast("Туда пока не пройти");return;}
-      resetInput();fish=null;Object.assign(pl,q,{dir:id==="house"||id==="bench"?"up":id==="pond"?"right":"down",frame:0});
+      resetInput();fish=null;Object.assign(pl,q,{dir:["house","barn","bench"].includes(id)?"up":id==="pond"?"right":"down",frame:0});
       snapCamera();nextHud=0;
     }
     function waterHere(p,radius=34){
@@ -1857,7 +1969,7 @@ window.Seasons = (() => {
       if(fish||asleep||mounted||inside||!target)return;
       const aim=dist2(pl,target)<46&&L.bit("water",...grid(target))?target:waterHere(pl);
       if(!aim){toast("Подойди к воде ближе");return;}
-      stop();pl.dir=face(aim.x-pl.x,aim.y-pl.y);actionHeld=false;holdPulse=0;
+      stop();play("whoosh",.18);pl.dir=face(aim.x-pl.x,aim.y-pl.y);actionHeld=false;holdPulse=0;
       const species=Object.keys(FISH)[Math.floor(Math.random()*4)];fish={phase:"wait",age:0,wait:1.75+Math.random()*1.75,aim,
         id:species,marker:.5,green:.5,v:0,progress:.4,seed:Math.random()*6};nextHud=0;toast("Поплавок в воде. Жди поклёвки.");
     }
@@ -1867,7 +1979,7 @@ window.Seasons = (() => {
     }
     function fishingTick(dt){
       if(!fish)return;const f=fish;f.age+=dt;
-      if(f.phase==="wait"&&f.age>=f.wait){f.phase="bite";f.age=0;burst(f.aim,"#d4f2ff");nextHud=0;}
+      if(f.phase==="wait"&&f.age>=f.wait){f.phase="bite";f.age=0;play("clink",.18);burst(f.aim,"#d4f2ff");nextHud=0;}
       else if(f.phase==="bite"&&f.age>=.9){f.phase="catch";f.age=0;nextHud=0;}
       else if(f.phase==="catch"){
         holdPulse=Math.max(0,holdPulse-dt);
@@ -1875,7 +1987,7 @@ window.Seasons = (() => {
         if((f.green===0&&f.v<0)||(f.green===1&&f.v>0))f.v=0;
         f.marker=clamp(.48+.25*Math.sin(f.age*1.05+f.seed)+.12*Math.sin(f.age*2.15),0,1);
         f.progress+=dt*(Math.abs(f.marker-f.green)<.22?.26:-.15);
-        if(f.progress>=1){g.resources.fish[f.id]++;mark("animalOrFish");toast("Поймана рыба: "+FISH[f.id].name);burst(pl,"#f7cf72");fish=null;actionHeld=false;save();}
+        if(f.progress>=1){play("ach");swing("hand",f.aim,{catch:true});g.resources.fish[f.id]++;mark("animalOrFish");toast("Поймана рыба: "+FISH[f.id].name);burst(pl,"#f7cf72");fish=null;actionHeld=false;save();}
         else if(f.progress<=0){toast("Рыба сорвалась. Можно забросить ещё раз.");fish=null;actionHeld=false;nextHud=0;}
       }
     }
@@ -1891,14 +2003,16 @@ window.Seasons = (() => {
       const q=candidates.find(v=>L.path(pl.x,pl.y,v.x,v.y,0));if(q)walkTo(q,use);else toast("С этого берега не подойти");return true;
     }
     function openShop(){stop();if(HUD?.openShop)HUD.openShop();else if(HUD?.showShop)HUD.showShop(snapshot());else fallbackShop();}
-    function selectTool(id){if(!TOOLS.includes(id)||inside||asleep)return;
+    function selectTool(id){if(!TOOLS.includes(id)||inside||asleep||doorTransit)return;
+      if(g.tool!==id)play("click");
       if(fish&&id!=="rod"){fish=null;actionHeld=false;}stop();g.tool=id;save();
     }
     function selectSeed(id){if(!known(FARM_CROPS,id)||inside)return;g.selectedSeed=id;selectTool("seed");}
     function targets(){
       const target=(kind,p,text,run,hit=p,r=22,priority=0)=>({kind,p,text,run,hit,r,priority});
       const all=[
-        target("door",P.door,"Войти в дом",enterHouse,at(P.doorArt,0,-5),20,-3),
+        target("door",P.door,"Нажми E, чтобы войти в дом",enterHouse,P.doorArt,32,-6),
+        target("barnDoor",P.barnDoor,"Нажми E, чтобы войти в ангар",()=>enterRoom("barn"),P.barnArt,26,-6),
         target("bin",P.bin,"Отправить урожай и рыбу",ship,pack?at(P.bin,8,-23):at(P.bin,0,-18)),
         target("mailbox",P.mailbox,"Магазин семян",openShop,at(P.mailbox,0,-24)),
         target("coop",P.coop,"Проверить гнездо",collectEgg,at(P.coop,0,-21),19,-1),
@@ -1906,6 +2020,7 @@ window.Seasons = (() => {
         target("bench",P.bench,"Сесть на лавочку",toggleSeat,at(P.seat,0,-8),22),
         target("horse",horse,"Сесть верхом",mount,at(horse,0,-10),21),
         target("npc",npc,Object.values(g.dishes).some(n=>n>0)?"Угостить: "+partnerName():"Поговорить: "+partnerName(),talk,at(npc,0,-14),23)];
+      if(g.partnerLocation!=="yard")all.splice(all.findIndex(v=>v.kind==="npc"),1);
       for(const a of animals){
         const label={cat:"Погладить кота",cow:g.daily.milk===g.day?"Погладить корову":"Позаботиться о корове",chick:"Погладить цыплёнка",hen:"Погладить курицу"}[a.kind];
         all.push(target("animal",a,label,()=>care(a),at(a,0,a.kind==="cow"?-12:-7),a.kind==="cow"?25:17));
@@ -1945,6 +2060,8 @@ window.Seasons = (() => {
       if(inside){const v=window.FarmInterior?.getPrompt?.();return v?.available?{text:v.text,run:()=>{interiorAction=true;}}:null;}
       if(seated)return {text:"Встать с лавочки",run:stand};if(mounted)return {text:"Спешиться",run:dismount};
       if(fish)return {text:fish.phase==="wait"?"Ждём поклёвку":fish.phase==="bite"?"Подсечь рыбу":"Удерживай, чтобы поднять шкалу",run:()=>{if(fish?.phase!=="wait"){fishDown();actionHeld=false;holdPulse=.24;}}};
+      const door=targets().find(v=>(v.kind==="door"||v.kind==="barnDoor")&&pl.y>=v.p.y-4&&Math.abs(pl.x-v.p.x)<14&&dist2(pl,v.p)<=v.r);
+      if(door)return {...door,key:"E",available:true};
       const nearWater=waterHere(pl);
       if(g.tool==="rod"&&nearWater)return {text:"Забросить удочку",run:()=>cast(nearWater)};
       const tile=tileChoice(...frontTile())||tileChoice(...grid(pl));
@@ -1954,10 +2071,11 @@ window.Seasons = (() => {
     }
     let interiorAction=false,interiorCancel=false;
     function triggerAction(){
-      if(asleep||HUD?.isModalOpen?.()||miniPanel)return;
+      if(asleep||doorTransit||HUD?.isModalOpen?.()||miniPanel)return;
       if(inside){interiorAction=true;return;}stop();const c=context();if(c?.available!==false)c?.run();nextHud=0;
     }
     function routeTarget(v){
+      if(v.kind==="door"||v.kind==="barnDoor"){v.run();return;}
       if(["animal","npc","horse"].includes(v.kind)){
         if(v.kind==="npc"){npc.route=[];npc.pause=Math.max(3,dist2(pl,npc)/72+1.5);}
         if(v.kind==="animal"){v.p.route=[];v.p.wait=Math.max(3,dist2(pl,v.p)/72+1.5);}
@@ -1968,7 +2086,7 @@ window.Seasons = (() => {
       if(dist2(pl,v.p)<=v.r){stop();v.run();}else walkTo(v.p,v.run,v.r);
     }
     const modal=()=>Boolean(miniPanel||HUD?.isModalOpen?.());
-    const api={selectTool,selectSeed,triggerAction,switchHero,enterHouse,exitHouse,requestSleep:dayAdvance,buySeed,buyUpgrade,cookRecipe,eatDish,
+    const api={selectTool,selectSeed,triggerAction,switchHero,enterHouse,enterRoom,exitHouse,requestSleep:dayAdvance,buySeed,buyUpgrade,cookRecipe,eatDish,
       teleportTo,toggleJoystick(enabled){joy=!!enabled;vec.x=vec.y=0;try{storage.setItem("md2026_farm_joystick",joy?"1":"0");}catch{}nextHud=0;},
       setJoystickVector(x,y){vec.x=clamp(Number(x)||0,-1,1);vec.y=clamp(Number(y)||0,-1,1);if(seated&&Math.hypot(vec.x,vec.y)>.15)stand();},
       setActionHeld(on){if(fish&&on)fishDown();else actionHeld=false;},exitDacha(){close(false);},storage};
@@ -1976,9 +2094,10 @@ window.Seasons = (() => {
       const p=inside?window.FarmInterior?.getPrompt?.():context();
       const season=["spring","summer","autumn","winter"][Math.floor((g.day-1)/28)%4];
       return {day:g.day,season,weather:g.weather,tomorrowWeather:g.tomorrowWeather,timeOfDay:timeOfDay(),
-        coins:g.coins,water:g.water,maxWater:maxWater(),hero:pl.id,inHouse:inside,tool:g.tool,selectedSeed:g.selectedSeed,seeds:g.seeds,
+        coins:g.coins,water:g.water,maxWater:maxWater(),hero:pl.id,inHouse:inside,room,partnerLocation:g.partnerLocation,
+        tutorialCounts:{...g.tutorialCounts},harvest:g.harvest,shipped:g.shipped,giftCount:g.giftCount,tool:g.tool,selectedSeed:g.selectedSeed,seeds:g.seeds,
         basket:{...g.produce,...(g.legacyProduce?{legacy:g.legacyProduce}:{})},dishes:g.dishes,resources:g.resources,upgrades:g.upgrades,
-        prompt:{text:p?.text||"",key:p?.key||"E",available:!!p&&(p.available!==false)&&!asleep&&fish?.phase!=="wait"},joystickEnabled:joy,
+        prompt:{text:p?.text||"",key:p?.key||"E",available:!!p&&(p.available!==false)&&!asleep&&!doorTransit&&fish?.phase!=="wait"},joystickEnabled:joy,
         tutorialProgress:g.tutorialProgress,shopCatalog:SHOP,recipes:RECIPES,fishCatalog:FISH,fishingPhase:fish?.phase||null,boost:g.boost};
     }
     let miniPanel=null,miniKnob=null,miniHint=null,miniJoy=null;
@@ -2031,7 +2150,7 @@ window.Seasons = (() => {
     function walk(a,dx,dy,step,r=5){
       const mag=Math.hypot(dx,dy);if(mag<.025||step<=0){a.frame=0;return 0;}
       const d=L.slide(a,dx/Math.max(1,mag)*step,dy/Math.max(1,mag)*step,r);
-      a.dir=face(dx,dy,a.dir);a.stride+=d;a.frame=d>.02?WALKS[Math.floor(a.stride/6)%4]:0;return d;
+      a.dir=face(dx,dy,a.dir);a.stride+=d;a.frame=d>.02?WALKS[Math.floor(a.stride/10)%4]:0;return d;
     }
     function follow(a,dt,speed,cb,r=5){
       let left=speed*dt,total=0;
@@ -2045,6 +2164,16 @@ window.Seasons = (() => {
       if(!a.route?.length&&cb)cb();if(!total)a.frame=0;return total;
     }
     function updateNpcs(dt){
+      // Only a partner who has physically reached the door moves into the house.
+      if(g.partnerLocation==="house" && g.dayClock>=18 && g.dayClock<165 && dist2(pl,P.door)>22){
+        Object.assign(npc,P.door,{dir:"down",frame:0,route:[],pause:0});
+        g.partnerLocation="yard";npcReturning=false;save();
+      }
+      if(g.partnerLocation==="yard" && g.dayClock>=165){
+        if(!npcReturning||!npc.route.length)npc.route=L.path(npc.x,npc.y,P.door.x,P.door.y,0)||[];
+        npcReturning=true;follow(npc,dt,27);
+        if(dist2(npc,P.door)<4){g.partnerLocation="house";npcReturning=false;npc.route=[];save();}
+      }else if(g.partnerLocation==="yard"){
       npc.pause-=dt;npc.heart-=dt;
       if(dist2(pl,npc)<32&&npc.heart<=0){npc.heart=9;burst(npc,"#e87994",true,1);}
       if(npc.route.length){
@@ -2056,6 +2185,7 @@ window.Seasons = (() => {
         const dest=st[npc.station++%st.length],p=safe(at(dest,Math.floor(Math.random()*3-1)*TILE,0),q=>dist2(q,pl)>16);
         npc.route=p?L.path(npc.x,npc.y,p.x,p.y,0)||[]:[];npc.pause=3;
       }else npc.frame=0;
+      }
       for(const a of animals){
         if(a.kind==="cat")continue;
         if(a.route.length){follow(a,dt,a.kind==="cow"?11:15);if(!a.route.length)a.wait=1.2+Math.random()*3;}
@@ -2067,27 +2197,94 @@ window.Seasons = (() => {
       for(const d of ducks){const nx=d.x+d.dir*7*dt;if(L.bit("water",Math.floor((nx+d.dir*4)/TILE),Math.floor(d.y/TILE)))d.x=nx;else d.dir*=-1;}
     }
     function dir4(dir){return dir.includes("left")?"left":dir.includes("right")?"right":dir;}
-    function person(a,mode="walk"){
-      const riding=mode==="ride",sitting=mode==="seat",x=Math.round(a.x),y=Math.round(a.y),sc=1;
-      if(!riding&&!sitting)drawShadow(ctx,x,y,6,2);
-      let feet=y;if(riding)feet-=7+(horse.frame===1?1:0);if(sitting)feet+=1;
-      ctx.save();
-      if(riding||sitting){ctx.beginPath();ctx.rect(x-18,feet-32,36,riding?26:27);ctx.clip();}
-      const toolBend=a===pl&&work&&!work.lift&&t<work.until&&mode==="walk"?1:0;
-      window.PixelSprites?.drawCharacter(ctx,a.id,x-8*sc,feet-23*sc+toolBend,sc,riding||sitting?0:a.frame,["spring","summer","autumn","winter"][Math.floor((g.day-1)/28)%4],false,a.dir,{t:t+(a===npc ? .7 : 0)});
-      ctx.restore();
-      if(a===pl&&work?.lift&&t<work.until)drawCrop(work.id,3,x,y-33,false);
-      else if(a===pl&&work?.pos&&work.until>t){
-        const q=work.pos,dx=clamp(q.x-x,-14,14),dy=clamp(q.y-y,-9,9),n=(work.until-t)/.35;
-        fillBox(ctx,x+dx-1,y-7+dy-5*n,2,6,"#9c7242");
-        if(work.id==="hoe")fillBox(ctx,x+dx-2,y-9+dy-5*n,5,2,"#b6c1bd");
-        if(work.id==="water"){fillBox(ctx,x+dx-3,y-8+dy,6,5,"#7da7ae");fillBox(ctx,x+dx+2,y-7+dy,3,2,"#a4ced1");}
+    function pixelLine(x,y,xx,yy,col,size=1){
+      x=Math.round(x);y=Math.round(y);xx=Math.round(xx);yy=Math.round(yy);
+      const dx=Math.abs(xx-x),sx=x<xx?1:-1,dy=-Math.abs(yy-y),sy=y<yy?1:-1;let err=dx+dy;
+      ctx.fillStyle=col;
+      for(;;){ctx.fillRect(x,y,size,size);if(x===xx&&y===yy)break;
+        const e=2*err;if(e>=dy){err+=dy;x+=sx;}if(e<=dx){err+=dx;y+=sy;}}
+    }
+    function drawWork(x,y,w,u){
+      const q=w.pos,dir=q.x<x-2?-1:q.x>x+2?1:pl.dir.includes("left")?-1:1;
+      const hx=x+dir*6,hy=y-14;
+      const reach=(ex,ey)=>{pixelLine(hx-dir*2,hy,ex,ey,"#5e3b32",3);
+        pixelLine(hx-dir*2,hy,ex,ey,"#d4a27a",2);fillBox(ctx,ex,ey,3,3,"#f4c299");};
+      if(w.id==="hoe"){
+        // A held overhead silhouette, swift downward stroke and short impact hold.
+        const k=clamp((u-.24)/.32,0,1),s=k*k*(3-2*k);
+        // Keep a north-facing stroke to one side of the silhouette, then hit the
+        // actual target tile rather than always swinging off to the actor's right.
+        const above=q.y<y-7&&Math.abs(q.x-x)<9;
+        const tipX=clamp(q.x,x-23,x+23)+(above?dir*6:0);
+        const tipY=clamp(q.y-2,y-22,y+12),arc=Math.sin(Math.PI*s);
+        const tx=x+dir*2+(tipX-x-dir*2)*s+dir*13*arc;
+        const ty=y-32+(tipY-y+32)*s-6*arc;
+        const gx=hx+dir*(1+3*s),gy=hy-5+7*s+(above?-4*s:0);
+        reach(gx,gy);pixelLine(gx,gy,tx,ty,"#49362c",3);pixelLine(gx,gy,tx,ty,"#d8a76a",1);
+        const dx=tx-gx,dy=ty-gy,len=Math.max(1,Math.hypot(dx,dy));
+        const bx=tx-dir*dy/len*5,by=ty+dir*dx/len*5;
+        pixelLine(tx,ty,bx,by,"#37464b",4);pixelLine(tx,ty,bx,by,"#d6e3db",2);
+        if(u>.46){const z=(u-.46)/.54;
+          if(z<.38){fillBox(ctx,q.x-7,q.y+2,14,2,"#f6cf79");fillBox(ctx,q.x-4,q.y,8,1,"#fff1c0");}
+          for(let i=0;i<6;i++){const dx=(i-2.5)*7,px=q.x+dx*z,py=q.y-3-Math.sin(z*Math.PI)*(7+(i%3)*3)+z*3;
+            fillBox(ctx,px,py,i%2?3:2,2,i%2?"#67402c":"#a96c3c");if(i%2)fillBox(ctx,px,py,1,1,"#cf965c");}}
+      }else if(w.id==="water"){
+        const angle=Math.sin(u*Math.PI),gx=hx+dir*2,gy=hy+4+angle*2;reach(gx,gy);
+        const can=["..nnn.....",".n...n....","nnnnhhh...","nHhhhhs..n",".Hhhhss.nh",".HHhhsnnh.",".sSSSshn..","..sss....."];
+        ctx.save();ctx.translate(Math.round(gx),Math.round(gy));if(dir<0)ctx.scale(-1,1);
+        // Pixel tilt in the row offsets rather than rotating a raster into blurred pixels.
+        can.forEach((row,i)=>stampTo(ctx,-4+Math.round((i-3)*angle*.33),-6+i,[row],{n:"#354a52",H:"#bde0dc",h:"#75a6b0",s:"#557984",S:"#415d69"}));ctx.restore();
+        const sx=gx+dir*8,sy=gy-2,landX=q.x+(q.y<y-7&&Math.abs(q.x-x)<9?dir*5:0);
+        if(!w.refill&&u>.15&&u<.91)for(let i=0;i<7;i++){
+          const z=((u-.15)*2.1+i/7)%1,px=sx+(landX-sx)*z+dir*7*Math.sin(Math.PI*z),py=sy+(q.y-sy)*z-10*Math.sin(Math.PI*z);
+          fillBox(ctx,px,py,2,3,"#4f99bb");fillBox(ctx,px,py,2,1,i%2?"#a8e8f4":"#e6fbf7");}
+        if(u>.42){const sh=Math.floor(u*12)%4;fillBox(ctx,q.x-6+sh,q.y+1,4,1,"#a4ced2");fillBox(ctx,q.x+3,q.y-2+sh%2,3,1,"#d4eeea");}
+      }else if(w.id==="seed"){
+        reach(hx+dir*(2+5*Math.sin(Math.PI*u)),hy+3-Math.sin(Math.PI*u)*3);
+        for(let i=0;i<4;i++){const z=clamp((u-i*.06)/.76,0,1);if(z<=0||z>=1)continue;
+          const arc=Math.sin(Math.PI*z),px=hx+(q.x-hx)*z+dir*9*arc+(i-1.5)*z*3,py=hy+(q.y-hy)*z-(12+i*2)*arc;
+          fillBox(ctx,px,py,3,3,"#825124");fillBox(ctx,px+1,py,2,2,"#ffe096");}
+        if(u>.63){const z=(u-.63)/.37;for(let i=0;i<3;i++){const px=q.x-5+i*5,py=q.y-2-4*Math.sin(z*Math.PI+i);
+          fillBox(ctx,px-1,py,3,1,"#ffe7a0");fillBox(ctx,px,py-1,1,3,"#ffe7a0");}}
+      }else if(w.id==="hand"){
+        const z=Math.sin(u*Math.PI);reach(hx+dir*(1+5*z),hy+6*z);
+        if(w.crop&&u>.2){const yy=y-29-Math.round(10*Math.sin((u-.2)/.8*Math.PI*.65));
+          if(!drawBody("icon:"+w.crop,x,yy))drawCrop(w.crop,3,x,yy,false);}
+        if(w.egg||w.catch)stampTo(ctx,x-3,y-30-6*z,w.egg?["..ll..",".lHHl.",".lHwl.","..ll.."]:["..hh..h","hHhhHHh",".hhhh.h"],{l:"#ad8b59",H:"#fff0bc",w:"#e0c599",h:"#6cabb5"});
       }
     }
+    function person(a,mode="walk"){
+      const riding=mode==="ride",sitting=mode==="seat",x=Math.round(a.x),y=Math.round(a.y),sc=1;
+      if(!riding&&!sitting)drawShadow(ctx,x,y,6,2); // Mounted/seated pairs use the horse/bench contact only.
+      const act=a===pl&&mode==="walk"&&work&&t<work.until?work:null,u=act?clamp((t-act.start)/act.duration,0,1):0;
+      const bend=act?(act.id==="hand"?3:act.id==="hoe"?2:1)*Math.sin(u*Math.PI):0;
+      const ps=window.PixelSprites;
+      // Elder renderer already lifts its stride frames by one pixel. Legacy sheets need our bounce.
+      const feet=y+(riding?-7-(horse.frame===1?1:0):sitting?1:!ps?.drawElderCharacter&&(a.frame===1||a.frame===3)?-1:0)+Math.round(bend);
+      ctx.save();
+      if(riding||sitting){ctx.beginPath();ctx.rect(x-18,feet-32,36,riding?26:27);ctx.clip();}
+      const frame=riding||sitting||act?0:a.frame,opts={t:t+(a===npc ? .7 : 0),noShadow:true};
+      const drawX=x-8*sc, drawY=feet-23*sc;
+      if(ps?.drawElderCharacter)ps.drawElderCharacter(ctx,a.id,drawX,drawY,sc,frame,a.dir,opts);
+      else ps?.drawCharacter(ctx,a.id,drawX,drawY,sc,frame,["spring","summer","autumn","winter"][Math.floor((g.day-1)/28)%4],false,a.dir,opts);
+      ctx.restore();
+      if(act)drawWork(x,feet,act,u);
+    }
+    const cleanFrames=new Map();
+    function bodyFrame(key){
+      const fr=art?.frame(key);if(!fr)return null;
+      if(!cleanFrames.has(key)){const layer=makeOffscreen(fr.w,fr.h);
+        if(!art.draw(layer.g,key,fr.ax,fr.ay))return null;
+        layer.cleaned=stripGroundInk(layer);layer.fr=fr;cleanFrames.set(key,layer);}
+      return cleanFrames.get(key);
+    }
+    function drawBody(key,x,y){const b=bodyFrame(key);if(!b)return false;
+      ctx.drawImage(b.c,Math.round(x-b.fr.ax),Math.round(y-b.fr.ay));return true;}
     function drawCrop(id,stage,x,y,shadow=true){
       if(!known(CROPS,id))return;
-      if(shadow&&stage>=1)drawShadow(ctx,x,y-1,stage===3?4:3,1);
-      if(art?.draw(ctx,"crop:"+id+":"+stage,x,y))return;
+      const key="crop:"+id+":"+stage,b=bodyFrame(key);
+      if(shadow&&stage>=1&&(!b||b.cleaned))drawShadow(ctx,x,y-1,stage===3?4:3,1);
+      if(b&&drawBody(key,x,y))return;
       const st=CROPS[id].stages[stage];if(!st)return;
       const scale=stage<2?1:2;stampTo(ctx,x-st.rows[0].length*scale/2,y-st.rows.length*scale,st.rows,st.pal,scale);
     }
@@ -2115,7 +2312,7 @@ window.Seasons = (() => {
       }
     }
     function drawCues(){
-      const d=P.door,p=P.pond;
+      const d=P.houseExit,p=P.pond;
       // Both markers sit on tested land. The mat marks the interaction, not a hole in the wall.
       if(inView(d)){
         fillBox(ctx,d.x-10,d.y-5,20,7,"#72533c");fillBox(ctx,d.x-9,d.y-5,18,5,"#ba946b");
@@ -2138,7 +2335,34 @@ window.Seasons = (() => {
         else drawShadow(ctx,f.x+3,f.y,span,4);
       }else drawShadow(ctx,f.x,f.y-1,Math.max(3,Math.min(11,fr.w*.25)),2);
     }
-    const originalDraw={
+    function fallbackBarn(){
+      const x=P.barnArt.x,y=P.barnDoor.y;
+      drawShadow(ctx,x,y,28,5);fillBox(ctx,x-31,y-32,62,35,"#582f26");
+      for(let i=0;i<11;i++)fillBox(ctx,x-29+i*5,y-31,4,32,i%2?"#a64f38":"#924431");
+      for(let n=0;n<11;n++)fillBox(ctx,x-32+n,y-32-n,64-2*n,2,n%2?"#795740":"#5f4337");
+      fillBox(ctx,x-30,y-32,60,3,"#d7ad79");
+    }
+    function drawDoorPanel(f){
+      const barn=f.key==="barn",open=doorTransit?.id===f.key?(doorTransit.returning?clamp((.61-doorTransit.age)/.25,0,1):clamp(doorTransit.age/.32,0,1)):0;
+      if(!barn&&!open)return; // House already has its original closed panel.
+      const q=roomDoor(f.key),w=barn?(pack?32:22):pack?14:16,h=barn?23:pack?31:24;
+      const x=Math.round(q.x-w/2),y=barn?Math.round(q.y+(pack?5:1)-h):pack?210:98;
+      const ease=open*open*(3-2*open),fraction=Math.cos(ease*Math.PI/2);
+      fillBox(ctx,x,y,w,h,"#312021");fillBox(ctx,x+2,y+2,w-4,h-2,"#211925");
+      if(!barn&&pack){
+        const body=bodyFrame("house"),ww=Math.round(w*fraction);
+        if(body&&ww)ctx.drawImage(body.c,x-(f.x-body.fr.ax),y-(f.y-body.fr.ay),w,h,x,y,ww,h);
+      }else{
+        const leaf=(left,width)=>{if(width<1)return;
+          fillBox(ctx,left,y,width,h,barn?"#88402f":"#8a5032");fillBox(ctx,left,y,width,2,"#c18a57");
+          for(let i=0;i<4;i++){const col=Math.floor(i*width/4);fillBox(ctx,left+col,y+2,1,h-3,"#60382a");}
+          fillBox(ctx,left,y+4,width,2,"#b47a4c");fillBox(ctx,left,y+h-5,width,2,"#ad754e");
+          fillBox(ctx,left+Math.max(0,width-3),y+h/2,2,2,"#f4c578");};
+        if(barn){const half=Math.round(w*.5*fraction);leaf(x,half);leaf(x+w-half,half);}
+        else leaf(x,Math.round(w*fraction));
+      }
+    }
+    const originalDraw={barn:fallbackBarn,
       house:()=>drawCabin(ctx,seated ? .7 : 0,t),coop:()=>drawCoop(ctx),bin:()=>drawShippingBin(ctx,dist2(pl,P.bin)<25 ? .8 : 0),
       well:()=>drawWell(ctx,t),mailbox:()=>drawMailbox(ctx),bench:()=>drawBench(ctx),scarecrow:()=>drawScarecrow(ctx,t)
     };
@@ -2150,12 +2374,20 @@ window.Seasons = (() => {
       }
     }
     function drawFishing(){
-      if(!fish)return;const f=fish,q=f.aim,bob=f.phase==="bite"?Math.round(Math.sin(t*21)*2):Math.round(Math.sin(t*4));
-      ctx.strokeStyle="#594e37";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(Math.round(pl.x+3)+.5,Math.round(pl.y-12)+.5);
-      const rodX=Math.round(pl.x+(q.x>=pl.x?12:-12)),rodY=Math.round(pl.y-25);ctx.lineTo(rodX+.5,rodY+.5);ctx.stroke();
-      ctx.strokeStyle="rgba(226,224,190,.85)";ctx.beginPath();ctx.moveTo(rodX+.5,rodY+.5);ctx.lineTo(Math.round(q.x)+.5,Math.round(q.y+bob)+.5);ctx.stroke();
-      fillBox(ctx,q.x-2,q.y+bob-4,4,4,"#e8e4ce");fillBox(ctx,q.x-2,q.y+bob-4,4,2,"#ce594a");
-      if(f.phase==="bite"){fillBox(ctx,q.x-1,q.y-15,2,6,"#fff1a7");fillBox(ctx,q.x-1,q.y-7,2,2,"#fff1a7");}
+      if(!fish)return;const f=fish,q=f.aim,dir=q.x<pl.x?-1:1,z=f.phase==="wait"?Math.min(1,f.age/.35):1;
+      const rodX=Math.round(pl.x+dir*(9+8*z)),rodY=Math.round(pl.y-24-5*Math.sin(z*Math.PI));
+      const hx=pl.x+dir*4,hy=pl.y-12;
+      pixelLine(hx,hy,rodX,rodY,"#513a2d",2);pixelLine(hx,hy-1,rodX,rodY,"#ceab69");
+      fillBox(ctx,hx-dir*2,hy,4,3,"#d6b187");
+      const bob=f.phase==="bite"?Math.round(Math.sin(t*23)*2):Math.round(Math.sin(t*4));
+      const fx=rodX+(q.x-rodX)*z,fy=rodY+(q.y+bob-rodY)*z-Math.sin(z*Math.PI)*9;
+      pixelLine(rodX,rodY,fx,fy,"#dad9ba");fillBox(ctx,fx-2,fy-3,4,4,"#f5f0d7");fillBox(ctx,fx-2,fy-4,4,2,"#d85541");
+      if(f.phase==="bite"){
+        const r=2+Math.floor((f.age*12)%8);fillBox(ctx,q.x-r+2,q.y+2-r/3,2*r-4,1,"#bbe9ed");
+        fillBox(ctx,q.x-r,q.y+2,2,1,"#d4f4f4");fillBox(ctx,q.x+r-1,q.y+2,2,1,"#d4f4f4");
+        fillBox(ctx,q.x-r+2,q.y+3+r/3,2*r-4,1,"#a5d6e0");
+        fillBox(ctx,q.x-1,q.y-15,2,6,"#fff1a7");fillBox(ctx,q.x-1,q.y-7,2,2,"#fff1a7");
+      }
     }
     function catchBar(){
       if(fish?.phase!=="catch")return;
@@ -2173,7 +2405,15 @@ window.Seasons = (() => {
       ctx.drawImage(base,x,y,vw,vh,x,y,vw,vh);mapMotion("back",x,y);
       const visible=[...L.fixtures,...L.visible(x,y,vw,vh)].filter(f=>inView(f,175));
       drawGroundCrops(add);drawCues();
-      if(art)for(const f of visible)fixedShadow(f,art.frame(f.visual||f.key));
+      // The aiming corners belong on the ground, behind the pair. A white box
+      // drawn over their head used to disguise the north-facing tool animations.
+      if(!fish&&!mounted&&!seated&&!(work&&work.until>t)&&["hoe","seed","water"].includes(g.tool)){
+        const [tx,ty]=frontTile();if(openSoil(tx,ty))for(const dx of [0,1])for(const dy of [0,1]){
+          const xx=tx*TILE+(dx?15:0),yy=ty*TILE+(dy?15:0);
+          fillBox(ctx,xx-(dx?3:0),yy,4,1,"#f3d48b");fillBox(ctx,xx,yy-(dy?3:0),1,4,"#f3d48b");
+        }
+      }
+      if(art)for(const f of visible){const body=bodyFrame(f.visual||f.key);if(body?.cleaned)fixedShadow(f,body.fr);}
       for(const f of visible){
         const key=f.key==="coop"?"coop:open":f.key==="bin"?"bin:"+Math.max(0,Math.min(12,Math.round((32-dist2(pl,P.bin))*.6))):f.visual||f.key;
         add(f.depth,()=>{
@@ -2181,8 +2421,9 @@ window.Seasons = (() => {
             const fr=art.frame(key)||art.frame(f.key);
             const behind=fr&&pl.y<f.depth&&pl.y>f.y-fr.h+4&&pl.x>f.x-fr.ax+3&&pl.x<f.x-fr.ax+fr.w-3;
             ctx.save();if(behind)ctx.globalAlpha=.63;
-            if(!art.draw(ctx,key,f.x,f.y))art.draw(ctx,f.key,f.x,f.y);ctx.restore();
-          }else if(originalDraw[f.key])originalDraw[f.key]();
+            if(!drawBody(key,f.x,f.y))drawBody(f.key,f.x,f.y);
+            if(f.key==="house"||f.key==="barn")drawDoorPanel(f);ctx.restore();
+          }else if(originalDraw[f.key]){originalDraw[f.key]();if(f.key==="house"||f.key==="barn")drawDoorPanel(f);}
           else if(f.key.startsWith("tree:"))drawTreeSprite(ctx,f.x,f.y,f.key.split(":")[1],t);
           else if(f.key==="bush")drawBush(ctx,f.x,f.y,false,t);
         });
@@ -2195,17 +2436,13 @@ window.Seasons = (() => {
         if(a.kind==="hen")drawHen(ctx,a.x,a.y,a.variant,d,a.frame,a.peck,t);
         if(a.kind==="chick")drawChick(ctx,a.x,a.y,d,a.frame);
       });
-      if(inView(npc))add(npc.y,()=>person(npc));
+      if(g.partnerLocation==="yard"&&inView(npc))add(npc.y,()=>person(npc));
       if(inView(horse))add(horse.y,()=>{drawHorse(ctx,horse.x,horse.y,dir4(horse.dir),horse.frame,mounted,t);
         if(mounted)person(pl,"ride");});
       if(!mounted)add(seated?P.seat.y+7:pl.y,()=>person(pl,seated?"seat":"walk"));
       queue.sort((a,b)=>a.depth-b.depth);for(const q of queue)q.draw();
       if(pack){ctx.drawImage(pack.front,x,y,vw,vh,x,y,vw,vh);mapMotion("foreground",x,y);}
       drawFishing();
-      if(!fish&&!mounted&&!seated&&!inside&&["hoe","seed","water"].includes(g.tool)){
-        const [tx,ty]=frontTile();
-        if(openSoil(tx,ty)){ctx.strokeStyle="rgba(251,228,151,.82)";ctx.lineWidth=1;ctx.strokeRect(tx*TILE+.5,ty*TILE+.5,15,15);}
-      }
       for(let i=particles.length-1;i>=0;i--){
         const p=particles[i];p.life-=dt;if(p.life<=0){particles.splice(i,1);continue;}
         p.x+=p.dx*dt;p.y+=p.dy*dt;if(!p.heart)p.dy+=36*dt;
@@ -2224,6 +2461,7 @@ window.Seasons = (() => {
     }
     function keyDown(e){
       if(e.defaultPrevented)return;
+      if(doorTransit){e.preventDefault();return;}
       if(e.code==="Escape"){
         if(modal()){if(miniPanel){e.preventDefault();closeMini();}return;}
         e.preventDefault();if(inside){if(window.FarmInterior?.isModalOpen?.())interiorCancel=true;else exitHouse();return;}if(fish){fish=null;actionHeld=false;nextHud=0;return;}
@@ -2245,7 +2483,7 @@ window.Seasons = (() => {
     }
     function keyUp(e){keys.delete(e.code);if(["Space","KeyE","Enter"].includes(e.code))actionHeld=false;}
     function pointerDown(e){
-      if(asleep||modal())return;
+      if(asleep||doorTransit||modal())return;
       const r=canvas.getBoundingClientRect(),sx=(e.clientX-r.left)*vw/Math.max(1,r.width),sy=(e.clientY-r.top)*vh/Math.max(1,r.height);
       if(inside){window.FarmInterior?.handlePointerDown?.(sx,sy,vw,vh);return;}
       if(pointer!=null&&pointer!==e.pointerId)return;pointer=e.pointerId;
@@ -2254,7 +2492,7 @@ window.Seasons = (() => {
       if(seated){stand();return;}
       const q={x:clamp(Math.round(camX)+sx,1,width-1),y:clamp(Math.round(camY)+sy,1,height-1)},[tx,ty]=grid(q);
       if(!mounted&&L.bit("water",tx,ty)&&tapWater(q))return;
-      const pick=targets().map(v=>({v,d:dist2(q,v.hit)})).filter(a=>a.d<(a.v.kind==="door"?20:13)).sort((a,b)=>a.d-b.d)[0]?.v;
+      const pick=targets().map(v=>({v,d:dist2(q,v.hit)})).filter(a=>a.d<(["door","barnDoor"].includes(a.v.kind)?18:13)).sort((a,b)=>a.d-b.d)[0]?.v;
       if(pick&&!mounted){routeTarget(pick);return;}
       if(mounted&&dist2(q,pl)<17){dismount();return;}
       const b=bedAt(q.x,q.y);
@@ -2276,43 +2514,51 @@ window.Seasons = (() => {
       if(closed||!root.open)return;
       const dt=document.hidden?0:Math.min(.055,Math.max(0,(ts-(last||ts))/1000));last=ts;t+=dt;
       if(asleep){asleep=Math.max(0,asleep-dt);if(!asleep)fadeEl.classList.remove("is-on");}
-      const blocked=modal();
+      tickDoor(dt);const blocked=modal()||!!doorTransit;
       if(!blocked&&!asleep)g.dayClock=Math.min(240,g.dayClock+dt);
       if(blocked&&!wasModal)resetInput();wasModal=blocked;
       if(inside){
         const house=window.FarmInterior, input=axes();
         if(house?.isActive?.()){
           const norm=Math.max(1,Math.hypot(input.x,input.y));
-          house.update(asleep||blocked?0:dt,{dx:blocked||asleep?0:input.x/norm,dy:blocked||asleep?0:input.y/norm,
+          house.update(asleep||modal()?0:dt,{dx:blocked||asleep?0:input.x/norm,dy:blocked||asleep?0:input.y/norm,
             interactPressed:!blocked&&!asleep&&interiorAction,cancelPressed:!blocked&&interiorCancel});
           if(inside){ctx.imageSmoothingEnabled=false;ctx.save();house.render(ctx,vw,vh,t);ctx.restore();}
         }else exitToYard();
         interiorAction=interiorCancel=false;
       }else{
         if(!asleep&&!blocked){
-          updateNpcs(dt);fishingTick(dt);
+          updateNpcs(dt);fishingTick(dt);tickCues();
           if(g.boost>0)g.boost=Math.max(0,g.boost-dt);
-          if(!fish&&!seated){
+          if(!fish&&!seated&&!(work&&t<work.start+work.duration*.57)){
             const ax=axes(),mag=Math.hypot(ax.x,ax.y),speed=mounted?143:76*(g.upgrades.lucky_boots?1.18:1)*(g.boost>0?1.27:1);
             let d=0;
             if(mag>.09){stop();d=walk(pl,ax.x,ax.y,speed*dt,mounted?6:5);}
             else if(pl.route.length)d=follow(pl,dt,speed,()=>{const fn=arrival;arrival=null;if(fn)fn();},mounted?6:5);
             else {pl.frame=0;const cb=arrival;arrival=null;if(cb)cb();}
             if(mounted)Object.assign(horse,{x:pl.x,y:pl.y,dir:pl.dir,frame:pl.frame});
+            if(d>0&&!mounted){stepDistance+=d;if(stepDistance>=20){stepDistance%=20;const surface=L.surfaceAt(pl.x,pl.y);playStep(surface);
+                if(!motion.matches&&["dirt","grass"].includes(surface))particles.push({x:pl.x-2,y:pl.y,dx:-3,dy:-7,life:.27,color:surface==="dirt"?"#c99e65":"#91a45d"});}}
+            checkThreshold(d);
             if(d>0&&!g.tutorialProgress.walked){walked+=d;if(walked>=9)mark("walked");}
           }
         }
         // A route callback can enter the house at the last waypoint and resize the canvas.
         if(!inside){const c=cameraTarget(),k=1-Math.exp(-7*dt);camX+=(c.x-camX)*k;camY+=(c.y-camY)*k;renderYard(dt);}
       }
-      if(nextHud<=t){nextHud=t+1/12;syncHud();}
+      doorFade();if(nextHud<=t){nextHud=t+1/12;syncHud();}
       raf=requestAnimationFrame(frame);
     }
-    root.dataset.layout=pack?"archive":"classic";root.dataset.people="canonical";root.dataset.farmKeysReady="1";root.dataset.inHouse="false";
+    root.dataset.layout=pack?"archive":"classic";root.dataset.people=window.PixelSprites?.drawElderCharacter?"elder":"canonical";root.dataset.farmKeysReady="1";root.dataset.inHouse="false";
     if(navigator.maxTouchPoints||innerWidth<901)root.classList.add("has-touch");
     root.tabIndex=-1;
     s.setBeforeClose(()=>{closed=true;cancelAnimationFrame(raf);if(inside)exitHouse();listeners.splice(0).forEach(f=>f());HUD?.destroy?.();closeMini();resetInput();save();});
     root.oncancel=e=>{e.preventDefault();if(modal()){if(miniPanel)closeMini();return;}if(inside){if(window.FarmInterior?.isModalOpen?.())interiorCancel=true;else exitHouse();return;}close(false);};
+    // The native HUD handles its own events and stops propagation; listen on capture once.
+    observe(root,"click",e=>{const b=e.target.closest?.("button");if(!b||b.disabled)return;
+      const k=b.dataset.fh;if(["act","action","tool"].includes(k))return;
+      play(["back","close","cancel-sleep","exit","yard"].includes(k||b.dataset.role)?"back":
+        ["buy-seed","buy-upgrade","confirm-sleep","cook","eat"].includes(k)?"confirm":"click");},true);
     observe(root,"keydown",keyDown);observe(root,"keyup",keyUp);observe(window,"keyup",keyUp);
     observe(window,"blur",resetInput);observe(document,"visibilitychange",()=>{if(document.hidden){resetInput();save();}});
     observe(window,"resize",()=>{resize();if(!inside)snapCamera();});

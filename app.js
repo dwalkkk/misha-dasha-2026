@@ -580,7 +580,7 @@
     if (typeof closeWardrobeModal === "function") closeWardrobeModal();
     if (typeof closeGameSettingsModal === "function") closeGameSettingsModal();
     clearInputs();
-    if (state.screen === "finale" && name !== "finale") finalePaused = false;
+    if (state.screen === "finale" && name !== "finale") { stopFinaleCanvas(); finalePaused = false; }
     state.screen = name;
     $("app").classList.toggle("on-map", name === "map");
     $("app").classList.toggle("on-trail", name === "map" && !state.interior);
@@ -729,11 +729,12 @@
   }
 
   window.addEventListener("blur", clearInputs);
+  window.addEventListener("pagehide", () => { if (state.screen === "finale") stopFinaleCanvas(); });
   window.addEventListener("pageshow", () => {
     resumeActiveScreenLoop();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) clearInputs();
+    if (document.hidden) { clearInputs(); if (state.screen === "finale") stopFinaleCanvas(); }
     else resumeActiveScreenLoop();
   });
 
@@ -1680,12 +1681,12 @@
     function cancelMediaShots() {
       for (const entry of mediaShots) {
         entry.cancelled = true;
-        try { entry.audio.pause(); } catch {}
+        try { if (entry.cancel) entry.cancel(); else entry.audio.pause(); } catch {}
       }
       mediaShots.clear();
     }
 
-    function playMediaCue(kind, group, file, vol, rate, offset, voiceSync = null) {
+    function playMediaCue(kind, group, file, vol, rate, offset, voiceSync = null, owner = null) {
       if (!mediaFallbackArmed || !enabled() || !file || mediaShots.size >= 12) return false;
       // Linux/Windows WebKit builds may have HTMLAudio but omit Web Audio entirely.
       // This remains a real sample, is armed only by a trusted gesture, and does not touch the voice/video elements.
@@ -1702,7 +1703,10 @@
       const entry = { audio, group, volume: vol, started: false, cancelled: false };
       const generation = cueGeneration;
       const deadline = performance.now() + (group === "ui" ? 500 : 545);
-      const release = () => mediaShots.delete(entry);
+      const release = () => { mediaShots.delete(entry); owner?.shots.delete(cancel); };
+      const cancel = () => { entry.cancelled = true; audio.pause(); release(); };
+      entry.cancel = cancel;
+      owner?.shots.add(cancel);
       audio.preload = "auto";
       audio.playbackRate = rate;
       // Reusing the same HTMLAudio element avoids the native-loop pause bug
@@ -1745,8 +1749,9 @@
       // "playing". Only a real playing event or a moving, non-paused timeline
       // may release subtitles; a resolved play() alone does not prove playback.
       const markStarted = () => {
+        if (entry.cancelled || (owner && !finaleOwns(owner))) { audio.pause(); release(); return; }
         if (entry.started || !mediaShots.has(entry)) return;
-        if (entry.cancelled || !enabled() || generation !== cueGeneration || performance.now() > deadline) {
+        if (!enabled() || generation !== cueGeneration || performance.now() > deadline) {
           audio.pause(); release(); return;
         }
         entry.started = true;
@@ -1760,8 +1765,8 @@
       audio.addEventListener("playing", markStarted, { once: true });
       // Tiny recorded opening/closing cues can also finish without a "playing"
       // notification in WebKit. Confirm their clock just like a looped voice.
-      const watchStart = Boolean(voiceSync?.loop || group === "typing");
-      if (watchStart) audio.addEventListener("timeupdate", observeProgress);
+      // The same missing-playing event also affects short archived WAV effects on WebKit.
+      audio.addEventListener("timeupdate", observeProgress);
       // Some media engines accept MP3 files but reject data: MP3 URIs. Use the actual source here.
       audio.src = file;
       if (kind === "dialogue_voice") {
@@ -1774,15 +1779,14 @@
       mediaShots.add(entry);
       try {
         const promise = audio.play();
-        if (watchStart) {
-          if (promise) promise.then(observeProgress, release);
-          const probeStart = () => {
-            if (entry.started || entry.cancelled || !mediaShots.has(entry) || performance.now() > deadline) return;
-            observeProgress();
-            if (!entry.started) setTimeout(probeStart, 20);
-          };
-          setTimeout(probeStart, 20);
-        } else if (promise) promise.catch(release);
+        if (promise) promise.then(observeProgress, release);
+        const later = fn => owner ? finaleLater(owner,fn,20) : setTimeout(fn,20);
+        const probeStart = () => {
+          if (entry.started || entry.cancelled || !mediaShots.has(entry) || performance.now() > deadline) return;
+          observeProgress();
+          if (!entry.started) later(probeStart);
+        };
+        later(probeStart);
       } catch {
         release();
         return false;
@@ -1790,12 +1794,14 @@
       return true;
     }
 
-    function dispatchCue(kind, group, url, vol, rate, fallback, offset = 0, voiceSync = null) {
+    function dispatchCue(kind, group, url, vol, rate, fallback, offset = 0, voiceSync = null, owner = null) {
+      // Enforce ownership at the engine boundary too, including legacy foley callers.
+      if ((owner || kind === "firework" || kind === "firework_launch") && !finaleOwns(owner)) return false;
       const c = ac();
       if (!enabled()) return false;
       if (!c) {
         const mediaFile = url || (fallback ? pickNoRepeat(fallback) : null);
-        return playMediaCue(kind, group, mediaFile, vol, rate, url ? offset : 0, voiceSync);
+        return playMediaCue(kind, group, mediaFile, vol, rate, url ? offset : 0, voiceSync, owner);
       }
       if (c.state === "closed" || !ensureBuses()) return false;
       const alternate = fallback ? pickNoRepeat(fallback) : null;
@@ -1808,14 +1814,21 @@
 
       const speechId = speechVersion;
       const submit = (target) => {
-        if (group === "typing" && speechId !== speechVersion) return;
+        if ((owner && !finaleOwns(owner)) || (group === "typing" && speechId !== speechVersion)) return;
         if (!enabled() || ac() !== c || generation !== cueGeneration || performance.now() > deadline) return;
         // A genuine touch already requested resume. Wait briefly for its promise, never for a later gesture.
         if (c.state === "suspended" || c.state === "interrupted") {
-          setTimeout(() => submit(target), 18);
+          if (owner) finaleLater(owner, () => submit(target), 18);
+          else setTimeout(() => submit(target), 18);
           return;
         }
-        if (!playUrl(target, vol, rate, bus, target === url ? offset : 0, Boolean(voiceSync?.loop))) return;
+        const source = playUrl(target, vol, rate, bus, target === url ? offset : 0, Boolean(voiceSync?.loop));
+        if (!source) return;
+        if (owner) {
+          const cancel = () => { try { source.disconnect(); source.stop(); } catch {} };
+          owner.shots.add(cancel);
+          source.addEventListener("ended", () => owner.shots.delete(cancel), {once:true});
+        }
         recordCue(kind, group, target, "webaudio");
         voiceSync?.onStart?.();
       };
@@ -1927,12 +1940,12 @@
         return dispatchCue(kind, "transport", pickNoRepeat(kind), volume == null ? level : volume,
           0.985 + Math.random() * 0.03, fallback ?? defaultFallback, offset || 0);
       },
-      step(surface) {
+      step(surface, ownedContact = false) {
         const resolved = list(`step_${surface}`).length ? String(surface) : "grass";
         lastStepSurface = resolved;
         if (!enabled() || audioSettings.steps <= 0.001) return;
         const now = performance.now();
-        if (now - lastStep < 220) return;
+        if (!ownedContact && now - lastStep < 220) return;
         lastStep = now;
         const u = pickNoRepeat(`step_${resolved}`);
         // Тактильная 16-bit Stardew вариация высоты (±5.5%) и громкости (±1.5 dB) без эффекта «пулемёта»
@@ -1972,10 +1985,10 @@
         const file = list(bank)[index];
         if (file) dispatchCue("gym_note","effects",file,perfect ? 0.225 : 0.19,1);
       },
-      play(name, vol) {
-        if (!enabled()) return;
+      play(name, vol, owner = null) {
+        if (!enabled() || (owner && !finaleOwns(owner))) return false;
         const u = pickNoRepeat(name);
-        if (u) dispatchCue(name, "effects", u, vol == null ? 0.16 : vol, 0.95 + Math.random() * 0.1);
+        return !!u && dispatchCue(name, "effects", u, vol == null ? 0.16 : vol, 0.95 + Math.random() * 0.1, null, 0, null, owner);
       },
       foley(name, vol) {
         if (!enabled()) return;
@@ -2151,6 +2164,20 @@
   })();
   window.__playFoley = (name, vol) => Sfx.foley(name, vol);
   window.__playUiCue = kind => Sfx.ui(kind);
+  // Dacha uses the same recorded samples, mixer buses, mute and trusted-gesture unlock as the trail.
+  window.__mdPlayStep = surface => Sfx.step(String(surface || "grass").replace(/^step_/, ""), true);
+  window.__mdPlaySfx = (key, volume, who) => {
+    if (typeof key !== "string") return false;
+    if (key.startsWith("step_")) return window.__mdPlayStep(key);
+    if (key === "blip" || key === "type_click") return Sfx.dialogueVoice(who === "dasha" ? "dasha" : "misha");
+    if (key === "room_door_open" || key === "room_door_close") return Sfx.transport(key, volume, "clink");
+    if (["pickup","ui_pickup","ach","achievement","ui_achievement"].includes(key))
+      return Sfx.story(key.includes("pickup") ? "pickup" : "achievement");
+    const ui = {click:"click",browse:"browse",ui_browse:"browse",ui_confirm:"confirm",confirm:"confirm",back:"back",ui_back:"back",page:"page"};
+    if (Object.hasOwn(ui,key)) return Sfx.ui(ui[key]);
+    if (key.startsWith("firework")) return false; // Only the live finale may own these voices.
+    return Sfx.play(key,volume);
+  };
   window.__sfxState = () => Object.assign(Sfx.getState(), {
     catalogFor: (k) => Sfx.listKey(k),
   });
@@ -14600,11 +14627,27 @@
     else if (memVideo.webkitEnterFullscreen) memVideo.webkitEnterFullscreen();
   });
 
+  // One owner for this visit: its only animation loop, delayed cues, in-flight
+  // decodes (guarded by identity) and playing Web Audio / HTMLAudio shots.
+  let finaleRun = null, epilogueOpening = false;
+  function finaleOnTop() {
+    return state.screen === "finale" && !epilogueOpening && !window.__mdDachaOpen && !window.__mdEpilogueOpen;
+  }
+  function finaleOwns(run) { return run != null && run === finaleRun && finaleOnTop(); }
+  function finaleLater(run, fn, delay) {
+    if (!finaleOwns(run)) return;
+    const id = setTimeout(() => { run.timers.delete(id); if (finaleOwns(run)) fn(); }, delay);
+    run.timers.add(id);
+  }
+  function finaleSound(key, volume) {
+    if (!finaleOwns(finaleRun) || finaleCalm() || finaleCovered()) return;
+    Sfx.play(key,volume,finaleRun);
+  }
   let finaleIntro = { age: 0, layout: false, readyAt: 0, cue: 0 };
   let finalePaused = false;
   const finaleCalm = () => finalePaused;
   const finaleSoft = () => finaleReducedMotion.matches;
-  const finaleCovered = () => rotationPaused || document.hidden || isAnyModalOpen()
+  const finaleCovered = () => !finaleOnTop() || rotationPaused || document.hidden || isAnyModalOpen()
     || window.FinaleGallery?.isOpen() || Boolean(document.querySelector(".epilogue-overlay"));
   const finaleReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const finalePhoneLayout = window.matchMedia("(orientation: landscape) and (max-width: 950px) and (max-height: 520px)");
@@ -14674,7 +14717,7 @@
     }
 
     const total = photos.length;
-    const stepDelayMs = Math.max(20, Math.min(48, Math.round(1800 / Math.max(1, total))));
+    const stepDelayMs = Math.min(32, 980 / Math.max(1, total - 1));
 
     photos.forEach((mem, i) => {
       const card = document.createElement("div");
@@ -14691,14 +14734,15 @@
       const initY = Math.round(((24 + ((i * 23) % 52)) / 100) * (stage.clientHeight || window.innerHeight * 0.7));
       card.style.left = `${initX}px`;
       card.style.top = `${initY}px`;
-      card.style.transitionDelay = `${i * stepDelayMs}ms`;
+      card.style.transitionProperty = "box-shadow"; // Positions, rotation and opacity share one animation clock.
+      card.style.opacity = "0";
       const thumb = getMemoryThumb(mem) || resolveMediaSrc(mem.src);
       card.innerHTML = `<img src="${escapeHtml(thumb)}" alt="" draggable="false" />`;
       const st = {
         card,
         mem,
         idx: i,
-        baseRot,
+        baseRot, entryDelay:i * stepDelayMs / 1000, assembled:false,
         x: initX,
         y: initY,
         dragging: false,
@@ -14719,13 +14763,16 @@
       stage.appendChild(card);
     });
 
-    finaleIntro.readyAt = (Math.max(0, total - 1) * stepDelayMs) / 1000 + 0.94;
+    finaleIntro.readyAt = (Math.max(0, total - 1) * stepDelayMs) / 1000 + .86;
   }
 
   function finishFinaleAssembly(stage) {
     if (!finaleIntro.layout) layoutHeartPolaroids(true);
     finaleIntro.layout = true;
-    finaleCardStates.forEach(({ card }) => { card.style.transitionDelay = "0ms"; });
+    if (finaleCalm()) {
+      finaleCardStates.forEach(st => { st.assembled = true; st.card.style.opacity = "1"; });
+      layoutHeartPolaroids(true);
+    }
     stage.classList.add("is-cycling");
   }
 
@@ -14814,15 +14861,11 @@
       finaleIntro.spreadSfx = true;
       const spreadCount = Math.min(4, Math.max(1, Math.ceil(cards.length / 15)));
       for (let sIdx = 0; sIdx < spreadCount; sIdx++) {
-        setTimeout(() => {
-          if (state.screen === "finale" && !finaleCalm()) {
-            Sfx.play("card_spread", sIdx === 0 ? 0.16 : 0.12);
-          }
-        }, sIdx * 135);
+        finaleLater(finaleRun, () => finaleSound("card_spread", sIdx === 0 ? .16 : .12), sIdx * 135);
       }
     }
     cards.forEach((card, i) => {
-      if (instant) card.style.transitionDelay = "0ms";
+      card.classList.remove("is-entering");
       card.style.setProperty("--pol-w", `${polW}px`);
       const st = finaleCardStates[i];
       if (st && st.dragging) {
@@ -14830,6 +14873,7 @@
         return;
       }
       const tgt = getHeartOrbitTarget(finaleHeart, i, finaleOrbitPhase, finaleElapsed, st ? st.baseRot : 0);
+      if (st && !st.assembled && !finaleCalm()) return;
       if (st) {
         st.x = tgt.x;
         st.y = tgt.y;
@@ -14852,7 +14896,7 @@
       const now = performance.now();
       if (now - fw.lastTapSfx > 140) {
         fw.lastTapSfx = now;
-        Sfx.play("card_spread", heart ? 0.15 : 0.11);
+        finaleSound("card_spread", heart ? 0.15 : 0.11);
       }
     }
     if (fw.interactive.length >= 36) fw.interactive.shift();
@@ -14925,7 +14969,7 @@
       trail: 0,
     });
     if (!finaleCalm()) {
-      Sfx.play("firework_launch", feature ? 0.14 : 0.09);
+      finaleSound("firework_launch", feature ? 0.14 : 0.09);
     }
   }
 
@@ -14958,7 +15002,7 @@
       });
     }
     if (!finaleCalm()) {
-      Sfx.play("firework", big ? 0.30 : 0.22);
+      finaleSound("firework", big ? 0.30 : 0.22);
     }
   }
 
@@ -15049,6 +15093,7 @@
       if (state.screen !== "finale" || finaleCovered()) return;
       playSfx("confirm");
       finalePaused = false;
+      stopFinaleCanvas();
       renderFinale();
       startFinaleCanvas();
     });
@@ -15114,11 +15159,9 @@
           drag.card.style.transitionDelay = "0ms";
           drag.card.classList.remove("is-entering", "is-springing");
           drag.card.classList.add("is-dragging");
-          const stage = $("heart-stage");
-          if (stage && !stage.classList.contains("is-cycling") && !finaleCalm()) {
-            finaleCardStates.forEach((s) => { s.card.style.transitionDelay = "0ms"; });
-            stage.classList.add("is-cycling");
-          }
+          // Picking up one arriving print must not snap the other 58 to their destinations.
+          drag.st.assembled = true;
+          drag.card.style.opacity = "1";
         }
         if (drag.isDrag) {
           const stage = $("heart-stage");
@@ -15249,7 +15292,8 @@
   }
 
   function startFinaleCanvas() {
-    if (state.finaleAnimId) return;
+    if (!finaleOnTop() || finaleRun) return;
+    const run = finaleRun = {raf:0, timers:new Set(), shots:new Set()};
     const canvas = $("finale-canvas");
     const ctx = canvas.getContext("2d");
     let lastTs = performance.now();
@@ -15271,15 +15315,12 @@
     resize();
 
     function draw(ts) {
-      if (state.screen !== "finale") {
-        state.finaleAnimId = null;
-        return;
-      }
+      if (!finaleOwns(run)) { if (run === finaleRun) stopFinaleCanvas(); return; }
       if (rotationPaused !== isPortraitGameViewport()) syncRotationPause();
       const dt = Math.max(0, Math.min((ts - lastTs) / 1000, 0.05));
       lastTs = ts;
       if (finaleCovered()) {
-        state.finaleAnimId = requestAnimationFrame(draw);
+        state.finaleAnimId = run.raf = requestAnimationFrame(draw);
         return;
       }
       const calm = finaleCalm();
@@ -15298,7 +15339,7 @@
       } else {
         finaleElapsed += dt * (soft ? 0.64 : 1);
         finaleIntro.age += dt;
-        if (!finaleIntro.layout && finaleIntro.age >= 0.05) {
+        if (!finaleIntro.layout) {
           layoutHeartPolaroids(false);
           finaleIntro.layout = true;
         }
@@ -15430,14 +15471,27 @@
       }
 
       // 3. Плавное непрерывное скольжение всех 59 карточек вдоль контура сердца + дыхание + упругий spring-back!
-      if (!calm && stage && finaleHeart && stage.classList.contains("is-cycling")) {
-        finaleOrbitPhase = (finaleOrbitPhase + dt * (soft ? 0.020 : 0.032)) % 1;
+      if (!calm && stage && finaleHeart) {
+        const cycling = stage.classList.contains("is-cycling");
+        if (cycling) finaleOrbitPhase = (finaleOrbitPhase + dt * (soft ? 0.020 : 0.032)) % 1;
         for (let i = 0; i < finaleCardStates.length; i++) {
           const st = finaleCardStates[i];
           if (!st || st.dragging) continue;
           const tgt = getHeartOrbitTarget(finaleHeart, st.idx, finaleOrbitPhase, elapsed, st.baseRot);
           let nx = tgt.x;
-          let ny = tgt.y;
+          let ny = tgt.y, tilt = tgt.tilt;
+          if (!st.assembled) {
+            const u = Math.max(0,Math.min(1,(finaleIntro.age - st.entryDelay) / .86));
+            const ease = u*u*(3-2*u), left = 1-ease;
+            // Each print floats in from its own short radial arc, ending precisely on
+            // the breathing orbit, with zero relative velocity at the hand-off.
+            const spread = soft ? .07 : .24;
+            nx += left*((tgt.x-finaleHeart.centerX)*spread + (soft?0:Math.sin(st.idx*2.7)*11));
+            ny += left*((tgt.y-finaleHeart.centerY)*spread + (soft?3:13));
+            tilt += left*(soft?0:((st.idx%7)-3)*3);
+            st.card.style.opacity = String(Math.min(1,ease*1.5));
+            if (u===1) st.assembled = true;
+          }
           if (st.spring) {
             st.spring.t += dt;
             const u = Math.min(1, st.spring.t / st.spring.dur);
@@ -15455,7 +15509,7 @@
           st.y = ny;
           st.card.style.left = `${nx.toFixed(1)}px`;
           st.card.style.top = `${ny.toFixed(1)}px`;
-          st.card.style.setProperty("--rot", `${tgt.tilt.toFixed(2)}deg`);
+          st.card.style.setProperty("--rot", `${tilt.toFixed(2)}deg`);
         }
       }
 
@@ -15469,17 +15523,27 @@
         ctx.fillStyle = c.color;
         ctx.fillRect(Math.round(c.x), Math.round(c.y), c.size, c.size);
       }
-      state.finaleAnimId = requestAnimationFrame(draw);
+      state.finaleAnimId = run.raf = requestAnimationFrame(draw);
     }
-    state.finaleAnimId = requestAnimationFrame(draw);
+    state.finaleAnimId = run.raf = requestAnimationFrame(draw);
   }
 
   function stopFinaleCanvas() {
-    if (state.finaleAnimId) {
-      cancelAnimationFrame(state.finaleAnimId);
-      state.finaleAnimId = null;
-    }
+    const run = finaleRun;
+    if (!run) return;
+    finaleRun = null;
+    cancelAnimationFrame(run.raf);
+    state.finaleAnimId = null;
+    for (const id of run.timers) clearTimeout(id);
+    run.timers.clear();
+    for (const cancel of run.shots) cancel();
+    run.shots.clear();
+    fw.rockets.length = fw.parts.length = fw.interactive.length = fw.stardust.length = 0;
+    fw.dustT = 0; fw.autoT = 1.15;
+    state.confetti.length = 0;
   }
+  window.__mdStopFinale = stopFinaleCanvas;
+  window.__mdResumeFinale = () => { if (finaleOnTop() && !document.hidden) startFinaleCanvas(); };
 
   function burstConfetti() {
     if (state.screen === "finale" && finaleCalm()) return;
@@ -15675,7 +15739,7 @@
   $("btn-letter-back").addEventListener("click", closeLetterWithCue);
 
   // ЭПИЛОГ • 2035: чёрная матовая Ауди на мосту в стиле GTA 6 (Вейс-Сити / Леонида)
-  function ensureEpilogueLoaded(cb) {
+  function ensureEpilogueLoaded(cb, unavailable) {
     if (window.Epilogue && typeof window.Epilogue.start === "function") {
       cb();
       return;
@@ -15690,20 +15754,24 @@
       if (tries === 1 && !document.querySelector("script[data-epilogue-retry]")) {
         const existingTag = document.querySelector('script[src^="epilogue.js"]');
         const s = document.createElement("script");
-        s.src = (existingTag && existingTag.getAttribute("src")) || "epilogue.js?v=93";
+        s.src = (existingTag && existingTag.getAttribute("src")) || ("epilogue.js?v=" + encodeURIComponent(window.__MD_APP_VERSION || "130"));
         s.async = true;
         s.dataset.epilogueRetry = "1";
         document.head.appendChild(s);
       }
-      if (tries < 60) setTimeout(poll, 100);
+      if (tries < 60) setTimeout(poll, 100); else unavailable?.();
     };
     poll();
   }
 
   function openEpilogue() {
+    if (!finaleOnTop()) return;
+    epilogueOpening = true;
+    stopFinaleCanvas();
     playSfx("page");
     ensureEpilogueLoaded(() => {
-      if (!window.Epilogue) return;
+      epilogueOpening = false;
+      if (!window.Epilogue || !finaleOnTop()) return;
       $("letter-modal").classList.add("hidden");
       stopFinaleCanvas();
       Sfx.updateNature("none", 0, 0, 0);
@@ -15730,7 +15798,7 @@
       }, {
         onContinueToFarm: () => launchDacha(true),
       });
-    });
+    }, () => { epilogueOpening = false; window.__mdResumeFinale?.(); });
   }
   function openDachaDirect() {
     playSfx("page");

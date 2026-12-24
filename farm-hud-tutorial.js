@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   if (window.FarmHUD) return;
-  const DONE = "md2026_dacha_tutorial_done_v1";
+  const LESSON_KEY = "md2026_dacha_tutorial_v2", QUEST_KEY = "md2026_dacha_quests_v1";
   const assetBase = new URL("media/sprites/ui/", document.currentScript?.src || document.baseURI);
   const crops = {carrot:"Морковь",strawberry:"Клубника",sunflower:"Подсолнух",pumpkin:"Тыква",blueberry:"Черника",melon:"Дыня"};
   const tools = {hoe:"Мотыга",seed:"Семена",water:"Лейка",hand:"Рука",rod:"Удочка"};
@@ -11,19 +11,30 @@
     goldfish:"Золотая рыбка", perch:"Окунь", carp:"Карп", pike:"Щука", trout:"Форель", crucian:"Карась",
     carrot_pie:"Морковный пирог", watering_can_plus:"Большая лейка", lucky_boots:"Счастливые сапоги", extra_hen:"Ещё одна курица"
   };
-  const places = {house:"Дом",field:"Огород",coop:"Курятник",pond:"Пруд",bench:"Скамейка"};
+  const places = {house:"Дом",barn:"Ангар",field:"Огород",coop:"Курятник",pond:"Пруд",bench:"Скамейка"};
+  // Intro, five real world actions, then a short epilogue. Never mutate the farm save.
   const guide = [
-    ["walked","Осмотрись на участке","Коснись дорожки или нажми стрелку.","На телефоне коснись земли. На клавиатуре подойдут WASD и стрелки. Заборы, стены и воду нужно обходить."],
-    ["hoed","Вскопай грядку","Выбери мотыгу (1) и светлую землю.","Выбери мотыгу (1). Подойди к светлой земле на огороде и нажми E или коснись клетки."],
-    ["planted","Посади семена","Выбери семена (2) и вскопанную клетку.","Выбери семена (2) и коснись вскопанной клетки. Чтобы сменить культуру, нажми выбранный слот ещё раз."],
-    ["watered","Полей грядку","Выбери лейку (3) и полей посев.","Выбери лейку (3) и полей посев. Пустую лейку наполни у колодца или пруда."],
-    ["animalOrFish","Животные или рыбалка","Погладь зверя (4) или лови рыбу (5).","Погладь курицу, корову или кота рукой (4). Можно вместо этого взять удочку (5) и порыбачить у пруда."],
-    ["enteredHouse","Зайди в дом","Подойди к двери и нажми «Войти в дом».","Подойди к двери и нажми E или кнопку действия. На плите готовят, по телевизору смотрят прогноз, а сон переводит игру на следующий день."]
+    {title:"Знакомство с дачей", say:"Добро пожаловать на нашу дачу, Даша! Вот наш огород, курятник, ангар, пруд и тёплый домик. Ходи по дорожкам (WASD / стрелки / тап по земле) — заборы, стены и вода не пропускают, а на веранду дома и к дверям можно подойти вплотную!", cta:"Понятно, пойдём к грядкам!"},
+    {key:"hoed", title:"Вскопать грядку", cue:"[1] Мотыга · вскопай землю", targets:["hoe"], match:/вскоп/i, done:"Первая лунка готова", say:"Выбери Мотыгу [1], подойди к светлой земле огорода и нажми [E] (или тапни по земле), чтобы вскопать лунку. Вскапываем мы для того, чтобы посадить семена!", cta:"К грядке"},
+    {key:"planted", title:"Посадить семена", cue:"[2] Семена · посади в лунку", targets:["seed"], match:/посад|посе/i, done:"Семена посажены", say:"Отлично получилось! Теперь выбери Семена [2] и нажми [E] на вскопанной грядке — посадим первые ростки.", cta:"Посадить семена"},
+    {key:"watered", title:"Полить урожай", cue:"[3] Лейка · полей посев", targets:["water"], match:/полить|набра.*вод/i, done:"Грядка полита", say:"Без воды ростки не вырастут. Возьми Лейку [3] и полей грядку! Когда вода закончится, её легко набрать у колодца или пруда.", cta:"Взять лейку"},
+    {key:"animalOrFish", title:"Животные, ангар или рыбалка", cue:"[4] К животным · [5] К пруду", targets:["hand","rod"], match:/поглад|позабот|гнезд|ангар|сарай|заброс|подсеч|шкалу/i, done:"На даче стало уютнее", say:"На даче столько дел! Погладь кота, курицу или корову [4], загляни в ангар, или закинь Удочку [5] у пруда.", cta:"Пойти посмотреть"},
+    {key:"enteredHouse", title:"Наш домик и смена дня", cue:"Подойди к двери · войди в дом", targets:[], match:/войти (в дом|домой)|зайти в дом/i, done:"Мы дома", say:"Теперь поднимись на веранду и зайди в наш домик [E] — внутри можно приготовить ужин на плите, посмотреть прогноз погоды по телевизору и лечь спать, чтобы наступило утро и урожай вырос!", cta:"К дому"}
   ];
-  const touchSteps=["Коснись дорожки.","Возьми мотыгу и коснись земли.","Коснись вскопанной клетки.","Возьми лейку и коснись посева.","Рука у зверя, удочка у пруда.","Нажми действие у двери."];
+  const finale={title:"Добро пожаловать домой",say:"Ты всё освоила! Теперь дача полностью в твоих руках — открылись уютные задания дня!",cta:"Открыть задания дня"};
+  const questDefs={
+    egg:["Загляни в курятник","Возьми яйцо из гнезда или позаботься о курице."],
+    fish:["Поймай рыбу в пруду","Возьми удочку, дождись поклёвки и удерживай рыбку в полоске."],
+    cook:["Приготовь блюдо на плите","Зайди в дом. На плите выбери рецепт, для которого есть продукты."],
+    ship:["Продай свой урожай","Собери зрелые плоды рукой и положи их в ящик отправки."],
+    gift:["Угости близкого домашним блюдом","С готовым блюдом подойди к Мише или Даше и выбери «Угостить»."],
+    can:["Купи улучшение лейки","Открой магазин и найди большую лейку в разделе улучшений."],
+    milk:["Позаботься о корове","Выбери руку и подойди к корове за свежим молоком."]
+  };
   const landmarks = [
     ["Дом","Войди через дверь. Внутри есть плита, прогноз погоды и кровать."],
     ["Огород","Вскапывай светлую землю, сажай семена и поливай посевы. Зрелые растения собирай рукой."],
+    ["Ангар","Подойди к большим дверям сарая. Нажми E или коснись кнопки входа."],
     ["Колодец","Выбери лейку и набери воды рядом с колодцем."],
     ["Курятник","Загляни к животным: рукой можно их погладить и собрать продукты."],
     ["Пруд","Здесь можно ловить рыбу удочкой и набирать воду."],
@@ -96,9 +107,9 @@
 
   function defaults() {
     return {day:1,season:"summer",weather:"sunny",tomorrowWeather:"sunny",timeOfDay:"",
-      coins:0,water:0,maxWater:0,hero:"dasha",inHouse:false,tool:"hoe",selectedSeed:"carrot",
+      coins:0,water:0,maxWater:0,hero:"dasha",inHouse:false,room:null,tool:"hoe",selectedSeed:"carrot",
       seeds:{},basket:{},dishes:{},resources:{},upgrades:{},prompt:null,joystickEnabled:false,
-      tutorialProgress:{},shopCatalog:[],recipes:[],fishCatalog:{},fishingPhase:""};
+      tutorialProgress:{},tutorialCounts:null,shipped:null,harvest:null,giftCount:null,boost:0,shopCatalog:[],recipes:[],fishCatalog:{},fishingPhase:""};
   }
   let u=null;
   function on(el,kind,fn,opts) {
@@ -117,8 +128,14 @@
     if(result && typeof result.then==="function") result.then(feedback,()=>{if(u===owner) showToast("Не получилось выполнить действие");});
     else feedback(result);
   }
-  function wasDone(){try {return ["1","true"].includes(u.storage?.getItem(DONE));}catch{return false;}}
-  function markDone(yes){try {if(yes) u.storage?.setItem(DONE,"1"); else u.storage?.removeItem(DONE);}catch{/* Storage is optional. */}}
+  function stored(key){try{return obj(JSON.parse(u.storage?.getItem(key) || "null"));}catch{return {};}}
+  function storeData(key,value){try{u.storage?.setItem(key,JSON.stringify(value));}catch{/* Private mode: keep the current session playable. */}}
+  function loadLesson(){
+    const v=stored(LESSON_KEY), step=Number.isInteger(v.step)&&v.step>=0&&v.step<=6?v.step:0;
+    const phase=v.phase==="closed"&&v.unlocked?"closed":v.phase==="work"&&step>0&&step<6?"work":"say";
+    return {step,phase,unlocked:v.unlocked===true,base:v.base && typeof v.base==="object"?v.base:null};
+  }
+  function saveLesson(){storeData(LESSON_KEY,u.lesson);}
   function command(action,title,art,caption) {
     const b=button(action,title,"fh-command");
     b.append(art);
@@ -132,8 +149,10 @@
     const scene=rootEl.closest("dialog") || rootEl;
     let storage; try {storage=api?.storage || window.localStorage;} catch{}
     u={root,scene,api:api || {},storage,s:defaults(),unsub:[],slots:{},seedSlots:{},
-      showGuide:false,folded:false,picker:false,mode:"",tab:"",quantity:1,dialogSig:"",guideSig:"",
-      timer:0,joyId:null,holdId:null,heldClick:false,returnTo:null,returnMode:null,reportedDone:false};
+      picker:false,mode:"",tab:"",quantity:1,dialogSig:"",questOpen:false,questSig:"",snapReady:false,
+      lesson:null,book:null,lastSeal:"",writer:0,fullLine:"",lineDone:false,
+      timer:0,joyId:null,holdId:null,heldClick:false,returnTo:null,returnMode:null};
+    u.lesson=loadLesson(); u.motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
     const top=create("div","fh-top"), left=create("div","fh-left"), status=create("div","fh-status fh-panel");
     const day=create("div","fh-day"); u.weatherArt=icon("sun"); u.dayText=create("span");
     day.append(u.weatherArt,u.dayText);
@@ -143,15 +162,9 @@
     u.hero=button("hero","Сменить героя","fh-hero"); u.heroText=create("span"); u.hero.append(sprite("heart"),u.heroText);
     status.append(day,money,water,u.hero); left.append(status);
     u.indoor=create("div","fh-indoor fh-panel"); u.indoor.append(create("span",null,"В домике"),textButton("yard","Выйти во двор"));
-    left.append(u.indoor);
-    u.card=create("aside","fh-guide fh-panel"); u.card.setAttribute("aria-label","Как жить на даче");
-    u.fold=button("fold","Свернуть подсказку","fh-guide-body");
-    const meta=create("span","fh-guide-meta"); u.stepCount=create("span"); u.ticks=create("span","fh-ticks");
-    u.ticks.setAttribute("aria-hidden","true"); guide.forEach(()=>u.ticks.append(create("i")));
-    meta.append(u.stepCount,u.ticks); u.stepTitle=create("strong","fh-step-title"); u.stepHint=create("span","fh-step-hint");
-    u.fold.append(meta,u.stepTitle,u.stepHint);
-    const skip=button("skip","Пропустить обучение","fh-guide-skip"); skip.append(sprite("close"));
-    u.card.append(u.fold,skip); left.append(u.card);
+    const aux=create("div","fh-aux"); u.status=status;u.aux=aux;makeQuestRail(); aux.append(u.indoor,u.questWrap); left.append(aux);
+    u.crumb=create("div","fh-crumb"); u.crumb.hidden=true;u.crumb.setAttribute("role","status");
+    u.crumbCount=create("span","fh-crumb-count");u.crumbHint=create("strong");u.crumb.append(u.crumbCount,u.crumbHint);
     const commands=create("nav","fh-commands"); commands.setAttribute("aria-label","Разделы дачи");
     const help=command("help","Помощь и управление",create("span","fh-question","?"));
     const shop=command("shop","Магазин",icon("shop"),"Магазин"), menu=command("menu","Меню",sprite("settings"),"Меню");
@@ -174,7 +187,8 @@
     }
     u.belt.append(u.seedMenu,u.bar);
     u.action=button("act","Действие","fh-action");
-    u.actionKey=create("kbd","fh-act-key","E"); u.actionText=create("span");u.action.append(u.actionKey,u.actionText);
+    u.actionVerb=create("span","fh-act-verb","Нажми"); u.actionKey=create("kbd","fh-act-key","[E]");
+    u.actionText=create("span","fh-act-name");u.action.append(u.actionVerb,u.actionKey,u.actionText);
     u.joy=create("div","fh-joy"); u.joy.setAttribute("role","group"); u.joy.setAttribute("aria-label","Джойстик движения");
     const base=sprite("mc_joy_base"); u.knob=sprite("mc_joy_knob"); u.knob.classList.add("fh-knob"); u.joy.append(base,u.knob);
     u.toast=create("div","fh-toast fh-panel"); u.toast.setAttribute("role","status"); u.toast.hidden=true;
@@ -184,15 +198,24 @@
     u.note=create("div","fh-note"); u.note.setAttribute("role","status");u.note.hidden=true;
     u.tabs=create("nav","fh-tabs");u.tabs.setAttribute("aria-label","Раздел панели");
     u.body=create("div","fh-scroll");u.dialog.append(titlebar,u.tabs,u.note,u.body);
-    root.append(top,u.belt,u.action,u.joy,u.toast,u.dialog);
+    makeCinema();u.dialog.append(u.cinema);
+    root.append(top,u.crumb,u.belt,u.action,u.joy,u.toast,u.dialog);
     scene.classList.add("farm-hud-mounted");rootEl.append(root);
     if(typeof ResizeObserver!=="undefined"){
-      const ro=new ResizeObserver(()=>root.classList.toggle("fh-room-for-shop",top.clientWidth-status.offsetWidth>=248));
-      ro.observe(status);ro.observe(top);u.unsub.push(()=>ro.disconnect());
+      const ro=new ResizeObserver(()=>{
+        if(!u || u.root!==root)return;
+        root.classList.toggle("fh-room-for-shop",top.clientWidth-status.offsetWidth>=248);
+        if(u.crumb.hidden)return;
+        const bounds=root.getBoundingClientRect(), l=status.getBoundingClientRect(), r=commands.getBoundingClientRect(), w=u.crumb.offsetWidth;
+        const room=r.left-l.right>=w+16 && bounds.width>=620;
+        root.classList.toggle("fh-cue-on-rail",room);
+        if(room)root.style.setProperty("--fh-cue-x",Math.round(Math.max(l.right+8+w/2,Math.min(bounds.left+bounds.width/2,r.left-8-w/2))-bounds.left)+"px");
+      });
+      [status,top,commands,u.crumb].forEach(el=>ro.observe(el));u.unsub.push(()=>ro.disconnect());
     }
     on(root,"click",click);
     for(const event of ["pointerdown","pointerup","pointermove","pointercancel"]) on(root,event,e=>e.stopPropagation());
-    on(u.dialog,"cancel",e=>{e.preventDefault();e.stopPropagation();closePanel();});
+    on(u.dialog,"cancel",e=>{e.preventDefault();e.stopPropagation();if(u.mode==="lesson")finishLesson(false);else closePanel();});
     on(u.dialog,"close",()=>{if(u && !u.dialog.open && u.mode) closePanel();});
     on(scene,"keydown",keyDown,true);
     on(scene,"keyup",e=>{
@@ -201,30 +224,187 @@
     },true);
     on(document,"pointerdown",e=>{
       if(u?.picker && !u.belt.contains(e.target)){u.picker=false;renderHud();}
+      if(u?.questOpen && !u.questWrap.contains(e.target))setQuestOpen(false);
     },true);
     on(window,"blur",()=>{endJoy();endHold();});
     on(document,"visibilitychange",()=>{if(document.hidden){endJoy();endHold();}});
     setupPointers();
-    u.showGuide=!wasDone(); renderHud();
+    renderHud();
+    // The host sends its authoritative snapshot immediately after mount; let the epilogue fade land first.
+    if(u.motion?.addEventListener)on(u.motion,"change",()=>{if(u.mode==="lesson")animateLine(false);});
     if(scene.matches("dialog[open]") && !scene.contains(document.activeElement)){
       root.tabIndex=-1;root.focus({preventScroll:true});
     }
   }
 
-  function progressDone(key){return !!u.s.tutorialProgress?.[key];}
-  function guideCard() {
-    const marks=guide.map(([key])=>progressDone(key)), n=marks.filter(Boolean).length;
-    if(n===6 && !u.reportedDone){u.reportedDone=true;markDone(true);u.showGuide=false;}
-    u.card.hidden=!u.showGuide || !!u.s.inHouse;
-    const sig=[marks.join(""),u.folded,u.showGuide].join(":"); if(u.guideSig===sig)return; u.guideSig=sig;
-    const i=marks.indexOf(false);
-    words(u.stepCount,i===-1?"6 из 6":"Шаг "+(i+1)+" из 6");
-    words(u.stepTitle,i===-1?"Ты освоился на даче":guide[i][1]);
-    words(u.stepHint,i===-1?"Помощь под кнопкой «?».":supportsTouch()?touchSteps[i]:guide[i][2]);
-    for(let j=0;j<6;j++){u.ticks.children[j].classList.toggle("is-done",marks[j]);u.ticks.children[j].classList.toggle("is-next",j===i);}
-    u.card.classList.toggle("is-folded",u.folded);
-    const title=u.folded?"Развернуть подсказку":"Свернуть подсказку";
-    u.fold.title=title;attr(u.fold,"aria-label",title+": "+u.stepTitle.textContent);attr(u.fold,"aria-expanded",!u.folded);
+  function makeCinema(){
+    const box=create("section","fh-cinema");
+    const art=create("div","fh-cine-art");u.portrait=create("canvas");u.portrait.width=u.portrait.height=48;
+    u.portrait.setAttribute("aria-hidden","true");art.append(u.portrait,create("span","fh-cine-name","Миша"));
+    const copy=create("div","fh-cine-copy"), meta=create("div","fh-cine-meta");
+    u.folio=create("span");u.seal=create("span","fh-cine-seal");meta.append(u.folio,u.seal);
+    u.cTitle=create("h2");u.cTitle.id="fh-lesson-title";
+    // A hidden copy reserves the full line height; screen readers get the complete line just once.
+    u.reveal=button("reveal","Показать реплику целиком","fh-reveal");
+    u.fixedLine=create("span","fh-cine-ghost");u.fixedLine.setAttribute("aria-hidden","true");
+    u.visibleLine=create("span");u.visibleLine.setAttribute("aria-hidden","true");
+    u.accessLine=create("p","fh-sr");u.accessLine.id="fh-lesson-line";u.reveal.append(u.fixedLine,u.visibleLine);
+    copy.append(meta,u.cTitle,u.reveal,u.accessLine);
+    const foot=create("div","fh-cine-foot");u.skip=textButton("skip","Пропустить обучение",undefined,"fh-cine-skip");
+    u.next=textButton("next","Дальше",undefined,"fh-primary");foot.append(u.skip,u.next);
+    box.append(art,copy,foot);box.hidden=true;u.cinema=box;
+  }
+  function stopWriter(){if(u?.writer)cancelAnimationFrame(u.writer);if(u)u.writer=0;}
+  function revealLine(){if(!u || u.lineDone)return;u.lineDone=true;words(u.visibleLine,u.fullLine);}
+  function animateLine(restart=true){
+    stopWriter();const owner=u,line=u.fullLine;let nextPortrait=0,lastSound=-Infinity;
+    if(restart){u.lineDone=false;words(u.visibleLine,"");}
+    if(u.motion?.matches)revealLine();
+    const start=performance.now()-(u.lineDone?line.length:u.visibleLine.textContent.length)*19;
+    const frame=now=>{
+      if(u!==owner || u.mode!=="lesson")return;
+      if(!document.hidden){
+        if(now>=nextPortrait){
+          const painter=window.PixelSprites?.drawPortrait16,ctx=u.portrait.getContext("2d");
+          if(ctx && painter)painter(ctx,{who:"misha",season:u.s.season},u.motion?.matches?1:now/1000);
+          nextPortrait=now+95;
+        }
+        if(!u.lineDone){
+          const n=Math.min(line.length,Math.floor((now-start)/19)+1),part=line.slice(0,n);
+          if(part!==u.visibleLine.textContent){
+            words(u.visibleLine,part);
+            if(now-lastSound>=150 && /[а-яё]/i.test(part.slice(-1))){
+              if(typeof window.__mdPlaySfx==="function")window.__mdPlaySfx("blip");
+              else window.__playFoley?.("type_click",0.10);
+              lastSound=now;
+            }
+          }
+          if(n>=line.length)u.lineDone=true;
+        }
+      }
+      if(!u.motion?.matches)u.writer=requestAnimationFrame(frame);
+    };
+    frame(performance.now());
+  }
+  function renderCinema(){
+    const t=u.lesson,scene=guide[t.step] || finale;
+    attr(u.dialog,"aria-labelledby","fh-lesson-title");attr(u.dialog,"aria-describedby","fh-lesson-line");
+    u.cinema.hidden=false;words(u.folio,t.step===6?"Задания дня":"Обучение · Шаг "+(t.step+1)+"/6");
+    words(u.seal,u.lastSeal);u.seal.hidden=!u.lastSeal;
+    words(u.cTitle,scene.title);words(u.fixedLine,scene.say);words(u.accessLine,"Миша: "+scene.say);
+    words(u.next,scene.cta);attr(u.next,"aria-label",scene.cta);u.next.title=scene.cta;
+    u.skip.hidden=t.step===6;u.fullLine=scene.say;animateLine();
+  }
+  function beginLesson(){
+    if(!u)return;
+    const unlocked=u.lesson.unlocked;
+    u.lesson={step:0,phase:"say",unlocked,base:null};u.lastSeal="";saveLesson();openPanel("lesson");
+  }
+  function finishLesson(openQuests){
+    u.lesson.phase="closed";u.lesson.unlocked=true;u.lesson.base=null;u.lastSeal="";
+    saveLesson();if(u.mode)closePanel();trackQuests();renderHud();
+    setQuestOpen(openQuests);u.questPill.focus({preventScroll:true});
+  }
+  function measureStep(){
+    const s=u.s,key=guide[u.lesson.step]?.key;
+    return {flag:s.tutorialProgress?.[key]===true,n:Number.isFinite(s.tutorialCounts?.[key])?s.tutorialCounts[key]:null,
+      seeds:count(s.seeds),water:number(s.water),care:count(s.resources?.fish)+count(s.resources?.eggs)+count(s.resources?.milk),inside:!!s.inHouse};
+  }
+  function nextLine(){
+    const t=u.lesson;if(t.step===6){finishLesson(true);return;}
+    u.lastSeal="";
+    if(t.step===0){t.step=1;saveLesson();openPanel("lesson");return;}
+    t.phase="work";t.base=u.snapReady?measureStep():null;saveLesson();closePanel();renderHud();
+    (u.s.inHouse?u.indoor.querySelector("button"):u.slots[guide[t.step].targets[0]]?.b || u.scene).focus?.({preventScroll:true});
+  }
+  function advanceStep(){
+    const t=u.lesson;u.lastSeal=guide[t.step].done;t.step++;t.phase="say";t.base=null;
+    if(t.step===6)t.unlocked=true;
+    saveLesson();trackQuests();showToast(u.lastSeal);openPanel("lesson");
+  }
+  function checkLesson(){
+    const t=u.lesson;if(t.phase==="closed" || u.mode || window.FarmInterior?.isModalOpen?.())return;
+    if(t.phase==="say"){
+      if(!u.scene.querySelector(".dacha-fade.is-on"))openPanel("lesson");
+      return;
+    }
+    const now=measureStep(),key=guide[t.step].key,b=t.base;
+    if(!b || (now.n!==null && b.n!==null && now.n<b.n)){t.base=now;saveLesson();return;}
+    if(!now.flag)return;
+    // Counts let a replay wait for another real action even though first-time flags stay true.
+    if(!b.flag || (now.n!==null && b.n!==null && now.n>b.n) ||
+      (now.n===null && (key==="planted"&&now.seeds<b.seeds || key==="watered"&&now.water<b.water ||
+       key==="animalOrFish"&&now.care>b.care || key==="enteredHouse"&&now.inside&&!b.inside)))advanceStep();
+  }
+  function renderGuide(){
+    const t=u.lesson,step=guide[t.step],work=t.phase==="work"&&!u.mode;
+    u.crumb.hidden=!work;
+    if(work){
+      words(u.crumbCount,"Обучение · Шаг "+(t.step+1)+"/6");
+      words(u.crumbHint,u.s.inHouse?"Сначала выйди во двор":t.step===3&&!u.s.water?"Набери воды у колодца":step.cue);
+    }
+    const light=!!step && t.phase!=="closed" && (!u.mode || u.mode==="lesson");
+    for(const [key,{b}] of Object.entries(u.slots))b.classList.toggle("fh-spot",!!(light&&!u.s.inHouse&&step.targets?.includes(key)));
+    const highlightAction=!!(light && !u.action.hidden && step.match?.test(String(u.s.prompt?.text)));
+    u.action.classList.toggle("fh-spot",highlightAction);
+    u.indoor.querySelector("button").classList.toggle("fh-spot",!!(work&&u.s.inHouse));
+    renderQuests();
+  }
+  function makeQuestRail(){
+    u.questWrap=create("div","fh-quest-wrap");u.questWrap.hidden=true;
+    u.questPill=button("quests","Задания дня","fh-quest-pill");
+    const mark=create("span","fh-quest-mark");mark.setAttribute("aria-hidden","true");u.qCount=create("span","fh-quest-count");
+    u.questPill.append(mark,create("span",null,"Задания"),u.qCount);
+    u.drawer=create("section","fh-quest-drawer fh-panel");u.drawer.id="fh-quests";u.drawer.hidden=true;
+    u.drawer.setAttribute("aria-labelledby","fh-quest-title");attr(u.questPill,"aria-controls",u.drawer.id);
+    u.qTitle=create("h3");u.qTitle.id="fh-quest-title";u.qAward=create("p","fh-quest-award");u.qList=create("ul");
+    u.drawer.append(u.qTitle,u.qAward,u.qList);u.questWrap.append(u.questPill,u.drawer);
+  }
+  function questSample(){
+    const s=u.s;
+    return {egg:number(s.resources?.eggs),milk:number(s.resources?.milk),fish:count(s.resources?.fish),
+      dish:count(s.dishes),produce:count(s.basket),coins:number(s.coins),can:!!s.upgrades?.watering_can_plus,
+      shipped:Number.isFinite(s.shipped)?s.shipped:null,gift:Number.isFinite(s.giftCount)?s.giftCount:null};
+  }
+  function trackQuests(){
+    if(!u.snapReady || !u.lesson.unlocked)return;
+    const day=Math.max(1,number(u.s.day)),v=questSample();
+    if(!u.book)u.book=stored(QUEST_KEY);
+    let b=u.book;
+    if(b.day!==day || !Array.isArray(b.ids) || b.ids.length!==3 || !b.ids.every(id=>Object.hasOwn(questDefs,id))){
+      const menu=[["egg","fish","ship"],["milk","cook","gift"],["fish","ship","can"],["egg","cook","gift"]];
+      const ids=menu[(day-1)%menu.length].map(id=>id==="egg"&&v.egg>0&&!v.milk?"milk":id==="can"&&v.can?"cook":id==="gift"&&v.gift===null?"ship":id);
+      b=u.book={day,ids,done:[],stamps:number(b.stamps),last:v};storeData(QUEST_KEY,b);u.questSig="";return;
+    }
+    if(!Array.isArray(b.done))b.done=[];const a=b.last || v;
+    if(Object.keys(v).every(k=>v[k]===a[k]))return;
+    const yes={egg:v.egg>a.egg,milk:v.milk>a.milk,fish:v.fish>a.fish,cook:v.dish>a.dish,can:v.can&&!a.can,
+      ship:v.shipped!==null && a.shipped!==null?v.shipped>a.shipped:v.produce<a.produce&&v.coins>a.coins,
+      gift:v.gift!==null && a.gift!==null && v.gift>a.gift && v.dish<a.dish};
+    const earned=b.ids.filter(id=>!b.done.includes(id)&&yes[id]);
+    b.last=v;if(earned.length){b.done.push(...earned);b.stamps=number(b.stamps)+earned.length;u.questSig="";
+      showToast("Марка в дневник: "+questDefs[earned[0]][0]);}
+    storeData(QUEST_KEY,b);
+  }
+  function setQuestOpen(open){
+    if(!u)return;u.questOpen=!!open && u.lesson.unlocked;renderQuests();
+  }
+  function renderQuests(){
+    const b=u.book,available=u.lesson.unlocked&&!!b?.ids;
+    u.questWrap.hidden=!available;u.drawer.hidden=!available||!u.questOpen;
+    attr(u.questPill,"aria-expanded",available&&u.questOpen);if(!available)return;
+    const sig=[b.day,b.ids.join(),b.done.join(),b.stamps].join(":");if(sig===u.questSig)return;u.questSig=sig;
+    words(u.qTitle,"Задания дня · День "+b.day);words(u.qCount,b.done.length+"/"+b.ids.length);
+    attr(u.questPill,"aria-label","Задания дня: "+b.done.length+" из "+b.ids.length);
+    words(u.qAward,"Марки за дела: "+number(b.stamps));u.qAward.title="За каждое выполненное задание — марка в дневник.";
+    const expanded=new Set([...u.qList.querySelectorAll("details[open]")].map(d=>d.dataset.quest));
+    u.qList.replaceChildren(...b.ids.map(id=>{
+      const li=create("li"),done=b.done.includes(id);li.classList.toggle("is-done",done);
+      const flag=create("span","fh-quest-stamp",done?"Да":"");attr(flag,"aria-label",done?"Выполнено":"Не выполнено");
+      const detail=create("details"),title=create("summary");detail.dataset.quest=id;detail.open=expanded.has(id);
+      title.append(flag,create("strong",null,questDefs[id][0]));detail.append(title,create("small",null,questDefs[id][1]));
+      li.append(detail);return li;
+    }));
   }
   function supportsTouch(){
     return navigator.maxTouchPoints>0 || window.matchMedia?.("(any-pointer: coarse)").matches ||
@@ -233,7 +413,7 @@
   function renderHud() {
     if(!u) return;
     const s=u.s, weather=weatherName(s.weather), hero=s.hero==="misha"?"Миша":"Даша";
-    words(u.dayText,"День "+Math.max(1,number(s.day))+" · "+weather);
+    words(u.dayText,"День "+Math.max(1,number(s.day))+(s.inHouse?"":" · "+weather));
     draw(u.weatherArt,s.weather==="rain"?"rain":"sun");
     const time={morning:"Утро",day:"День",evening:"Вечер",night:"Ночь"}[s.timeOfDay] || s.timeOfDay;
     const today=[seasons[s.season] || "",time,weather].filter(Boolean).join(" · ");
@@ -244,6 +424,10 @@
     const width=(max?Math.min(100,Math.round(100*w/max)):0)+"%"; if(u.fill.style.width!==width)u.fill.style.width=width;
     words(u.heroText,hero);attr(u.hero,"aria-label",hero+" · Сменить героя");
     u.root.classList.toggle("fh-cabin-panel",!!(s.inHouse && !u.mode && window.FarmInterior?.isModalOpen?.()));
+    // In a room the top status strip is already occupied. Keep the stove and furniture below it tappable.
+    const questRail=s.inHouse?u.status:u.aux;
+    if(u.questWrap.parentElement!==questRail){u.questOpen=false;questRail.append(u.questWrap);}
+    words(u.indoor.firstElementChild,s.room==="barn"?"В ангаре":"В домике");
     u.root.classList.toggle("fh-in-house",!!s.inHouse);u.indoor.hidden=!s.inHouse; if(s.inHouse || s.tool!=="seed")u.picker=false;
     const selected=Object.hasOwn(crops,s.selectedSeed)?s.selectedSeed:"carrot";
     u.belt.classList.toggle("fh-indoors",!!s.inHouse);
@@ -255,7 +439,7 @@
       b.hidden=!!s.inHouse && !isBasket;
       const qty=isSeed?count(s.seeds?.[selected]):isBasket?total:null;
       const title=isSeed?"Семена: "+text+" · "+qty+(chosen?" · Выбрать культуру":""):text+(isBasket?" · "+total:"");
-      words(lab,text);if(isSeed){draw(pic,selected);attr(b,"aria-expanded",u.picker);}
+      words(lab,isSeed&&u.lesson.step===2&&u.lesson.phase!=="closed"?"Семена":text);if(isSeed){draw(pic,selected);attr(b,"aria-expanded",u.picker);}
       words(amount,qty===null?"":qty);amount.hidden=qty===null;attr(b,"aria-label",title);attr(b,"title",title);
     }
     u.seedMenu.hidden=!u.picker;
@@ -263,12 +447,20 @@
       const n=count(s.seeds?.[id]);words(qty,n);attr(b,"aria-pressed",id===selected);attr(b,"aria-label",crops[id]+": "+n);
     }}
     const pr=s.prompt || {};
-    u.action.hidden=!pr.available; if(pr.available){words(u.actionKey,pr.key || "E");words(u.actionText,pr.text || "Действие");attr(u.action,"aria-label",pr.text || "Действие");}
+    u.action.hidden=!pr.available || u.picker;
+    if(pr.available){
+      const hold=s.fishingPhase==="catch",verb=hold?"Держи":"Нажми",key=String(pr.key || "E").replace(/[\[\]]/g,"");
+      const raw=String(pr.text || "Действие").replace(/^нажми(?:те)?\s+\[?[еe]\]?\s*(?:[,.:—–-]\s*)?(?:чтобы\s+)?/iu,"").trim();
+      const phrase=/^войти в сарай$/iu.test(raw)?"Войти в ангар":raw;
+      const name=hold?"Поднять шкалу":(phrase.charAt(0).toUpperCase()+phrase.slice(1) || "Действие");
+      words(u.actionVerb,verb);words(u.actionKey,"["+key+"]");words(u.actionText,"— "+name);
+      attr(u.action,"aria-label",verb+" ["+key+"] — "+name);
+    }
     if(u.holdId!==null && s.fishingPhase!=="catch") endHold();
     const joyVisible=!!s.joystickEnabled && supportsTouch();
     u.root.classList.toggle("fh-with-stick",joyVisible);
     if(!joyVisible && u.joyId!==null) endJoy(); u.joy.hidden=!joyVisible;
-    guideCard();
+    renderGuide();
   }
   function update(snapshot){
     if(!u || !snapshot || typeof snapshot!=="object") return;
@@ -277,7 +469,7 @@
       if(key==="tutorialProgress")u.s[key]={...u.s[key],...obj(snapshot[key])};
       else u.s[key]=snapshot[key];
     }
-    renderHud(); if(u.mode)renderPanel();
+    u.snapReady=true;trackQuests();checkLesson();renderHud();if(u.mode)renderPanel();
   }
   const defaultKeys=defaults();
 
@@ -323,7 +515,7 @@
   }
   function openPanel(mode,tab="") {
     if(!u)return;
-    const open=!!u.mode; if(!open)u.returnTo=document.activeElement;
+    const open=!!u.mode;if(!open)u.returnTo=document.activeElement;stopWriter();setQuestOpen(false);
     u.picker=false;u.mode=mode;u.tab=tab;u.dialogSig="";u.note.hidden=true;u.toast.hidden=true;
     endJoy();endHold();renderHud();renderPanel(true);
     if(!open){
@@ -331,20 +523,19 @@
       if(typeof u.dialog.showModal==="function")u.dialog.showModal();
       else u.dialog.setAttribute("open","");
     }
-    u.dialog.querySelector(mode==="sleep"?'[data-fh="cancel-sleep"]':".fh-close")?.focus({preventScroll:true});
+    (mode==="lesson"?u.next:u.dialog.querySelector(mode==="sleep"?'[data-fh="cancel-sleep"]':".fh-close"))?.focus({preventScroll:true});
   }
   function closePanel() {
     if(!u || !u.mode)return;
-    u.mode="";u.tab="";u.dialogSig="";u.returnMode=null;u.note.hidden=true;
+    stopWriter();u.mode="";u.tab="";u.dialogSig="";u.returnMode=null;u.note.hidden=true;
     if(u.dialog.open){if(typeof u.dialog.close==="function")u.dialog.close();else u.dialog.removeAttribute("open");}
     if(u.returnTo?.isConnected && !u.returnTo.hidden)u.returnTo.focus?.({preventScroll:true});
-    u.returnTo=null;
+    u.returnTo=null;renderHud();
   }
   function showShop(snapshot){if(snapshot)update(snapshot);if(u){u.quantity=1;openPanel("shop","seed");}}
   function showTutorial(force=false){
     if(!u)return;
-    if(force || !wasDone()){u.showGuide=true;u.folded=false;}
-    openPanel("help","steps");
+    if(force)beginLesson();else openPanel("help","steps");
   }
   function showBasket(tab="basket"){openPanel("basket",["basket","dishes","recipes"].includes(tab)?tab:"basket");}
   function confirmSleep(){
@@ -360,7 +551,8 @@
     const s=u.s,key=[u.mode,u.tab,u.quantity];
     if(u.mode==="shop")key.push(s.shopCatalog,s.coins,s.seeds,s.upgrades);
     if(u.mode==="basket")key.push(s.basket,s.resources,s.recipes,s.dishes,s.inHouse,s.fishCatalog);
-    if(u.mode==="help")key.push(s.tutorialProgress,u.showGuide);
+    if(u.mode==="help")key.push(u.lesson.step,u.lesson.phase,u.lesson.unlocked);
+    if(u.mode==="lesson")key.push(u.lesson.step,u.lastSeal);
     if(u.mode==="menu")key.push(s.joystickEnabled,s.inHouse,s.tomorrowWeather,s.weather,s.timeOfDay);
     if(u.mode==="sleep")key.push(s.day,s.tomorrowWeather);
     return JSON.stringify(key);
@@ -385,7 +577,10 @@
     const before=document.activeElement?.closest?.("[data-fh]");
     const mark=u.dialog.contains(before)?[before.dataset.fh,before.dataset.value]:null;
     const y=reset?0:u.body.scrollTop;u.dialogSig=sig;
-    words(u.title,panelTitles[u.mode]);u.dialog.dataset.mode=u.mode;
+    u.dialog.dataset.mode=u.mode;
+    if(u.mode==="lesson"){renderCinema();return;}
+    u.cinema.hidden=true;attr(u.dialog,"aria-labelledby","fh-dialog-title");u.dialog.removeAttribute("aria-describedby");
+    words(u.title,panelTitles[u.mode]);
     const tabs=panelTabs[u.mode] || [];u.tabs.hidden=!tabs.length;
     u.tabs.replaceChildren(...tabs.map(([id,n])=>tabButton(id,n,id===u.tab)));
     const block=document.createDocumentFragment();
@@ -448,12 +643,18 @@
   }
   function helpPanel(block) {
     if(u.tab==="steps"){
-      const marks=guide.map(([key])=>progressDone(key)),n=marks.filter(Boolean).length;
-      const line=create("div","fh-line");line.append(create("span","fh-wallet","Готово: "+n+" из 6"));
-      line.append(textButton("resume","Показать подсказку"));block.append(line);
-      guide.forEach(([,title,desc,details],i)=>{
-        const r=row(title,details),flag=create("span","fh-step-no",marks[i]?"Да":String(i+1));
-        flag.setAttribute("aria-label",marks[i]?"Выполнено":"Шаг "+(i+1));r.classList.toggle("is-done",marks[i]);r.prepend(flag);block.append(r);
+      const t=u.lesson,active=t.phase!=="closed",line=create("div","fh-options");
+      if(active && t.step>0 && t.step<6)line.append(textButton("resume","Повторить реплику"));
+      line.append(textButton("restart",active&&t.step===0?"Начать обучение":"Пройти с начала"));
+      if(active)line.append(textButton("skip","Пропустить обучение"));
+      block.append(line);
+      // Old hosts without repeat counters can explicitly acknowledge a previously learned action.
+      if(t.phase==="work" && t.base?.flag && !Number.isFinite(u.s.tutorialCounts?.[guide[t.step].key])){
+        block.append(textButton("known","Это действие уже освоено"));
+      }
+      guide.forEach((g,i)=>{
+        const done=i<t.step || !active&&t.step===6,r=row(g.title,g.say),flag=create("span","fh-step-no",done?"Да":String(i+1));
+        attr(flag,"aria-label",done?"Выполнено":"Шаг "+(i+1));r.classList.toggle("is-done",done);r.prepend(flag);block.append(r);
       });
     }else if(u.tab==="controls"){
       block.append(row("ПК · движение","WASD или стрелки. Можно также щёлкнуть по земле, куда хочешь пойти."));
@@ -503,9 +704,13 @@
     switch(action){
       case "hero":call("switchHero");break;
       case "yard":call("exitHouse");break;
-      case "fold":u.folded=!u.folded;renderHud();break;
-      case "skip":u.showGuide=false;markDone(true);renderHud();break;
-      case "resume":u.showGuide=true;u.folded=false;if(!guide.every(([k])=>progressDone(k)))markDone(false);closePanel();renderHud();break;
+      case "next":nextLine();break;
+      case "reveal":revealLine();break;
+      case "skip":finishLesson(false);break;
+      case "resume":u.lesson.phase="say";u.lesson.base=null;u.lastSeal="";saveLesson();openPanel("lesson");break;
+      case "restart":beginLesson();break;
+      case "known":if(u.lesson.phase==="work"&&u.lesson.base?.flag&&u.mode==="help")advanceStep();break;
+      case "quests":setQuestOpen(!u.questOpen);break;
       case "help":showTutorial();break;
       case "shop":showShop();break;
       case "menu":openPanel("menu");break;
@@ -531,12 +736,15 @@
   function keyDown(e){
     if(!u || e.isComposing || e.ctrlKey || e.metaKey || e.altKey)return;
     if(u.mode){
-      if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();if(u.mode==="sleep")cancelSleep();else closePanel();return;}
+      if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();if(u.mode==="lesson")finishLesson(false);else if(u.mode==="sleep")cancelSleep();else closePanel();return;}
+      if(u.mode==="lesson" && e.code==="KeyE"){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat){if(u.lineDone)nextLine();else revealLine();}return;}
       // Isolate recorded gameplay shortcuts. The browser still handles button
       // activation (Enter/Space), focus traversal and native list scrolling.
       if(/^(Digit[1-5]|Numpad[1-5]|Key[EWASD]|Arrow|Space|Enter)/.test(e.code))e.stopImmediatePropagation();
       return;
     }
+    if(e.key==="Escape" && u.questOpen){e.preventDefault();e.stopImmediatePropagation();setQuestOpen(false);u.questPill.focus({preventScroll:true});return;}
+    if(u.questOpen && u.questWrap.contains(e.target) && /^(Enter|Space|Arrow|Home|End|Page)/.test(e.code)){e.stopImmediatePropagation();return;}
     if(u.s.inHouse || u.scene.classList.contains("is-admiring"))return;
     if(e.key==="Escape" && u.picker){
       e.preventDefault();e.stopImmediatePropagation();u.picker=false;renderHud();u.slots.seed.b.focus({preventScroll:true});return;
@@ -583,7 +791,7 @@
 
   function destroy(){
     if(!u)return;
-    const curr=u;endJoy();endHold();clearTimeout(curr.timer);
+    const curr=u;endJoy();endHold();stopWriter();clearTimeout(curr.timer);
     for(const remove of curr.unsub)remove();
     if(curr.dialog.open && typeof curr.dialog.close==="function")curr.dialog.close();
     curr.root.remove();curr.scene.classList.remove("farm-hud-mounted");u=null;

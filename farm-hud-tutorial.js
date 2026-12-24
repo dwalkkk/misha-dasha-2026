@@ -11,6 +11,12 @@
     goldfish:"Золотая рыбка", perch:"Окунь", carp:"Карп", pike:"Щука", trout:"Форель", crucian:"Карась",
     carrot_pie:"Морковный пирог", watering_can_plus:"Большая лейка", lucky_boots:"Счастливые сапоги", extra_hen:"Ещё одна курица"
   };
+  const source = {
+    ...Object.fromEntries(Object.keys(crops).map(id=>[id,"вырастить на огороде (семена в Магазине)"])),
+    egg:"собрать в курятнике / у куриц", eggs:"собрать в курятнике / у куриц",
+    milk:"подоить корову в ангаре", fish:"поймать удочкой [5] в пруду (юго-восток)",
+    wood:"расчистить ветки и камни во дворе", stone:"расчистить ветки и камни во дворе"
+  };
   const places = {house:"Дом",barn:"Ангар",field:"Огород",coop:"Курятник",pond:"Пруд",bench:"Скамейка"};
   // Intro, five real world actions, then a short epilogue. Never mutate the farm save.
   const guide = [
@@ -105,10 +111,41 @@
   }
 
 
+  // Both portraits use only the front row of the elder sheets. Column two closes the eyes.
+  const elderSheets = new Map();
+  function elderFace(who, cls, description){
+    const c=create("canvas",cls);c.width=c.height=20;c.dataset.who=who;
+    attr(c,"role","img");attr(c,"aria-label",description);
+    return c;
+  }
+  function paintFace(canvas,who,now){
+    let sheet=elderSheets.get(who);
+    if(!sheet){
+      sheet=new Image();elderSheets.set(who,sheet);
+      sheet.onload=()=>{if(u)paintFaces(performance.now());};
+      sheet.src=new URL("../characters/"+who+"_elder_32.png",assetBase).href;
+    }
+    if(!sheet.complete || !sheet.naturalWidth)return;
+    const blink=!u.motion?.matches && (now/1000+(who==="dasha"?.4:1.9))%3.9>=3.72;
+    const frame=who+":"+Number(blink);if(canvas.dataset.frame===frame)return;
+    const c=canvas.getContext("2d");if(!c)return;
+    canvas.dataset.who=who;canvas.dataset.frame=frame;
+    c.imageSmoothingEnabled=false;c.clearRect(0,0,20,20);
+    c.drawImage(sheet,(blink?64:0)+6,0,20,20,0,0,20,20);
+  }
+  function paintFaces(now){
+    if(!u?.heroFace || document.hidden)return;
+    paintFace(u.heroFace,u.s.hero==="misha"?"misha":"dasha",now);
+    if(u.mode==="lesson" && u.portrait){
+      paintFace(u.portrait,"misha",now);paintFace(u.listener,"dasha",now);
+    }
+  }
+
   function defaults() {
     return {day:1,season:"summer",weather:"sunny",tomorrowWeather:"sunny",timeOfDay:"",
       coins:0,water:0,maxWater:0,hero:"dasha",inHouse:false,room:null,tool:"hoe",selectedSeed:"carrot",
       seeds:{},basket:{},dishes:{},resources:{},upgrades:{},prompt:null,joystickEnabled:false,
+      minimap:null,partnerLocation:"yard",saveError:false,
       tutorialProgress:{},tutorialCounts:null,shipped:null,harvest:null,giftCount:null,boost:0,shopCatalog:[],recipes:[],fishCatalog:{},fishingPhase:""};
   }
   let u=null;
@@ -151,7 +188,7 @@
     u={root,scene,api:api || {},storage,s:defaults(),unsub:[],slots:{},seedSlots:{},
       picker:false,mode:"",tab:"",quantity:1,dialogSig:"",questOpen:false,questSig:"",snapReady:false,
       lesson:null,book:null,lastSeal:"",writer:0,fullLine:"",lineDone:false,
-      timer:0,joyId:null,holdId:null,heldClick:false,returnTo:null,returnMode:null};
+      saveWarned:false,lessonAnim:null,timer:0,joyId:null,holdId:null,heldClick:false,returnTo:null,returnMode:null};
     u.lesson=loadLesson(); u.motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
     const top=create("div","fh-top"), left=create("div","fh-left"), status=create("div","fh-status fh-panel");
     const day=create("div","fh-day"); u.weatherArt=icon("sun"); u.dayText=create("span");
@@ -159,17 +196,20 @@
     const money=create("div","fh-money"); u.moneyText=create("span"); money.append(icon("coin"),u.moneyText);
     const water=create("div","fh-water"); u.waterText=create("span"); const track=create("span","fh-water-track");
     u.fill=create("i"); track.setAttribute("aria-hidden","true"); track.append(u.fill); water.append(u.waterText,track);
-    u.hero=button("hero","Сменить героя","fh-hero"); u.heroText=create("span"); u.hero.append(sprite("heart"),u.heroText);
+    u.hero=button("hero","Сменить героя","fh-hero");u.heroText=create("span");
+    u.heroFace=elderFace(u.s.hero,"fh-hero-face","");u.heroFace.setAttribute("aria-hidden","true");u.hero.append(u.heroFace,u.heroText);
     status.append(day,money,water,u.hero); left.append(status);
     u.indoor=create("div","fh-indoor fh-panel"); u.indoor.append(create("span",null,"В домике"),textButton("yard","Выйти во двор"));
-    const aux=create("div","fh-aux"); u.status=status;u.aux=aux;makeQuestRail(); aux.append(u.indoor,u.questWrap); left.append(aux);
+    const aux=create("div","fh-aux");u.status=status;u.aux=aux;
+    u.narrow=window.matchMedia("(max-width:619px)");if(u.narrow.addEventListener)on(u.narrow,"change",()=>renderHud());
+    makeQuestRail(); aux.append(u.indoor,u.questWrap); left.append(aux);
     u.crumb=create("div","fh-crumb"); u.crumb.hidden=true;u.crumb.setAttribute("role","status");
     u.crumbCount=create("span","fh-crumb-count");u.crumbHint=create("strong");u.crumb.append(u.crumbCount,u.crumbHint);
     const commands=create("nav","fh-commands"); commands.setAttribute("aria-label","Разделы дачи");
     const help=command("help","Помощь и управление",create("span","fh-question","?"));
     const shop=command("shop","Магазин",icon("shop"),"Магазин"), menu=command("menu","Меню",sprite("settings"),"Меню");
     for(const b of [help,shop,menu]) b.setAttribute("aria-haspopup","dialog");
-    commands.append(help,shop,menu); top.append(left,commands);
+    commands.append(help,shop,menu);makeMinimap(commands);top.append(left,commands);
     u.belt=create("div","fh-belt"); u.bar=create("div","fh-bar fh-panel"); u.bar.setAttribute("role","group");
     u.bar.setAttribute("aria-label","Инструменты и корзина");
     [...Object.keys(tools),"basket"].forEach((id,index)=>{
@@ -214,6 +254,7 @@
       [status,top,commands,u.crumb].forEach(el=>ro.observe(el));u.unsub.push(()=>ro.disconnect());
     }
     on(root,"click",click);
+    bindLegacyMapActors();bindStoveEntry();
     for(const event of ["pointerdown","pointerup","pointermove","pointercancel"]) on(root,event,e=>e.stopPropagation());
     on(u.dialog,"cancel",e=>{e.preventDefault();e.stopPropagation();if(u.mode==="lesson")finishLesson(false);else closePanel();});
     on(u.dialog,"close",()=>{if(u && !u.dialog.open && u.mode) closePanel();});
@@ -231,7 +272,7 @@
     setupPointers();
     renderHud();
     // The host sends its authoritative snapshot immediately after mount; let the epilogue fade land first.
-    if(u.motion?.addEventListener)on(u.motion,"change",()=>{if(u.mode==="lesson")animateLine(false);});
+    if(u.motion?.addEventListener)on(u.motion,"change",()=>{if(u.mode==="lesson"){u.lessonAnim?.cancel();animateLine(false);}paintFaces(performance.now());});
     if(scene.matches("dialog[open]") && !scene.contains(document.activeElement)){
       root.tabIndex=-1;root.focus({preventScroll:true});
     }
@@ -239,8 +280,9 @@
 
   function makeCinema(){
     const box=create("section","fh-cinema");
-    const art=create("div","fh-cine-art");u.portrait=create("canvas");u.portrait.width=u.portrait.height=48;
-    u.portrait.setAttribute("aria-hidden","true");art.append(u.portrait,create("span","fh-cine-name","Миша"));
+    const art=create("div","fh-cine-art"),pair=create("div","fh-cine-pair");
+    u.portrait=elderFace("misha","fh-speaker","Миша говорит");u.listener=elderFace("dasha","fh-listener","Даша слушает");
+    pair.append(u.portrait,u.listener);art.append(pair,create("span","fh-cine-name","Миша"));
     const copy=create("div","fh-cine-copy"), meta=create("div","fh-cine-meta");
     u.folio=create("span");u.seal=create("span","fh-cine-seal");meta.append(u.folio,u.seal);
     u.cTitle=create("h2");u.cTitle.id="fh-lesson-title";
@@ -265,8 +307,7 @@
       if(u!==owner || u.mode!=="lesson")return;
       if(!document.hidden){
         if(now>=nextPortrait){
-          const painter=window.PixelSprites?.drawPortrait16,ctx=u.portrait.getContext("2d");
-          if(ctx && painter)painter(ctx,{who:"misha",season:u.s.season},u.motion?.matches?1:now/1000);
+          paintFaces(now);
           nextPortrait=now+95;
         }
         if(!u.lineDone){
@@ -350,6 +391,126 @@
     u.indoor.querySelector("button").classList.toggle("fh-spot",!!(work&&u.s.inHouse));
     renderQuests();
   }
+  const mapKeys=[
+    ["house","Дом",64,15,"#f7b984"],["field","Грядки",51,26,"#e4be62"],
+    ["well","Колодец",53,25,"#b2d8d5"],["coop","Курятник",50,17,"#fbdf9d"],
+    ["barn","Ангар",44,23,"#d69e9a"],["pond","Пруд",70,35,"#69e7ff"]
+  ];
+  const mapAliases={door:"house",farmhouse:"house",garden:"field",beds:"field",gardenBeds:"field",
+    barnDoor:"barn",pondSouth:"southPond",pond_south:"southPond",pond2:"southPond"};
+  function makeMinimap(nav){
+    const dock=create("aside","fh-map");attr(dock,"aria-label","Миникарта дачи");
+    u.mapToggle=textButton("map","Карта",undefined,"fh-map-toggle");
+    const panel=create("section","fh-map-panel fh-panel");panel.id="fh-map-panel";attr(u.mapToggle,"aria-controls",panel.id);
+    u.mapPanel=panel;u.mapDock=dock;
+    const plot=button("pond-hint","Показать, где находится пруд","fh-map-view");
+    u.mapCanvas=create("canvas");u.mapCanvas.width=160;u.mapCanvas.height=100;attr(u.mapCanvas,"aria-hidden","true");plot.append(u.mapCanvas);
+    const legend=create("div","fh-map-legend");
+    for(const [id,title,,,color] of mapKeys){
+      const key=create("span","fh-map-key",title);key.dataset.place=id;key.style.setProperty("--swatch",color);legend.append(key);
+    }
+    u.mapActors=create("p","fh-map-actors");u.mapPlayer=create("span","fh-map-player");u.mapPartner=create("span","fh-map-partner");
+    u.mapActors.append(u.mapPlayer,u.mapPartner);
+    u.pondButton=textButton("pond-hint","Где пруд?",undefined,"fh-map-pond");
+    u.mapHint=create("div","fh-map-hint");u.mapHint.id="fh-pond-hint";u.mapHint.hidden=true;
+    u.mapHint.append(create("p",null,"От дома иди вниз и вправо, к голубой воде. На берегу выбери удочку [5]."),
+      textButton("pond-go","К берегу пруда",undefined,"fh-btn"));
+    for(const b of [plot,u.pondButton])attr(b,"aria-controls",u.mapHint.id);u.mapPlot=plot;
+    panel.append(plot,legend,u.mapActors,u.pondButton,u.mapHint);dock.append(u.mapToggle,panel);nav.append(dock);
+    u.mapMedia=window.matchMedia("(min-width:1000px) and (min-height:600px)");u.mapChoice=null;u.pondHint=false;
+    u.mapSeen=Object.create(null);u.mapSig="";u.mapClassic=u.scene.dataset.layout==="classic";
+    if(u.mapMedia.addEventListener)on(u.mapMedia,"change",()=>renderMinimap());
+    const owner=u;
+    if(u.mapClassic)u.classicGeo=window.FarmLayout?.classic?.();
+    else if(u.scene.dataset.layout==="archive")window.FarmLayout?.load?.().then(pack=>{
+      if(u!==owner)return;u.mapArt=pack?.back;u.mapSig="";renderMinimap();
+    }).catch(()=>{});
+  }
+  // Old snapshots have no actors. Observe the already-drawn outdoor sprites, never simulate
+  // movement or patch the canvas prototype. A partner outside the camera keeps a last-seen marker.
+  function bindLegacyMapActors(){
+    const owner=u,ps=window.PixelSprites,game=u.scene.querySelector("canvas.dacha-canvas");
+    const original=ps?.drawElderCharacter;if(!game || typeof original!=="function")return;
+    if(Object.getOwnPropertyDescriptor(ps,"drawElderCharacter")?.writable!==true)return;
+    const track=function(ctx,who,x,y,scale){
+      if(u===owner && !owner.s.minimap && ctx?.canvas===game && !owner.s.inHouse && (who==="misha"||who==="dasha")){
+        const v=owner.mapSeen[who] || (owner.mapSeen[who]={});
+        v.x=(x+8*scale)/16;v.y=(y+23*scale)/16;v.seen=performance.now();
+      }
+      return original.apply(this,arguments);
+    };
+    ps.drawElderCharacter=track;
+    owner.unsub.push(()=>{if(ps.drawElderCharacter===track)ps.drawElderCharacter=original;});
+  }
+  function mapPoint(p,w,h,tile,unit){
+    if(!p)return null;
+    const tx=p.tx??p.tileX,ty=p.ty??p.tileY,explicit=tx!=null && ty!=null;
+    let x=explicit?tx:p.x??p[0],y=explicit?ty:p.y??p[1];
+    if(!Number.isFinite(x)||!Number.isFinite(y))return null;
+    if(!explicit && (unit==="px" || unit==="world" || unit==="pixels" || (!unit && (x>w || y>h)))){x/=tile;y/=tile;}
+    return [Math.max(0,Math.min(w-1,x)),Math.max(0,Math.min(h-1,y))];
+  }
+  function mapData(){
+    const s=u.s,m=obj(s.minimap),g=u.classicGeo,dim=(n,d)=>Number.isFinite(n)&&n>0?n:d;
+    const tile=dim(m.tileSize,16),cells=n=>n>256?n/tile:n;
+    const w=dim(m.cols??m.widthTiles??cells(m.width??m.w),g?.data.width||80),h=dim(m.rows??m.heightTiles??cells(m.height??m.h),g?.data.height||65);
+    const points={},src=m.landmarks || m.markers || m.places || m.points || {};
+    const entries=Array.isArray(src)?src.map(a=>[a?.id??a?.key??a?.kind,a]):Object.entries(obj(src));
+    for(const [raw,v] of entries){const id=mapAliases[raw]||raw,p=mapPoint(v,w,h,tile,v?.units||m.units);if(p)points[id]=p;}
+    const geo=g?{house:g.points.door,field:g.mid(g.field.tx,g.field.ty),barn:g.points.barnDoor,
+      coop:g.points.coop,well:g.points.well,pond:g.points.pond}:null;
+    for(const [id,,x,y] of mapKeys)points[id]??=mapPoint(geo?.[id],w,h,tile,"px")||[x*w/80,y*h/65];
+    if(!g)points.southPond??=[38*w/80,52*h/65];
+    const me=s.hero==="misha"?"misha":"dasha",other=me==="misha"?"dasha":"misha";
+    const actors=m.actors||{},now=performance.now();
+    const known=(who,live,location)=>{
+      if(location==="house"||location==="barn")return {p:points[location],last:false};
+      const current=mapPoint(live,w,h,tile,live?.units||m.units);
+      if(current)return {p:current,last:false};
+      const seen=u.mapSeen[who];
+      if(seen)return {p:[seen.x,seen.y],last:now-seen.seen>1200};
+      const spawn=mapPoint(g?.points.spawn,w,h,tile,"px")||[63.5*w/80,18.5*h/65];
+      return {p:who===me?spawn:[spawn[0]-2,spawn[1]+1],start:true,last:true};
+    };
+    return {w,h,points,me,other,player:known(me,m.player??m.hero??actors[me],s.inHouse?s.room||"house":null),
+      partner:known(other,m.partner??m.companion??actors[other],s.partnerLocation)};
+  }
+  function renderMinimap(){
+    if(!u?.mapPanel)return;
+    const open=(u.mapChoice??u.mapMedia.matches) && !(u.questOpen&&!u.mapMedia.matches);
+    u.mapPanel.hidden=!open;attr(u.mapToggle,"aria-expanded",open);
+    u.mapToggle.title=open?"Свернуть карту":"Развернуть карту";
+    if(!open)return;
+    const d=mapData(),hint=u.pondHint,cn=u.mapCanvas,w=cn.width,h=cn.height;
+    u.mapHint.hidden=!hint;for(const b of [u.pondButton,u.mapPlot])attr(b,"aria-expanded",hint);
+    words(u.pondButton,hint?"Скрыть путь к пруду":"Где пруд?");
+    const xy=p=>p?[Math.max(2,Math.min(w-3,Math.round(p[0]/d.w*w))),Math.max(2,Math.min(h-3,Math.round(p[1]/d.h*h)))]:null;
+    const a=xy(d.player.p),b=xy(d.partner.p),hero=d.me==="misha"?"Миша":"Даша",other=d.other==="misha"?"Миша":"Даша";
+    const sig=JSON.stringify([d.w,d.h,d.points,a,b,d.player.last,d.partner.last,d.player.start,d.partner.start,hero,hint]);if(sig===u.mapSig)return;u.mapSig=sig;
+    const c=cn.getContext("2d");if(!c)return;c.imageSmoothingEnabled=false;
+    c.fillStyle="#47634c";c.fillRect(0,0,w,h);
+    if(u.mapArt){c.drawImage(u.mapArt,0,0,w,h);c.fillStyle="rgba(20,33,28,.46)";c.fillRect(0,0,w,h);}
+    else {c.fillStyle="#526f56";for(let i=8;i<w;i+=16)for(let j=7;j<h;j+=14)c.fillRect(i,j,2,1);}
+    const ink="#20232c";
+    function pond(p,main){if(!p)return;const [x,y]=xy(p);c.fillStyle=main&&hint?"#fff1a0":ink;c.fillRect(x-6,y-3,13,7);
+      c.fillStyle="#2785a9";c.fillRect(x-5,y-2,11,5);c.fillStyle="#69e7ff";c.fillRect(x-3,y-1,7,2);}
+    pond(d.points.southPond,false);
+    for(const [id,,,,color] of mapKeys){
+      if(id==="pond"){pond(d.points.pond,true);continue;}
+      const [x,y]=xy(d.points[id]);c.fillStyle=ink;c.fillRect(x-2,y-2,6,6);
+      c.fillStyle=color;c.fillRect(x-1,y-1,4,4);
+      if(id==="house" || id==="barn"){c.fillRect(x,y-3,2,2);c.fillStyle=ink;c.fillRect(x+1,y+1,1,2);}
+      else if(id==="field"){c.fillStyle=ink;c.fillRect(x-1,y,4,1);c.fillRect(x-1,y+2,4,1);}
+      else if(id==="well"){c.fillStyle=ink;c.fillRect(x,y,2,2);}
+    }
+    function pin(p,color,old){if(!p)return;const [x,y]=p;c.fillStyle=ink;c.fillRect(x-2,y-3,5,6);
+      c.fillStyle=color;c.fillRect(x-1,y-2,3,3);c.fillRect(x,y+1,1,1);if(old){c.fillStyle=ink;c.fillRect(x,y-1,1,1);}}
+    pin(b,"#ff9bb2",d.partner.last);pin(a,"#fff9df",d.player.last);
+    const actorTag=(name,data)=>name+(data.start?" · старт":data.last?" · посл. отметка":"");
+    words(u.mapPlayer,actorTag(hero,d.player));words(u.mapPartner,actorTag(other,d.partner));
+    attr(u.mapPlot,"aria-label","Миникарта: дом, грядки, колодец, курятник, ангар. Пруд на юго-востоке. Показать путь");
+  }
+
   function makeQuestRail(){
     u.questWrap=create("div","fh-quest-wrap");u.questWrap.hidden=true;
     u.questPill=button("quests","Задания дня","fh-quest-pill");
@@ -387,22 +548,24 @@
     storeData(QUEST_KEY,b);
   }
   function setQuestOpen(open){
-    if(!u)return;u.questOpen=!!open && u.lesson.unlocked;renderQuests();
+    if(!u)return;u.questOpen=!!open && u.lesson.unlocked;renderQuests();renderMinimap();
   }
   function renderQuests(){
     const b=u.book,available=u.lesson.unlocked&&!!b?.ids;
     u.questWrap.hidden=!available;u.drawer.hidden=!available||!u.questOpen;
     attr(u.questPill,"aria-expanded",available&&u.questOpen);if(!available)return;
-    const sig=[b.day,b.ids.join(),b.done.join(),b.stamps].join(":");if(sig===u.questSig)return;u.questSig=sig;
+    const reqs=b.ids.map(id=>questNeeds(id));
+    const sig=JSON.stringify([b.day,b.ids,b.done,b.stamps,reqs.map(items=>items.map(([id,n])=>[id,n,stock(id)]))]);if(sig===u.questSig)return;u.questSig=sig;
     words(u.qTitle,"Задания дня · День "+b.day);words(u.qCount,b.done.length+"/"+b.ids.length);
     attr(u.questPill,"aria-label","Задания дня: "+b.done.length+" из "+b.ids.length);
     words(u.qAward,"Марки за дела: "+number(b.stamps));u.qAward.title="За каждое выполненное задание — марка в дневник.";
     const expanded=new Set([...u.qList.querySelectorAll("details[open]")].map(d=>d.dataset.quest));
-    u.qList.replaceChildren(...b.ids.map(id=>{
+    u.qList.replaceChildren(...b.ids.map((id,i)=>{
       const li=create("li"),done=b.done.includes(id);li.classList.toggle("is-done",done);
       const flag=create("span","fh-quest-stamp",done?"Да":"");attr(flag,"aria-label",done?"Выполнено":"Не выполнено");
       const detail=create("details"),title=create("summary");detail.dataset.quest=id;detail.open=expanded.has(id);
       title.append(flag,create("strong",null,questDefs[id][0]));detail.append(title,create("small",null,questDefs[id][1]));
+      if(!done && reqs[i].length)detail.append(ingredientRows(reqs[i]));
       li.append(detail);return li;
     }));
   }
@@ -424,9 +587,11 @@
     const width=(max?Math.min(100,Math.round(100*w/max)):0)+"%"; if(u.fill.style.width!==width)u.fill.style.width=width;
     words(u.heroText,hero);attr(u.hero,"aria-label",hero+" · Сменить героя");
     u.root.classList.toggle("fh-cabin-panel",!!(s.inHouse && !u.mode && window.FarmInterior?.isModalOpen?.()));
-    // In a room the top status strip is already occupied. Keep the stove and furniture below it tappable.
-    const questRail=s.inHouse?u.status:u.aux;
+    paintFaces(performance.now());
+    if(u.roomKey!==s.room){u.questOpen=false;u.roomKey=s.room;}
+    const questRail=s.inHouse && !u.narrow.matches?u.status:u.aux;
     if(u.questWrap.parentElement!==questRail){u.questOpen=false;questRail.append(u.questWrap);}
+    renderMinimap();
     words(u.indoor.firstElementChild,s.room==="barn"?"В ангаре":"В домике");
     u.root.classList.toggle("fh-in-house",!!s.inHouse);u.indoor.hidden=!s.inHouse; if(s.inHouse || s.tool!=="seed")u.picker=false;
     const selected=Object.hasOwn(crops,s.selectedSeed)?s.selectedSeed:"carrot";
@@ -469,7 +634,15 @@
       if(key==="tutorialProgress")u.s[key]={...u.s[key],...obj(snapshot[key])};
       else u.s[key]=snapshot[key];
     }
-    u.snapReady=true;trackQuests();checkLesson();renderHud();if(u.mode)renderPanel();
+    u.snapReady=true;
+    if(u.stoveTap && (!u.s.inHouse || performance.now()>u.stoveTap))u.stoveTap=0;
+    if(u.stoveTap && !u.mode && window.FarmInterior?.isModalOpen?.()){
+      u.stoveTap=0;window.FarmInterior.keyDown?.("Escape");showKitchen();
+    }
+    trackQuests();checkLesson();renderHud();if(u.mode)renderPanel();
+    if(snapshot.saveError && !u.saveWarned){
+      u.saveWarned=true;showToast("Не удалось сохранить дачу. Можно продолжать, но не закрывай игру.",true);
+    }
   }
   const defaultKeys=defaults();
 
@@ -482,7 +655,7 @@
   function recipeList(){return Array.isArray(u.s.recipes)?u.s.recipes.filter(x=>typeof x?.id==="string"):[];}
   function itemName(id){
     if(id==="legacy") return "Урожай из прежней корзины";
-    if(id==="egg") return "Яйца";
+    if(id==="egg") return "Яйцо";
     return u.s.fishCatalog?.[id]?.name || recipeList().find(r=>r.id===id)?.name ||
       shopItems("seed").find(c=>c.id===id)?.name || label(id);
   }
@@ -496,6 +669,49 @@
     if(Array.isArray(values)) return values.map(x=>typeof x==="string"?[x,1]:[x?.id || x?.item || x?.key,number(x?.qty ?? x?.amount ?? x?.count ?? 1)]).filter(x=>x[0] && x[1]>0);
     return Object.entries(obj(values)).flatMap(([k,v])=>typeof v==="object" && v!==null?ingredientList(v):[[k,number(v)]]).filter(x=>x[1]>0);
   }
+  function sourceOf(id){
+    if(Object.hasOwn(source,id))return source[id];
+    if(Object.hasOwn(obj(u.s.fishCatalog),id) || ["goldfish","perch","carp","pike","trout","crucian"].includes(id))return source.fish;
+    return "";
+  }
+  function ingredientRows(items){
+    const list=create("ul","fh-ingredients");
+    for(const [id,n] of items){
+      const have=stock(id),li=create("li"),hint=have<n?sourceOf(id):"";
+      li.dataset.item=id;li.classList.toggle("is-short",have<n);
+      li.append(create("span","fh-ingredient-count",itemName(id)+": "+have+"/"+n));
+      if(hint)li.append(create("span","fh-source",hint));list.append(li);
+    }
+    return list;
+  }
+  function questNeeds(id){
+    const limited=items=>items.filter(([k,n])=>stock(k)<n);
+    if(["egg","milk","fish"].includes(id))return limited([[id,1]]);
+    if(id==="ship" && !count(u.s.basket))return [[Object.hasOwn(crops,u.s.selectedSeed)?u.s.selectedSeed:"carrot",1]];
+    if(id==="cook" || (id==="gift" && !count(u.s.dishes))){
+      const options=recipeList().map(r=>limited(ingredientList(r.ingredients))).sort((a,b)=>a.length-b.length);
+      return options[0]||[];
+    }
+    return [];
+  }
+  // Old rooms expose a nearest prompt, but not a panel id. For a direct tap on
+  // the original house stove, let the room perform its usual walk/arrival first.
+  // Never replace a TV/bed/table interaction or open the stove from across the room.
+  function bindStoveEntry(){
+    const game=u.scene.querySelector("canvas.dacha-canvas");if(!game)return;
+    on(game,"pointerdown",e=>{
+      u.stoveTap=0;if(!u.s.inHouse || u.s.room==="barn" || window.FarmInterior?.isModalOpen?.())return;
+      const r=game.getBoundingClientRect();if(!r.width || !r.height)return;
+      const w=game.width,h=game.height,fit=Math.min(w/288,h/192),z=fit>=1?Math.floor(fit):fit;if(!z)return;
+      const x=((e.clientX-r.left)*w/r.width-Math.floor((w-288*z)/2))/z;
+      const y=((e.clientY-r.top)*h/r.height-Math.floor((h-192*z)/2))/z;
+      const stove=x>=16 && x<80 && y>=32 && y<66;
+      const stoveCaption=atStove() && x>=-25 && x<100 && y>=-32 && y<32;
+      if(stove || stoveCaption)u.stoveTap=performance.now()+12000;
+    },true);
+  }
+  function atStove(){return u.s.inHouse && u.s.room!=="barn" && /^(?:готовить|приготовить(?: блюдо)?|плита|кухня)$/iu.test(
+    String(window.FarmInterior?.getPrompt?.()?.text || u.s.prompt?.text || "").trim());}
   function goods() {
     const rows=[];
     if(typeof u.s.basket==="number" && u.s.basket>0) rows.push(["legacy",number(u.s.basket)]);
@@ -507,15 +723,21 @@
     return rows.filter(x=>x[1]>0);
   }
 
-  function showToast(message) {
+  function showToast(message,saveWarning=false) {
     if(!u || message===undefined || message===null || !String(message).trim())return;
+    // Older canvas kitchens forward their failed transaction here. Keep the ingredients and
+    // sources visible (not a one-line generic error), including after a direct tap on the stove.
+    if(!u.mode && u.s.inHouse && window.FarmInterior?.isModalOpen?.() && /^Не хватает ингредиентов[.!]?$/iu.test(String(message))){
+      window.FarmInterior.keyDown?.("Escape");showKitchen();message="Посмотри, каких продуктов не хватает и где их найти.";
+    }
     clearTimeout(u.timer);u.toast.hidden=!!u.mode;u.note.hidden=!u.mode;
-    const which=u.mode?u.note:u.toast; words(which,message);
-    const owner=u;u.timer=setTimeout(()=>{if(u===owner){u.toast.hidden=u.note.hidden=true;}},2400);
+    u.note.toggleAttribute("data-storage",saveWarning===true);
+    const which=u.mode?u.note:u.toast;words(which,message);
+    const owner=u;u.timer=setTimeout(()=>{if(u===owner){u.toast.hidden=u.note.hidden=true;}},saveWarning===true?5400:2400);
   }
   function openPanel(mode,tab="") {
     if(!u)return;
-    const open=!!u.mode;if(!open)u.returnTo=document.activeElement;stopWriter();setQuestOpen(false);
+    const open=!!u.mode, stepChange=u.mode==="lesson" && u.dialog.open;if(!open)u.returnTo=document.activeElement;stopWriter();setQuestOpen(false);
     u.picker=false;u.mode=mode;u.tab=tab;u.dialogSig="";u.note.hidden=true;u.toast.hidden=true;
     endJoy();endHold();renderHud();renderPanel(true);
     if(!open){
@@ -523,11 +745,16 @@
       if(typeof u.dialog.showModal==="function")u.dialog.showModal();
       else u.dialog.setAttribute("open","");
     }
+    u.lessonAnim?.cancel();
+    if(mode==="lesson" && !u.motion?.matches && u.dialog.animate){
+      u.lessonAnim=u.dialog.animate([{transform:"translateY("+(stepChange?4:12)+"px)",opacity:stepChange?.72:0},
+        {transform:"translateY(0)",opacity:1}],{duration:stepChange?160:235,easing:"cubic-bezier(.18,.72,.24,1)"});
+    }
     (mode==="lesson"?u.next:u.dialog.querySelector(mode==="sleep"?'[data-fh="cancel-sleep"]':".fh-close"))?.focus({preventScroll:true});
   }
   function closePanel() {
     if(!u || !u.mode)return;
-    stopWriter();u.mode="";u.tab="";u.dialogSig="";u.returnMode=null;u.note.hidden=true;
+    stopWriter();u.lessonAnim?.cancel();u.mode="";u.tab="";u.dialogSig="";u.returnMode=null;u.note.hidden=true;
     if(u.dialog.open){if(typeof u.dialog.close==="function")u.dialog.close();else u.dialog.removeAttribute("open");}
     if(u.returnTo?.isConnected && !u.returnTo.hidden)u.returnTo.focus?.({preventScroll:true});
     u.returnTo=null;renderHud();
@@ -537,6 +764,7 @@
     if(!u)return;
     if(force)beginLesson();else openPanel("help","steps");
   }
+  function showKitchen(){if(u && u.s.inHouse && u.s.room!=="barn")openPanel("kitchen","recipes");}
   function showBasket(tab="basket"){openPanel("basket",["basket","dishes","recipes"].includes(tab)?tab:"basket");}
   function confirmSleep(){
     if(!u)return;
@@ -549,16 +777,17 @@
   }
   function currentSignature(){
     const s=u.s,key=[u.mode,u.tab,u.quantity];
-    if(u.mode==="shop")key.push(s.shopCatalog,s.coins,s.seeds,s.upgrades);
-    if(u.mode==="basket")key.push(s.basket,s.resources,s.recipes,s.dishes,s.inHouse,s.fishCatalog);
+    if(u.mode==="shop")key.push(s.shopCatalog,s.coins,s.seeds,s.upgrades,s.basket,s.resources);
+    if(u.mode==="basket" || u.mode==="kitchen")key.push(s.basket,s.resources,s.recipes,s.dishes,s.inHouse,s.room,s.fishCatalog);
     if(u.mode==="help")key.push(u.lesson.step,u.lesson.phase,u.lesson.unlocked);
     if(u.mode==="lesson")key.push(u.lesson.step,u.lastSeal);
     if(u.mode==="menu")key.push(s.joystickEnabled,s.inHouse,s.tomorrowWeather,s.weather,s.timeOfDay);
     if(u.mode==="sleep")key.push(s.day,s.tomorrowWeather);
     return JSON.stringify(key);
   }
-  const panelTitles={shop:"Магазин",basket:"Корзина",help:"Помощь и управление",menu:"Меню дачи",sleep:"Закончить день?"};
+  const panelTitles={shop:"Магазин",basket:"Корзина",kitchen:"Кухня",help:"Помощь и управление",menu:"Меню дачи",sleep:"Закончить день?"};
   const panelTabs={shop:[["seed","Семена"],["upgrade","Улучшения"]],
+    kitchen:[["recipes","Рецепты"],["dishes","Блюда"]],
     basket:[["basket","Запасы"],["recipes","Рецепты"],["dishes","Блюда"]],
     help:[["steps","Как жить на даче"],["controls","Управление"],["places","Места"]]};
   function caption(text){return create("p","fh-caption",text);}
@@ -585,7 +814,7 @@
     u.tabs.replaceChildren(...tabs.map(([id,n])=>tabButton(id,n,id===u.tab)));
     const block=document.createDocumentFragment();
     if(u.mode==="shop")shopPanel(block);
-    else if(u.mode==="basket")basketPanel(block);
+    else if(u.mode==="basket" || u.mode==="kitchen")basketPanel(block);
     else if(u.mode==="help")helpPanel(block);
     else if(u.mode==="menu")menuPanel(block);
     else sleepPanel(block);
@@ -609,9 +838,14 @@
       const price=Number(item.price),valid=Number.isFinite(price) && price>=0, cost=valid?number(price)*qty:0;
       const detail=[item.desc,seed && number(item.days)?"До урожая: "+number(item.days)+" дн.":"",seed?"В запасе: "+count(u.s.seeds?.[item.id]):""].filter(Boolean).join(" · ");
       const r=row(item.name || itemName(item.id),detail,seed?icon(item.id):sprite("crown"));
+      if(seed && stock(item.id)===0 && sourceOf(item.id)){
+        r.querySelector(".fh-row-copy").append(create("p","fh-source","Урожай: 0 · "+sourceOf(item.id)));
+      }
+      const requirements=ingredientList(item.ingredients??item.requires);
+      if(requirements.length)r.querySelector(".fh-row-copy").append(ingredientRows(requirements));
       const buy=textButton(seed?"buy-seed":"buy-upgrade",!seed && owned?"Куплено":valid?"Купить · "+cost:"Нет цены",item.id,"fh-btn fh-buy");
       attr(buy,"aria-label",!seed && owned?"Куплено: "+(item.name || label(item.id)):"Купить: "+(item.name || label(item.id))+", "+cost+" монет");
-      buy.disabled=!valid || (!seed && owned) || balance<cost;
+      buy.disabled=!valid || (!seed && owned) || balance<cost || requirements.some(([id,n])=>stock(id)<n);
       if(valid && balance<cost && (seed || !owned)){buy.title="Не хватает монет: "+(cost-balance);}
       r.append(buy);block.append(r);
     }
@@ -621,6 +855,13 @@
       const all=goods();block.append(caption("Урожай, продукты и находки. Семена лежат в отдельном слоте."));
       if(!all.length)block.append(empty("Корзина пока пуста","Собери зрелый урожай рукой или загляни к животным."));
       for(const [id,n] of all){const r=row(itemName(id),"",Object.hasOwn(crops,id)?icon(id):null);r.append(create("span","fh-stack","×"+n));block.append(r);}
+      const missing=new Set([...Object.keys(crops),"egg","milk","fish","wood","stone",
+        ...recipeList().flatMap(rec=>ingredientList(rec.ingredients).map(([id])=>id==="eggs"?"egg":id))].filter(id=>stock(id)===0 && sourceOf(id)));
+      if(missing.size){
+        block.append(create("h3","fh-section","Где найти недостающее"));
+        for(const id of missing){const r=row(itemName(id)+" · 0","");r.dataset.item=id;
+          r.querySelector(".fh-row-copy").append(create("p","fh-source",sourceOf(id)));block.append(r);}
+      }
     }else if(u.tab==="dishes"){
       const all=Object.entries(obj(u.s.dishes)).filter(([,n])=>count(n)>0);
       if(!all.length)block.append(empty("Готовых блюд пока нет","Загляни в рецепты и приготовь блюдо на плите в доме."));
@@ -629,14 +870,16 @@
         const b=textButton("eat","Съесть",id);attr(b,"aria-label","Съесть: "+itemName(id));r.append(b);block.append(r);
       }
     }else{
-      const all=recipeList();block.append(caption(u.s.inHouse?"Ингредиенты показаны как «есть / нужно».":"Ингредиенты показаны как «есть / нужно». Готовят на плите в доме."));
+      const kitchen=u.s.inHouse && u.s.room!=="barn";
+      const all=recipeList();block.append(caption(kitchen?"Ингредиенты показаны как «есть / нужно».":"Ингредиенты показаны как «есть / нужно». Готовят на плите в доме."));
       if(!all.length)block.append(empty("Здесь будет книга рецептов","Рецепты появятся, когда игра их загрузит."));
       for(const rec of all){
         const ingredients=ingredientList(rec.ingredients),enough=ingredients.every(([id,n])=>stock(id)>=n);
-        const desc=ingredients.map(([id,n])=>itemName(id)+": "+stock(id)+"/"+n).join(" · ");
-        const meta=[desc,typeof rec.effect==="string"?rec.effect:"",number(rec.sellPrice)?"Цена: "+number(rec.sellPrice):""].filter(Boolean).join(" · ");
+        const meta=[typeof rec.effect==="string"?rec.effect:"",number(rec.sellPrice)?"Цена: "+number(rec.sellPrice):""].filter(Boolean).join(" · ");
         const r=row(rec.name || label(rec.id),meta,icon("dish")),b=textButton("cook","Готовить",rec.id);
-        b.disabled=!(rec.canCook ?? (enough && u.s.inHouse)) || typeof u.api.cookRecipe!=="function";
+        r.querySelector(".fh-row-copy").append(ingredientRows(ingredients));
+        b.disabled=!kitchen || !enough || rec.canCook===false || typeof u.api.cookRecipe!=="function";
+        if(b.disabled)b.title=!enough?"Не хватает продуктов: источники указаны рядом.":!kitchen?"Готовят на плите в доме.":"Сейчас недоступно";
         attr(b,"aria-label","Готовить: "+(rec.name || label(rec.id)));r.append(b);block.append(r);
       }
     }
@@ -690,7 +933,7 @@
   }
   function act(){
     if(!u?.s.prompt?.available)return;
-    if(isSleepPrompt())confirmSleep();else call("triggerAction");
+    if(atStove())showKitchen();else if(isSleepPrompt())confirmSleep();else call("triggerAction");
   }
   function click(e){
     if(!u)return;
@@ -711,6 +954,9 @@
       case "restart":beginLesson();break;
       case "known":if(u.lesson.phase==="work"&&u.lesson.base?.flag&&u.mode==="help")advanceStep();break;
       case "quests":setQuestOpen(!u.questOpen);break;
+      case "map":{const next=u.mapPanel.hidden;if(next)setQuestOpen(false);u.mapChoice=next;renderMinimap();break;}
+      case "pond-hint":u.pondHint=!u.pondHint;renderMinimap();break;
+      case "pond-go":if(!u.mapMedia.matches)u.mapChoice=false;renderMinimap();call("teleportTo","pond");u.mapToggle.focus({preventScroll:true});break;
       case "help":showTutorial();break;
       case "shop":showShop();break;
       case "menu":openPanel("menu");break;
@@ -735,6 +981,7 @@
   }
   function keyDown(e){
     if(!u || e.isComposing || e.ctrlKey || e.metaKey || e.altKey)return;
+    if(u.stoveTap && /^(Key[WASD]|Arrow|Escape)/.test(e.code))u.stoveTap=0;
     if(u.mode){
       if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();if(u.mode==="lesson")finishLesson(false);else if(u.mode==="sleep")cancelSleep();else closePanel();return;}
       if(u.mode==="lesson" && e.code==="KeyE"){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat){if(u.lineDone)nextLine();else revealLine();}return;}
@@ -745,6 +992,13 @@
     }
     if(e.key==="Escape" && u.questOpen){e.preventDefault();e.stopImmediatePropagation();setQuestOpen(false);u.questPill.focus({preventScroll:true});return;}
     if(u.questOpen && u.questWrap.contains(e.target) && /^(Enter|Space|Arrow|Home|End|Page)/.test(e.code)){e.stopImmediatePropagation();return;}
+    if(!window.FarmInterior?.isModalOpen?.() && atStove() && (e.code==="KeyE" ||
+      (["Enter","Space"].includes(e.code) && !e.target.closest?.("button")))){
+      e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)showKitchen();return;
+    }
+    if(u.mapDock.contains(e.target) && e.key==="Escape" && !u.mapPanel.hidden){
+      e.preventDefault();e.stopImmediatePropagation();u.mapChoice=false;renderMinimap();u.mapToggle.focus({preventScroll:true});return;
+    }
     if(u.s.inHouse || u.scene.classList.contains("is-admiring"))return;
     if(e.key==="Escape" && u.picker){
       e.preventDefault();e.stopImmediatePropagation();u.picker=false;renderHud();u.slots.seed.b.focus({preventScroll:true});return;
@@ -791,12 +1045,12 @@
 
   function destroy(){
     if(!u)return;
-    const curr=u;endJoy();endHold();stopWriter();clearTimeout(curr.timer);
+    const curr=u;endJoy();endHold();stopWriter();curr.lessonAnim?.cancel();clearTimeout(curr.timer);
     for(const remove of curr.unsub)remove();
     if(curr.dialog.open && typeof curr.dialog.close==="function")curr.dialog.close();
     curr.root.remove();curr.scene.classList.remove("farm-hud-mounted");u=null;
   }
-  window.FarmHUD={mount,update,showToast,showShop,openShop:showShop,showTutorial,showBasket,confirmSleep,
+  window.FarmHUD={mount,update,showToast,showShop,openShop:showShop,showTutorial,showBasket,showKitchen,confirmSleep,
     isModalOpen:()=>!!u?.mode,destroy};
 })();
 

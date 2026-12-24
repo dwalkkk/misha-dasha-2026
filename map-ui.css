@@ -73,11 +73,30 @@ html body #app.is-diary-reading .trail-chapters-panel.is-diary-open {
   font-size: 10px !important;
 }
 #app.is-touch-hud .trail-top-right .trail-sq-btn,
-#app.is-touch-hud #btn-diary-toggle {
-  min-width: 40px;
-  min-height: 40px;
+#app.is-touch-hud #btn-diary-toggle,
+#app.is-touch-hud .trail-quick-poses .emote-btn {
+  min-width: 44px;
+  min-height: 44px;
 }
-#app.is-touch-hud .trail-quick-poses .emote-btn { min-height: 34px; font-size: 10px; }
+/* The button owns the full hit box; the non-interactive face and glyphs
+   keep their old sizes. Never grow the hit area outside the flex layout. */
+#app.is-touch-hud :is(.trail-top-right .trail-sq-btn, .trail-quick-poses .emote-btn) {
+  position: relative; isolation: isolate;
+  border-color: transparent; background: transparent; box-shadow: none;
+}
+#app.is-touch-hud :is(.trail-top-right .trail-sq-btn, .trail-quick-poses .emote-btn)::before {
+  content: ""; position: absolute; z-index: -1;
+  inset: var(--hud-face-inset, -1px); pointer-events: none;
+  background: var(--hud-face, #ebe3d0); border: var(--hud-rim, 3px) solid #17141a; border-radius: 3px;
+  box-shadow: var(--hud-relief, inset 0 2px #fff4dc, inset 0 -2px #cfc0a3, 0 3px #17141a);
+}
+#app.is-touch-hud .trail-sq-btn.is-music-on { --hud-face: #588247; }
+#app.is-touch-hud .trail-quick-poses .emote-btn {
+  --hud-face: #fff4f6; --hud-rim: 2px; --hud-face-inset: 3px -2px; --hud-relief: 0 3px #17141a;
+  font-size: 10px;
+}
+#app.is-touch-hud .trail-quick-poses .lawn-btn { --hud-face: #ecf9e6; }
+#app.is-touch-hud :is(.trail-top-right .trail-sq-btn, .trail-quick-poses .emote-btn):active::before { box-shadow: 0 1px #17141a; }
 #app.is-touch-hud.on-trail .quest-pill {
   top: calc(env(safe-area-inset-top, 0px) + 9px);
   left: calc(50% - 55px);
@@ -105,6 +124,9 @@ html body #app.is-diary-reading .trail-chapters-panel.is-diary-open {
 
 @media (max-height: 310px) {
   #app.is-diary-reading .trail-chapters-panel.is-diary-open { padding-block: 4px 6px !important; }
+  /* With the iPhone home inset, the vertical gap below the mini-map is
+     too shallow for two 44px targets. Put the poses just left of the map. */
+  #app.is-touch-hud.on-trail .trail-quick-poses { right: calc(env(safe-area-inset-right, 0px) + 124px); }
   #app.is-diary-reading .diary-pause-note { margin: 3px 0; font-size: 10px; }
   #app.is-diary-reading :is(.diary-guide-note, .trail-tab-btn) { min-height: 32px; }
 }
@@ -117,9 +139,11 @@ html body #app.is-diary-reading .trail-chapters-panel.is-diary-open {
     padding: 6px 12px !important;
     font-size: 10px !important;
   }
-  #app.on-trail .trail-top-right .trail-sq-btn, #app.on-trail #btn-diary-toggle {
-    min-width: 40px;
-    min-height: 40px;
+  #app.on-trail .trail-top-right .trail-sq-btn,
+  #app.on-trail #btn-diary-toggle,
+  #app.on-map .trail-quick-poses .emote-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
   #app.on-trail .quest-pill {
     top: calc(env(safe-area-inset-top, 0px) + 9px);

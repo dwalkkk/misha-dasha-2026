@@ -453,6 +453,7 @@
   }
 
   function resetAllProgress(silent) {
+    if (state.schoolQuest) stopSchoolScenario();
     try {
       localStorage.removeItem(STORAGE_STORY);
       localStorage.removeItem(STORAGE_TRAIL);

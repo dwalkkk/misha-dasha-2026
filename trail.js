@@ -1037,7 +1037,7 @@
       px(-5,1,2,2,"#617956");px(-6,2,1,2,"#93a264");px(4,1,3,1,"#747b51");
     }
     const rgba=g.getImageData(0,0,canvas.width,canvas.height).data;
-    return {canvas,ox,oy,rgba,poses:[null,null,canvas,null,null]};
+    return {canvas,ox,oy,rgba};
   }
 
   function getTreeArt(item) {
@@ -1052,37 +1052,31 @@
     treeItems.set(item,art);
     return art;
   }
-  // Two pixels at the top in the strongest wind, one across the middle,
-  // always zero below the first fork. Use the same shear for the hit mask.
-  function bendAt(h,pose) { return h<14?0:Math.round(pose*Math.min(1,(h-13)/22)); }
-  function treePose(art,pose) {
-    if(art.poses[pose+2]) return art.poses[pose+2];
-    const c=document.createElement("canvas");
-    c.width=art.canvas.width;c.height=art.canvas.height;
-    const g=c.getContext("2d");g.imageSmoothingEnabled=false;
-    let y=0;
-    while(y<c.height){
-      const dx=bendAt(art.oy-y,pose),start=y++;
-      while(y<c.height && bendAt(art.oy-y,pose)===dx) y++;
-      g.drawImage(art.canvas,0,start,c.width,y-start,dx,start,c.width,y-start);
-    }
-    return art.poses[pose+2]=c;
-  }
-  function swayPose(it,t,calm) {
-    return !calm && window.WorldWind?.getSway ? Math.round(2*window.WorldWind.getSway(it.x,it.y,t)) : 0;
+  // The trunk/cast are stationary. Shear the original crown continuously about
+  // its first fork (two image draws, no sequence of whole-art-pixel poses).
+  const forkHeight=13;
+  function treeLean(it,t,calm) {
+    return calm ? 0 : (window.WorldWind?.getSway(it.x,it.y,t) || 0)*.038;
   }
   function drawForestTree(ctx,item,t=0,calm=false) {
     const art=getTreeArt(item);
     if(!art) return;
-    const s=Math.max(1,Math.round(item.s)),x=Math.round(item.x/s)*s,y=Math.round(item.y/s)*s;
-    const frame=treePose(art,swayPose(item,t,calm));
-    ctx.drawImage(frame,x-art.ox*s,y-art.oy*s,frame.width*s,frame.height*s);
+    const sc=Math.max(1,Math.round(item.s)), img=art.canvas, w=img.width, h=img.height;
+    const x=Math.round(item.x/sc)*sc-art.ox*sc, y=Math.round(item.y/sc)*sc-art.oy*sc;
+    const lean=treeLean(item,t,calm), fork=art.oy-forkHeight;
+    if(!lean){ctx.drawImage(img,x,y,w*sc,h*sc);return;}
+    const pivot=y+fork*sc;
+    ctx.drawImage(img,0,fork,w,h-fork,x,pivot,w*sc,(h-fork)*sc);
+    ctx.save(); ctx.translate(x,pivot); ctx.transform(1,0,-lean,1,0,0);
+    ctx.drawImage(img,0,0,w,fork,0,-fork*sc,w*sc,fork*sc);
+    ctx.restore();
   }
   function treeCovers(it,art,x,y,t,calm) {
-    const s=Math.max(1,Math.round(it.s)),sy=Math.round(it.y/s)*s,sx=Math.round(it.x/s)*s;
-    const row=Math.floor((y-sy)/s);
-    const dx=bendAt(-row,swayPose(it,t,calm));
-    return coversPoint(art,Math.floor((x-sx)/s)+art.ox-dx,row+art.oy);
+    const sc=Math.max(1,Math.round(it.s)),sy=Math.round(it.y/sc)*sc,sx=Math.round(it.x/sc)*sc;
+    const row=(y-sy)/sc;
+    // Invert the exact same shear before sampling the original alpha mask.
+    const dx=Math.max(0,-row-forkHeight)*treeLean(it,t,calm);
+    return coversPoint(art,Math.floor((x-sx)/sc-dx)+art.ox,Math.floor(row)+art.oy);
   }
   let sceneWindTime=0, sceneWindCalm=false;
   const weatherByCanvas=new WeakMap();
@@ -2540,7 +2534,10 @@
     g.setTransform(1,0,0,1,0,0);
     g.clearRect(0,0,buf.width,buf.height);
     g.imageSmoothingEnabled = false;
-    g.translate(-x,-y);
+    // Keep the cached sprite on its own art grid. Apply its screen-pixel
+    // offset once in the final blit, not inside this 1x lighting buffer.
+    const dx=entry.pixelOffset?.x || 0, dy=entry.pixelOffset?.y || 0;
+    g.translate(-x-dx,-y-dy);
     entry.draw(g);
     g.setTransform(1,0,0,1,0,0);
     g.globalCompositeOperation = "source-atop";
@@ -2548,7 +2545,7 @@
     g.fillStyle = "#ffd98a";
     g.fillRect(0,0,buf.width,buf.height);
     g.restore();
-    ctx.drawImage(buf,x,y);
+    ctx.drawImage(buf,x+dx,y+dy);
   }
 
   function drawStreetLightPool(ctx, it, story) {
@@ -2976,8 +2973,7 @@
     if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
     const o = opts || {};
     const S = window.PixelSprites;
-    const snapCamX = Math.floor(camX / 2) * 2;
-    const snapCamY = Math.floor(camY / 2) * 2;
+    const snapCamX = camX, snapCamY = camY;
 
     pctx.save();
     const sx = (typeof o.scaleX === "number" && o.scaleX > 0) ? o.scaleX : 0.5;
@@ -3257,18 +3253,22 @@
         const ny = n.cy + n.dodgeY;
         if (nx < nMinX || nx > nMaxX || ny < nMinY || ny > nMaxY) continue;
         const mode = n.mode || seasonAt(nx, ny);
+        const point=o.frame ? o.frame.point(nx,ny) : {x:nx,y:ny};
+        const bx=2*Math.round(nx/2), by=2*Math.round(ny/2);
         renderList.push({
           x: nx,
           y: Math.round(ny),
           draw: (c) => {
-            if (window.__mdReportActor) window.__mdReportActor(`npc:${n.id}`, nx, ny, 58, true);
+            c.save(); c.translate(point.x-bx,point.y-by);
+            if (window.__mdReportActor) window.__mdReportActor(`npc:${n.id}`, point.x, point.y, 58, true);
             if (window.__mdIsSpeakerNpc && window.__mdIsSpeakerNpc(n.id) && window.__mdDrawSpeakerBackGlow) {
-              window.__mdDrawSpeakerBackGlow(c, nx, ny, "npc", t, 2);
+              window.__mdDrawSpeakerBackGlow(c, bx, by, "npc", t, 2);
             }
-            S.drawNpcCharacter(c, n.preset, nx, ny, 2, n.frame, mode, n.dir);
+            S.drawNpcCharacter(c, n.preset, bx, by, 2, n.frame, mode, n.dir);
             if (n.bubble && Math.sin(t * 1.05 + i * 1.7) > 0.38 && S.drawNpcBubble) {
-              S.drawNpcBubble(c, nx, ny - 54, n.bubble, t + i * 0.4);
+              S.drawNpcBubble(c, bx, by - 54, n.bubble, t + i * 0.4);
             }
+            c.restore();
           },
         });
       }
@@ -3412,8 +3412,7 @@
     weatherByCanvas.set(ctx.canvas,o.weatherStep || 1);
     const CT = (!o.skipCrispText && window.CrispText) ? window.CrispText : null;
     const story = o.story || null;
-    const snapCamX = Math.floor(camX / 2) * 2;
-    const snapCamY = Math.floor(camY / 2) * 2;
+    const snapCamX = camX, snapCamY = camY;
     const minX = snapCamX - 200;
     const maxX = snapCamX + vw + 200;
     const minY = snapCamY - 120;
@@ -3444,6 +3443,7 @@
       const sp = spots[i];
       if (sp.x < minX || sp.x > maxX || sp.y < minY || sp.y > maxY + (sp.landmark === "kb_shop" ? 260 : 0)) continue;
       const isNear = o.nearSpotId === sp.id;
+      if (isNear && (sp.kind === "chest" || sp.kind === "story" || sp.kind === "finale")) continue;
       if (sp.kind === "chest") {
         const theme=chestTheme(sp.monthIdx);
         putLabel(sp.x,sp.y+22,theme ? sp.label+" · Испытание" : sp.label,isNear?"#ffe066":theme?theme.light:"#f5f4f0",12);
@@ -3487,8 +3487,7 @@
         const sqi = sideQuestItems[i];
         if (isSideQuestItemInSet(sqi.id, colSet)) continue;
         if (sqi.x < minX || sqi.x > maxX || sqi.y < minY || sqi.y > maxY) continue;
-        const nearItem = o.nearSideQuestItemId === sqi.id;
-        putLabel(sqi.x, sqi.y - 26, sqi.label, nearItem ? "#ffe066" : "#fff5db", 12);
+        if (o.nearSideQuestItemId !== sqi.id) putLabel(sqi.x, sqi.y - 26, sqi.label, "#fff5db", 12);
       }
     }
 

@@ -1,26 +1,25 @@
-/* Local mix controls. The gift keeps its safe defaults outside ?debug=1. */
+/* Optional, per-page mix preview. Only ?audioDebug=1 enables it. */
 (() => {
   "use strict";
-  if (new URLSearchParams(location.search).get("debug") !== "1" || window.AudioTuning) return;
-  const storageKey = "md2026_audio_tuning_v1";
+  if (new URLSearchParams(location.search).get("audioDebug") !== "1" || window.AudioTuning) return;
   const controls = [
-    ["fireworks", "Fireworks gain", 0, 1, 0.01, 1],
-    ["cards", "Finale cards gain", 0, 1, 0.01, 1],
-    ["footsteps", "Footsteps gain", 0, 1, 0.01, 1],
-    ["ui", "UI clicks gain", 0, 1, 0.01, 1],
-    ["lowpass", "Finale lowpass Hz", 1200, 8000, 50, 3600],
+    ["fireworks", "Fireworks gain", 0, 1, 0.01],
+    ["finaleCards", "Finale cards gain", 0, 1, 0.01],
+    ["footsteps", "Footsteps gain", 0, 1, 0.01],
+    ["uiClicks", "UI clicks gain", 0, 1, 0.01],
+    ["finaleLowpassHz", "Finale lowpass Hz", 1200, 8000, 50],
   ];
-  const values = {};
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
-  for (const [key, , min, max, , initial] of controls) {
-    values[key] = Number.isFinite(saved?.[key]) ? Math.min(max, Math.max(min, saved[key])) : initial;
-  }
-  window.AudioTuning = Object.freeze({ get: key => values[key] });
+  window.AudioTuning = Object.freeze({
+    createMix(defaults) {
+      const preview = { ...defaults };
+      if (document.body) mount(preview, defaults);
+      else document.addEventListener("DOMContentLoaded", () => mount(preview, defaults), { once: true });
+      return preview;
+    },
+  });
   const changed = () => window.dispatchEvent(new Event("md-audio-tuning"));
-  changed(); // Also supports loading the module after the mixer.
 
-  function mount() {
+  function mount(values, defaults) {
     const panel = document.createElement("details");
     panel.id = "audio-tuning";
     panel.lang = "en";
@@ -56,12 +55,11 @@
       output.setAttribute("aria-hidden", "true");
       const draw = () => {
         input.value = values[key];
-        output.value = key === "lowpass" ? String(values[key]) : values[key].toFixed(2);
+        output.value = key === "finaleLowpassHz" ? String(values[key]) : values[key].toFixed(2);
       };
       input.addEventListener("input", () => {
         values[key] = input.valueAsNumber;
         draw();
-        try { localStorage.setItem(storageKey, JSON.stringify(values)); } catch {}
         changed();
       });
       draw();
@@ -73,9 +71,8 @@
     reset.type = "button";
     reset.textContent = "Reset";
     reset.addEventListener("click", () => {
-      for (const [key, , , , , initial] of controls) values[key] = initial;
+      Object.assign(values, defaults);
       refresh.forEach(draw => draw());
-      try { localStorage.removeItem(storageKey); } catch {}
       changed();
     });
     panel.addEventListener("keydown", event => {
@@ -87,5 +84,4 @@
     document.head.append(css);
     document.body.append(panel);
   }
-  if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount, { once: true });
 })();

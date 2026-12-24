@@ -1421,7 +1421,15 @@
   }
 
   const FINALE_CUE_GAP_MS = 240;
-  const tuningValue = (key, fallback = 1) => window.AudioTuning?.get?.(key) ?? fallback;
+  // These are the approved live-panel trims, before cue headroom, ducking and player volume.
+  const PRODUCTION_AUDIO_MIX = Object.freeze({
+    fireworks: 0.38,
+    finaleCards: 0.57,
+    footsteps: 1.00,
+    uiClicks: 0.52,
+    finaleLowpassHz: 1200,
+  });
+  const audioMix = window.AudioTuning?.createMix?.(PRODUCTION_AUDIO_MIX) ?? PRODUCTION_AUDIO_MIX;
   const Sfx = (function createSfx() {
     const buffers = new Map();
     const loading = new Map();
@@ -1503,7 +1511,7 @@
 
     function syncBuses(immediate) {
       busGainTargets.masterBus = (ambientMusic.on && audioSettings.enabled) ? 1.0 : 0.0;
-      busGainTargets.footstepBus = sliderToGain(audioSettings.steps) * tuningValue("footsteps");
+      busGainTargets.footstepBus = sliderToGain(audioSettings.steps) * audioMix.footsteps;
       busGainTargets.ambienceDuckBus = currentDuck;
       busGainTargets.treesBus = sliderToGain(audioSettings.trees);
       busGainTargets.natureBus = sliderToGain(audioSettings.nature);
@@ -1511,10 +1519,10 @@
       busGainTargets.sfxBus = 1.0;
       const underVoice = currentDuck < 0.99;
       busGainTargets.storyBus = underVoice ? 0.66 : 1.0;
-      busGainTargets.uiBus = busGainTargets.storyBus * tuningValue("ui");
+      busGainTargets.uiBus = busGainTargets.storyBus * audioMix.uiClicks;
       // Even at maximum tuning, two full-scale bursts sum to less than 0.22.
-      busGainTargets.finaleFireworks = 0.36 * tuningValue("fireworks");
-      busGainTargets.finaleCards = 0.48 * tuningValue("cards");
+      busGainTargets.finaleFireworks = 0.36 * audioMix.fireworks;
+      busGainTargets.finaleCards = 0.48 * audioMix.finaleCards;
       busGainTargets.finaleUi = 0.42 * busGainTargets.uiBus;
       busGainTargets.finaleStory = 0.42 * busGainTargets.storyBus;
       busGainTargets.transportBus = underVoice ? 0.53 : 1.0;
@@ -1530,7 +1538,7 @@
       applyParamSmooth(sfxBus.gain, busGainTargets.sfxBus, immediate);
       applyParamSmooth(uiBus.gain, busGainTargets.uiBus, immediate);
       applyParamSmooth(storyBus.gain, busGainTargets.storyBus, immediate);
-      applyParamSmooth(finaleFilter.frequency, tuningValue("lowpass", 3600), immediate);
+      applyParamSmooth(finaleFilter.frequency, audioMix.finaleLowpassHz, immediate);
       for (const [mix, bus] of Object.entries(finaleBuses)) applyParamSmooth(bus.gain, busGainTargets[mix], immediate);
       applyParamSmooth(transportBus.gain, busGainTargets.transportBus, immediate);
     }
@@ -2237,6 +2245,7 @@
             typingOn: Boolean(audioSettings.typingOn),
             typing: audioSettings.typing,
           },
+          mix: { ...audioMix },
           busGains: {
             masterBus: Math.round(busGainTargets.masterBus * 10000) / 10000,
             footstepBus: Math.round(busGainTargets.footstepBus * 10000) / 10000,

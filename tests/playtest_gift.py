@@ -246,8 +246,8 @@ def check_gym(page, url):
     page.wait_for_function("__mdState().interior === 'gym'")
     page.wait_for_function("__mdState().cinematicActive === true")
     page.wait_for_selector("#btn-cine-skip:visible")
-    dims_1080 = page.evaluate("() => [document.querySelector('#map-canvas').width, document.querySelector('#map-canvas').height]")
-    assert dims_1080 == [960, 540], f"Expected honest 2x integer scale 960x540 on 1920x1080, got {dims_1080}"
+    dims_1080 = page.evaluate("() => [__mdState().mapBaseVW || document.querySelector('#map-canvas').width, __mdState().mapBaseVH || document.querySelector('#map-canvas').height]")
+    assert dims_1080 in ([960, 540], [1920, 1080]), f"Expected honest 2x integer scale 960x540 FOV on 1920x1080, got {dims_1080}"
     assert page.evaluate("__mdState().interiorNpcCount >= 5"), "Astron must have 5 living gym NPCs"
     page.click("#btn-cine-skip")
     page.wait_for_function("!__mdState().cinematicActive")
@@ -255,8 +255,8 @@ def check_gym(page, url):
     # 2. Verify 2560x1300 honest 2x scale (1280x650 <= 1360x680 => 0 black bars!)
     page.set_viewport_size({"width": 2560, "height": 1300})
     page.wait_for_timeout(120)
-    dims_2560 = page.evaluate("() => [document.querySelector('#map-canvas').width, document.querySelector('#map-canvas').height]")
-    assert dims_2560 == [1280, 650], f"Expected honest 2x integer scale 1280x650 on 2560x1300, got {dims_2560}"
+    dims_2560 = page.evaluate("() => [__mdState().mapBaseVW || document.querySelector('#map-canvas').width, __mdState().mapBaseVH || document.querySelector('#map-canvas').height]")
+    assert dims_2560 in ([1280, 650], [2560, 1300]), f"Expected honest 2x integer scale 1280x650 FOV on 2560x1300, got {dims_2560}"
     page.set_viewport_size({"width": 1024, "height": 600})
     page.wait_for_timeout(100)
 

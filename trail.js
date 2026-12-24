@@ -26,6 +26,12 @@
   const START_POS = { x: 1160, y: 640 };
   const CAR_START = { x: 1295, y: 622 };
   const DIARY_POS = { x: 1160, y: 696 };
+  // Open passing/parking clearings. Relocated interactions must leave room
+  // for both passengers to exit and use the car again.
+  const DRIVE_CLEARINGS=[
+    {x:2165,y:436,r:78},{x:2310,y:496,r:78},{x:2595,y:588,r:78},
+    {x:1240,y:765,r:105},{x:2740,y:1865,r:95},
+  ];
 
   const MONTH_SEASONS = [
     "winter", "winter",
@@ -842,35 +848,244 @@
     return trees;
   }
 
-  function getTreeArt(item) {
-    const S = window.PixelSprites;
-    if (!S) return null;
-    const season = item.season || "winter";
-    const variation = (item.x >> 2) & 3;
-    const key = `${item.kind}:${season}:${variation}`;
-    let art = forestSprites.get(key);
-    if (!art) {
-      const canvas = document.createElement("canvas");
-      canvas.width = 76;
-      canvas.height = 54;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      const ox = 32 + variation;
-      const oy = 40;
-      if (item.kind === "pine") S.drawPineTree(ctx, ox, oy, 1, season);
-      else if (item.kind === "birch") S.drawBirchTree(ctx, ox, oy, 1, 0, season);
-      else S.drawRoundTree(ctx, ox, oy, 1, season);
-      art = { canvas, ox, oy, rgba: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
-      forestSprites.set(key, art);
+  // Coordinates are small, hand-plotted branch junctions (x, height), not a
+  // random fractal. Each scaffold has a different habit and carries its own
+  // summer crown: crooked oak, split vase, windswept, spire, orchard, coppice.
+  const BOUGHS = [
+    [[0,0,-2,7,-1,13,3,18,4,26,2,31,4,36],[-1,12,-5,18,-11,20,-14,25,-14,29],[3,18,8,21,12,22,15,28],[4,25,-1,28,-6,32,-5,36],[2,31,7,33,10,37]],
+    [[0,0,2,6,1,13,-2,18,-6,23,-7,30,-5,38],[1,11,6,16,8,23,12,27,12,33],[-5,22,-11,25,-15,25,-17,30],[-7,29,-11,32,-12,37],[8,23,5,28,5,33]],
+    [[0,0,3,6,3,12,-1,17,-6,21,-10,28,-9,34],[-1,17,4,18,9,23,12,23,14,26],[-6,21,-11,22,-16,26,-18,31],[-9,27,-4,30,-3,36],[9,23,8,28,11,32]],
+    [[0,0,-1,9,1,16,0,23,3,28,2,34,4,40],[1,15,-5,19,-9,25,-10,30],[0,22,5,23,10,29,9,34],[2,28,-3,31,-4,36],[2,34,7,36,8,39]],
+    [[0,0,-3,5,-3,10,1,15,3,20,1,25,4,31],[-3,9,-7,14,-13,15,-16,19,-17,25],[1,15,8,16,13,20,16,25],[3,20,-4,23,-8,28,-7,32],[13,20,10,25,11,29]],
+    [[0,0,2,6,0,12,0,17,-3,22,-3,28,-7,35],[0,12,-6,16,-10,17,-13,23,-12,28],[0,17,4,21,7,27,6,35],[-3,27,1,30,2,34],[4,21,10,22,14,26,15,32]],
+  ];
+  const LEAF_INKS = {
+    spring: [["#354e40","#52734b","#80a55c","#b2c877","#e1dc9c","#f6f1c8"],
+             ["#694655","#946474","#b97c87","#dca3a6","#f1c3ba","#fff0d6"]],
+    summer: [["#253f37","#365c44","#4e8052","#79a25f","#aac375","#d8d694"],
+             ["#25443a","#326448","#468653","#6ba35c","#97bf6d","#cad78c"]],
+    autumn: [["#68454a","#9b5541","#c37745","#de9d52","#efbe6b","#f9d99a"],
+             ["#62404a","#853e46","#a84b47","#c96b50","#e89465","#f6bb85"],
+             ["#665035","#937439","#b99845","#d8b454","#efd273","#f9e4a0"]],
+  };
+  const NEEDLE_INKS = {
+    winter:["#304b51","#385d58","#46756a","#698f7e","#9db9a4"],
+    spring:["#2b463d","#3c6550","#578463","#79a573","#abc589"],
+    summer:["#263e3a","#335945","#477457","#66916a","#91ab75"],
+    autumn:["#394b40","#485e46","#637950","#86945e","#b0aa72"],
+  };
+  // Six conifer profiles: crown height, lowest live bough, span, lean and
+  // left/right bough lengths from base to tip. Not six recolours of one cone.
+  const FIRS = [
+    [37,7,14,1,[1,.86,.68,.49,.30],[.91,1,.62,.56,.27]],
+    [40,12,11,-2,[.81,1,.85,.58,.28],[1,.77,.71,.47,.31]],
+    [33,6,16,3,[1,.78,.62,.47],[.70,.96,.59,.35]],
+    [36,13,14,-3,[.73,.98,.62,.37],[1,.64,.76,.32]],
+    [32,6,12,0,[.90,1,.67,.40],[1,.78,.68,.34]],
+    [39,9,13,2,[.82,1,.76,.60,.34],[1,.79,.84,.48,.25]],
+  ];
+  const treeItems = new WeakMap();
+  const isTree = it => it.kind === "pine" || it.kind === "birch" || it.kind === "round_tree";
+  function bakeTree(kind, season, v, flip) {
+    const canvas = document.createElement("canvas");
+    const ox=25, oy=46;
+    canvas.width=60; canvas.height=60;
+    const g=canvas.getContext("2d",{willReadFrequently:true});
+    g.imageSmoothingEnabled=false;
+    const pine=kind==="pine", birch=kind==="birch", winter=season==="winter";
+    // Bake ONE SE cast in the anchored rows, before any branches or snow.
+    window.PixelSprites.drawUnifiedShadowWorld(g,ox,oy,1,{
+      kind:"tree",rootR:4,rx:winter&&!pine ? 8 : pine ? 10 : 11,ry:3,trunkH:pine ? 16 : 19,
+    });
+    const px=(x,h,w,d,col)=>{
+      g.fillStyle=col; g.fillRect(ox+Math.round(x),oy-Math.round(h),w,d);
+    };
+    const rng=mulberry32(1709+v*113+(pine?41:birch?919:0));
+    const bark=birch ? ["#414553","#737982","#b5b4aa","#e9dfc9","#5b5860"] :
+      winter ? ["#493f4a","#725954","#9b7562","#c59a79","#695660"] :
+      ["#483c3b","#6c5143","#997556","#bd9369","#67554e"];
+    function stick(a,width,taper,snow) {
+      // Integer square stepping makes narrow diagonals connected. Build the
+      // outline first, then light the interior; never stroke antialiased paths.
+      const dots=[];
+      for(let j=2;j<a.length;j+=2){
+        const x0=a[j-2], h0=a[j-1], dx=a[j]-x0, dh=a[j+1]-h0;
+        const n=Math.max(Math.abs(dx),Math.abs(dh),1);
+        for(let i=0;i<n || (i===n && j===a.length-2);i++){
+          const u=i/n, life=(j/2-1+u)/(a.length/2-1);
+          dots.push([Math.round(x0+dx*u),Math.round(h0+dh*u),
+            Math.max(1,Math.round(width+(taper-width)*life)),Math.abs(dx)>.7*Math.abs(dh)]);
+        }
+      }
+      for(const [x,h,w] of dots) px(x-(w>>1),h+(w>>1),w,w,w===1?bark[4]:bark[0]);
+      for(let i=0;i<dots.length;i++){
+        const [x,h,w,ledge]=dots[i], l=x-(w>>1), top=h+(w>>1);
+        if(w>=3) px(l+1,top-1,w-2,w-2,bark[birch ? 3 : 1]);
+        if(w>=4) px(l+1,top-1,1,Math.max(1,w-3),bark[2]);
+        if(w>=4 && i%10<4) px(l+1,h,1,1,bark[3]);
+        if(birch && w>=3 && i%8===3) px(l+(i%3? w-2:0),h,2,1,bark[0]);
+        if(snow && ledge && h>10 && i%12>2) {
+          px(l,top+1,Math.max(1,w-1),1,"#b6cadd");
+          if(i%12>4) px(l,top+2,Math.max(1,w-2),1,"#f2eddb");
+        }
+      }
     }
-    return art;
+    const rootWidth=birch?5:7;
+    // Ground snow is a shaped bank around, rather than a second ground shadow.
+    if(winter) {
+      px(-8,0,15,2,"#a4bacd");px(-6,2,11,2,"#c6d9e3");px(-5,3,7,2,"#edf0e7");
+    }
+    stick([-rootWidth,0,-3,1,0,5],2,4,false);
+    stick([rootWidth,0,3,2,0,5],2,4,false);
+    if(pine){
+      const [H,foot,span,lean,L,R]=FIRS[v], p=NEEDLE_INKS[season];
+      stick([0,0,0,7,flip*lean,Math.round(H*.56),flip*lean,H-1],5,1,false);
+      // Back-to-front drooping shelves with an irregular underskirt. Snow
+      // clings to lit shoulders, never to the dark spaces between branches.
+      for(let k=0;k<L.length;k++){
+        const y=foot+Math.round(k*(H-foot-6)/(L.length-1));
+        const cx=Math.round(lean*flip*(y/H));
+        const left=Math.round(span*(flip<0?R[k]:L[k])),right=Math.round(span*(flip<0?L[k]:R[k]));
+        const rise=k===L.length-1?H-y:Math.round((H-foot)/L.length)+5;
+        for(let x=-left;x<=right;x++){
+          const u=Math.abs(x)/(x<0?left:right), teeth=(Math.abs(x*3+k*5)%9<3)?1:0;
+          const ridge=Math.round(rise*(1-Math.pow(u,.74)));
+          const hem=Math.round(2*(1-u))+teeth-(u>.76?2:0);
+          const top=y+ridge, bot=y-1+hem;
+          px(cx+x,top,1,Math.max(1,top-bot+1),p[0]);
+          if(top-bot>1) px(cx+x,top-1,1,top-bot-1,p[1]);
+          if(top-bot>3) px(cx+x,top,1,Math.max(1,Math.floor((top-bot)*.58)),p[x<0?3:2]);
+          if(x<0 && (x+k*2)%6===0) px(cx+x,top,2,1,p[4]);
+          if(winter && u<.9 && ((x+left+k*3)%11>1 || u<.2)){
+            px(cx+x,top+1,1,Math.min(3,top-bot+1),"#afc7d4");
+            if(x<2 || u<.55) px(cx+x,top+1,1,1,"#edf0e6");
+          }
+        }
+      }
+    } else {
+      const limbs=BOUGHS[v].map(a=>a.map((n,i)=>Math.round(i%2 ?
+        n*(winter ? (birch?1.03:1) : (birch?.88:.81)) : n*flip*(birch?.76:1))));
+      for(let k=limbs.length-1;k>=0;k--){
+        const a=limbs[k], j=a.length-4, x=a[j], h=a[j+1];
+        const out=Math.sign(a[j+2]-x)||((k%2?1:-1)*flip);
+        if(winter){
+          const q=k===0?4:3;
+          stick([x,h,x-out*q,h+2,x-out*(q+1),h+5+(k+v)%2],2,1,false);
+          if(k%2===0) stick([a[2],a[3],a[2]+out*3,a[3]+3,a[2]+out*3,a[3]+6],1,1,false);
+        }
+        stick(a,k===0?(birch?5:6):3,1,winter);
+      }
+      if(winter){
+        // A little ledge of powder on the most level elbow of each bough.
+        // Leave the upright fingers bare, as on a real leafless tree.
+        for(const a of limbs.slice(1)){
+          let best=2,score=0;
+          for(let j=2;j<a.length;j+=2){
+            const q=Math.abs(a[j]-a[j-2])/(1+Math.abs(a[j+1]-a[j-1]));
+            if(q>score){best=j;score=q;}
+          }
+          if(score<.8)continue;
+          const dx=a[best]-a[best-2],dh=a[best+1]-a[best-1],len=Math.abs(dx);
+          for(let i=1;i<len;i++){
+            const x=a[best-2]+Math.sign(dx)*i,h=Math.round(a[best-1]+dh*i/len)+2;
+            px(x,h,1,2,"#b7cbdc");px(x,h+1,1,1,i%5===0?"#dce4e8":"#fbf2df");
+          }
+        }
+      } else {
+        const swatch=season==="autumn"?(birch?2:v%3):season==="spring"?(birch||v%3!==1?0:1):v%2;
+        const p=LEAF_INKS[season][swatch];
+        // Paint clusters from back to front. Fringes and joins break the
+        // circular outline; small two-tone leaf groups describe the light.
+        function tuft(cx,cy,rx,ry,front) {
+          for(let row=-ry;row<=ry;row++){
+            const wide=Math.sqrt(Math.max(0,1-(row/(ry+.35))**2));
+            const a=Math.round(rx*wide)+(row%3===0?1:0);
+            const b=Math.round(rx*wide)+(row%4===0?1:0);
+            const h=cy-row;
+            px(cx-a,h,a+b+1,1,p[0]);
+            if(a+b>2) px(cx-a+1,h,a+b-1,1,row>ry*.57?p[1]:p[2]);
+            if(row<ry*.3 && a>1) px(cx-a+1,h,Math.max(1,Math.round((a+b)*(.44-row/ry*.18))),1,p[3]);
+          }
+          for(let n=0;n<rx+1;n++){
+            const x=cx+Math.round((rng()-.5)*rx*1.35), h=cy+Math.round((rng()-.27)*ry);
+            px(x,h,2,1,p[n%4?3:4]);if(n%3===0)px(x-1,h-1,2,1,p[4]);
+            if(season==="spring" && (n+v)%4===0){
+              px(x,h,2,2,birch?"#dbdd95":"#e7b5b3");px(x,h+1,1,1,birch?p[5]:"#fff0d8");
+            }
+          }
+          for(let n=0;n<3;n++){
+            const x=cx-rx+2+Math.floor(rng()*(2*rx-3)),h=cy-ry+1;
+            px(x,h,2,birch?3+n%2:2,p[n%2?1:2]);
+          }
+          if(front) px(cx-Math.floor(rx/2),cy+ry-2,2,1,p[4]);
+        }
+        const tips=limbs.map(a=>[a[a.length-2],a[a.length-1]]);
+        for(let j=tips.length-1;j>=0;j--){
+          const [x,h]=tips[j];
+          tuft(x,h-2,birch?3+(j+v)%2:4+(j+v)%2,birch?5+(j%2):4+(j%2),false);
+        }
+        const joint=limbs[0];
+        tuft(joint[6],joint[7]+5,birch?6:8,birch?7:6,true);
+        const side=limbs[1];
+        tuft(side[4],side[5]+2,birch?4:6,5,true);
+      }
+    }
+    if(winter){
+      px(-10,0,8,2,"#b4cbd7");px(-9,1,6,1,"#f5f2e7");px(-6,2,3,1,"#e2e8e4");
+      px(3,0,6,2,"#c6d9df");px(4,1,4,1,"#f5f2e7");px(9,0,2,1,"#e7ebdf");
+    } else {
+      px(-5,1,2,2,"#617956");px(-6,2,1,2,"#93a264");px(4,1,3,1,"#747b51");
+    }
+    const rgba=g.getImageData(0,0,canvas.width,canvas.height).data;
+    return {canvas,ox,oy,rgba,poses:[null,null,canvas,null,null]};
   }
 
-  function drawForestTree(ctx, item) {
-    const art = getTreeArt(item);
-    if (!art) return;
-    ctx.drawImage(art.canvas, item.x - art.ox * item.s, item.y - art.oy * item.s,
-      art.canvas.width * item.s, art.canvas.height * item.s);
+  function getTreeArt(item) {
+    if(!window.PixelSprites) return null;
+    let art=treeItems.get(item);
+    if(art) return art;
+    const season=item.season||"winter", v=Math.floor(hash2(item.x,item.y)*6);
+    const flip=hash2(item.y+53,item.x-19)<.5?-1:1;
+    const key=item.kind+":"+season+":"+v+":"+flip;
+    art=forestSprites.get(key);
+    if(!art){art=bakeTree(item.kind,season,v,flip);forestSprites.set(key,art);}
+    treeItems.set(item,art);
+    return art;
   }
+  // Two pixels at the top in the strongest wind, one across the middle,
+  // always zero below the first fork. Use the same shear for the hit mask.
+  function bendAt(h,pose) { return h<14?0:Math.round(pose*Math.min(1,(h-13)/22)); }
+  function treePose(art,pose) {
+    if(art.poses[pose+2]) return art.poses[pose+2];
+    const c=document.createElement("canvas");
+    c.width=art.canvas.width;c.height=art.canvas.height;
+    const g=c.getContext("2d");g.imageSmoothingEnabled=false;
+    let y=0;
+    while(y<c.height){
+      const dx=bendAt(art.oy-y,pose),start=y++;
+      while(y<c.height && bendAt(art.oy-y,pose)===dx) y++;
+      g.drawImage(art.canvas,0,start,c.width,y-start,dx,start,c.width,y-start);
+    }
+    return art.poses[pose+2]=c;
+  }
+  function swayPose(it,t,calm) {
+    return !calm && window.WorldWind?.getSway ? Math.round(2*window.WorldWind.getSway(it.x,it.y,t)) : 0;
+  }
+  function drawForestTree(ctx,item,t=0,calm=false) {
+    const art=getTreeArt(item);
+    if(!art) return;
+    const s=Math.max(1,Math.round(item.s)),x=Math.round(item.x/s)*s,y=Math.round(item.y/s)*s;
+    const frame=treePose(art,swayPose(item,t,calm));
+    ctx.drawImage(frame,x-art.ox*s,y-art.oy*s,frame.width*s,frame.height*s);
+  }
+  function treeCovers(it,art,x,y,t,calm) {
+    const s=Math.max(1,Math.round(it.s)),sy=Math.round(it.y/s)*s,sx=Math.round(it.x/s)*s;
+    const row=Math.floor((y-sy)/s);
+    const dx=bendAt(-row,swayPose(it,t,calm));
+    return coversPoint(art,Math.floor((x-sx)/s)+art.ox-dx,row+art.oy);
+  }
+  let sceneWindTime=0, sceneWindCalm=false;
+  const weatherByCanvas=new WeakMap();
 
   function coversPoint(art, x, y) {
     return x >= 0 && y >= 0 && x < art.canvas.width && y < art.canvas.height
@@ -918,20 +1133,22 @@
     if (!window.PixelSprites || !Number.isFinite(actorDepthY)) return false;
     for (const b of spots) {
       if (b.kind === "building" && !b.isPavilion && opaqueStructureAt(b, worldX, labelY, actorDepthY, b.landmark)) return true;
+      if (b.kind === "memory" && actorDepthY < b.postFootY && Math.abs(worldX-b.x)<40
+          && labelY > b.postFootY-96 && labelY < b.postFootY) {
+        const a=easelArt(b);
+        if(easelCovers(b,a,worldX,labelY)||easelCovers(b,a,worldX,labelY+17))return true;
+      }
     }
     for (const it of decorItems) {
       if (solidDecorKinds.has(it.kind) && opaqueStructureAt(it, worldX, labelY, actorDepthY)) return true;
     }
     for (const list of [forestEdge, decorItems]) {
       for (const it of list) {
-        if (it.y + 1 <= actorDepthY || Math.abs(it.x - worldX) > 65
-            || labelY < it.y - 145 || labelY > it.y
-            || (it.kind !== "pine" && it.kind !== "birch" && it.kind !== "round_tree")) continue;
-        const art = getTreeArt(it);
-        const step = Math.max(1, Math.round(it.s));
-        const dx = Math.floor((worldX - Math.round(it.x / step) * step) / step) + art.ox;
-        const dy = Math.floor((labelY - Math.round(it.y / step) * step) / step) + art.oy;
-        if (coversPoint(art, dx, dy) || coversPoint(art, dx, dy + Math.ceil(17 / step))) return true;
+        if (!isTree(it) || it.y + 1 <= actorDepthY || Math.abs(it.x-worldX)>100
+            || labelY<it.y-186 || labelY>it.y+2) continue;
+        const art=getTreeArt(it);
+        if(treeCovers(it,art,worldX,labelY,sceneWindTime,sceneWindCalm) ||
+           treeCovers(it,art,worldX,labelY+17,sceneWindTime,sceneWindCalm)) return true;
       }
     }
     return false;
@@ -957,34 +1174,32 @@
     for (const entry of entries) {
       const item = entry.cover;
       if (!item || entry.y <= reveal.y) continue;
-      const tree = entry.coverTree;
-      const step = tree ? Math.max(1, Math.round(item.s)) : 3;
-      const cutoff = item.y - (tree ? step * (item.kind === "birch" ? 15 : 10) : 18);
-      const spriteWidth = tree ? step * 23 : 258;
-      const spriteHeight = tree ? step * 44 : entry.landmark === "kb_shop" ? 675 : 455;
+      const tree=entry.coverTree, easel=item.kind==="memory";
+      const step=tree ? Math.max(1,Math.round(item.s)) : easel ? 2 : 3;
+      const cutoff=item.y-(tree ? step*9 : easel ? 12 : 18);
+      const spriteWidth=tree ? step*25 : easel ? 38 : 258;
+      const spriteHeight=tree ? step*46 : easel ? 82 : entry.landmark==="kb_shop" ? 675 : 455;
       if (!anchors.some((p) => Math.abs(p.x - item.x) < spriteWidth + 18
           && p.y - 56 < cutoff && p.y >= item.y - spriteHeight)) continue;
 
       // Bounding boxes are only a cheap rejection. Require opaque art right at
       // the body, not the rectangular bounds, shadow, label or clear windows.
-      const art = tree ? getTreeArt(item) : structureArt(item, entry.landmark);
+      const art = tree ? getTreeArt(item) : easel ? easelArt(item) : structureArt(item, entry.landmark);
       if (!art) continue;
       let fade = occluderFades.get(item);
       if (!fade || t < fade.t || t - fade.t > 0.25) fade = { values: [0, 0], t };
       fade.t = t;
-      const sx = tree ? Math.round(item.x / step) * step : 0;
-      const sy = tree ? Math.round(item.y / step) * step : 0;
       const mixed = [0, 0];
       for (let i = 0; i < anchors.length; i++) {
         const p = anchors[i];
+        if(easel && p.y>=item.postFootY){fade.values[i]=0;continue;}
         let covers = 0;
         for (const [ox, oy] of BODY_PROBES) {
           const x = p.x + ox;
           const y = p.y + oy;
           if (y >= cutoff) continue;
-          if (tree
-            ? coversPoint(art, Math.floor((x - sx) / step) + art.ox, Math.floor((y - sy) / step) + art.oy)
-            : structureCovers(item, art, x, y)) covers++;
+          if (tree ? treeCovers(item,art,x,y,t,sceneWindCalm) :
+            easel ? easelCovers(item,art,x,y) : structureCovers(item,art,x,y)) covers++;
         }
         // A single stray pixel near a head does not fade the object.
         const want = covers >= 2 ? Math.min(1, (covers + 1) / 5) : 0;
@@ -1042,7 +1257,7 @@
       patch.save();
       patch.translate(p.x, p.y - 27);
       patch.scale(1, 1.48);
-      patch.globalAlpha = mixed[i] * Math.pow(0.58, 1 / Math.max(1, counts[i]));
+      patch.globalAlpha = mixed[i] * Math.pow(entry.cover.kind==="memory" ? .79 : .58, 1 / Math.max(1, counts[i]));
       const feather = patch.createRadialGradient(0, 0, 2, 0, 0, 22);
       feather.addColorStop(0, "#000");
       feather.addColorStop(0.57, "#000");
@@ -1125,10 +1340,10 @@
     bench:[-18,-26,20,2], boulevard_bench:[-18,-12,18,2], lamp:[-9,-32,12,2], l_lamp:[-5,-30,12,2],
     year_sign:[-23,-38,23,1], notice_board:[-19,-34,19,1], memory:[-16,-38,16,0], chest:[-14,-26,15,2],
     mailbox:[-7,-22,9,1], trash_bin:[-8,-16,8,1], flower_bed:[-14,-13,15,3], planter:[-7,-11,7,2],
-    pine:[-17,-35,17,2], round_tree:[-18,-36,18,2], birch:[-16,-39,18,2], bush:[-11,-11,12,2],
+    pine:[-20,-43,20,3], round_tree:[-24,-44,24,3], birch:[-21,-44,21,3], bush:[-11,-11,12,2],
     snowman:[-10,-27,10,2], flowers:[-8,-6,9,4], rock:[-8,-7,9,3], snow_mound:[-10,-9,11,2],
     stump:[-7,-9,7,2], log:[-12,-6,12,2], park_fountain:[-34,-27,36,16],
-    playground:[-25,-28,33,7], bus30:[-35,-27,35,3],
+    playground:[-25,-28,33,7], bus30:[-39,-29,39,4],
   };
   const STRUCTURE_CLEARANCE = 16, EXHIBIT_GAP = 136;
   const structureKey = it => it.landmark || it.kind;
@@ -1176,7 +1391,7 @@
   }
 
   function clearStructureClips(structures,walkways) {
-    const movable=decorItems.filter(it=>!STRUCTURE_ART[structureKey(it)]);
+    const movable=decorItems.filter(it=>!isTree(it) && !STRUCTURE_ART[structureKey(it)]);
     const protectedSpots=spots.filter(exhibits);
     const clear=(box)=>!structures.some(b=>intersects(box,b,STRUCTURE_CLEARANCE));
     // Keep both the frame and the space at a visitor's feet out of foliage.
@@ -1210,8 +1425,106 @@
         Object.assign(sp,{x:p.x,y:p.y,doorX:p.x,doorY:p.y-20});
       }
     }
-    // Perimeter crowns are not decorItems, but still must not cover roofs.
-    forestEdge=forestEdge.filter(it=>clear(artBounds(it)));
+    // All trees, including the perimeter, are settled together below.
+  }
+
+  // Protect interactables as *pictures*, not just root/foot colliders. Keep
+  // soft undergrowth and overlapping forest crowns; never prune the forest
+  // to fix a flowerbed. Runs once, before colliders and interaction IDs.
+  function clearMapAccents(structures,walkways) {
+    const light=new Set(["lamp","flower_bed","snowman","log"]);
+    const natural=new Set(["bush","rock","stump","flowers","snow_mound"]);
+    const fixed=structures.slice(), small=[];
+    const box=(x,y,l,t,r,b)=>({l:x-l,t:y-t,r:x+r,b:y+b});
+    // Includes the wobbly shoreline as well as the smaller physical pond.
+    fixed.push(box(SPRING_POOL.x,SPRING_POOL.y,62,37,62,37));
+    for(const sp of spots.filter(exhibits)) fixed.push(artBounds(sp),approach(sp.doorX,sp.doorY));
+    for(const f of storyPoints.flowers) fixed.push(box(f.x,f.y,16,30,16,3));
+    for(const q of sideQuestItems) fixed.push(box(q.x,q.y,16,30,16,4));
+    for(const it of decorItems){
+      if(isTree(it)||light.has(it.kind)||STRUCTURE_ART[structureKey(it)]) continue;
+      (natural.has(it.kind)?small:fixed).push(artBounds(it));
+    }
+    // Most candidates are in the same tiny part of the border. A sparse
+    // spatial index avoids scanning hundreds of unrelated trees at boot.
+    function index(boxes) {
+      const cells=new Map(),cell=128;
+      const key=(x,y)=>y*64+x;
+      const add=b=>{
+        for(let y=Math.floor(b.t/cell);y<=Math.floor(b.b/cell);y++)
+          for(let x=Math.floor(b.l/cell);x<=Math.floor(b.r/cell);x++){
+            const k=key(x,y);let a=cells.get(k);if(!a)cells.set(k,a=[]);a.push(b);
+          }
+      };
+      for(const b of boxes)add(b);
+      return {add,clear(b,p=2){
+        for(let y=Math.floor((b.t-p)/cell);y<=Math.floor((b.b+p)/cell);y++)
+          for(let x=Math.floor((b.l-p)/cell);x<=Math.floor((b.r+p)/cell);x++){
+            const a=cells.get(key(x,y));if(a && a.some(v=>intersects(v,b,p)))return false;
+          }
+        return true;
+      }};
+    }
+    const hard=index(fixed),soft=index(small),leaves=index([]),roots=index([]);
+    function root(it,x,y,edge){
+      const half=(it.kind==="birch"?10:12)+(edge?1:0);
+      if(!edge) return box(x,y,half,it.kind==="birch"?10:11,half,1);
+      const b={l:Math.max(100,x-half),t:Math.max(110,y-11),r:Math.min(W-100,x+half),b:Math.min(H-100,y+2)};
+      return b.r-b.l>=6 && b.b-b.t>=5 ? b : null;
+    }
+    function placeTree(it,edge){
+      const {x:ox,y:oy}=it,season=seasonAt(ox,oy);
+      const valid=(x,y)=>{
+        const b=artBounds(it,x,y),r=root(it,x,y,edge);
+        return hard.clear(b) && (!r || roots.clear(r,1));
+      };
+      if(!valid(ox,oy)){
+        const land=(x,y)=>valid(x,y) && !isRoadAt(x,y,12) && !isWaterAt(x,y,12) && seasonAt(x,y)===season;
+        let p;
+        if(edge){
+          // Keep the perimeter rhythm and grid. Search along and across the
+          // forest belt rather than moving a border tree into the town.
+          for(let d=4;d<=188&&!p;d+=4){
+            for(let u=-d;u<=d&&!p;u+=4){
+              for(const [dx,dy] of [[u,-d],[u,d],[-d,u],[d,u]]){
+                const x=ox+dx,y=oy+dy;
+                if(x<0||x>W||y<0||y>H || Math.min(x,W-x,y,H-y)>198)continue;
+                if(land(x,y)){p={x,y};break;}
+              }
+            }
+          }
+        } else {
+          const phase=hash2(ox,oy)*2*Math.PI;
+          p=findPlot(ox,oy,8,1052,phase,(x,y)=>land(x,y)&&!walkways.some(w=>Math.hypot(w.x-x,w.y-y)<w.r));
+        }
+        if(!p)throw new Error("No clear tree plot "+ox+","+oy);
+        it.x=p.x;it.y=p.y;
+      }
+      leaves.add(artBounds(it));
+      const r=root(it,it.x,it.y,edge);if(r)roots.add(r);
+    }
+    for(const it of decorItems)if(isTree(it))placeTree(it,false);
+    for(const it of forestEdge)placeTree(it,true);
+    for(const it of decorItems){
+      if(!light.has(it.kind))continue;
+      const ox=it.x,oy=it.y, season=seasonAt(ox,oy);
+      const valid=(x,y)=>{
+        const b=artBounds(it,x,y);
+        const nearCar=it.kind!=="lamp" && DRIVE_CLEARINGS.some(p=>Math.hypot(x-p.x,y+18-p.y)<p.r+56);
+        return !nearCar && hard.clear(b)&&leaves.clear(b)&&soft.clear(b);
+      };
+      if(!valid(ox,oy)){
+        const land=(x,y)=>seasonAt(x,y)===season && !isWaterAt(x,y,16) && !isRoadAt(x,y,10)
+          && valid(x,y) && !walkways.some(w=>Math.hypot(w.x-x,w.y-y)<w.r);
+        const phase=hash2(ox,oy)*2*Math.PI;
+        const p=(it.kind==="lamp" && findPlot(ox,oy,8,240,phase,(x,y)=>isRoadAt(x,y,80)&&land(x,y)))
+          || findPlot(ox,oy,8,1088,phase,land);
+        if(!p)throw new Error("No clear accent plot "+it.kind+" "+ox+","+oy);
+        Object.assign(it,p);
+        if(Number.isInteger(it.octLampIdx))Object.assign(storyPoints.octLamps[it.octLampIdx],p);
+      }
+      hard.add(artBounds(it));
+    }
   }
 
   function buildSpotsAndDecor(data) {
@@ -1227,11 +1540,7 @@
       { x: DIARY_POS.x, y: DIARY_POS.y, r: 58 },
       { x: HALF_X, y: HALF_Y, r: 175 },
       // Открытые полянки для свободного проезда и дрифта Audi RS (включая тестовые зоны!)
-      { x: 2165, y: 436, r: 78 },
-      { x: 2310, y: 496, r: 78 },
-      { x: 2595, y: 588, r: 78 },
-      { x: 1240, y: 765, r: 105 },
-      { x: 2740, y: 1865, r: 95 },
+      ...DRIVE_CLEARINGS,
       { x: MAIN_BRIDGE.x, y: MAIN_BRIDGE.y, r: 85 },
       { x: FOOT_BRIDGE.x, y: FOOT_BRIDGE.y, r: 70 },
       { x: SPRING_POOL.x, y: SPRING_POOL.y, r: 88 },
@@ -1357,7 +1666,7 @@
 
     // 3. Сюжетные точки и живые события (проходятся в ЛЮБОМ порядке!)
     // 3a. Март (весна NE): 3 цветочка вдоль весеннего проспекта
-    [[2290, 560], [2510, 710], [2730, 565]].forEach(([fx, fy], idx) => {
+    [[2290, 560], [2484, 710], [2730, 565]].forEach(([fx, fy], idx) => {
       storyPoints.flowers.push({ id: `fl-${idx + 1}`, x: fx, y: fy, colorIdx: idx });
       reservedZones.push({ x: fx, y: fy, r: 36 });
     });
@@ -1551,7 +1860,7 @@
       { kind: "planter", x: 1020, y: Math.round(southRoadY(1020) - 62), s: 2.0, season: "autumn" },
       { kind: "planter", x: 2045, y: Math.round(southRoadY(2045) - 62), s: 2.0, season: "summer" },
       { kind: "flower_bed", x: SPRING_POOL.x - 68, y: SPRING_POOL.y + 34, s: 2.0, season: "spring" },
-      { kind: "flower_bed", x: SPRING_POOL.x + 74, y: SPRING_POOL.y - 10, s: 2.0, season: "spring" },
+      { kind: "flower_bed", x: SPRING_POOL.x + 104, y: SPRING_POOL.y - 10, s: 2.0, season: "spring" },
       { kind: "birch", x: SPRING_POOL.x + 76, y: SPRING_POOL.y - 52, s: 3, season: "spring" },
       { kind: "round_tree", x: SPRING_POOL.x - 76, y: SPRING_POOL.y - 38, s: 3, season: "spring" },
       // Уютная смотровая площадка на северном развороте (граница зимы и весны!)
@@ -1722,6 +2031,7 @@
     // Append bins after the established props so existing interaction IDs stay stable.
     decorItems.push({kind:"trash_bin",x:1288,y:580,s:2},{kind:"trash_bin",x:2800,y:2144,s:2});
     clearStructureClips(structures,walkways);
+    clearMapAccents(structures,walkways);
     const addObs = (x0, y0, x1, y1, kind) => {
       if (x1 - x0 < 6 || y1 - y0 < 5) return;
       obstacles.push({
@@ -2342,14 +2652,18 @@
   // Pixel furniture workshop. Only the small unlettered wood/metal plates
   // are cached; text stays in CrispText and real photographs are never baked.
   const plates=new Map();
-  function plate(ctx,it,key,paint) {
+  function plateCanvas(key,paint) {
     let c=plates.get(key);
     if(!c) {
       c=document.createElement("canvas"); c.width=64; c.height=56;
-      const g=c.getContext("2d");
+      const g=c.getContext("2d");g.imageSmoothingEnabled=false;
       paint((x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(32+x,44+y,w,h);});
       plates.set(key,c);
     }
+    return c;
+  }
+  function plate(ctx,it,key,paint) {
+    const c=plateCanvas(key,paint);
     const s=Math.max(1,Math.round(it.s||2)),x=Math.round(it.x/s)*s,y=Math.round(it.y/s)*s;
     const smooth=ctx.imageSmoothingEnabled;
     if(smooth) ctx.imageSmoothingEnabled=false;
@@ -2426,10 +2740,7 @@
     });
   }
 
-  function drawPhotoEasel(ctx,sp,img) {
-    const s=2,x=sp.x,y=sp.postFootY,season=seasonAt(x,y);
-    window.PixelSprites.drawUnifiedShadowWorld(ctx,x,y,s,{kind:"box",xLeft:-8,xRight:8,yBase:0,height:31,scale:.25});
-    plate(ctx,{x,y,s},"easel:"+season,px=>{
+  function paintEasel(px,season) {
       // Each shoe ends exactly at the sort plane (the half-open row y-1..y).
       post(px,-9,-18,3,18);post(px,6,-18,3,18);
       px(-5,-10,10,2,"#6f4f3d");px(-4,-10,8,1,"#bc9066");
@@ -2438,12 +2749,33 @@
       tack(px,-13,-30);tack(px,11,-10);
       shingleRoof(px,16,-31,season);
       px(-3,-32,6,2,"#444048");px(-2,-31,4,1,"#f3d7a1");
-    });
+  }
+  const easelMasks=new Map();
+  function easelArt(sp){
+    const season=seasonAt(sp.x,sp.postFootY);
+    let art=easelMasks.get(season);
+    if(!art){
+      // A real photo always lies fully inside the opaque mount. Sample the
+      // seasonal wooden plate only: no personal images, labels or shadows.
+      const canvas=plateCanvas("easel:"+season,px=>paintEasel(px,season));
+      art={canvas,ox:32,oy:44,rgba:canvas.getContext("2d").getImageData(0,0,64,56).data};
+      easelMasks.set(season,art);
+    }
+    return art;
+  }
+  function easelCovers(sp,art,x,y){
+    return coversPoint(art,Math.floor((x-Math.round(sp.x/2)*2)/2)+art.ox,
+      Math.floor((y-Math.round(sp.postFootY/2)*2)/2)+art.oy);
+  }
+  function drawPhotoEasel(ctx,sp,img) {
+    const s=2,x=sp.x,y=sp.postFootY,season=seasonAt(x,y);
+    window.PixelSprites.drawUnifiedShadowWorld(ctx,x,y,s,{kind:"box",xLeft:-8,xRight:8,yBase:0,height:31,scale:.25});
+    plate(ctx,{x,y,s},"easel:"+season,px=>paintEasel(px,season));
     const ix=x-21,iy=y-55,iw=42,ih=32;
     if(img && img.complete && img.naturalWidth>0) {
       const k=Math.min(iw/img.naturalWidth,ih/img.naturalHeight);
       const w=Math.max(1,Math.round(img.naturalWidth*k)),h=Math.max(1,Math.round(img.naturalHeight*k));
-      ctx.save();ctx.imageSmoothingEnabled=true;
+      ctx.save();ctx.imageSmoothingEnabled=false;
       ctx.drawImage(img,ix+Math.floor((iw-w)/2),iy+Math.floor((ih-h)/2),w,h);ctx.restore();
     } else {
       const px=propBrush(ctx,{x,y,s});px(-9,-25,18,11,"#80999a");px(-9,-20,18,6,"#657a65");
@@ -2577,9 +2909,7 @@
     const S = window.PixelSprites;
     if (!S) return;
     switch (it.kind) {
-      case "pine": S.drawPineTree(pctx, it.x, it.y, it.s, it.season); break;
-      case "birch": S.drawBirchTree(pctx, it.x, it.y, it.s, t, it.season || "winter"); break;
-      case "round_tree": S.drawRoundTree(pctx, it.x, it.y, it.s, it.season); break;
+      case "pine": case "birch": case "round_tree": drawForestTree(pctx,it,t,calm); break;
       case "bush": S.drawBush(pctx, it.x, it.y, it.s, it.season); break;
       case "rock": S.drawRock(pctx, it.x, it.y, it.s, it.winter); break;
       case "snow_mound": S.drawSnowMound(pctx, it.x, it.y, it.s); break;
@@ -2690,13 +3020,14 @@
     const renderList = [];
     const story = o.story || null;
     const couple = Array.isArray(o.actors) ? o.actors.find(a => a.revealAnchors) : null;
+    sceneWindTime=t; sceneWindCalm=Boolean(quietWeather?.matches || (o.weatherStep ?? weatherByCanvas.get(pctx.canvas))===4);
     let pairWarmth = 0;
     for (const tree of forestEdge) {
       if (tree.x < snapCamX - 100 || tree.x > snapCamX + vw + 100
-          || tree.y < snapCamY - 38 || tree.y > snapCamY + vh + 148) continue;
+          || tree.y < snapCamY - 38 || tree.y > snapCamY + vh + 186) continue;
       renderList.push({
         x: tree.x, y: tree.y + 1, cover: tree, coverTree: true,
-        draw: (c) => drawForestTree(c, tree),
+        draw: (c) => drawForestTree(c, tree, t, sceneWindCalm),
       });
     }
 
@@ -2757,11 +3088,10 @@
         if (it.kind === "park_fountain") sortY = it.y + Math.round(7 * (it.s || 2.1));
         else if (it.kind === "playground") sortY = it.y + Math.round(5 * (it.s || 2.1));
         else if (it.kind === "birch" || it.kind === "pine" || it.kind === "round_tree") sortY = it.y + 1;
-        const coverTree = it.kind === "birch" || it.kind === "pine"
-          || (it.kind === "round_tree" && it.season !== "winter");
+        const coverTree = isTree(it);
         renderList.push({
           x: it.x, y: sortY, cover: coverTree || solidDecorKinds.has(it.kind) ? it : null, coverTree,
-          draw: (c) => drawDecorItem(c, it, t, story, o.busBoard, o.weatherStep === 4),
+          draw: (c) => drawDecorItem(c, it, t, story, o.busBoard, sceneWindCalm),
         });
       }
     }
@@ -2838,7 +3168,7 @@
         const img = getThumbImage(sp.thumbSrc);
         renderList.push({
           x: sp.x,
-          y: sp.postFootY,
+          y: sp.postFootY, cover: sp,
           draw: (c) => drawPhotoEasel(c,sp,img),
         });
       } else if (sp.kind === "story") {
@@ -2952,6 +3282,7 @@
       else if (entry === couple && pairWarmth > .02) drawLitPair(pctx, entry, pairWarmth);
       else entry.draw(pctx);
     }
+    window.WorldWind?.draw?.(pctx,snapCamX,snapCamY,vw,vh,t,seasonAt,sceneWindCalm);
 
     pctx.restore();
   }
@@ -3078,6 +3409,7 @@
   function drawOverlay(ctx, camX, camY, vw, vh, t, opts) {
     if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
     const o = opts || {};
+    weatherByCanvas.set(ctx.canvas,o.weatherStep || 1);
     const CT = (!o.skipCrispText && window.CrispText) ? window.CrispText : null;
     const story = o.story || null;
     const snapCamX = Math.floor(camX / 2) * 2;
@@ -3423,7 +3755,7 @@
   ];
 
   const sideQuestItems = [
-    { id: "sq_glasses_item", questId: "sq_glasses", kind: "glasses", label: "Очки дедушки", x: 1396, y: 762 },
+    { id: "sq_glasses_item", questId: "sq_glasses", kind: "glasses", label: "Очки дедушки", x: 1372, y: 766 },
     { id: "sq_croissant_item", questId: "sq_croissant", kind: "croissant", label: "Свежий круассан", x: 2178, y: 1756 },
     { id: "sq_leaf_1", questId: "sq_maple_leaves", kind: "maple_leaf", label: "Кленовый лист", x: 1210, y: 1965 },
     { id: "sq_leaf_2", questId: "sq_maple_leaves", kind: "maple_leaf", label: "Кленовый лист", x: 960, y: 2140 },

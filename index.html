@@ -14,14 +14,20 @@
   <title>Даша и Миша - Игра о нашем 2026</title>
   <link rel="preload" href="fonts/minecraft.ttf" as="font" type="font/ttf" crossorigin>
 
-  <link rel="manifest" href="manifest.json?v=130" />
+  <link rel="manifest" href="manifest.json?v=131" />
   <link rel="apple-touch-icon" href="media/sprites/ui/apple-touch-icon.png" />
   <link rel="icon" href="media/sprites/ui/heart.png" type="image/png" />
-  <link rel="stylesheet" href="styles.css?v=130" />
-  <link rel="stylesheet" href="map-ui.css?v=130" />
-  <link rel="stylesheet" href="story-polish.css?v=130" />
-  <link rel="stylesheet" href="seasons.css?v=130" />
-  <link rel="stylesheet" href="finale-controls.css?v=130" />
+  <link rel="stylesheet" href="styles.css?v=131" />
+  <link rel="stylesheet" href="map-ui.css?v=131" />
+  <link rel="stylesheet" href="story-polish.css?v=131" />
+  <link rel="stylesheet" href="seasons.css?v=131" />
+  <link rel="stylesheet" href="finale-controls.css?v=131" />
+  <style>
+    #rpg-portrait.rpg-portrait {box-sizing:content-box;flex:0 0 48px;width:48px;height:48px;image-rendering:pixelated}
+    @media (max-width:1000px),(max-height:600px) {
+      #rpg-portrait.rpg-portrait {flex-basis:32px;width:32px;height:32px}
+    }
+  </style>
 </head>
 <body class="app-loading">
   <div id="version-gate" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="version-gate-title" style="display:none;position:fixed;inset:0;z-index:99999;align-items:center;justify-content:center;padding:16px;background:#24191e;color:#fff5e4;font-family:'MinecraftPixel',monospace;text-align:center;">
@@ -29,14 +35,14 @@
       <h2 id="version-gate-title" style="margin:0 0 12px;font-size:16px;font-weight:400;color:#ffe07d;line-height:1.4;">Нет такой версии</h2>
       <p id="version-gate-sub" style="margin:0 0 18px;font-size:12px;font-weight:400;color:#f3e6d3;line-height:1.6;"></p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-        <button id="btn-version-current" class="pixel-btn pixel-btn-gold pixel-btn-sm" type="button">Открыть v130</button>
+        <button id="btn-version-current" class="pixel-btn pixel-btn-gold pixel-btn-sm" type="button">Открыть v131</button>
         <button id="btn-version-reload" class="pixel-btn pixel-btn-light pixel-btn-sm" type="button">Обновить</button>
       </div>
     </div>
   </div>
   <script>
     (function () {
-      var CURRENT_VER = "130";
+      var CURRENT_VER = "131";
       window.__MD_APP_VERSION = CURRENT_VER;
       try {
         var params = new URLSearchParams(window.location.search);
@@ -284,7 +290,7 @@
 
       <!-- 16-битный RPG-диалог с живым моргающим 16x16 портретом говорящего -->
       <button id="rpg-dialogue" class="rpg-dialogue hidden" type="button" aria-live="polite">
-        <canvas id="rpg-portrait" class="rpg-portrait" width="48" height="48" aria-hidden="true"></canvas>
+        <canvas id="rpg-portrait" class="rpg-portrait" width="16" height="16" aria-hidden="true"></canvas>
         <div class="rpg-dialogue-body">
           <div class="rpg-dialogue-head">
             <span id="rpg-speaker" class="rpg-speaker">Миша</span>
@@ -309,7 +315,7 @@
         </div>
 
         <div class="gamepad-hint" id="gamepad-hint">
-          WASD или стрелки - идти, Пробел - дрифт, Q - обнять, R - на лужайку, E - действие
+          WASD / стрелки — идти, Shift — бег, E — действие, Пробел за рулём — дрифт, Q — обнять, R — отдых
         </div>
 
         <div class="action-cluster">
@@ -828,20 +834,20 @@
       }, 10000);
     })();
   </script>
-  <script src="pixelkit.js?v=130" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="sprites.js?v=130" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="interiors.js?v=130" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="minigames.js?v=130" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="trail.js?v=130" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="data.js?v=130" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
-  <script src="content-catalog.js?v=130"></script>
-  <script src="content-runtime.js?v=130"></script>
-  <script src="media/sfx/sfx-data.js?v=130"></script>
-  <script src="media/sfx/sfx-cozy.js?v=130"></script>
-  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=130"><\/script>')</script>
-  <script src="seasons.js?v=130"></script>
-  <script src="epilogue.js?v=130" async></script>
-  <script src="story-polish.js?v=130"></script>
-  <script src="app.js?v=130" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="pixelkit.js?v=131" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="sprites.js?v=131" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="interiors.js?v=131" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="minigames.js?v=131" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="trail.js?v=131" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="data.js?v=131" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
+  <script src="content-catalog.js?v=131"></script>
+  <script src="content-runtime.js?v=131"></script>
+  <script src="media/sfx/sfx-data.js?v=131"></script>
+  <script src="media/sfx/sfx-cozy.js?v=131"></script>
+  <script>if(location.protocol==="file:")document.write('<script src="media/sfx/sfx-offline.js?v=131"><\/script>')</script>
+  <script src="seasons.js?v=131"></script>
+  <script src="epilogue.js?v=131" async></script>
+  <script src="story-polish.js?v=131"></script>
+  <script src="app.js?v=131" onerror="window.__mdScriptFail&&window.__mdScriptFail()"></script>
 </body>
 </html>

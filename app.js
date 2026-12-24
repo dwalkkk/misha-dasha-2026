@@ -13,6 +13,7 @@
   function authoredText(s) { return window.MDContent?.line(s) ?? s; }
   const studio = new URLSearchParams(location.search).get("preview") === "admin";
   const studioQuery = new URLSearchParams(location.search).get("studio") === "1";
+  const studioStage = studio && (studioQuery || new URLSearchParams(location.search).has("field"));
   if ((studio || studioQuery) && document.body) {
     document.body.classList.add("studio-mode");
   }
@@ -101,7 +102,7 @@
     mapBaseVW: 0,
     mapBaseVH: 0,
     cinematic: null,
-    input: { up: false, down: false, left: false, right: false, drift: false },
+    input: { up: false, down: false, left: false, right: false, drift: false, sprint: false },
     debugCollisions: (() => { try { return new URLSearchParams(window.location.search).get("debug") === "1"; } catch { return false; } })(),
     nearSpot: null,
     footprints: [],
@@ -168,7 +169,6 @@
       panelTab: "quests",
       pendingSit: null,
       lastBannerCh: -1,
-      walkSpeed: 280,
       pendingSpot: null,
       chapter: 0,
       opened: new Set(),
@@ -278,6 +278,7 @@
       snowAngels: [],
       seenIntro: [],
       sideItems: [],
+      sideMet: [],
       sideDone: [],
     };
   }
@@ -321,6 +322,7 @@
         if (Array.isArray(raw.seenIntro)) {
           base.seenIntro = [...new Set(raw.seenIntro.filter((x) => typeof x === "string"))];
         }
+        if (Array.isArray(raw.sideMet)) base.sideMet = [...new Set(raw.sideMet.filter(id => typeof id === "string"))];
         if (Array.isArray(raw.sideItems)) {
           base.sideItems = [...new Set(raw.sideItems.filter((x) => typeof x === "string"))];
         }
@@ -541,6 +543,7 @@
 
   /* ---------------------- Переключение экранов и переходы ---------------------- */
   function runSceneTransition(cb) {
+    if (studioStage) { cb?.(); return; } // The editor owns its scene; no delayed game callbacks.
     const tr = $("scene-transition");
     if (!tr || state.transitioning) {
       if (cb) cb();
@@ -605,7 +608,7 @@
       stopTitleCanvas();
       stopFinaleCanvas();
       startMapLoop();
-      if (!state.interior && !state.story.prologue && !state.dialogueSeq) {
+      if (!studioStage && !state.interior && !state.story.prologue && !state.dialogueSeq) {
         const dp = (window.TrailWorld && window.TrailWorld.DIARY_POS) || { x: state.player.x, y: state.player.y + 56 };
         const fx = Math.round((state.player.x + dp.x) * 0.5);
         const fy = Math.round((state.player.y + dp.y) * 0.5 - 6);
@@ -684,6 +687,22 @@
   if (narrowPortrait.addEventListener) narrowPortrait.addEventListener("change", syncRotationPause);
   else if (narrowPortrait.addListener) narrowPortrait.addListener(syncRotationPause);
 
+  const heldActionKeys = new Set(), heldShiftKeys = new Set(), heldMoveKeys = new Set(), movementNeedsUp = new Set();
+  function actionCode(e) {
+    if (["KeyE", "Space", "Enter", "NumpadEnter"].includes(e.code)) return e.code;
+    return ({e:"KeyE", "у":"KeyE", " ":"Space", enter:"Enter"})[e.key?.toLowerCase()] || "";
+  }
+  function movementCode(e) {
+    return /^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(e.code) ? e.code :
+      ({w:"KeyW",a:"KeyA",s:"KeyS",d:"KeyD","ц":"KeyW","ф":"KeyA","ы":"KeyS","в":"KeyD"})[e.key?.toLowerCase()];
+  }
+  function resetPhysicalKeys() {
+    heldShiftKeys.clear(); heldMoveKeys.clear(); movementNeedsUp.clear();
+    // Losing focus stops motion, but is not a physical release of E/Space/Enter.
+    if (heldActionKeys.size) needsActionRelease = true;
+    clearInputs();
+  }
+  window.addEventListener("blur", resetPhysicalKeys);
   function clearInputs() {
     for (const release of releaseHeldMapInputs) release();
     state.input.up = false;
@@ -691,6 +710,8 @@
     state.input.left = false;
     state.input.right = false;
     state.input.drift = false;
+    state.input.sprint = false;
+    for (const code of heldMoveKeys) movementNeedsUp.add(code);
     const driftBtn = $("btn-car-drift");
     if (driftBtn) driftBtn.classList.remove("is-drifting");
     state.joyVec = null;
@@ -1087,6 +1108,37 @@
       tctx.restore();
     }
 
+    function focus(wx, wy, text, t) {
+      if (!ensure() || !text) return;
+      const dpr=Math.min(window.devicePixelRatio || 1,3), small=(canvas.clientHeight||390)<=500;
+      const u=Math.max(1,Math.round(dpr*(small?1:1.55)));
+      const font=Math.max(8,8*Math.round((small?12:16)*dpr/8));
+      const ax=Math.round((wx-camX)*kx), ay=Math.round((wy-camY)*ky);
+      if (ax<0 || ax>canvas.width || ay>canvas.height+6*u) return;
+      const bob=shotMotion.matches?0:Math.round((1+Math.sin(t*5))*1.5)*u;
+      tctx.save(); tctx.font=font+'px "MinecraftPixel", monospace';
+      const maxW=Math.max(40,canvas.width-12*u), pad=4*u, lines=[];
+      for (const word of text.split(/\s+/)) {
+        const last=lines.length-1, joined=last<0?word:lines[last]+" "+word;
+        if(last<0 || tctx.measureText(joined).width>maxW-2*pad) lines.push(word); else lines[last]=joined;
+      }
+      const w=Math.min(maxW,Math.ceil(Math.max(...lines.map(s=>tctx.measureText(s).width)))+2*pad);
+      const h=lines.length*font+4*u, arrowH=8*u;
+      const tip=Math.max(h+arrowH+5*u,ay-2*u-bob), top=tip-h-arrowH-u;
+      const left=Math.round(Math.max(2*u,Math.min(canvas.width-w-2*u,ax-w/2)));
+      tctx.fillStyle="#302018"; tctx.fillRect(left,top,w,h);
+      drawPixelBorder(left,top,w,h,u,"#ffd36b");
+      tctx.fillStyle="#fff6d3"; tctx.textAlign="center";tctx.textBaseline="middle";
+      lines.forEach((s,i)=>tctx.fillText(s,Math.round(left+w/2),top+2*u+(i+.5)*font,maxW-2*pad));
+      // Integer pixels, dark silhouette and a pale highlight remain legible on snow and grass.
+      const rows=["...###...","...#+#...","...#+#...","#########",".#+++++#.","..#+++#..","...#+#...","....#...."];
+      rows.forEach((r,j)=>{for(let i=0;i<r.length;i++) if(r[i]!=="."){
+        tctx.fillStyle=r[i]==="#"?"#3a271b":(i===3?"#fff0b0":"#ffc347");
+        tctx.fillRect(ax+(i-4)*u,tip-arrowH+j*u,u,u);
+      }});
+      tctx.restore();
+    }
+
     function box(wx, topWy, line1, line2, isNear) {
       if (!ensure()) return;
       const fontPx = snapFontPx(12);
@@ -1123,7 +1175,7 @@
       tctx.restore();
     }
 
-    return { resizeText, clear, begin, label, tag, box };
+    return { resizeText, clear, begin, label, tag, box, focus };
   })();
   window.CrispText = CrispText;
 
@@ -3112,12 +3164,14 @@
     florist: "ФЛОРИСТ",
   };
   let interactCooldownUntil = 0;
+  let afterDialogueCooldown = 0, needsActionRelease = false;
+  function dialogueReleaseGuard() { return needsActionRelease || performance.now() < afterDialogueCooldown; }
   const npcQuoteIdx = new Map();
   function setInteractCooldown(ms = 360) {
     interactCooldownUntil = Math.max(interactCooldownUntil, performance.now() + ms);
   }
   function isInteractOnCooldown() {
-    return performance.now() < interactCooldownUntil;
+    return dialogueReleaseGuard() || performance.now() < interactCooldownUntil;
   }
   function nextNpcQuote(npc) {
     if (!npc) return "Хорошего вам дня, ребята!";
@@ -3142,53 +3196,47 @@
     }
     return "winter";
   }
+  const portraitAliases = {narrator:"misha", memory:"dasha", house:"dasha", sign:"misha", neighbor:"npc", "миша":"misha", "даша":"dasha"};
+  function portraitInfo(key, actor) {
+    const raw = String(key || "").toLowerCase();
+    const who = portraitAliases[raw] || raw;
+    const presets = window.PixelSprites?.NPC_PRESET_KEYS || [];
+    if (presets.includes(who)) return {who:"npc", npcPreset:who};
+    if (who === "npc" || (!Object.hasOwn(SPEAKER_NAMES, who) && actor)) {
+      const preset = actor?.preset || actor?.look || actor?.sprite;
+      return {who:"npc", npcPreset:presets.includes(preset) ? preset : "alina"};
+    }
+    return {who:Object.hasOwn(SPEAKER_NAMES, who) ? who : "misha", npcPreset:null};
+  }
+  let portraitInk;
   function updateDialoguePortrait(tSec) {
-    const cv = $("rpg-portrait");
-    if (!cv) return;
-    const d = state.dialogue;
-    if (!d || !d.active) return;
-    const pctx = cv.getContext("2d");
-    if (!pctx) return;
-    const w = cv.width || 48;
-    const h = cv.height || 48;
-    pctx.clearRect(0, 0, w, h);
-    pctx.imageSmoothingEnabled = false;
-    const t = typeof tSec === "number" ? tSec : performance.now() * 0.001;
-    const S = window.PixelSprites;
-    const season = d.season || resolvePortraitSeason();
-    const who = d.who || "misha";
-    const npcPreset = d.npcPreset || (d.actor && (d.actor.preset || d.actor.look || d.actor.sprite)) || null;
-    if (S && typeof S.drawPortrait16 === "function") {
+    const cv = $("rpg-portrait"), d = state.dialogue;
+    if (!cv || !d.active) return;
+    if (cv.width !== 16 || cv.height !== 16) cv.width = cv.height = 16;
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    // The source drawer uses a 20px square. Sample the whole face, not a cropped
+    // center, onto the actual 16×16 backing store. CSS scales only that pixel grid.
+    if (!portraitInk) {
+      const source = document.createElement("canvas");
+      source.width = source.height = 20;
+      portraitInk = source.getContext("2d");
+    }
+    ctx.imageSmoothingEnabled = false;
+    if (portraitInk && window.PixelSprites?.drawPortrait16) {
       try {
-        S.drawPortrait16(pctx, { who, npcPreset, season, actor: d.actor || null }, t);
+        window.PixelSprites.drawPortrait16(portraitInk, {...d.portrait, season:d.season, actor:d.actor}, tSec);
+        ctx.drawImage(portraitInk.canvas, 0, 0, 16, 16);
         return;
-      } catch {}
+      } catch { /* An incomplete sheet must not interrupt the dialogue or the map loop. */ }
     }
-    // Crisp fallback waist-up 16-bit portrait with gentle periodic blinking until drawPortrait16 lands
-    pctx.fillStyle = "#181220";
-    pctx.fillRect(0, 0, w, h);
-    pctx.save();
-    pctx.scale(2, 2);
-    if (S && (who === "misha" || who === "dasha")) {
-      S.drawCharacter(pctx, who, -4, 0, 1, 0, season, false, "down", { t });
-    } else if (S && who === "npc" && S.drawNpcCharacter && d.actor) {
-      S.drawNpcCharacter(pctx, d.actor, -4, 0, 1, 0, "down", t);
-    } else if (S && who === "koroleva" && S.drawKoroleva) {
-      S.drawKoroleva(pctx, -4, 0, 1, 0, "idle", t);
-    } else if (S) {
-      const fbWho = (who === "cashier" || who === "barista" || who === "baker" || who === "florist") ? "dasha" : "misha";
-      S.drawCharacter(pctx, fbWho, -4, 0, 1, 0, season, false, "down", { t });
-    }
-    pctx.restore();
-    // Subtle blinking eyelid bar (~every 3.6s)
-    const blinkCycle = t % 3.6;
-    if (!shotMotion.matches && blinkCycle > 3.44 && blinkCycle < 3.58) {
-      pctx.fillStyle = who === "misha" ? "#e1a58c" : "#f2bea8";
-      pctx.fillRect(16, 18, 16, 4);
-      pctx.fillStyle = "#2b1d26";
-      pctx.fillRect(17, 20, 5, 2);
-      pctx.fillRect(26, 20, 5, 2);
-    }
+    // A readable face even if the optional art provider hasn't loaded yet.
+    ctx.fillStyle="#2e2839";ctx.fillRect(0,0,16,16);
+    ctx.fillStyle="#6a4637";ctx.fillRect(4,2,8,7);
+    ctx.fillStyle="#f1c79f";ctx.fillRect(5,5,6,6);
+    ctx.fillStyle="#322838";ctx.fillRect(6,7,1,1);ctx.fillRect(9,7,1,1);
+    ctx.fillStyle="#bf825f";ctx.fillRect(7,9,2,1);
+    ctx.fillStyle="#7597b3";ctx.fillRect(3,12,10,4);
   }
 
   function inferDialogueMeta(text) {
@@ -3281,13 +3329,23 @@
     clearPendingDialogueVoice();
     const o = opts || {};
     const d = state.dialogue;
+    const source = String(text || "");
+    const baseWho = who || inferDialogueMeta(source).who;
+    const actor = o.actor || null;
+    const baseAvatar = o.avatar || o.npcPreset || actor?.preset || actor?.look || actor?.sprite || baseWho;
+    const meta = window.MDContent?.dialogueMeta?.(o.sourceId || source, baseWho, baseAvatar);
+    const speaker = meta?.speaker || baseWho;
     d.active = true;
-    d.who = who || "misha";
-    d.actor = o.actor || null;
-    d.npcPreset = o.npcPreset || (o.actor && (o.actor.preset || o.actor.look || o.actor.sprite)) || null;
+    d.actor = meta?.speakerChanged && speaker !== baseWho ? null : actor;
+    d.who = portraitInfo(speaker, d.actor).who;
+    d.portrait = portraitInfo(meta?.avatar || baseAvatar, d.actor);
+    d.npcPreset = d.portrait.npcPreset;
+    const fallbackName = (!meta?.speakerChanged && o.speaker) || SPEAKER_NAMES[speaker] || d.actor?.name || SPEAKER_NAMES[d.who] || "Житель города";
+    d.displayName = (!meta?.speakerChanged && o.speaker) || window.MDContent?.speakerName?.(speaker, fallbackName) || fallbackName;
     d.season = o.season || resolvePortraitSeason();
     d.expr = o.expr || "happy";
-    d.fullText = window.MDContent?.line(String(text || "")) ?? String(text || "");
+    d.fullText = o.sourceId ? (window.MDContent?.lineFor?.(o.sourceId, source) ?? window.MDContent?.line(source) ?? source)
+      : (window.MDContent?.line(source) ?? source);
     d.shownLen = 0;
     d.timer = o.timer || 4.4;
     // Doorway text may have been rewritten in /admin. Count the actual display
@@ -3313,7 +3371,7 @@
     const hintEl = $("rpg-next-hint");
     if (!box || !spk || !txt) return;
 
-    spk.textContent = authoredText(o.speaker || SPEAKER_NAMES[d.who] || "Миша");
+    spk.textContent = authoredText(d.displayName);
     box.dataset.speaker = d.who || "misha";
     if (d.fullText.trim()) {
       if (audioSettings.enabled && audioSettings.typingOn && audioSettings.typing > .001) {
@@ -3332,6 +3390,10 @@
   }
 
   function hideDialogue(keepClosingSound = false) {
+    if (state.dialogue.active) {
+      afterDialogueCooldown = performance.now() + 550;
+      needsActionRelease = heldActionKeys.size > 0;
+    }
     clearPendingDialogueVoice();
     if (!keepClosingSound) Sfx.silenceSpeech();
     state.dialogue.active = false;
@@ -3394,9 +3456,8 @@
     };
     document.body.classList.add("dialogue-seq-open");
     const first = lines[0];
-    showDialogue(first.who || "misha", first.text || "", {
-      expr: first.expr || "happy",
-      speaker: first.speaker,
+    showDialogue(first.who, first.text || "", {
+      ...first, expr: first.expr || "happy",
       actor: first.actor || null,
       timer: first.timer || 7.5,
     });
@@ -3414,10 +3475,8 @@
     if (seq.i < seq.lines.length) {
       Sfx.dialogueTurn(false);
       const nxt = seq.lines[seq.i];
-      showDialogue(nxt.who || "misha", nxt.text || "", {
-        afterTurn: true,
-        expr: nxt.expr || "happy",
-        speaker: nxt.speaker,
+      showDialogue(nxt.who, nxt.text || "", {
+        ...nxt, afterTurn: true, expr: nxt.expr || "happy",
         actor: nxt.actor || null,
         timer: nxt.timer || 7.5,
       });
@@ -3662,7 +3721,7 @@
     if (!text || (opts?.controlHint && authoredText(text) === text)) { hideDialogue(); return; }
     const meta = who ? { who, expr: expr || "happy" } : inferDialogueMeta(text);
     state.speechBubble = { text, timer: timer || 4 };
-    showDialogue(meta.who, text, { expr: meta.expr, timer: timer || 4, actor:opts?.actor, speaker:opts?.speaker });
+    showDialogue(meta.who, text, { ...opts, expr: meta.expr, timer: timer || 4 });
   }
 
 
@@ -3698,22 +3757,15 @@
     }
   }
 
-  if ($("rpg-dialogue")) {
-    $("rpg-dialogue").addEventListener("click", () => {
-      if (state.dialogueSeq) {
-        advanceDialogueSeq();
-        return;
-      }
-      const d = state.dialogue;
-      if (d.shownLen < d.fullText.length) {
-        completeDialogueReveal(d);
-      } else {
-        Sfx.dialogueTurn(true);
-        hideDialogue(true);
-        setInteractCooldown(360);
-      }
-    });
+  function advanceActiveDialogue() {
+    if (state.dialogueSeq) return advanceDialogueSeq();
+    const d = state.dialogue;
+    if (!d.active) return false;
+    if (d.shownLen < d.fullText.length) completeDialogueReveal(d);
+    else { Sfx.dialogueTurn(true); hideDialogue(true); }
+    return true;
   }
+  $("rpg-dialogue")?.addEventListener("click", advanceActiveDialogue);
 
   function unlockAchievement(id, title, { silent = false } = {}) {
     if (!id || state.achievements.has(id)) return;
@@ -3735,7 +3787,7 @@
   }
 
   function actionHint(label) {
-    return touchControls() ? label : `E · ${label}`;
+    return touchControls() ? label : `[E] ${label}`;
   }
 
   function yardControlsHint() {
@@ -4268,6 +4320,12 @@
     if (inActiveCombat) {
       return { target: 1, fx: null, fy: null, speed: 6.5 };
     }
+    const group = state.dialogueSeq?.focus;
+    if (group?.group) {
+      const p=state.player, w=state.mapBaseVW || 800, h=state.mapBaseVH || 400;
+      const zoom=Math.max(1,Math.min(touchControls()?1.35:1.48, w/(Math.abs(p.x-group.x)*2+155), h/(Math.abs(p.y-group.y)*2+145)));
+      return {target:shotMotion.matches?1:zoom, fx:group.x, fy:group.y, speed:4.7, isSpeaker:true, group:true};
+    }
     const a = speakingActor();
     const allowSpeakerZoom = a && !state.actionCutscene && !state.storyCutscene &&
       !state.cinematic && !state.gymLive && !state.porchScene && !state.swing &&
@@ -4495,6 +4553,7 @@
       }
 
       const onEntered = () => {
+        if (studioStage) return;
         if (spot.landmark === "school") {
           setSpeech(state.story.febLesson ? "Помнишь нашу парту на Камчатке?" : "Зайди в класс — Королёва уже ждёт у доски", 4, "misha", "happy");
         } else if (spot.landmark === "dasha_house") {
@@ -4566,8 +4625,12 @@
       dasha_house: ["misha", "Пойдём провожу тебя во двор до подъезда №2"],
     };
     const dl = doorLines[spot.landmark] || ["misha", "Проходи вперёд, я придержу дверь"];
+    // The summer line belongs to the deliberate shop visit, not to an invisible region boundary.
+    const summerIntro=spot.landmark==="kb_shop" && getActiveQuestId()==="q-kb" && state.story.july===0;
+    if (summerIntro) { state.story.july=1; saveStory(); }
     state.actionCutscene = {
       kind: "door_enter",
+      summerIntro,
       spot,
       t: 0,
       dur: 1.42,
@@ -4868,6 +4931,8 @@
 
   /* ==================== ДВИЖОК ТРОПИНКИ 2026 (СТИЛЬ ВИДЕО) ==================== */
   const TRAIL_SPEED = 260;
+  function walkingSpeed(full) { return full * (state.input.sprint ? 1 : .68); }
+  function walkingBeat() { return state.input.sprint ? .105 : .15; }
   const TRAIL_FREE_OFF = 75;
   const TRAIL_MAX_OFF = 100;
   const TRAIL_SPRING = 2.2;
@@ -4908,7 +4973,7 @@
       : Math.max(0, Math.min(TW.H - vh, state.player.y - vh / 2));
   }
 
-  function walkOpenWorldTo(wx, wy, pendingSpot) {
+  function walkOpenWorldTo(wx, wy) {
     if (!window.TrailWorld || state.trail.bannerActive || state.actionCutscene) return;
     const TW = window.TrailWorld;
     const tr = state.trail;
@@ -4921,14 +4986,9 @@
     const first = tr.route.shift();
     tr.targetX = first?.x ?? null;
     tr.targetY = first?.y ?? null;
-    tr.pendingSpot = first ? pendingSpot || null : null;
+    tr.pendingSpot = null; // Navigation never grants permission to interact on arrival.
   }
 
-  function walkTrailTo(targetS, pendingSpot) {
-    if (pendingSpot && typeof pendingSpot.doorX === "number" && typeof pendingSpot.doorY === "number") {
-      walkOpenWorldTo(pendingSpot.doorX, pendingSpot.doorY, pendingSpot);
-    }
-  }
 
   function hideChapterBanner() {
     if (state.trail.bannerTimer) {
@@ -4980,9 +5040,11 @@
   }
 
   // Пара сама подходит к лавочке (без телепорта) и садится
-  function walkToBenchThenSit(kind, bx, by, dur) {
-    walkOpenWorldTo(bx, by, null);
-    state.trail.pendingSit = { kind, x: bx, y: by, dur };
+  function walkToBenchThenSit(spot, pt, onSit) {
+    // Use the accessible approach, not the seat's collider. Cancelling the walk
+    // also cancels this specific request and never consumes the story groceries.
+    walkOpenWorldTo(spot.doorX, spot.doorY);
+    if (state.trail.targetX != null) state.trail.pendingSit = {x:pt.x, y:pt.y, onSit};
   }
 
   function ensureTrailCar() {
@@ -6129,7 +6191,9 @@
     const p = state.player;
     const dist = Math.hypot(p.x - spot.doorX, p.y - spot.doorY);
     if (dist > 34) {
-      walkOpenWorldTo(spot.doorX, spot.doorY, spot);
+      walkOpenWorldTo(spot.doorX, spot.doorY);
+      // This approach was explicitly requested on the focused action, not via a waypoint.
+      if (state.trail.targetX != null) state.trail.pendingSpot = spot;
       return;
     }
     clearInputs();
@@ -6259,7 +6323,9 @@
         "Из-за двери слышно уютное мурчание кота и запах мандаринов!",
         "Соседка из окошка: «Совет да любовь вам, молодёжь!»",
       ];
-      setSpeech(replies[(Math.round(spot.x + spot.y)) % replies.length], 3.8, "misha", "happy");
+      const i=Math.round(spot.x+spot.y)%replies.length;
+      const voice=i===0 ? {speaker:"Голос из домофона",npcPreset:"ded_nikolay"} : {speaker:"Соседка",npcPreset:"babushka_nina"};
+      setSpeech(replies[i],3.8,i===1?"misha":"npc","happy",i===1?undefined:voice);
     }
   }
 
@@ -6790,26 +6856,26 @@
     }
   }
 
-  let deferredChest = -1;
-  function challengeChest(idx) {
-    if (state.seasonActive || state.trail.opened.has(idx)) return;
-    clearInputs();
-    state.trail.targetX=state.trail.targetY=state.trail.pendingSpot=null;
-    state.trail.route=[];
-    state.seasonActive=true;
-    deferredChest=idx;
-    Seasons.boss(idx,won=>{
-      state.seasonActive=false;
+  function groupFocus(x, y) {
+    return {group:true, x:(state.player.x+x)/2, y:(state.player.y+y)/2-18};
+  }
+  function challengeChest(spot) {
+    const idx=spot.monthIdx;
+    if (state.seasonActive || state.dialogueSeq || state.trail.opened.has(idx)) return;
+    playDialogueSeq([{who:"dasha", text:"Слышишь, внутри что-то звенит. Давай откроем вместе?", expr:"love", timer:2.5}], () => {
+      if (state.screen !== "map" || state.interior || state.trail.opened.has(idx)) return;
       clearInputs();
-      if(!won)return;
-      state.trail.opened.add(idx);
-      saveTrailState();
-      renderTrailChaptersUI(true);
-      updateTrailNextButton();
-      updateQuestPill();
-      playSfx("ach");
-      openMonthAlbum(idx);
-    });
+      state.seasonActive=true;
+      Seasons.boss(idx,won=>{
+        state.seasonActive=false;
+        clearInputs(); setInteractCooldown(550);
+        if (!won) return;
+        state.trail.opened.add(idx);
+        saveTrailState(); renderTrailChaptersUI(true); updateTrailNextButton(); updateQuestPill();
+        playSfx("ach");
+        openMonthAlbum(idx);
+      });
+    }, {focus:groupFocus(spot.x,spot.y)});
   }
 
   function getSideQuestCollectedSet() {
@@ -6867,10 +6933,40 @@
     }
     setInteractCooldown(360);
   }
+  function npcPoint(npc) {
+    return {x:npc.cx+(npc.dodgeX||0), y:npc.cy+(npc.dodgeY||0)};
+  }
+  function canStartQuestEncounter() {
+    return state.screen === "map" && !studioStage && !isDiaryReading() && !isAnyModalOpen() && !isSoundSettingsPanelOpen()
+      && !rotationPaused && !document.hidden && !state.transitioning && !state.dialogue.active && !state.dialogueSeq
+      && !state.overlayActive && !state.cinematic && !state.actionCutscene && !state.storyCutscene && !state.trail.bannerActive
+      && !state.schoolQuest && !state.yardQuest && !state.gymLive && !state.seasonActive && !state.worldPose && !state.car && !state.swing
+      && !state.trailCar.driving && !isInteractOnCooldown();
+  }
+  function maybeStartQuestNpc(spot) {
+    if (!spot?.npc?.sideQuestId || !canStartQuestEncounter()) return false;
+    const npc=spot.npc, q=findSideQuestById(npc.sideQuestId);
+    if (!q || getSideQuestDoneSet().has(q.id)) return false;
+    const pos=npcPoint(npc);
+    if (Math.hypot(pos.x-state.player.x,pos.y-state.player.y)>40) return false;
+    const collected=getSideQuestCollectedSet();
+    const ready=(q.itemIds||[]).filter(id=>collected.has(id)).length >= (q.need || q.itemIds?.length || 1);
+    // Only the introduction and completed hand-in interrupt a walk, once each.
+    if (!ready && state.story.sideMet.includes(q.id)) return false;
+    handleNpcConversation(npc); return true;
+  }
   function handleNpcConversation(npc) {
     if (!npc) return;
     playSfx("click");
     const q = npc.sideQuestId ? findSideQuestById(npc.sideQuestId) : null;
+    const say = (text,timer,expr) => {
+      const o={actor:npc, speaker:npc.name || "Житель города", npcPreset:npc.preset || npc.look || npc.sprite};
+      if (!questWasOpen) return setSpeech(text,timer,"npc",expr,o);
+      const pos=npcPoint(npc);
+      playDialogueSeq([{...o, who:"npc",text,timer,expr}],null,{focus:groupFocus(pos.x,pos.y)});
+    };
+    const questWasOpen = q && !getSideQuestDoneSet().has(q.id);
+    if (questWasOpen && !state.story.sideMet.includes(q.id)) { state.story.sideMet.push(q.id); saveStory(); }
     if (q) {
       const collected = getSideQuestCollectedSet();
       const done = getSideQuestDoneSet();
@@ -6879,7 +6975,7 @@
       const lines = npc.sideQuestLines || {};
       if (done.has(q.id)) {
         const line = lines.done || nextNpcQuote(npc);
-        setSpeech(line, 4.2, "npc", "happy", { actor: npc, speaker: npc.name || "Житель города", npcPreset: npc.preset || npc.look || npc.sprite });
+        say(line, 4.2, "happy");
         setInteractCooldown(360);
         return;
       }
@@ -6902,27 +6998,110 @@
           });
         }
         const thank = lines.ready || q.thanksLine || "Спасибо вам огромное, ребятки!";
-        setSpeech(thank, 4.6, "npc", "love", { actor: npc, speaker: npc.name || "Житель города", npcPreset: npc.preset || npc.look || npc.sprite });
+        say(thank, 4.6, "love");
         setInteractCooldown(380);
         return;
       }
       if (have > 0) {
         const waitLine = lines.waiting || `${q.hint || q.title} (${have}/${need})`;
-        setSpeech(waitLine, 4.4, "npc", "happy", { actor: npc, speaker: npc.name || "Житель города", npcPreset: npc.preset || npc.look || npc.sprite });
+        say(waitLine, 4.4, "happy");
         setInteractCooldown(360);
         return;
       }
       if (lines.ask) {
-        setSpeech(lines.ask, 4.6, "npc", "happy", { actor: npc, speaker: npc.name || "Житель города", npcPreset: npc.preset || npc.look || npc.sprite });
+        say(lines.ask, 4.6, "happy");
         setInteractCooldown(360);
         return;
       }
     }
-    setSpeech(nextNpcQuote(npc), 4.2, "npc", "happy", { actor: npc, speaker: npc.name || "Житель города", npcPreset: npc.preset || npc.look || npc.sprite });
+    say(nextNpcQuote(npc), 4.2, "happy");
     setInteractCooldown(360);
   }
+  function manualQuestObjects(TW, activeId) {
+    const st=state.story;
+    if (activeId === "q-flowers") return (TW.storyPoints.flowers||[]).filter(fl=>!st.flowers.includes(fl.id)).map((fl)=>({
+      ...fl, id:"flower-"+fl.id, source:fl, kind:"quest_flower", label:"Цветок "+(fl.colorIdx+1)+"/3", actionText:"Сорвать", radius:48
+    }));
+    if (activeId === "q-autumn" && st.sep) return (TW.storyPoints.octLamps||[]).filter(lm=>!st.octLamps.includes(lm.idx)).map(lm=>({
+      ...lm,id:"lamp-"+lm.idx,source:lm,kind:"quest_lamp",label:"Фонарь "+(lm.idx+1)+"/4",actionText:"Зажечь",radius:62
+    }));
+    return [];
+  }
+  function useQuestObject(spot) {
+    const TW=window.TrailWorld, p=state.player;
+    if (spot.kind==="quest_flower" && getActiveQuestId()==="q-flowers" && !state.story.flowers.includes(spot.source.id)) {
+      const fl=spot.source;
+      state.story.flowers.push(fl.id);
+      saveStory();
+      playSfx("click");
+      advanceChronologyHint(true);
+      if (state.story.flowers.length >= 3) {
+        const giveBouquet = () => playDialogueSeq([
+          { who: "misha", text: "Этот букетик — тебе, Даш", expr: "love" },
+          { who: "dasha", text: "Миш, они такие нежные… спасибо!", expr: "love" },
+        ], () => {
+          advanceChronologyHint(true);
+          renderTrailChaptersUI(true);
+          updateTrailNextButton();
+          updateQuestPill();
+        });
+        const quiet = shotMotion.matches;
+        startCinematic({
+          id: "story_spring_bouquet", caption: "Три цветка для Даши",
+          choreo: quiet ? "still" : "petals", dur: quiet ? 1.45 : 2.05,
+          keyframes: quiet ? [{t: 0, fx: p.x, fy: p.y, z: 1}] : [
+            {t: 0, fx: fl.x, fy: fl.y - 10, z: 1.08},
+            {t: .52, fx: p.x, fy: p.y - 22, z: 1.24},
+            {t: 1, fx: p.x, fy: p.y - 12, z: 1.05},
+          ], onDone: giveBouquet,
+        });
+      } else {
+        setSpeech(`Цветы для тебя: ${state.story.flowers.length}/3`, 2.4, "misha", "happy");
+      }
+      renderTrailChaptersUI(true);
+      updateTrailNextButton();
+      updateQuestPill();
+    } else if (spot.kind==="quest_lamp" && getActiveQuestId()==="q-autumn" && state.story.sep && !state.story.octLamps.includes(spot.source.idx)) {
+      const lm=spot.source;
+      state.story.octLamps.push(lm.idx);
+      saveStory();
+      playSfx("click");
+      advanceChronologyHint(true);
+      if (state.story.octLamps.length === 4) {
+        playSfx("ach");
+        for (let k = 0; k < 30; k++) {
+          state.mapSparks.push({
+            x: p.x + (Math.random() - 0.5) * 180,
+            y: p.y - 90 - Math.random() * 60,
+            vx: (Math.random() - 0.5) * 45,
+            vy: 15 + Math.random() * 25,
+            col: ["#e86a2c", "#f2b838", "#d94a2b", "#f5cf5b"][k % 4],
+            life: 1.8 + Math.random() * 0.8,
+            gravity: 22,
+          });
+        }
+        startCinematic({
+          id: "story_oct_lamps",
+          dur: 2.4,
+          caption: "Все четыре осенних фонаря зажглись для тебя",
+          choreo: "celebrate",
+          keyframes: [
+            { t: 0.0, fx: p.x, fy: p.y, z: 1.06 },
+            { t: 0.55, fx: 1260, fy: TW.southRoadY ? TW.southRoadY(1260) : p.y, z: 1.22 },
+            { t: 1.0, fx: p.x, fy: p.y, z: 1.0 },
+          ],
+          onDone: () => setSpeech("Как красиво зажглись все осенние фонари…", 3.6, "dasha", "love"),
+        });
+      } else {
+        setSpeech(`Зажгли осенний фонарь: ${state.story.octLamps.length}/4`, 2.4, "misha", "happy");
+      }
+      renderTrailChaptersUI(true);
+      updateTrailNextButton();
+      updateQuestPill();
+    }
+  }
   function openTrailSpot(spot) {
-    if (!spot || state.trail.bannerActive || state.overlayActive || state.actionCutscene || state.dialogueSeq || isInteractOnCooldown()) return;
+    if (!spot || state.trail.bannerActive || state.overlayActive || state.actionCutscene || state.dialogue.active || state.dialogueSeq || isInteractOnCooldown()) return;
     if (spot.kind === "trail_car") {
       toggleTrailCar();
       return;
@@ -6932,10 +7111,11 @@
       setSpeech("Давай припаркуемся и выйдем из машины.", 2.4, "dasha");
       return;
     }
+    if (spot.kind === "quest_flower" || spot.kind === "quest_lamp") return useQuestObject(spot);
     if (spot.kind === "chest") {
       const idx = spot.monthIdx;
       if (!state.trail.opened.has(idx)) {
-        if (Seasons.has(idx)) return challengeChest(idx);
+        if (Seasons.has(idx)) return challengeChest(spot);
         Sfx.play("action_latch", 0.15);
         state.trail.opened.add(idx);
         saveTrailState();
@@ -6984,7 +7164,8 @@
       } else if (spot.storyId === "july_bench" && activeId === "q-kb") {
         if (s.july === 2) {
           const pt = (window.TrailWorld && window.TrailWorld.storyPoints && window.TrailWorld.storyPoints.julyBench) || spot;
-          if (Math.hypot(state.player.x - pt.x, state.player.y - pt.y) < 56) {
+          const sit = () => {
+            if (s.july !== 2) return;
             s.july = 3;
             s.bag = [];
             saveStory();
@@ -6996,9 +7177,9 @@
             updateTrailNextButton();
             updateQuestPill();
             startCutscene("july_bench", pt.x, pt.y, 5.0);
-          } else {
-            walkToBenchThenSit("july_bench", pt.x, pt.y, 5.0);
-          }
+          };
+          if (Math.hypot(state.player.x-pt.x,state.player.y-pt.y)<56) sit();
+          else walkToBenchThenSit(spot,pt,sit);
         }
       }
       renderTrailChaptersUI(false);
@@ -7200,7 +7381,9 @@
         if (ac.t >= 0.42 && !ac.openedSfx) {
           ac.openedSfx = true;
           Sfx.transport("room_door_open");
-          playDialogueSeq([{ who: ac.lineWho, text: ac.lineText, expr: "love", timer: 3.4 }], null, {
+          const lines = [{who:ac.lineWho,text:ac.lineText,expr:"love",timer:3.4}];
+          if (ac.summerIntro) lines.unshift({who:"dasha",text:"Жарко… заглянем в 9-этажное К&Б за газявой?",expr:"happy",timer:3});
+          playDialogueSeq(lines, null, {
             readingHold: true, focus: { x: ac.doorX, y: ac.doorY - 12, z: 1, zTouch: 1 },
           });
         }
@@ -7470,8 +7653,9 @@
         tr.x = p.x;
         tr.y = p.y;
       } else {
-        const candX = Math.max(minX, Math.min(maxX, oldX + vx * TRAIL_SPEED * dt));
-        const candY = Math.max(minY, Math.min(maxY, oldY + vy * TRAIL_SPEED * dt));
+        const pace = walkingSpeed(TRAIL_SPEED);
+        const candX = Math.max(minX, Math.min(maxX, oldX + vx * pace * dt));
+        const candY = Math.max(minY, Math.min(maxY, oldY + vy * pace * dt));
         const res = resolveTrailObstacles(candX, candY, oldX, oldY, 13, 8);
         p.x = res.x;
         p.y = res.y;
@@ -7482,7 +7666,7 @@
       const dx = tr.targetX - oldX;
       const dy = tr.targetY - oldY;
       const dist = Math.hypot(dx, dy);
-      const step = (driving ? TRAIL_CAR_SPEED * 0.72 : TRAIL_SPEED) * dt;
+      const step = (driving ? TRAIL_CAR_SPEED * 0.72 : walkingSpeed(TRAIL_SPEED)) * dt;
       if (dist <= Math.max(8, step)) {
         let res;
         if (driving) {
@@ -7509,7 +7693,7 @@
           tr.pendingSit = null;
           saveTrailState();
           if (sit && Math.hypot(p.x - sit.x, p.y - sit.y) < 52) {
-            startCutscene(sit.kind, sit.x, sit.y, sit.dur);
+            sit.onSit();
           } else if (arriveSpot && Math.hypot(p.x - arriveSpot.doorX, p.y - arriveSpot.doorY) < 34) {
             openTrailSpot(arriveSpot);
           }
@@ -7553,119 +7737,8 @@
       }
     }
 
-    // Сюжетные авто-триггеры в открытом 2D-мире (строго по порядку текущей активной страницы Дневника!)
-    const spPts = TW.storyPoints;
-    if (spPts) {
-      if (!state.story.diaryFound && spPts.diary && !driving && !state.dialogueSeq && Math.hypot(p.x - spPts.diary.x, p.y - spPts.diary.y) < 42) {
-        collectDiary();
-      }
-      const activeId = getActiveQuestId();
-      if (activeId === "q-flowers" && Array.isArray(spPts.flowers) && state.story.flowers.length < 3) {
-        for (let fi = 0; fi < spPts.flowers.length; fi++) {
-          const fl = spPts.flowers[fi];
-          if (!state.story.flowers.includes(fl.id) && Math.hypot(p.x - fl.x, p.y - fl.y) < 38) {
-            state.story.flowers.push(fl.id);
-            saveStory();
-            playSfx("click");
-            advanceChronologyHint(true);
-            if (state.story.flowers.length >= 3) {
-              const giveBouquet = () => playDialogueSeq([
-                { who: "misha", text: "Этот букетик — тебе, Даш", expr: "love" },
-                { who: "dasha", text: "Миш, они такие нежные… спасибо!", expr: "love" },
-              ], () => {
-                advanceChronologyHint(true);
-                renderTrailChaptersUI(true);
-                updateTrailNextButton();
-                updateQuestPill();
-              });
-              const quiet = shotMotion.matches;
-              startCinematic({
-                id: "story_spring_bouquet", caption: "Три цветка для Даши",
-                choreo: quiet ? "still" : "petals", dur: quiet ? 1.45 : 2.05,
-                keyframes: quiet ? [{t: 0, fx: p.x, fy: p.y, z: 1}] : [
-                  {t: 0, fx: fl.x, fy: fl.y - 10, z: 1.08},
-                  {t: .52, fx: p.x, fy: p.y - 22, z: 1.24},
-                  {t: 1, fx: p.x, fy: p.y - 12, z: 1.05},
-                ], onDone: giveBouquet,
-              });
-            } else {
-              setSpeech(`Цветы для тебя: ${state.story.flowers.length}/3`, 2.4, "misha", "happy");
-            }
-            renderTrailChaptersUI(true);
-            updateTrailNextButton();
-            updateQuestPill();
-          }
-        }
-      }
-      if (activeId === "q-kb" && state.story.july === 0 && TW.seasonAt(p.x, p.y) === "summer") {
-        state.story.july = 1;
-        saveStory();
-        setSpeech("Жарко… заглянем в 9-этажное К&Б за газявой?", 4, "dasha", "happy");
-        updateQuestPill();
-      }
-      if (activeId === "q-autumn" && state.story.sep === true && Array.isArray(spPts.octLamps) && state.story.octLamps.length < 4) {
-        for (let li = 0; li < spPts.octLamps.length; li++) {
-          const lm = spPts.octLamps[li];
-          if (!state.story.octLamps.includes(lm.idx) && Math.hypot(p.x - lm.x, p.y - lm.y) < 62) {
-            state.story.octLamps.push(lm.idx);
-            saveStory();
-            playSfx("click");
-            advanceChronologyHint(true);
-            if (state.story.octLamps.length === 4) {
-              playSfx("ach");
-              for (let k = 0; k < 30; k++) {
-                state.mapSparks.push({
-                  x: p.x + (Math.random() - 0.5) * 180,
-                  y: p.y - 90 - Math.random() * 60,
-                  vx: (Math.random() - 0.5) * 45,
-                  vy: 15 + Math.random() * 25,
-                  col: ["#e86a2c", "#f2b838", "#d94a2b", "#f5cf5b"][k % 4],
-                  life: 1.8 + Math.random() * 0.8,
-                  gravity: 22,
-                });
-              }
-              startCinematic({
-                id: "story_oct_lamps",
-                dur: 2.4,
-                caption: "Все четыре осенних фонаря зажглись для тебя",
-                choreo: "celebrate",
-                keyframes: [
-                  { t: 0.0, fx: p.x, fy: p.y, z: 1.06 },
-                  { t: 0.55, fx: 1260, fy: TW.southRoadY ? TW.southRoadY(1260) : p.y, z: 1.22 },
-                  { t: 1.0, fx: p.x, fy: p.y, z: 1.0 },
-                ],
-                onDone: () => setSpeech("Как красиво зажглись все осенние фонари…", 3.6, "dasha", "love"),
-              });
-            } else {
-              setSpeech(`Зажгли осенний фонарь: ${state.story.octLamps.length}/4`, 2.4, "misha", "happy");
-            }
-            renderTrailChaptersUI(true);
-            updateTrailNextButton();
-            updateQuestPill();
-          }
-        }
-      }
-      if (activeId === "q-kb" && state.story.july === 2 && !driving && spPts.julyBench && Math.hypot(p.x - spPts.julyBench.x, p.y - spPts.julyBench.y) < 52) {
-        tr.targetX = null;
-        tr.targetY = null;
-        tr.route = [];
-        tr.pendingSpot = null;
-        tr.pendingSit = null;
-        p.frame = 0;
-        state.story.july = 3;
-        state.story.bag = [];
-        saveStory();
-        advanceChronologyHint(true);
-        for (let k = 0; k < 14; k++) {
-          state.mapSparks.push({ x: spPts.julyBench.x + (Math.random() - 0.5) * 28, y: spPts.julyBench.y - 26, vx: (Math.random() - 0.5) * 45, vy: -35 - Math.random() * 25, col: k % 2 ? "#f5c242" : "#ff6b8b", life: 1.0, heart: k % 2 === 0, gravity: 40 });
-        }
-        renderTrailChaptersUI(true);
-        updateTrailNextButton();
-        updateQuestPill();
-        startCutscene("july_bench", spPts.julyBench.x, spPts.julyBench.y, 5.0);
-        return;
-      }
-    }
+    // Arrival only updates navigation. Object actions (including flower/lamp
+    // quest items and both types of chest) are dispatched by triggerMapAction.
 
     const dxw = p.x - oldX;
     const dyw = p.y - oldY;
@@ -7694,8 +7767,9 @@
       p.facingLeft = isLeftDir(p.dir);
       if (isMoving) {
         p.walkTimer += dt;
-        if (p.walkTimer >= 0.12) {
-          p.walkTimer = 0;
+        const beat=driving ? .12 : walkingBeat();
+        if (p.walkTimer >= beat) {
+          p.walkTimer %= beat;
           p.frame = (p.frame % 4) + 1;
           if (!driving && (p.frame === 1 || p.frame === 3)) {
             const surf = trailSurfaceAt(p.x, p.y);
@@ -7720,30 +7794,6 @@
       state.idleTime += dt;
     }
 
-    // Нелинейное открытие альбомов: подошёл к ЛЮБОМУ сундуку месяца -> альбом открыт!
-    let newlyOpened = -1;
-    for (let i = 0; i < 12; i++) {
-      if (tr.opened.has(i)) continue;
-      const chSpot = TW.getChestSpot(i);
-      if (deferredChest===i && chSpot && Math.hypot(p.x-chSpot.x,p.y-chSpot.y)>96) deferredChest=-1;
-      if (chSpot && Math.hypot(p.x - chSpot.x, p.y - chSpot.y) < 76) {
-        if (Seasons.has(i)) {
-          if (!driving && deferredChest!==i && !state.dialogueSeq && !state.storyCutscene && !state.actionCutscene) challengeChest(i);
-          continue;
-        }
-        tr.opened.add(i);
-        newlyOpened = i;
-      }
-    }
-    if (newlyOpened >= 0) {
-      saveTrailState();
-      renderTrailChaptersUI(true);
-      updateTrailNextButton();
-      updateQuestPill();
-      playSfx("ach");
-      const mName = (DATA.months[newlyOpened] && DATA.months[newlyOpened].name) || MONTHS_SHORT[newlyOpened];
-      setSpeech(`Альбом «${mName}» открыт! Можно смотреть в любой момент`, 3.4, "dasha", "love");
-    }
 
     // Плавный живой бег малышки Бони за парой (4 направления + анимация лапок, строго по сухому берегу!)
     if (state.story.bonya && !driving) {
@@ -7798,6 +7848,11 @@
     }
   }
 
+  let lastSpotList, photoBoardDepths=[];
+  function crossingPhotoBoard(spots,x,y) {
+    if (lastSpotList!==spots) {lastSpotList=spots; photoBoardDepths=spots.filter(sp=>sp.kind==="memory");}
+    return photoBoardDepths.find(sp=>Math.abs(sp.x-x)<61 && Math.abs(sp.y-y)<11);
+  }
   function drawTrailMap(ctx, vw, vh, t) {
     if (!window.TrailWorld) return;
     resetDrawnActors();
@@ -8426,14 +8481,20 @@
       const ax = Math.round((p.x + getCoupleBankShift(p.x, p.y)) / 2) * 2;
       const ay = Math.round(p.y / 2) * 2;
       const anchors = getCoupleWalkingAnchors(ax, ay, false);
-      actors.push({
-        x: p.x,
-        y: p.y + 1,
-        hiRes: isHdChars,
-        revealAnchors: !state.cinematic && !state.dialogueSeq
-          ? [{ x: anchors.dX, y: anchors.dY }, { x: anchors.mX, y: anchors.mY }] : null,
-        draw: drawCoupleFn,
-      });
+      const revealAnchors=!state.cinematic && !state.dialogueSeq
+        ? [{x:anchors.dX,y:anchors.dY},{x:anchors.mX,y:anchors.mY}] : null;
+      const board=crossingPhotoBoard(TW.spots,ax,ay);
+      // New easels expose their physical post-foot plane. Older stands used their
+      // origin as the sort key and painted two 2px rows underneath it.
+      const nativePlane=Number.isFinite(board?.postFootY);
+      const base=nativePlane ? board.postFootY : board ? 2*Math.round(board.y/2)+4 : 0;
+      const sortFoot=fy=>!board || nativePlane ? fy : fy<base ? Math.min(fy,board.y-.01) : Math.max(fy,board.y+.01);
+      if (board && !state.emote && !state.cinematic && !state.dialogueSeq && anchors.mY<base && anchors.dY>=base) {
+        actors.push({x:anchors.mX,y:sortFoot(anchors.mY),hiRes:isHdChars,revealAnchors,draw:c=>drawCoupleOnMap(c,t,false,"misha")});
+        actors.push({x:anchors.dX,y:sortFoot(anchors.dY),hiRes:isHdChars,draw:c=>drawCoupleOnMap(c,t,false,"dasha")});
+      } else {
+        actors.push({x:p.x,y:board ? sortFoot(ay) : p.y+1,hiRes:isHdChars,revealAnchors,draw:drawCoupleFn});
+      }
       if (state.story.bonya && S && S.drawPuppy) {
         const bf = state.bonyaFollow;
         const bx = Math.round((bf.x != null ? bf.x : state.player.x - 34) / 2) * 2;
@@ -8596,6 +8657,7 @@
         nameLabel(a.mX + 5, a.mY - 63, DATA.meta.boyName || "Миша");
       }
     }
+    drawFocusedTarget(t);
   }
 
   function bindTrailHud() {
@@ -8664,9 +8726,8 @@
         setDiaryMobileOpen(false);
         if (!state.story.diaryFound && window.TrailWorld.DIARY_POS) {
           const dp = window.TrailWorld.DIARY_POS;
-          const dSpot = window.TrailWorld.spots.find((sp) => sp.id === "story-diary");
           pinWaypoint(dp.x, dp.y, "Дневник 2026", "story-diary");
-          walkOpenWorldTo(dp.x, dp.y, dSpot);
+          walkOpenWorldTo(dp.x, dp.y);
           return;
         }
         const qs = getOpenWorldQuests();
@@ -8687,9 +8748,8 @@
         setDiaryMobileOpen(false);
         if (!state.story.diaryFound && (!state.trail.waypoint || state.trail.waypoint.id === "story-diary") && window.TrailWorld.DIARY_POS) {
           const dp = window.TrailWorld.DIARY_POS;
-          const dSpot = window.TrailWorld.spots.find((sp) => sp.id === "story-diary");
           pinWaypoint(dp.x, dp.y, "Дневник 2026", "story-diary");
-          walkOpenWorldTo(dp.x, dp.y, dSpot);
+          walkOpenWorldTo(dp.x, dp.y);
           setSpeech("Идём за нашим «Дневником 2026»!", 2.6, "dasha", "love");
           return;
         }
@@ -8698,9 +8758,7 @@
         const nextQ = pin ? qs.find((q) => q.id === pin.id) || pin : qs.find((q) => !q.done);
         if (nextQ) {
           pinWaypoint(nextQ.x, nextQ.y, nextQ.label, nextQ.id);
-          const chest = /^chest-(\d+)$/.exec(nextQ.id);
-          const spot = chest ? window.TrailWorld.getChestSpot(Number(chest[1])) : nextQ.spot;
-          walkOpenWorldTo(nextQ.x, nextQ.y, spot);
+          walkOpenWorldTo(nextQ.x, nextQ.y);
           setSpeech(`${state.trailCar.driving ? "Едем" : "Идём"} к цели: ${nextQ.label}`, 2.8, "dasha", "happy");
         } else {
           goToFinale();
@@ -8983,7 +9041,7 @@
           window.TrailWorld.updateNpcs(dt, state.player, state.trailCar);
         }
       } else if (state.interior) {
-        if (window.PixelInteriors && window.PixelInteriors.updateRoomNpcs) {
+        if (!state.dialogueSeq?.focus?.group && window.PixelInteriors && window.PixelInteriors.updateRoomNpcs) {
           window.PixelInteriors.updateRoomNpcs(state.interior.landmark, dt);
         }
         if (state.car) {
@@ -9005,7 +9063,7 @@
         }
       } else {
         updateTrailWalker(dt);
-        if (window.TrailWorld && window.TrailWorld.updateNpcs) {
+        if (!state.dialogueSeq?.focus?.group && window.TrailWorld && window.TrailWorld.updateNpcs) {
           window.TrailWorld.updateNpcs(dt, state.player, state.trailCar);
         }
       }
@@ -9084,16 +9142,7 @@
         p.path.shift();
         if (p.path.length === 0) {
           p.target = null;
-          if (p.pendingSpot) {
-            const spotToOpen = p.pendingSpot;
-            p.pendingSpot = null;
-            setTimeout(() => {
-              if (state.nearSpot) triggerMapAction();
-              else if (spotToOpen.kind === "building" && window.PixelInteriors && window.PixelInteriors.has(spotToOpen.landmark)) {
-                enterInterior(spotToOpen);
-              }
-            }, 60);
-          }
+          p.pendingSpot = null; // Reaching a path's end is not a button press.
         }
       } else {
         dx = tx / dist;
@@ -9112,7 +9161,7 @@
     }
 
     const len = Math.hypot(dx, dy);
-    const speed = 235;
+    const speed = walkingSpeed(235);
     if (len > 0.01) {
       const nx = (dx / len) * speed * dt;
       const ny = (dy / len) * speed * dt;
@@ -9156,8 +9205,9 @@
         p.frame = 0;
         p.walkTimer = 0;
       } else p.walkTimer += dt;
-      if (p.walkTimer >= 0.12) {
-        p.walkTimer = 0;
+      const beat = walkingBeat();
+      if (p.walkTimer >= beat) {
+        p.walkTimer %= beat;
         p.frame = (p.frame % 4) + 1;
         if (p.frame === 1 || p.frame === 3) {
           const inYard = Boolean(state.interior && state.interior.landmark === "dasha_house");
@@ -9225,7 +9275,7 @@
     const allowZoom = Boolean(gameSettings.camZoom);
     const desired = allowZoom
       ? rawDesired
-      : { target: 1, fx: rawDesired.isSpeaker ? null : rawDesired.fx, fy: rawDesired.isSpeaker ? null : rawDesired.fy, speed: 6, isSpeaker: false };
+      : { target: 1, fx: rawDesired.isSpeaker && !rawDesired.group ? null : rawDesired.fx, fy: rawDesired.isSpeaker && !rawDesired.group ? null : rawDesired.fy, speed: 6, isSpeaker: Boolean(rawDesired.group) };
     state.camZoom.target = desired.target;
     state.camZoom.focusX = desired.fx;
     state.camZoom.focusY = desired.fy;
@@ -9306,6 +9356,36 @@
     else state.camera.y = -(viewH - worldH) / 2;
   }
 
+  const focusDate = new Intl.DateTimeFormat("ru", {day:"numeric",month:"long",timeZone:"UTC"});
+  function focusedName(sp) {
+    if (!sp) return "";
+    if (sp.kind === "chest") return "Сундук: "+sp.label;
+    if (sp.interactKind === "doorbell") return "Домофон: "+sp.label;
+    if (sp.kind === "memory") {
+      const date=sp.mem?.day && Number.isInteger(sp.monthIdx)
+        ? focusDate.format(new Date(Date.UTC(DATA.meta.year||2026,sp.monthIdx,sp.mem.day))) : sp.label;
+      return (sp.mem?.type==="video"?"Видео: ":"Фото: ")+date;
+    }
+    if (sp.kind === "npc_chat") return "Поговорить: "+(sp.npc.name || "Житель");
+    if (sp.kind === "side_quest_item") return sp.item.label || "Находка";
+    if (sp.kind === "yard_scenario") return "Дворовое испытание";
+    return (sp.label || sp.badge || sp.shortLabel || sp.title || sp.actionText || "Действие").trim();
+  }
+  function drawFocusedTarget(t) {
+    const sp=state.nearSpot;
+    if (!sp || state.dialogue.active || state.dialogueSeq || state.cinematic || state.storyCutscene || state.gymLive || isDiaryReading() || isAnyModalOpen()) return;
+    let x=sp.x ?? sp.doorX, y=sp.y ?? sp.doorY, dy=32;
+    if (sp.kind==="memory") {y=sp.postFootY ?? sp.y;dy=Number.isFinite(sp.postFootY)?76:64;}
+    else if (sp.kind==="npc_chat") { const p=npcPoint(sp.npc); x=p.x; y=p.y; dy=62; }
+    else if (sp.kind==="building") {const door=resolveBuildingDoorThreshold(sp); x=door.x;y=door.y;dy=54;}
+    else if (sp.interactKind==="doorbell") {x=sp.doorX; y=sp.y;dy=58;}
+    else if (sp.interactKind==="bus30") {x=sp.boardX ?? sp.doorX;y=sp.boardY ?? sp.doorY;dy=68;}
+    else if (sp.kind==="quest_lamp") dy=88;
+    else if (sp.kind==="quest_flower" || sp.kind==="side_quest_item") dy=25;
+    else if (sp.kind==="minigame" || sp.kind==="yard_scenario") dy=58;
+    if (Number.isFinite(x) && Number.isFinite(y)) CrispText.focus(x,y-dy,(touchControls()?"":"[E] ")+focusedName(sp),t);
+  }
+
   function updateProximitySpot() {
     const prompt = $("map-prompt");
     const actionBtn = $("btn-map-action");
@@ -9314,14 +9394,17 @@
     $("app").classList.toggle("is-touch-hud", hasTouch);
     if (prompt && prompt.tabIndex !== (hasTouch ? -1 : 0)) prompt.tabIndex = hasTouch ? -1 : 0;
 
-    if (state.dialogueSeq) {
+    if (state.dialogue.active || state.dialogueSeq || state.overlayActive || state.transitioning || isDiaryReading() || isAnyModalOpen() || isSoundSettingsPanelOpen()) {
       state.nearSpot = null;
-      if (prompt) prompt.classList.add("hidden");
+      prompt.classList.add("hidden");
+      if (actionLabel && state.dialogue.active) actionLabel.textContent="Далее";
+      actionBtn?.classList.remove("is-ready");
       return;
     }
 
     if (state.interior) {
       if (state.cinematic || state.schoolQuest || state.yardQuest) {
+        state.nearSpot = null;
         prompt.classList.add("hidden");
         $("gamepad-hint").classList.add("hidden");
         return;
@@ -9341,9 +9424,11 @@
         if (d >= YARD_CHALLENGE.radius) state.interior.yardJustLeft = false;
         else if (!state.interior.yardJustLeft && d < bestDist) { best = YARD_CHALLENGE; bestDist = d; }
       }
-      if (!best && !state.gymLive && !state.worldPose && window.PixelInteriors && window.PixelInteriors.findNearRoomNpc) {
+      if (!state.gymLive && !state.worldPose && window.PixelInteriors?.findNearRoomNpc) {
         const npc = window.PixelInteriors.findNearRoomNpc(state.interior.landmark, state.player.x, state.player.y, false);
-        if (npc) {
+        const nd=npc ? Math.hypot(npc.cx-state.player.x,npc.cy-state.player.y) : Infinity;
+        if (nd < bestDist) {
+          bestDist=nd;
           best = {
             id: `npc_${npc.id}`,
             kind: "npc_chat",
@@ -9416,6 +9501,7 @@
           actionText: info.actionText,
         };
       }
+      if (maybeStartQuestNpc(best)) return;
       state.nearSpot = best;
       if (best) {
         // Во время живого упражнения, позы отдыха, кат-сцены, диалога или приветствия у входа скрываем #map-prompt,
@@ -9432,7 +9518,7 @@
           prompt.classList.add("hidden");
         } else {
           prompt.classList.remove("hidden");
-          $("prompt-month").textContent = best.badge || "МЕСТО";
+          $("prompt-month").textContent = focusedName(best);
           $("prompt-place").textContent = best.title || "";
           const cta = prompt.querySelector(".prompt-cta");
           if (cta) cta.textContent = actionHint(best.actionText || "Открыть");
@@ -9465,80 +9551,47 @@
         return;
       }
       updateLawnButtonLabel();
-      const spots = window.TrailWorld.spots;
-      const st = state.story;
-      let best = null;
-      let bestDist = 76;
-      const carSpot = makeTrailCarSpot();
-      if (state.trailCar.driving) {
-        best = carSpot;
-        bestDist = -1;
-      } else {
-        const dCar = boardingDistance(carSpot, Math.hypot(state.player.x - carSpot.x, state.player.y - (carSpot.y + 10)), 88);
-        if (dCar < 88) {
-          best = carSpot;
-          bestDist = dCar;
+      const TW=window.TrailWorld, st=state.story, activeId=getActiveQuestId(), p=state.player;
+      let best=null, bestDist=Infinity;
+      const consider=(sp, distance, radius)=>{
+        if (distance<radius && distance<bestDist) { best=sp; bestDist=distance; }
+      };
+      const car=makeTrailCarSpot();
+      if (state.trailCar.driving) best=car;
+      else {
+        consider(car,boardingDistance(car,Math.hypot(p.x-car.x,p.y-(car.y+10)),88),88);
+        for (const sp of TW.spots) {
+          if (sp.interactKind==="bus30" && p.y < sp.boardY+12) continue;
+          if (sp.kind==="story" && (
+              sp.storyId==="diary" && st.diaryFound ||
+              sp.storyId==="bonya" && (st.bonya || activeId!=="q-bonya") ||
+              sp.storyId==="july_bench" && (st.july!==2 || activeId!=="q-kb"))) continue;
+          consider(sp,Math.hypot(p.x-sp.doorX,p.y-sp.doorY),sp.radius || 76);
         }
-      }
-      const activeId = getActiveQuestId();
-      for (const sp of (bestDist < 0 ? [] : spots)) {
-        if (sp.interactKind === "bus30" && state.player.y < sp.boardY + 12) continue;
-        if (sp.kind === "story") {
-          if (sp.storyId === "diary" && st.diaryFound) continue;
-          if (sp.storyId === "bonya" && (st.bonya || activeId !== "q-bonya")) continue;
-          if (sp.storyId === "july_bench" && (st.july !== 2 || activeId !== "q-kb")) continue;
-        }
-        const d = Math.hypot(state.player.x - sp.doorX, state.player.y - sp.doorY);
-        if (d < bestDist) {
-          bestDist = d;
-          best = sp;
-        }
-      }
-      // Побочные предметы заданий (очки, круассан, осенние листья, вода) — приоритетнее лавочек/дверей рядом, пока не собраны!
-      if (!state.trailCar.driving && !state.worldPose && window.TrailWorld.findNearSideQuestItem) {
-        const sqItem = window.TrailWorld.findNearSideQuestItem(state.player.x, state.player.y, getSideQuestCollectedSet());
-        if (sqItem) {
-          const dSq = Math.hypot(state.player.x - sqItem.x, state.player.y - sqItem.y);
-          if (!best || dSq < bestDist || dSq <= 44) {
-            bestDist = dSq;
-            best = {
-              id: `sqi_${sqItem.id}`,
-              kind: "side_quest_item",
-              item: sqItem,
-              label: "Находка",
-              place: sqItem.label || "Забрать предмет",
-              actionText: "Взять",
-              doorX: sqItem.x,
-              doorY: sqItem.y,
-            };
+        for (const sp of manualQuestObjects(TW,activeId)) consider(sp,Math.hypot(p.x-sp.x,p.y-sp.y),sp.radius);
+        if (!state.worldPose) {
+          const item=TW.findNearSideQuestItem?.(p.x,p.y,getSideQuestCollectedSet());
+          if (item) consider({id:"sqi_"+item.id,kind:"side_quest_item",item,x:item.x,y:item.y,doorX:item.x,doorY:item.y,
+            label:item.label,place:"Предмет для задания",actionText:"Взять"},Math.hypot(p.x-item.x,p.y-item.y),54);
+          const npc=TW.findNearNpc?.(p.x,p.y);
+          if (npc) {
+            const pos=npcPoint(npc);
+            consider({id:"wnpc_"+npc.id,kind:"npc_chat",npc,...pos,doorX:pos.x,doorY:pos.y,label:npc.name,
+              place:npc.sideQuestId&&!getSideQuestDoneSet().has(npc.sideQuestId)?"Поговорить о просьбе":"Помахать и поболтать",actionText:"Привет"},
+              Math.hypot(p.x-pos.x,p.y-pos.y),50);
           }
         }
       }
-      // Прохожие имеют СТРОГО низший приоритет: предлагаем поболтать, только если рядом нет квеста, двери, сундука или машины!
-      if (!best && !state.trailCar.driving && !state.worldPose && window.TrailWorld.findNearNpc) {
-        const npc = window.TrailWorld.findNearNpc(state.player.x, state.player.y);
-        if (npc) {
-          best = {
-            id: `wnpc_${npc.id}`,
-            kind: "npc_chat",
-            npc,
-            label: npc.name || "Житель города",
-            place: npc.sideQuestId && !getSideQuestDoneSet().has(npc.sideQuestId) ? "Поговорить о просьбе" : "Помахать и поболтать",
-            actionText: "Привет",
-            doorX: npc.cx,
-            doorY: npc.cy,
-          };
-        }
-      }
+      if (maybeStartQuestNpc(best)) return;
       state.nearSpot = best;
       // The contextual touch action already covers the same lawn/snow pose when no other target is near.
       $("trail-quick-poses").classList.toggle("is-same-action", !best);
       if (best) {
         prompt.classList.remove("hidden");
-        $("prompt-month").textContent = best.label;
+        $("prompt-month").textContent = focusedName(best);
         const seated = state.worldPose?.kind === "bench_sit" && (best.interactKind === "bench" || best.interactKind === "log");
         const verb = seated ? "Поговорить" : (best.actionText || "Открыть");
-        $("prompt-place").textContent = seated ? "Посидеть вдвоём · движение — встать" : best.place;
+        $("prompt-place").textContent = seated ? "Посидеть вдвоём · движение — встать" : (best.place || "");
         const cta = prompt.querySelector(".prompt-cta");
         if (cta) cta.textContent = actionHint(verb);
         if (actionBtn) actionBtn.classList.add("is-ready");
@@ -9570,10 +9623,10 @@
 
     if (best) {
       prompt.classList.remove("hidden");
-      $("prompt-month").textContent = best.label;
+      $("prompt-month").textContent = focusedName(best);
       $("prompt-place").textContent = best.place;
       const cta = prompt.querySelector(".prompt-cta");
-      if (cta) cta.textContent = `НАЖМИ  - ${best.actionText || "ВОЙТИ"}`;
+      if (cta) cta.textContent = actionHint(best.actionText || "Войти");
       actionBtn.classList.add("is-ready");
       actionLabel.textContent = best.actionText || "ВОЙТИ";
       $("gamepad-hint").classList.add("hidden");
@@ -9586,6 +9639,8 @@
   }
 
   function triggerMapAction() {
+    if (state.screen !== "map" || state.seasonActive || isDiaryReading() || isAnyModalOpen() || isSoundSettingsPanelOpen()) return;
+    if (advanceActiveDialogue() || dialogueReleaseGuard()) return;
     try { if (navigator.vibrate) navigator.vibrate(10); } catch {}
     if (state.overlayActive && typeof state.overlaySkipFn === "function") {
       state.overlaySkipFn();
@@ -9593,22 +9648,6 @@
     }
     if (state.cinematic || state.porchScene || state.storyCutscene) {
       skipCinematic();
-      return;
-    }
-    if (state.dialogueSeq) {
-      advanceDialogueSeq();
-      return;
-    }
-    if (state.dialogue.active && state.dialogue.who === "npc") {
-      const d = state.dialogue;
-      if (d.shownLen < d.fullText.length) {
-        completeDialogueReveal(d);
-        setInteractCooldown(200);
-      } else {
-        Sfx.dialogueTurn(true);
-        hideDialogue(true);
-        setInteractCooldown(380);
-      }
       return;
     }
     if (state.schoolQuest) {
@@ -9750,12 +9789,14 @@
           state.carryingTreat = "coffee";
           playDialogueSeq([
             { who: "misha", text: "Один ванильный раф для Даши и горячее какао с маршмеллоу!", expr: "happy" },
+            ...[window.MDContent?.shopReply?.("barista")].filter(Boolean),
             { who: "dasha", text: "Ммм, стаканчики такие тёплые! Пойдём за столик у окна?", expr: "love" },
           ]);
         } else if (sh === "bakery") {
           state.carryingTreat = "croissant";
           playDialogueSeq([
             { who: "dasha", text: "Возьмём два горячих круассана и синнабон с корицей!", expr: "love" },
+            ...[window.MDContent?.shopReply?.("baker")].filter(Boolean),
             { who: "misha", text: "Свежайшие, прямо тают! Садимся пить чай", expr: "happy" },
           ]);
         } else if (sh === "flowers") {
@@ -9774,6 +9815,7 @@
           }
           playDialogueSeq([
             { who: "misha", text: "Этот пышный букет пионов и роз - самой красивой девушке!", expr: "love" },
+            ...[window.MDContent?.shopReply?.("florist")].filter(Boolean),
             { who: "dasha", text: "Миша… они невероятно пахнут, спасибо!", expr: "love" },
           ]);
         }
@@ -9914,95 +9956,8 @@
       drawPixelPad(pctx, state.player.target.x, state.player.target.y, pulse, Math.max(4, Math.round(pulse * 0.6)), "rgba(255, 224, 125, 0.16)", "#ffe07d");
     }
 
-    // Пиксельные коврики-маркеры на земле (здания + остановки №30)
-    if (window.TrailWorld) {
-      if (state.trail.bannerActive || state.overlayActive || state.storyCutscene) {
-        state.nearSpot = null;
-        prompt.classList.add("hidden");
-        if (actionBtn) actionBtn.classList.remove("is-ready");
-        return;
-      }
-      const spots = window.TrailWorld.spots;
-      const st = state.story;
-      let best = null;
-      let bestDist = 76;
-      const carSpot = makeTrailCarSpot();
-      if (state.trailCar.driving) {
-        best = carSpot;
-        bestDist = -1;
-      } else {
-        const dCar = boardingDistance(carSpot, Math.hypot(state.player.x - carSpot.x, state.player.y - carSpot.y), 64);
-        if (dCar < 64) {
-          best = carSpot;
-          bestDist = dCar;
-        }
-      }
-      const activeId = getActiveQuestId();
-      for (const sp of (bestDist < 0 ? [] : spots)) {
-        if (sp.interactKind === "bus30" && state.player.y < sp.boardY + 12) continue;
-        if (sp.kind === "story") {
-          if (sp.storyId === "diary" && st.diaryFound) continue;
-          if (sp.storyId === "bonya" && (st.bonya || activeId !== "q-bonya")) continue;
-          if (sp.storyId === "july_bench" && (st.july !== 2 || activeId !== "q-kb")) continue;
-        }
-        const d = Math.hypot(state.player.x - sp.doorX, state.player.y - sp.doorY);
-        if (d < bestDist) {
-          bestDist = d;
-          best = sp;
-        }
-      }
-      // Побочные предметы заданий — приоритетнее лавочек/дверей рядом, пока не собраны!
-      if (!state.trailCar.driving && !state.worldPose && window.TrailWorld.findNearSideQuestItem) {
-        const sqItem = window.TrailWorld.findNearSideQuestItem(state.player.x, state.player.y, getSideQuestCollectedSet());
-        if (sqItem) {
-          const dSq = Math.hypot(state.player.x - sqItem.x, state.player.y - sqItem.y);
-          if (!best || dSq < bestDist || dSq <= 44) {
-            bestDist = dSq;
-            best = {
-              id: `sqi_${sqItem.id}`,
-              kind: "side_quest_item",
-              item: sqItem,
-              label: "Находка",
-              place: sqItem.label || "Забрать предмет",
-              actionText: "Взять",
-              doorX: sqItem.x,
-              doorY: sqItem.y,
-            };
-          }
-        }
-      }
-      // Прохожие имеют СТРОГО низший приоритет: предлагаем поболтать, только если рядом нет квеста, двери, сундука или машины!
-      if (!best && !state.trailCar.driving && !state.worldPose && window.TrailWorld.findNearNpc) {
-        const npc = window.TrailWorld.findNearNpc(state.player.x, state.player.y);
-        if (npc) {
-          best = {
-            id: `wnpc_${npc.id}`,
-            kind: "npc_chat",
-            npc,
-            label: npc.name || "Житель города",
-            place: "Помахать и поболтать",
-            actionText: "Привет",
-            doorX: npc.cx,
-            doorY: npc.cy,
-          };
-        }
-      }
-      state.nearSpot = best;
-      if (best) {
-        prompt.classList.remove("hidden");
-        $("prompt-month").textContent = best.label;
-        $("prompt-place").textContent = best.place;
-        const cta = prompt.querySelector(".prompt-cta");
-        if (cta) cta.textContent = `Нажми E: ${(best.actionText || "открыть").toLowerCase()}`;
-        if (actionBtn) actionBtn.classList.add("is-ready");
-        if (actionLabel) actionLabel.textContent = best.actionText || "Открыть";
-      } else {
-        prompt.classList.add("hidden");
-        if (actionBtn) actionBtn.classList.remove("is-ready");
-        if (actionLabel) actionLabel.textContent = "Идти";
-      }
-      return;
-    }
+    // Rendering never chooses or changes the interaction target. The proximity
+    // pass owns the target shared by input, the HUD and the in-world marker.
 
     const spots = getInteractiveSpots();
     const renderList = [];
@@ -10597,7 +10552,7 @@
     }
   }
 
-  function drawCoupleOnMap(ctx, t, forceIndoor) {
+  function drawCoupleOnMap(ctx, t, forceIndoor, part = null) {
     const p = state.player;
     const sc = forceIndoor ? 2.4 : 2;
     const dir = p.dir || "down";
@@ -10637,8 +10592,8 @@
       } else {
         const a = getCoupleWalkingAnchors(px, py, forceIndoor);
         const contact = { kind: "oval", rx: 6, ry: 2, castY: 3, yBase: 0 };
-        window.PixelSprites.drawUnifiedShadowWorld(ctx, a.mX, a.mY, 2, contact);
-        window.PixelSprites.drawUnifiedShadowWorld(ctx, a.dX, a.dY, 2, contact);
+        if (part !== "dasha") window.PixelSprites.drawUnifiedShadowWorld(ctx, a.mX, a.mY, 2, contact);
+        if (part !== "misha") window.PixelSprites.drawUnifiedShadowWorld(ctx, a.dX, a.dY, 2, contact);
       }
     }
 
@@ -10692,12 +10647,16 @@
       const a = getCoupleWalkingAnchors(px, py, forceIndoor);
       const mishaX = Math.round((a.mX - 8 * sc) / 2) * 2;
       const dashaX = Math.round((a.dX - 8 * sc) / 2) * 2;
-      if (speakerNow === "misha") drawSpeakerBackGlow(ctx, a.mX, a.mY, "misha", t, sc);
-      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy + a.mY - py, sc, mishaFrame, season, false, dir);
-      if (speakerNow === "dasha") drawSpeakerBackGlow(ctx, a.dX, a.dY, "dasha", t, sc);
-      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy + a.dY - py, sc, p.frame, season, false, dir);
-      reportActor("dasha", a.dX, a.dY, Math.round(25 * sc), true);
-      reportActor("misha", a.mX, a.mY, Math.round(25 * sc), true);
+      if (part !== "dasha") {
+        if (speakerNow === "misha") drawSpeakerBackGlow(ctx,a.mX,a.mY,"misha",t,sc);
+        window.PixelSprites.drawCharacter(ctx,"misha",mishaX,dy+a.mY-py,sc,mishaFrame,season,false,dir);
+        reportActor("misha",a.mX,a.mY,Math.round(25*sc),true);
+      }
+      if (part !== "misha") {
+        if (speakerNow === "dasha") drawSpeakerBackGlow(ctx,a.dX,a.dY,"dasha",t,sc);
+        window.PixelSprites.drawCharacter(ctx,"dasha",dashaX,dy+a.dY-py,sc,p.frame,season,false,dir);
+        reportActor("dasha",a.dX,a.dY,Math.round(25*sc),true);
+      }
     }
     if (bouquetShot && window.PixelSprites.drawHeldTreat) {
       const c = state.cinematic;
@@ -10706,11 +10665,12 @@
       const handX = px + 6 - 16*s, handY = dy + 29 - 3*Math.sin(Math.PI*s);
       window.PixelSprites.drawHeldTreat(ctx, Math.round(handX/2)*2, Math.round(handY/2)*2, 2, "bouquet", t);
     } else if (state.carryingTreat && window.PixelSprites.drawHeldTreat && !isUpDir(dir)) {
-      window.PixelSprites.drawHeldTreat(ctx, px - 20, dy + 34, 2, state.carryingTreat, t);
-      if (state.carryingTreat === "coffee" || state.carryingTreat === "croissant") {
+      if (part !== "misha") window.PixelSprites.drawHeldTreat(ctx, px - 20, dy + 34, 2, state.carryingTreat, t);
+      if (part !== "dasha" && (state.carryingTreat === "coffee" || state.carryingTreat === "croissant")) {
         window.PixelSprites.drawHeldTreat(ctx, px + 18, dy + 34, 2, state.carryingTreat, t);
       }
     }
+    if (part === "misha") return; // the rear pass must not duplicate shared effects
     window.PixelSprites.drawPixelHeart(ctx, px - 6, dy - 10 + Math.round(Math.sin(t * 4)) * 2, forceIndoor ? 1.5 : 2, "#ff4d6d", "#ffd0d9");
 
     // Пиксельный пар изо рта на морозе!
@@ -10954,7 +10914,7 @@
       $("ss-hearts").textContent = `${Math.floor(sq.noteProg)}%`;
       $("ss-bar-fill").style.width = `${Math.min(100, sq.noteProg)}%`;
       $("ss-bar-mid").classList.add("hidden");
-      $("ss-quote").textContent = sq.quote;
+      $("ss-quote").textContent = authoredText(sq.quote);
       $("ss-ult").textContent = sq.teacherState === "look" ? "Стоп" : sq.teacherState === "warn" ? "Осторожно" : "Передать";
       if (dash) dash.classList.add("hidden");
       if (act) { act.classList.add("is-ready"); act.classList.remove("is-boss-ult-ready"); }
@@ -10965,7 +10925,7 @@
       $("ss-hearts").innerHTML = pxHeartsHtml(5, 5);
       $("ss-bar-fill").style.width = "100%";
       $("ss-bar-mid").classList.remove("hidden");
-      $("ss-quote").textContent = sq.quote;
+      $("ss-quote").textContent = authoredText(sq.quote);
       $("ss-ult").textContent = "Приготовься";
       if (dash) dash.classList.add("hidden");
       if (actIcon) actIcon.innerHTML = pxIconHtml("crown");
@@ -10976,14 +10936,14 @@
       $("ss-hearts").innerHTML = pxHeartsHtml(sq.hp, sq.maxHp);
       $("ss-bar-fill").style.width = `${pct}%`;
       $("ss-bar-mid").classList.remove("hidden");
-      $("ss-quote").textContent = sq.bossState === "vulnerable" ? "Стреляй! Двойной урон" :
+      $("ss-quote").textContent = authoredText(sq.bossState === "vulnerable" ? "Стреляй! Двойной урон" :
         sq.bossState === "windup" ? ({
           aimed_twos: "Двойки! Уйди с линии",
           pointer_laser: "Указка! Выйди из полосы",
           pop_quiz_rain: "Контрольная! Смотри вверх",
           bell_shockwave: "Звонок! Рывок сквозь волну",
           bouncing_chalk: "Мел отскакивает от стен"
-        })[sq.pendingAttack] : `Королёва: «${sq.quote}»`;
+        })[sq.pendingAttack] : `Королёва: «${authoredText(sq.quote)}»`);
       $("ss-ult").textContent = sq.ult >= 100 ? "Залп готов" : `${Math.floor(sq.ult)}%`;
       if (dash) dash.classList.remove("hidden");
       if (act) {
@@ -10997,7 +10957,7 @@
       $("ss-hearts").innerHTML = pxHeartsHtml(sq.hp, sq.maxHp);
       $("ss-bar-fill").style.width = "0%";
       $("ss-bar-mid").classList.add("hidden");
-      $("ss-quote").textContent = `Королёва: «${sq.quote}»`;
+      $("ss-quote").textContent = `Королёва: «${authoredText(sq.quote)}»`;
       $("ss-ult").textContent = "Победа!";
       if (dash) dash.classList.add("hidden");
       if (act) { act.classList.remove("is-boss-ult-ready"); }
@@ -11007,7 +10967,7 @@
       $("ss-title").textContent = "Пересдача, попробуй ещё раз";
       $("ss-hearts").innerHTML = pxHeartsHtml(0, 5);
       $("ss-bar-fill").style.width = `${Math.ceil((sq.bossHp / sq.bossMaxHp) * 100)}%`;
-      $("ss-quote").textContent = "Королёва: «Пересдача прямо сейчас»";
+      $("ss-quote").textContent = authoredText("Королёва: «Пересдача прямо сейчас»");
       $("ss-ult").textContent = "Реванш";
       if (dash) dash.classList.add("hidden");
       if (act) { act.classList.add("is-ready"); act.classList.remove("is-boss-ult-ready"); }
@@ -11170,8 +11130,11 @@
     // Без скриптов и телепортов: зашли в класс - Королёва сразу вступает в бой!
     if (!state.schoolQuest) {
       window.__korolevaDefeated = state.gymDone.has("koroleva_boss");
-      if (!state.gymDone.has("koroleva_boss") && state.player.x >= 396) {
-        startSchoolScenario("boss");
+      if (!state.gymDone.has("koroleva_boss") && state.player.x >= 396 &&
+          Math.hypot(state.player.x-604,state.player.y-202) <= 165 && canStartQuestEncounter()) {
+        playDialogueSeq([{who:"koroleva",text:"К доске, ребята. Готовы начать?",timer:3.0}], () => {
+          if (state.screen === "map" && state.interior?.landmark === "school" && !state.gymDone.has("koroleva_boss")) startSchoolScenario("boss");
+        },{focus:groupFocus(604,202)});
       }
       return;
     }
@@ -12583,7 +12546,7 @@
       $("ss-hearts").innerHTML = pxHeartsHtml(6, 6);
       $("ss-bar-fill").style.width = "100%";
       $("ss-bar-mid").classList.add("hidden");
-      $("ss-quote").textContent = yq.quote;
+      $("ss-quote").textContent = authoredText(yq.quote);
       $("ss-ult").textContent = "Защити Дашу";
       if (dash) dash.classList.add("hidden");
       if (actIcon) actIcon.innerHTML = pxIconHtml("heart");
@@ -12593,7 +12556,7 @@
       $("ss-hearts").innerHTML = pxHeartsHtml(yq.hp, yq.maxHp);
       $("ss-bar-fill").style.width = `${pct}%`;
       $("ss-bar-mid").classList.add("hidden");
-      $("ss-quote").textContent = yq.quote;
+      $("ss-quote").textContent = authoredText(yq.quote);
       $("ss-ult").textContent = yq.ult >= 100 ? "Удар готов" : `${Math.floor(yq.ult)}%`;
       if (dash) dash.classList.remove("hidden");
       if (act) {
@@ -12606,7 +12569,7 @@
       $("ss-title").textContent = "Попробуй ещё раз";
       $("ss-hearts").innerHTML = pxHeartsHtml(0, 6);
       $("ss-bar-fill").style.width = `${pct}%`;
-      $("ss-quote").textContent = "Даша: «Миша, вставай»";
+      $("ss-quote").textContent = authoredText("Даша: «Миша, вставай»");
       $("ss-ult").textContent = "Реванш";
       if (dash) dash.classList.add("hidden");
       if (act) { act.classList.add("is-ready"); act.classList.remove("is-boss-ult-ready"); }
@@ -12846,15 +12809,7 @@
       }
       return;
     }
-    if (!state.interior || state.interior.landmark !== "podiezd") return;
-    const activeQ = getActiveQuestId();
-    // На Шаге 7 подход в уютный уголок у окна между лестницами автоматически запускает долгий романтичный поцелуй!
-    if (!state.story.nov && activeQ !== "q-autumn" && !state.interior.autoKissGuided && !state.dialogueSeq && !state.overlayActive) {
-      if (Math.hypot(state.player.x - 468, state.player.y - 172) < 42) {
-        state.interior.autoKissGuided = true;
-        startPorchMakeoutScene();
-      }
-    }
+    // The window's own action starts the scene; walking past the stairs never does.
   }
 
   function updateYardScenario(dt) {
@@ -13455,6 +13410,7 @@
         });
       });
     }
+    drawFocusedTarget(t);
 
     if (state.damageVignette > 0.02) {
       ctx.save();
@@ -13576,7 +13532,7 @@
 
       joy.addEventListener("touchstart", (e) => {
         e.preventDefault();
-        if (!canUseMapTouch()) return;
+        if (!canUseMapTouch() || state.dialogueSeq) return;
         if (joyTouchId === null && e.changedTouches && e.changedTouches.length > 0) {
           const t = e.changedTouches[0];
           joyTouchId = t.identifier;
@@ -13606,7 +13562,7 @@
 
       joy.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "touch" && "ontouchstart" in window) return;
-        if (joyTouchId !== null || !canUseMapTouch()) return;
+        if (joyTouchId !== null || !canUseMapTouch() || state.dialogueSeq) return;
         e.preventDefault();
         e.stopPropagation();
         joyPointerId = e.pointerId;
@@ -13646,10 +13602,7 @@
     $("map-canvas").addEventListener("pointerdown", () => {
       if (isDiaryReading()) return;
       if (state.screen !== "map") return;
-      if (state.dialogueSeq) {
-        advanceDialogueSeq();
-        return;
-      }
+      if (advanceActiveDialogue() || dialogueReleaseGuard()) return;
       if (state.overlayActive || state.storyCutscene || state.actionCutscene || state.cinematic) return;
       if (state.schoolQuest) {
         if (state.schoolQuest.stage === "lesson_notes" || state.schoolQuest.stage === "boss_lost") {
@@ -15754,7 +15707,7 @@
       if (tries === 1 && !document.querySelector("script[data-epilogue-retry]")) {
         const existingTag = document.querySelector('script[src^="epilogue.js"]');
         const s = document.createElement("script");
-        s.src = (existingTag && existingTag.getAttribute("src")) || ("epilogue.js?v=" + encodeURIComponent(window.__MD_APP_VERSION || "130"));
+        s.src = (existingTag && existingTag.getAttribute("src")) || ("epilogue.js?v=" + encodeURIComponent(window.__MD_APP_VERSION || "131"));
         s.async = true;
         s.dataset.epilogueRetry = "1";
         document.head.appendChild(s);
@@ -15917,8 +15870,28 @@
       if (e.key === "Escape") { e.preventDefault(); playSfx("back"); setDiaryMobileOpen(false); }
       return;
     }
+    if (state.seasonActive) return;
+    const ac = actionCode(e), mc = movementCode(e);
+    const mapInput = state.screen === "map" && !isAnyModalOpen();
+    if (mapInput && mc) {
+      heldMoveKeys.add(mc);
+      if (state.dialogueSeq || movementNeedsUp.has(mc)) { movementNeedsUp.add(mc); e.preventDefault(); return; }
+    }
+    if (mapInput && (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.key === "Shift")) heldShiftKeys.add(e.code || "Shift");
+    if (mapInput) state.input.sprint = !state.dialogueSeq && (heldShiftKeys.size > 0 || e.shiftKey);
+    if (mapInput && ac) {
+      const nativeControl=e.target?.closest?.("button,a,input,select,textarea,[contenteditable]");
+      if (!state.dialogue.active && !state.dialogueSeq && !state.overlayActive && !state.cinematic && !state.storyCutscene && !state.porchScene &&
+        (ac === "Space" || ac.includes("Enter")) && nativeControl && !nativeControl.matches("#map-prompt,#btn-map-action,#rpg-dialogue") && !needsActionRelease) return;
+      const held = heldActionKeys.has(ac);
+      heldActionKeys.add(ac);
+      e.preventDefault();
+      if (e.repeat || held || needsActionRelease) return;
+      if (advanceActiveDialogue()) return;
+      if (dialogueReleaseGuard()) return;
+    }
     if (state.overlayActive && typeof state.overlaySkipFn === "function") {
-      if (e.key === "Escape" || e.key === " " || e.key === "Enter" || e.key === "e" || e.key === "E" || e.key === "у" || e.key === "У") {
+      if (e.key === "Escape" || ac) {
         e.preventDefault();
         playSfx("click");
         state.overlaySkipFn();
@@ -15926,7 +15899,7 @@
       return;
     }
     if (state.screen === "map" && (state.cinematic || state.storyCutscene || state.porchScene)) {
-      if (e.key === "Escape" || e.key === " " || e.key === "Enter") {
+      if (e.key === "Escape" || ac) {
         e.preventDefault();
         skipCinematic();
       }
@@ -15949,16 +15922,7 @@
 
     if (state.screen === "map" && !isAnyModalOpen()) {
       const k = e.key.toLowerCase();
-      if (!state.dialogueSeq && (e.key === "Enter" || e.key === " ") && e.target?.closest?.("button, a, input, select, textarea, [contenteditable]")) return;
-      if (state.dialogueSeq) {
-        if (e.key === "Enter" || e.key === " " || k === "e" || k === "у") {
-          e.preventDefault();
-          if (!e.repeat) advanceDialogueSeq();
-        } else if (e.key.startsWith("Arrow") || ["w", "a", "s", "d", "ц", "ф", "ы", "в"].includes(k)) {
-          e.preventDefault();
-        }
-        return;
-      }
+      if (state.dialogueSeq) return;
       if (e.key === "ArrowUp" || k === "w" || k === "ц") { state.input.up = true; e.preventDefault(); }
       else if (e.key === "ArrowDown" || k === "s" || k === "ы") { state.input.down = true; e.preventDefault(); }
       else if (e.key === "ArrowLeft" || k === "a" || k === "ф") { state.input.left = true; e.preventDefault(); }
@@ -15982,25 +15946,8 @@
         e.preventDefault();
         state.input.drift = true;
       }
-      else if (e.key === "Enter" || e.key === " " || k === "e" || k === "у") {
-        if (e.repeat) { e.preventDefault(); return; }
-        if (state.dialogueSeq) { e.preventDefault(); advanceDialogueSeq(); }
-        else if (state.dialogue.active && state.dialogue.who === "npc") {
-          e.preventDefault();
-          const d = state.dialogue;
-          if (d.shownLen < d.fullText.length) {
-            completeDialogueReveal(d);
-            setInteractCooldown(200);
-          } else {
-            Sfx.dialogueTurn(true);
-            hideDialogue(true);
-            setInteractCooldown(380);
-          }
-        }
-        else if (state.schoolQuest) { e.preventDefault(); schoolScenarioAction(); }
-        else if (state.yardQuest) { e.preventDefault(); yardScenarioAction(); }
-        else if (state.gymLive) { e.preventDefault(); hitGymLive(); }
-        else if (state.nearSpot && !e.repeat && !isInteractOnCooldown()) { e.preventDefault(); triggerMapAction(); }
+      else if (ac && (state.schoolQuest || state.yardQuest || state.gymLive || state.nearSpot)) {
+        e.preventDefault(); triggerMapAction();
       }
       return;
     }
@@ -16039,13 +15986,23 @@
   });
 
   window.addEventListener("keyup", (e) => {
+    const ac = actionCode(e), mc = movementCode(e);
+    if (ac && heldActionKeys.delete(ac)) {
+      e.preventDefault();
+      if (!heldActionKeys.size) needsActionRelease = false;
+    }
+    if (mc) { heldMoveKeys.delete(mc); movementNeedsUp.delete(mc); }
+    if (e.key === "Shift" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
+      heldShiftKeys.delete(e.code || "Shift");
+      state.input.sprint = heldShiftKeys.size > 0;
+    }
     const k = e.key.toLowerCase();
     if (e.key === "ArrowUp" || k === "w" || k === "ц") state.input.up = false;
     else if (e.key === "ArrowDown" || k === "s" || k === "ы") state.input.down = false;
     else if (e.key === "ArrowLeft" || k === "a" || k === "ф") state.input.left = false;
     else if (e.key === "ArrowRight" || k === "d" || k === "в") state.input.right = false;
     else if (e.key === " ") state.input.drift = false;
-  });
+  }, true); // Release even when a newly opened scene handles keyup in its subtree.
 
   /* ==================== ВСТРОЕННЫЙ РЕДАКТОР  ==================== */
   let editorMonthIdx = 0;
@@ -16665,6 +16622,7 @@
         ? window.TrailWorld.storyPoints.flowers.map((f) => f.id)
         : ["fl-1", "fl-2", "fl-3"];
       state.story = {
+        ...defaultStory(),
         prologue: true,
         diaryFound: true,
         febLesson: true,
@@ -16991,7 +16949,7 @@
         else if (combined.includes("астрон") || combined.includes("тренаж") || combined.includes("растяж")) interior = "gym";
         else if (combined.includes("подъезд") || combined.includes("лестниц") || combined.includes("квартир")) interior = "podiezd";
         else if (who === "gopnik" || combined.includes("гопник") || combined.includes("двор") || combined.includes("мира, 18")) interior = "dasha_house";
-        return { who, interior };
+        return {who:row.who || who, interior:row.interior || (row.location === "world" ? null : interior)};
       }
 
       function openStudioInterior(landmarkId, pos) {
@@ -17017,7 +16975,7 @@
         }
         if (!bSpot) return false;
         enterInteriorImmediate(bSpot, { skipIntro: true });
-        if (pos) setTimeout(place, 260);
+        place();
         return true;
       }
 
@@ -17101,6 +17059,8 @@
         if (kind === "line") {
           const ctxInfo = inferLineContext(row);
           if (forceContext) {
+            state.dialogueSeq=null;
+            document.body.classList.remove("dialogue-seq-open");
             closeMemoryModal();
             $("letter-modal")?.classList.add("hidden");
             if (ctxInfo.interior) {
@@ -17118,19 +17078,18 @@
                 state.player.y = 640;
               }
             }
-            const resolved = authoredText(row.value);
-            showDialogue(ctxInfo.who, resolved, {
-              timer: 90,
-              speaker: ctxInfo.who === "npc" ? row.label : undefined,
-            });
-            completeDialogueReveal(state.dialogue);
-          } else if (state.dialogue.active) {
-            const resolved = authoredText(row.value);
-            state.dialogue.fullText = resolved;
-            state.dialogue.shownLen = resolved.length;
-            const txtEl = $("rpg-text");
-            if (txtEl) txtEl.textContent = resolved;
           }
+          // Keep the source identity across before/after, even when only the
+          // speaker or portrait changed and the line itself did not.
+          if (row.optionalReply && !window.MDContent.lineFor?.(row.id)?.trim()) {
+            hideDialogue(); hideStudioRing(); ringSpec=null;
+            return {ok:true, message:"Ответ не задан: в игре продавец не прерывает заказ."};
+          }
+          showDialogue(row.who || ctxInfo.who, row.value, {
+            sourceId: row.id, avatar:row.avatar, timer:90,
+            speaker:row.speakerLabel || (ctxInfo.who === "npc" ? row.label : undefined),
+          });
+          completeDialogueReveal(state.dialogue);
           ringSpec = { kind: "dom", selector: "#rpg-dialogue" };
           message = ctxInfo.interior === "school"
             ? "Реплика показана в классе гимназии без перезагрузки."

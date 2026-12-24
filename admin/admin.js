@@ -40,6 +40,8 @@
   const CATEGORIES = [
     { id: "all", label: "Все", groups: null },
     { id: "lines", label: "Реплики", groups: ["Реплики", "Персонажи", "Катсцены"] },
+    { id: "side", label: "Побочные и NPC", test: r => isDialogue(r) && r.dialogueKind && r.dialogueKind !== "story" },
+    { id: "no-avatar", label: "Без аватарки", test: r => needsAvatar(r) },
     { id: "chapters", label: "Главы и места", groups: ["Главы", "Голосовые"] },
     { id: "memories", label: "Воспоминания / Фото", groups: ["Воспоминания"] },
     { id: "settings", label: "Настройки текста", groups: ["Оформление", "Финал"] },
@@ -133,7 +135,40 @@
   let warning = "";
 
   const val = (r, d = doc) => (own(d.values, r.id) ? d.values[r.id] : r.value);
-  const changed = (r) => !eq(val(r), val(r, pub));
+  const isDialogue = r => !!r && (Boolean(r.who) || (r.group === "Реплики" && r.id.startsWith("line.")));
+  const metaField = (r, prop) => ({ id: r.id + "." + prop, value: "" });
+  const parts = r => isDialogue(r) ? [r, metaField(r,"who"), metaField(r,"avatar")] : [r];
+  const changed = r => parts(r).some(x => !eq(val(x), val(x, pub)));
+  const visible = r => !r.retired || parts(r).some(x => own(doc.values,x.id) || own(pub.values,x.id));
+  const person = (key, fallback, d = doc) => K.speakerName(key, fallback, d);
+  const meta = (r, d = doc) => K.dialogueMeta(r.id, r.who, r.avatar, d);
+  function nameOfLine(r, d = doc) {
+    const m=meta(r,d);
+    return (!m.speakerChanged && r.speakerLabel) || person(m.speaker,undefined,d);
+  }
+  function needsAvatar(r) {
+    if (!isDialogue(r)) return false;
+    const m=meta(r);
+    return !m.speakerChanged && !m.avatarChanged && (r.portraitUnassigned || !K.portraitInfo(m.avatar));
+  }
+  function compareValue(r,d) {
+    const value=readableValue(r,val(r,d));
+    if(!isDialogue(r))return value;
+    const m=meta(r,d);
+    return nameOfLine(r,d)+" · аватарка: "+(roster.get(m.avatar)?.label || "из сцены")+"\n"+value;
+  }
+  function restoreEntry(r, source) {
+    remember(null);
+    for(const f of parts(r)) {
+      const v=source ? val(f,source) : f.value;
+      if(eq(v,f.value)) delete doc.values[f.id];
+      else doc.values[f.id]=cp(v);
+    }
+    stash();
+  }
+  const inCategory=(r,c)=>visible(r) && (!c.groups || c.groups.includes(r.group)) && (!c.test || c.test(r));
+  const roster=new Map((K?.speakers?.() || []).map(x=>[x.key,x]));
+  let drawSelectedPortrait=null;
 
   function readableOption(v) {
     if (v && typeof v === "object") return v.label || String(v.value);
@@ -145,10 +180,12 @@
     if (typeof v === "boolean") return v ? "Включено" : "Выключено";
     if (Array.isArray(v)) return v.length ? `Элементов: ${v.length}` : "Список пуст";
     if (r.type === "select") return readableOption(v);
+    if (r.optionalReply && !v) return "Без ответа продавца";
     return str(v).replace(/\s+/g, " ").trim() || "Пусто";
   }
 
   function inferLocationLabel(r) {
+    if (r.location) return r.location;
     if (r.chapter) return r.chapter;
     if (r.id.startsWith("epilogue.")) return "Эпилог";
     if (r.id.startsWith("speaker.")) return "Имя в субтитрах";
@@ -173,6 +210,8 @@
 
   function displayTitle(r) {
     if (EPILOGUE_LABELS[r.id]) return EPILOGUE_LABELS[r.id];
+    if (r.who && meta(r).speakerChanged) return nameOfLine(r);
+
     const lbl = String(r.label || "");
     if (lbl.startsWith("NPC · ")) {
       const who = lbl.slice(6).trim();
@@ -352,8 +391,7 @@
 
   function matchesCategory(r) {
     const cat = activeCategoryObj();
-    if (!cat.groups) return true;
-    return cat.groups.includes(r.group);
+    return inCategory(r,cat);
   }
 
   function renderCategoryChips() {
@@ -361,7 +399,8 @@
     if (!host) return;
     host.replaceChildren();
     for (const c of CATEGORIES) {
-      const cnt = c.groups ? all.filter((r) => c.groups.includes(r.group)).length : all.length;
+      const cnt=all.filter(r=>inCategory(r,c)).length;
+
       const b = el("button", "cat-chip");
       b.type = "button";
       b.setAttribute("role", "tab");
@@ -390,6 +429,9 @@
 
   function headerFilters() {
     const groups = [...new Set(all.filter(matchesCategory).map((r) => r.group).filter(Boolean))];
+    const help=$("categoryHelp");
+    help.hidden=!["side","no-avatar"].includes(category);
+    if(!help.hidden)help.textContent=category==="side"?"Дома, жители города, задания и разговоры в помещениях.":"Реплики без собственного портрета: в игре используется собеседник из сцены или текст без лица.";
     choices($("group"), groups, "Все разделы", group);
     group = $("group").value;
 
@@ -417,7 +459,8 @@
       if (chapter && r.chapter !== chapter) return false;
       if (onlyChanged && !changed(r)) return false;
       if (!words.length) return true;
-      const hay = norm([r.label, displayTitle(r), r.group, r.chapter, r.id, inferLocationLabel(r), readableValue(r, val(r))].join(" "));
+      const m=isDialogue(r)?meta(r):{};
+      const hay = norm([r.label, displayTitle(r), r.group, r.chapter, r.id, inferLocationLabel(r), r.speakerLabel, m.speaker, m.avatar, roster.get(m.avatar)?.label, readableValue(r, val(r)), r.value].join(" "));
       return words.every((w) => hay.includes(w));
     });
   }
@@ -426,7 +469,7 @@
     const rs = filtered();
     const totalPages = Math.max(1, Math.ceil(rs.length / PAGE_SIZE));
     page = Math.max(0, Math.min(page, totalPages - 1));
-    $("total").textContent = String(all.length);
+    $("total").textContent = String(all.filter(visible).length);
     $("hits").textContent = `Найдено: ${rs.length}`;
 
     const listEl = $("list");
@@ -836,16 +879,69 @@
     const head = el("span", "previewtag", "БЫЛО / СТАЛО (ОТЛИЧИЕ ОТ ОПУБЛИКОВАННОЙ ВЕРСИИ)");
     const grid = el("div", "compare-grid");
     const colBefore = el("div", "compare-col");
-    colBefore.append(el("span", "compare-label", "БЫЛО (ОПУБЛИКОВАНО)"), el("div", "compare-val", readableValue(r, val(r, pub))));
+    colBefore.append(el("span", "compare-label", "БЫЛО (ОПУБЛИКОВАНО)"), el("div", "compare-val", compareValue(r,pub)));
     const colAfter = el("div", "compare-col is-after");
-    const afterVal = el("div", "compare-val", readableValue(r, val(r)));
+    const afterVal = el("div", "compare-val", compareValue(r,doc));
     colAfter.append(el("span", "compare-label", "СТАЛО (ВАШ ЧЕРНОВИК)"), afterVal);
     grid.append(colBefore, colAfter);
     box.append(head, grid);
     return { box, afterVal };
   }
 
+  function dialogueControls(r, box, onChanged) {
+    const group=el("fieldset","dialogue-controls");
+    group.append(el("legend","","Говорящий и аватарка"));
+    const controls=el("div","dialogue-grid");
+    const picture=el("div","dialogue-picture");
+    const cv=el("canvas","dialogue-portrait");
+    cv.width=48;cv.height=48;cv.id="dialoguePortrait";cv.setAttribute("role","img");
+    const caption=el("span","dialogue-portrait-caption");
+    picture.append(cv,caption);
+    const fields=el("div","dialogue-pickers");
+    const selects={};
+    function paint() {
+      const m=meta(r), label=roster.get(m.avatar)?.label || "Из сцены";
+      cv.dataset.avatar=m.avatar || "";cv.setAttribute("aria-label","Портрет черновика: "+label);
+      const ctx=cv.getContext("2d");if(!ctx)return;
+      ctx.clearRect(0,0,48,48);ctx.imageSmoothingEnabled=false;
+      const defaultWho=r.speakerLabel || person(r.who,r.label,doc);
+      selects.who.options[0].textContent="По сцене · "+defaultWho;
+      selects.avatar.options[0].textContent="По сцене · "+(roster.get(meta(r,{values:{...doc.values,[r.id+".avatar"]:""}}).avatar)?.label || "портрет собеседника");
+      let sprites;
+      try { sprites=player.contentWindow?.PixelSprites; } catch {}
+      const info=K.portraitInfo(m.avatar,r.interior==="podiezd"||r.interior==="dasha_house"?"winter":"summer");
+      if(!info) {caption.textContent="Выбирается в сцене";cv.hidden=true;return;}
+      if(!sprites?.drawPortrait16) {caption.textContent="Загружаем портрет…";cv.hidden=true;return;}
+      cv.hidden=false;sprites.drawPortrait16(ctx,info,0);caption.textContent=label;
+    }
+    for(const [key,title] of [["who","Говорящий"],["avatar","Аватарка"]]) {
+      const label=el("label","",title), select=el("select");
+      select.id=key==="who"?"dialogueWho":"dialogueAvatar";
+      select.add(new Option("По сцене",""));
+      for(const [isPreset,groupTitle] of [[false,"Главные герои и роли"],[true,"Жители и сотрудники"]]) {
+        const choices=el("optgroup");choices.label=groupTitle;
+        for(const p of roster.values())if(!!p.preset===isPreset)choices.append(new Option(p.label,p.key));
+        select.append(choices);
+      }
+      selects[key]=select;
+      select.value=val(metaField(r,key));
+      select.onchange=()=>{
+        if(dirtyInvalid){select.value=val(metaField(r,key));hint("Сначала исправьте текст реплики.",true);return;}
+        const error=put(metaField(r,key),select.value,false);if(error){hint(error,true);return;}
+        paint();onChanged();queueLive(true);
+        hint(stored?"Говорящий и аватарка сохранены в черновике.":"Правка только в памяти. Скачайте JSON.",!stored);
+      };
+      label.append(select);fields.append(label);
+    }
+    controls.append(picture,fields);group.append(controls);
+    group.append(el("p","hint",r.dialogueKind==="farm"
+      ?"На даче это текстовая подсказка. Здесь можно подготовить вариант для экспорта; сама ферма пока не читает эти поля."
+      :"Смените говорящего, чтобы поменять и имя, и портрет. Чтобы оставить другое лицо, выберите аватарку отдельно."));
+    box.append(group);drawSelectedPortrait=paint;paint();
+  }
+
   function form(keepContext = false) {
+    drawSelectedPortrait=null;
     queueLive(!keepContext);
     const r = active;
     const box = $("body");
@@ -878,7 +974,7 @@
           ? "Путь к файлу внутри media/"
           : r.type === "json"
             ? "Содержимое списка (JSON)"
-            : "Значение"
+            : isDialogue(r) ? "Текст реплики" : "Значение"
     );
 
     const isTextArea = ["multiline", "json"].includes(r.type) || (r.type === "text" && str(val(r)).length > 68);
@@ -896,9 +992,13 @@
         f.add(new Option(readableOption(v), rawVal));
       }
     }
+    if(r.optionalReply)f.placeholder="Необязательно: оставьте пустым, и продавец не будет прерывать разговор.";
     f.value = str(val(r));
     l.append(f);
 
+    if(isDialogue(r))dialogueControls(r,box,()=>{
+      updateCompare();revert.disabled=!changed(r);$("formTitle").textContent=displayTitle(r);list();
+    });
     const isAdd = r.type === "json" && (r.id.endsWith(".additions") || r.id === "finale.extraPhotos");
     let addWidget = null;
     if (isAdd) {
@@ -919,7 +1019,7 @@
       box.append(l);
     }
 
-    const h = el("p", "hint", "Изменения сохраняются в черновик автоматически.");
+    const h = el("p", "hint", r.optionalReply ? "Если вписать ответ, продавец скажет его при заказе между репликами героев. Пустое поле оставляет сцену без изменений." : "Изменения сохраняются в черновик автоматически.");
     h.id = "fieldHint";
     h.setAttribute("role", "status");
     box.append(h);
@@ -946,12 +1046,12 @@
           compareRef = buildCompareBox(r);
           compareHolder.replaceChildren(compareRef.box);
         } else {
-          compareRef.afterVal.textContent = readableValue(r, val(r));
+          compareRef.afterVal.textContent = compareValue(r,doc);
         }
       } else {
         compareRef = null;
         const d = el("details");
-        d.append(el("summary", "", "Показать исходное опубликованное значение"), el("pre", "diff", readableValue(r, val(r, pub))));
+        d.append(el("summary", "", "Показать исходное опубликованное значение"), el("pre", "diff", compareValue(r,pub)));
         compareHolder.replaceChildren(d);
       }
     }
@@ -961,24 +1061,21 @@
     const revert = btn(
       "Вернуть опубликованное",
       () => {
-        const prev = cp(val(r, pub));
-        const err = put(r, prev, false);
-        if (!err) {
-          clearFile(r.id);
-          dirtyInvalid = false;
-          list();
-          form(true);
-        }
+        restoreEntry(r,pub);
+        clearFile(r.id);
+        dirtyInvalid = false;
+        list();
+        form(true);
       },
       ""
     );
     revert.disabled = !changed(r);
     toolbar.append(revert);
 
-    if (!eq(val(r, pub), r.value)) {
+    if (parts(r).some(x=>!eq(val(x,pub),x.value))) {
       toolbar.append(
         btn("Вернуть оригинал игры", () => {
-          put(r, cp(r.value), false);
+          restoreEntry(r,null);
           clearFile(r.id);
           dirtyInvalid = false;
           list();
@@ -1076,14 +1173,14 @@
     }
     const e = docOK(d);
     if (e) throw Error(e);
-    return d;
+    return K.normalize(d);
   }
 
   async function boot() {
     if (!K || typeof K.catalog !== "function") throw Error("Не загружен игровой каталог.");
     all = K.catalog();
     byId = new Map(all.map((r) => [r.id, r]));
-    pub = await K.loadPublished();
+    pub = K.normalize(await K.loadPublished());
     const e = docOK(pub);
     if (e) throw Error(e);
     doc = cp(pub);
@@ -1092,8 +1189,9 @@
       const raw = localStorage.getItem(K.draftKey);
       const base = localStorage.getItem(K.draftKey + ":base");
       if (raw) {
-        const saved = JSON.parse(raw);
-        const storedError = docOK(saved);
+        const parsed = JSON.parse(raw);
+        const storedError = docOK(parsed);
+        const saved = K.normalize(parsed);
         if (storedError) {
           if (
             !saved ||
@@ -1112,7 +1210,7 @@
           const previous = imported(base);
           if (!eq(previous, pub)) {
             let conflicting = 0;
-            for (const r of all) {
+            for (const r of all.flatMap(parts)) {
               if (!eq(val(r, saved), val(r, previous))) {
                 if (!eq(val(r, previous), val(r, pub)) && !eq(val(r, saved), val(r, pub))) conflicting++;
                 if (eq(val(r, saved), r.value)) delete doc.values[r.id];
@@ -1362,6 +1460,7 @@
   let liveTimer;
   let liveMode = "after";
   let liveLoaded = false;
+  let frameLoading = false;
   let lastSyncedField = null;
   let livePendingForce = false;
 
@@ -1381,7 +1480,7 @@
       liveBadge.textContent = liveMode === "before" ? "Было" : "Стало";
       liveBadge.dataset.mode = liveMode;
     }
-    syncLive(false);
+    syncLive(isDialogue(active));
   }
 
   if (btnBefore) btnBefore.onclick = () => setLiveMode("before");
@@ -1415,9 +1514,10 @@
     }, 120);
   }
 
-  function loadIframeOnce() {
+  function loadIframeOnce(force=false) {
     const r = active;
-    if (!r) return;
+    if (!r || (frameLoading && !force)) return;
+    frameLoading=true;
     const q = new URLSearchParams({ preview: "admin", studio: "1", touch: "1", embed: "1", field: r.id });
     note.textContent = "Загружаю живой предпросмотр игры…";
     player.onload = () => {
@@ -1426,16 +1526,18 @@
       const waitBoot = () => {
         try {
           if (w && w.__mdBootReady && typeof w.__mdStudioSync === "function") {
-            liveLoaded = true;
+            frameLoading=false;liveLoaded = true;
+            drawSelectedPortrait?.();
             syncLive(true);
             return;
           }
         } catch {
+          frameLoading=false;
           note.textContent = "Встроенный просмотр недоступен из-за ограничений встраивания. Откройте «Проверить в игре».";
           return;
         }
         if (++tries < 80) setTimeout(waitBoot, 50);
-        else note.textContent = "Предпросмотр не ответил. Нажмите «Заново» или откройте «Проверить в игре».";
+        else {frameLoading=false;note.textContent = "Предпросмотр не ответил. Нажмите «Заново» или откройте «Проверить в игре».";}
       };
       waitBoot();
     };
@@ -1451,6 +1553,7 @@
     live.hidden = false;
     scaleLiveFrame();
 
+    drawSelectedPortrait?.();
     const activeEl = document.activeElement;
     const docToApply = liveMode === "before" ? pub : doc;
     const err = liveMode === "after"

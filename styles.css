@@ -1944,51 +1944,85 @@ body.dialogue-open #gamepad-hint {
 .place-item-s { font-family: var(--font-ui); font-size: 8px; color: var(--ink-soft); }
 
 /* ======================== ЭКРАН 3: КАЛЕНДАРЬ (СТИЛЬ ВИДЕО) ======================== */
-.screen-calendar {
-  background: #24191e;
+#screen-calendar {
+  --cal-ink: #24191e;
+  --cal-paper: #fff3d8;
+  --cal-rule: #c9ab7f;
+  --cal-gold: #f5d33f;
+  --cal-edge: clamp(5px, 1.15vmin, 16px);
+  isolation: isolate;
+  color: var(--cal-ink);
+  /* Staggered joints and a few fine grain marks across each walnut plank. */
+  background-color: #946345;
+  background-image:
+    radial-gradient(ellipse at 42% 34%, transparent 28%, rgba(52, 31, 31, .54) 100%),
+    conic-gradient(at 2px 50%, transparent 180deg, #6e4937 180deg 270deg, transparent 270deg),
+    conic-gradient(at 2px 50%, transparent 180deg, #6e4937 180deg 270deg, transparent 270deg),
+    repeating-linear-gradient(2deg, transparent 0 12px, rgba(240, 191, 131, .07) 12px 13px, transparent 13px 22px),
+    repeating-linear-gradient(0deg, #654432 0 2px, #b08056 2px 4px, #936342 4px 72px, #674534 72px 74px, #ab7951 74px 76px, #9d6d49 76px 144px);
+  background-size: auto, 460px 144px, 460px 144px, auto, auto;
+  background-position: center, 43px 0, 248px 72px, center, left bottom;
 }
-
-.calendar-stage {
+#screen-calendar::before {
+  content: "";
+  position: absolute;
+  inset: var(--cal-edge);
+  pointer-events: none;
+  border: 2px solid #5b3e31;
+  box-shadow: inset 0 0 0 1px #b58a61, 0 0 0 1px #bd946a;
+  background:
+    linear-gradient(#d7b186, #d7b186) left 3px top 3px / 8px 3px,
+    linear-gradient(#d7b186, #d7b186) right 3px top 3px / 8px 3px,
+    linear-gradient(#d7b186, #d7b186) left 3px bottom 3px / 8px 3px,
+    linear-gradient(#d7b186, #d7b186) right 3px bottom 3px / 8px 3px;
+  background-repeat: no-repeat;
+}
+#app #screen-calendar > .calendar-stage {
+  position: relative;
+  isolation: isolate;
   width: 100%;
   height: 100%;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(env(safe-area-inset-top) + 22px) calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 18px) calc(env(safe-area-inset-left) + 18px);
+  overflow: auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 30px) calc(env(safe-area-inset-right, 0px) + 18px)
+    calc(env(safe-area-inset-bottom, 0px) + 26px) calc(env(safe-area-inset-left, 0px) + 18px);
 }
-
-.calendar-book {
+#screen-calendar #calendar-book {
   position: relative;
   width: 100%;
-  max-width: 900px;
-  background: #f6f1e1;
-  border: 3px solid #17141a;
-  outline: 6px solid #f2c94c;
-  border-radius: 3px;
-  box-shadow: 0 0 0 9px #17141a, 0 18px 42px rgba(0, 0, 0, 0.55);
-  padding: 22px 20px 14px;
-  margin: auto 0;
+  max-width: min(1080px, 92vw);
+  min-width: 0;
+  margin: 0;
+  border: 3px solid #533c32;
+  border-radius: 0;
+  outline: 0;
+  color: var(--cal-ink);
+  background:
+    linear-gradient(90deg, #d4b68e 0 3px, #fff4d8 3px 6px, transparent 6px),
+    linear-gradient(180deg, #f8e9c9, #fff4dc 32%, #fbedd1);
+  box-shadow: 0 3px #c5aa80, 0 5px #644b3c, 0 7px #e8cfa3, 0 10px #684a39, 3px 13px rgba(48, 32, 29, .45);
+  padding: 24px 24px 16px;
+  font: 400 16px/1.2 var(--font-pixel);
 }
-
-.binder-rings {
+#screen-calendar .binder-rings {
   position: absolute;
-  top: -22px;
-  left: 56px;
-  right: 56px;
+  top: -15px;
+  left: 7%;
+  right: 7%;
   display: flex;
   justify-content: space-between;
   pointer-events: none;
 }
-
-.binder-rings span {
-  width: 14px;
-  height: 30px;
-  background: #6e7785;
-  border: 3px solid #17141a;
-  border-radius: 7px;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+#screen-calendar .binder-rings span {
+  width: 10px;
+  height: 24px;
+  border: 2px solid #523d30;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #ae8d65 0 2px, #f2d9a8 2px 4px, #a58661 4px);
+  box-shadow: 0 2px #866547;
 }
 
 .cal-header {
@@ -2165,9 +2199,8 @@ body.dialogue-open #gamepad-hint {
 .cal-cell {
   position: relative;
   min-height: clamp(46px, 8.4vh, 76px);
-  background: #ececec;
-  border: 1.5px solid #cbcbd2;
-  border-radius: 2px;
+  background: linear-gradient(145deg, #fff7e2, #f8e9ca);
+  border: 1px solid var(--cal-rule);
   padding: 3px 4px;
   display: flex;
   flex-direction: column;
@@ -2175,27 +2208,21 @@ body.dialogue-open #gamepad-hint {
   cursor: pointer;
   overflow: hidden;
 }
-
+/* Real dates without a memory keep their paper surface; only the padding
+   slots outside this month use a faint hatch and accept no interaction. */
 .cal-cell.is-empty {
-  background: transparent;
-  border-color: transparent;
+  background: repeating-linear-gradient(135deg, #f1e2c6 0 3px, #f6e8cd 3px 7px);
+  border-color: #dfcbaa;
   cursor: default;
 }
-
 .cal-cell.has-memory {
-  background: #f7e6a8;
-  border: 2px solid #c7a232;
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  background: #fae7ad;
+  border: 2px solid #a87b3f;
+  box-shadow: inset 3px 0 var(--cal-gold);
 }
-
-.cal-cell.has-memory:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 3px 0 rgba(23, 20, 26, 0.28);
-}
-
-.cal-cell.has-memory.is-viewed {
-  background: #f4df92;
-  border-color: #a98622;
+.cal-cell.has-memory.is-viewed { background: #f0e5c4; }
+@media (hover: hover) {
+  .cal-cell.has-memory:hover { border-color: #725033; background: #fff0bc; }
 }
 
 .cell-thumb-strip {
@@ -2254,11 +2281,8 @@ body.dialogue-open #gamepad-hint {
   border: 1px solid #f2c94c;
 }
 
-.cal-cell.is-cursor {
-  outline: 2.5px solid #c8343f;
-  outline-offset: -1px;
-  z-index: 3;
-}
+/* The walking cursor is not DOM focus. An initial empty date must not look selected. */
+.cal-cell.is-cursor { z-index: 3; }
 
 .cell-top {
   position: relative;
@@ -2375,6 +2399,180 @@ body.dialogue-open #gamepad-hint {
 .cal-hint-desktop {
   font-size: 8px;
   color: #7a7c8a;
+}
+
+
+/* Date numbers, inked buttons and miniature prints belong to the book only. */
+#screen-calendar .cal-month-title { color: #594037; font-size: 24px; }
+#screen-calendar .cal-year { color: #6a5942; background: #eedeae; padding: 2px 6px; font-size: 16px; }
+#screen-calendar .cal-subtitle { color: #594936; font-size: 16px; line-height: 1.15; }
+#screen-calendar .cal-weekdays span { color: #61503c; font-size: 16px; }
+#screen-calendar .cal-weekdays span:nth-last-child(-n+2) { color: #894c3b; }
+#screen-calendar .cal-empty-note { color: #6c513d; font-size: 16px; }
+#calendar-book .voice-hint:empty { display: none; }
+#calendar-book .voice-bar { color: #fff5dc; background: #354842; border-color: #313830; border-radius: 0; }
+#calendar-book .voice-label, #calendar-book .voice-time { color: #fff3d3; }
+#calendar-book .wave-bar { background: #9ab6a3; }
+#calendar-book .wave-bar.is-played, #calendar-book .voice-play-btn { background: #e4c794; }
+#calendar-book .voice-play-btn { border-radius: 0; }
+#screen-calendar #calendar-book .cal-cell { border-radius: 0; }
+#screen-calendar #calendar-book .cell-day { color: #624d3b; font-size: 16px; }
+#screen-calendar #calendar-book .has-memory .cell-day { color: var(--cal-ink); }
+#calendar-book .cell-dot { background: #a06934; border-color: #6b452b; border-radius: 0; }
+#calendar-book .cell-dot.is-viewed { background: #558668; border-color: #36573c; }
+#screen-calendar #calendar-book :is(.cell-thumb-strip, .cell-circle-preview) {
+  background: #ead8b8;
+  border: 2px solid #fff9e6;
+  box-shadow: 1px 1px #987852;
+}
+#screen-calendar #calendar-book :is(.cell-photo-thumb, .cell-circle-img) { object-fit: contain; object-position: center; }
+#calendar-book .cell-circle-play {
+  width: 16px; height: 16px; right: 0; bottom: 0;
+  color: #fff7da; background: var(--cal-ink); border: 1px solid #ead298; border-radius: 0;
+}
+#screen-calendar #calendar-book .cell-multi-tag { background: #65503b; color: #fff8df; border-radius: 0; }
+#calendar-book .cell-viewed-ribbon { background: #46694d; }
+#screen-calendar #calendar-book .pixel-btn {
+  min-height: 44px;
+  min-width: 44px;
+  border: 2px solid #49372e;
+  border-radius: 0;
+  box-shadow: inset 0 2px #fff2d6, 0 2px #5e4637;
+  background: #e9d4ad;
+  color: var(--cal-ink);
+  font: 400 16px/1.15 var(--font-pixel);
+  text-shadow: none;
+}
+#calendar-book .cal-nav-arrows .pixel-btn { padding: 6px; }
+#calendar-book .cal-nav-arrows .px-ui-icon { width: 24px; height: 24px; }
+#screen-calendar #calendar-book #btn-to-map {
+  color: #fff4d7; background: #4b3b33; box-shadow: inset 0 2px #78634c, 0 2px #30241e;
+}
+#screen-calendar #calendar-book .pixel-btn:active { transform: translateY(2px); box-shadow: none; }
+#screen-calendar #calendar-book :is(button, [tabindex]):focus-visible {
+  outline: 3px solid var(--cal-gold);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px var(--cal-ink);
+  z-index: 4;
+}
+
+/* The roomy spread sits on a stitched felt writing mat. Both sides of the
+   stage remain useful scenery on ultrawide screens, not a flat letterbox. */
+@media (min-width: 900px) and (min-height: 600px) {
+  #screen-calendar .calendar-stage::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    width: min(87%, 1580px);
+    height: min(93%, 1110px);
+    pointer-events: none;
+    border: 3px solid #483b30;
+    background:
+      repeating-linear-gradient(90deg, #bdab86 0 5px, transparent 5px 12px) center top 7px / calc(100% - 20px) 2px,
+      repeating-linear-gradient(90deg, #bdab86 0 5px, transparent 5px 12px) center bottom 7px / calc(100% - 20px) 2px,
+      repeating-linear-gradient(0deg, #bdab86 0 5px, transparent 5px 12px) left 7px center / 2px calc(100% - 20px),
+      repeating-linear-gradient(0deg, #bdab86 0 5px, transparent 5px 12px) right 7px center / 2px calc(100% - 20px),
+      repeating-linear-gradient(45deg, rgba(255,235,194,.04) 0 2px, transparent 2px 6px),
+      linear-gradient(115deg, #657468, #516156 55%, #48574e);
+    background-repeat: no-repeat;
+    box-shadow: inset 0 0 0 3px #819080, 0 4px #654c38;
+  }
+  #screen-calendar #calendar-book {
+    height: min(84vh, 960px);
+    height: min(84dvh, 960px);
+    display: flex; flex-direction: column;
+    padding: 26px clamp(20px, 2.2vw, 36px) 18px;
+  }
+  #calendar-book .cal-header { gap: 10px; padding-bottom: 10px; margin: 0; border-bottom: 2px solid #cfb48b; }
+  #screen-calendar #calendar-book .cal-title-row { align-items: center; }
+  #calendar-book .cal-empty-note { order: 1; text-align: left; margin: 8px 0 0; }
+  #calendar-book .cal-weekdays { order: 2; margin: 8px 0 6px; }
+  #screen-calendar #cal-grid-wrap { order: 3; flex: 1; min-height: 0; }
+  #screen-calendar #cal-grid { height: 100%; gap: 6px; grid-template-rows: repeat(6, minmax(0, 1fr)); }
+  #screen-calendar #calendar-book .cal-weekdays { gap: 6px; padding-right: 0; }
+  #screen-calendar #calendar-book .cal-cell { padding: 5px 6px; gap: 3px; }
+  #screen-calendar #calendar-book .cal-cell.has-memory { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: minmax(0, 1fr) auto; }
+  #screen-calendar #calendar-book .cell-top { align-self: start; flex-wrap: wrap; }
+  #screen-calendar #calendar-book .cal-cell:is(.has-badge, .is-viewed) :is(.cell-thumb-strip, .cell-circle-preview) { grid-row: 1; }
+  #screen-calendar #calendar-book :is(.cell-badge, .cell-viewed-ribbon) {
+    grid-column: 1 / -1; grid-row: 2; justify-self: start; width: auto; margin: 0;
+    padding: 2px 4px; border-radius: 0;
+  }
+  #calendar-book .cal-footer { order: 4; flex: none; margin-top: 12px; }
+  #calendar-book :is(.cal-progress, .cal-hint-desktop, .voice-label, .voice-time) { font-size: 16px; }
+  #calendar-book :is(.cal-progress, .cal-hint-desktop) { color: #65523e; }
+}
+/* A sharpened pencil in the spare gutter; never covers dates or controls. */
+@media (min-width: 1360px) and (min-height: 700px) {
+  #screen-calendar .calendar-stage::after {
+    content: "";
+    position: absolute;
+    left: calc(50% + 540px + clamp(24px, 3vw, 72px));
+    top: 54%;
+    width: 14px;
+    height: clamp(112px, 16vh, 174px);
+    pointer-events: none;
+    background:
+      linear-gradient(180deg, #ae7366 0 9px, #625349 9px 11px, #c5bbaa 11px 16px, #7a7267 16px 19px, transparent 19px calc(100% - 17px), #d7b58b calc(100% - 17px) calc(100% - 5px), #443931 calc(100% - 5px)),
+      linear-gradient(90deg, #744735 0 2px, #d59d68 2px 6px, #b27b51 6px 11px, #86563e 11px);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), 79% calc(100% - 16px), 79% calc(100% - 9px), 64% calc(100% - 9px), 64% 100%, 36% 100%, 36% calc(100% - 9px), 21% calc(100% - 9px), 21% calc(100% - 16px), 0 calc(100% - 16px));
+  }
+}
+/* A short desktop window keeps thumbnails tall instead of shrinking them
+   under the event caption. The caption moves into the date column. */
+@media (min-width: 900px) and (min-height: 600px) and (max-height: 800px) {
+  #screen-calendar #calendar-book .cal-cell { padding: 3px 4px; }
+  #screen-calendar #calendar-book .cal-cell:is(.has-badge, .is-viewed) :is(.cell-thumb-strip, .cell-circle-preview) { grid-row: 1 / span 2; }
+  #screen-calendar #calendar-book :is(.cell-badge, .cell-viewed-ribbon) { grid-column: 1; }
+}
+/* Shallow phones use one fixed spine for navigation and voice, one scrollable
+   page of 44px dates. Keep the final week, not just the first rows, reachable. */
+@media (max-width: 950px) and (max-height: 500px) and (orientation: landscape) {
+  #app #screen-calendar > .calendar-stage {
+    overflow: hidden;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) calc(env(safe-area-inset-right, 0px) + 12px)
+      calc(env(safe-area-inset-bottom, 0px) + 11px) calc(env(safe-area-inset-left, 0px) + 12px);
+  }
+  #screen-calendar #calendar-book { max-width: 100%; height: 100%; padding: 9px 8px 7px 10px; }
+  #screen-calendar .binder-rings { top: -10px; }
+  #screen-calendar .binder-rings span { width: 8px; height: 14px; }
+  #screen-calendar #cal-grid { gap: 2px; grid-template-rows: repeat(6, minmax(44px, 1fr)); }
+  #screen-calendar #calendar-book .cal-cell { padding: 2px; }
+  #screen-calendar #calendar-book .cal-cell.has-memory { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #screen-calendar #calendar-book .cell-top { gap: 2px; flex-wrap: wrap; align-content: start; }
+  #screen-calendar #calendar-book .cal-weekdays { gap: 2px; margin-bottom: 1px; }
+  #screen-calendar #calendar-book .cal-weekdays span { font-size: 16px; padding: 2px 0; }
+}
+@media (min-width: 640px) and (max-width: 950px) and (max-height: 500px) and (orientation: landscape) {
+  #screen-calendar #calendar-book {
+    display: grid;
+    grid-template: "head note" auto "head days" auto "head weeks" minmax(0, 1fr) "foot weeks" auto / minmax(165px, 28%) minmax(0, 1fr);
+    gap: 2px 12px;
+  }
+  #screen-calendar #calendar-book .cal-header { grid-area: head; min-width: 0; margin: 0; gap: 4px; }
+  #screen-calendar #calendar-book .cal-title-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  #screen-calendar #calendar-book .cal-heading-group { display: block; min-width: 0; }
+  #screen-calendar #calendar-book .cal-month-title { font-size: 16px; line-height: 1; }
+  #screen-calendar #calendar-book .cal-year { font-size: 8px; }
+  #screen-calendar #calendar-book .cal-subtitle {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    height: 32px; margin: 4px 0 0; white-space: normal; font-size: 16px; line-height: 16px;
+  }
+  #screen-calendar #calendar-book .cal-nav-arrows { justify-content: flex-start; }
+  #screen-calendar #calendar-book .voice-bar:not(.hidden) {
+    display: grid; grid-template: "play title time" auto "play wave wave" minmax(0, 1fr) / 44px minmax(0, 1fr) auto;
+    align-content: center; gap: 1px 4px; padding: 2px 4px; min-width: 0;
+  }
+  #calendar-book #btn-voice-play { grid-area: play; }
+  #calendar-book #voice-label { grid-area: title; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #calendar-book #voice-time { grid-area: time; }
+  #screen-calendar #calendar-book #voice-wave { grid-area: wave; min-width: 0; min-height: 30px; }
+  #screen-calendar #calendar-book .cal-weekdays { grid-area: days; }
+  #screen-calendar #cal-grid-wrap { grid-area: weeks; min-width: 0; min-height: 0; overflow-y: auto; }
+  #screen-calendar #calendar-book .cal-empty-note { grid-area: note; margin: 0; text-align: left; font-size: 16px; line-height: 1.15; }
+  #screen-calendar #calendar-book .cal-footer { grid-area: foot; display: grid; align-self: end; gap: 3px; margin: 0; }
+  #screen-calendar #calendar-book .cal-footer-left { gap: 2px 6px; }
+  #screen-calendar #calendar-book #btn-to-map { justify-self: start; }
 }
 
 /* ======================== ЭКРАН 4: ФИНАЛ (СЕРДЦЕ НА ЧЁРНОМ ФОНЕ) ======================== */

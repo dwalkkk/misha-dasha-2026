@@ -19,15 +19,39 @@
     if(byId.has(row.id))throw Error('Повторяющийся ключ каталога: '+row.id);
     rows.push(row);byId.set(row.id,row);if(apply)actions.set(row.id,apply);
   }
-  const exact=new Map(), patterns=[];
-  for(const entry of window.MD_AUTHORED_LINES||[]){
-    const {id,group,label,value}=entry;
-    register({id,group,label,type:'multiline',value});
+  // V1 keeps text at the original ID. The optional .who and .avatar inherit
+  // the scene when absent; editing this line never changes some other actor.
+  const roster=new Map((window.MD_DIALOGUE_SPEAKERS||[]).map(p=>[p.key,p]));
+  const exact=new Map(), patterns=[], authored=new Set(), dialogue=new Set();
+  const personProp=id=>typeof id==='string' && /^(line\.[a-zA-Z0-9_-]+)\.(who|avatar)$/.exec(id);
+  function indexText(value,id){
     if(/\{[1-9]\}/.test(value)){
       const parts=value.split(/(\{[1-9]\})/);
       const regex=new RegExp('^'+parts.map(s=>/^\{[1-9]\}$/.test(s)?'([\\s\\S]{1,600}?)':s.replace(/[.*+?^\$\{\}()|[\]\\]/g,'\\$&')).join('')+'$','u');
       patterns.push({id,regex});
-    }else exact.set(value,id);
+    }else if(!exact.has(value))exact.set(value,id);
+  }
+  for(const entry of window.MD_AUTHORED_LINES||[]){
+    const r={...entry,type:'multiline'};
+    register(r);authored.add(r.id);
+    if(r.who || (r.group==='Реплики' && r.id.startsWith('line.')))dialogue.add(r.id);
+    if(!r.optionalReply)for(const value of [r.value,...(r.aliases||[])])indexText(value,r.id);
+  }
+  const redirects=new Map();
+  for(const entry of rows)if(entry.replacedBy&&byId.has(entry.replacedBy)){
+    redirects.set(entry.id,entry.replacedBy);
+    for(const raw of [entry.value,...(entry.aliases||[])])if(exact.get(raw)===entry.id)exact.set(raw,entry.replacedBy);
+    for(const pattern of patterns)if(pattern.id===entry.id)pattern.id=entry.replacedBy;
+  }
+  function normalize(doc){
+    const out=clone(doc), values=out.values;
+    for(const [old,id] of redirects)for(const suffix of ['','.who','.avatar']){
+      const k=old+suffix,target=id+suffix;
+      if(!Object.hasOwn(values,k))continue;
+      if(!Object.hasOwn(values,target))values[target]=values[k];
+      delete values[k];
+    }
+    return out;
   }
   function field(id,group,label,type,value,apply,params={}){register({id,group,label,type,value,...params},apply);}
   const metaLabels={titleLeft:'Название слева',titleRight:'Название справа',subtitle:'Подзаголовок на старте',year:'Год календаря',boyName:'Имя героя на карте',girlName:'Имя героини на карте',showEditorButton:'Кнопка редактора поверх игры',finaleTitle:'Заголовок письма',finaleLetter:'Финальное письмо'};
@@ -61,6 +85,8 @@
   }
   field('finale.extraPhotos','Финал','Дополнительные фотографии сердца','json',original.extraPhotos||[],null,{editor:'finalePhotos'});
   function check(id,value){
+    const p=personProp(id);
+    if(p && dialogue.has(p[1]))return value===''||roster.has(value)?null:'Выберите персонажа из игрового набора';
     const r=byId.get(id);
     if(!r)return 'Неизвестный ключ: '+String(id).slice(0,100);
     const expect='Недопустимое значение ('+r.label+')';
@@ -89,8 +115,8 @@
     }
     if(!text(value,r.maxLength||2400))return 'Слишком длинный текст или управляющие символы';
     if(id.endsWith('.durationText')&&!/^\d{1,3}:[0-5]\d$/.test(value))return 'Введите длительность, например 1:05';
-    if(exact.has(r.value)||patterns.some(p=>p.id===id)){
-      if(!value.trim())return 'Реплика или титр не может быть пустым';
+    if(authored.has(id)){
+      if(!value.trim()&&(!r.optionalReply || value!==''))return 'Реплика или титр не может быть пустым';
       for(const token of value.match(/\{\d+\}/g)||[])if(!r.value.includes(token))return 'Такой переменной в исходной реплике нет: '+token;
     }
     return null;
@@ -99,7 +125,7 @@
     const errors=[];
     if(!obj(doc)||doc.version!==1||!obj(doc.values)||Object.keys(doc).some(k=>k!=='version'&&k!=='values'))return {ok:false,errors:['Ожидается документ version: 1 с объектом values']};
     const values=doc.values;
-    if(Object.keys(values).length>rows.length)return {ok:false,errors:['Слишком много полей']};
+    if(Object.keys(values).length>rows.length+2*dialogue.size)return {ok:false,errors:['Слишком много полей']};
     for(const [id,value] of Object.entries(values)){const error=check(id,value);if(error)errors.push(id+': '+error);if(errors.length>=15)break;}
     if(errors.length)return {ok:false,errors};
     const val=(id,fallback)=>Object.hasOwn(values,id)?values[id]:fallback,year=val('meta.year',original.meta.year);
@@ -124,13 +150,14 @@
   let active=blank(), exactOverrides=new Map(),templateOverrides=[],preferPublished=false;
   function apply(doc){
     const result=validate(doc);if(!result.ok)throw Error(result.errors[0]);
-    active=clone(doc);
+    active=normalize(doc);
     exactOverrides=new Map();templateOverrides=[];
     const d=clone(original), values=active.values;
     for(const [id,v] of Object.entries(values)){
       if(actions.has(id)){const target=actions.get(id)(d);target[id.slice(id.lastIndexOf('.')+1)]=v;}
-      const r=byId.get(id);if(exact.get(r.value)===id)exactOverrides.set(r.value,v);
+
     }
+    for(const [raw,id] of exact)if(Object.hasOwn(values,id))exactOverrides.set(raw,values[id]);
     for(const p of patterns)if(Object.hasOwn(values,p.id))templateOverrides.push({...p,v:values[p.id]});
     for(const m of d.months){
       m.memories=m.memories.filter(mem=>values['memory.'+mem.id+'.enabled']!==false);
@@ -151,6 +178,48 @@
     for(const p of templateOverrides){const match=p.regex.exec(s);if(match)return p.v.replace(/\{([1-9])\}/g,(_,n)=>match[+n]??'');}
     return s;
   }
+  // ID-based reads also cover the opt-in seller replies, which all start empty.
+  function lineFor(key,source){
+    const id=redirects.get(key)||key,r=byId.get(id);
+    if(!r||!authored.has(id))return line(source);
+    if(!Object.hasOwn(active.values,id))return source??r.value;
+    const value=active.values[id];
+    if(typeof source==='string')for(const p of patterns)if(p.id===id){
+      const m=p.regex.exec(source);if(m)return value.replace(/\{([1-9])\}/g,(_,n)=>m[+n]??'');
+    }
+    return value;
+  }
+  function shopReply(role){
+    const id='line.shop_'+role,r=byId.get(id);
+    if(!r?.optionalReply)return null;
+    const value=lineFor(id);
+    return value?.trim()?{sourceId:id,who:r.who,avatar:r.avatar,text:value,expr:'happy'}:null;
+  }
+  function findDialogue(keyOrText){
+    if(typeof keyOrText!=='string')return null;
+    if(dialogue.has(keyOrText))return redirects.get(keyOrText)||keyOrText;
+    const id=exact.get(keyOrText);
+    if(dialogue.has(id))return id;
+    for(const p of patterns)if(dialogue.has(p.id)&&p.regex.test(keyOrText))return p.id;
+    return null;
+  }
+  function dialogueMeta(keyOrText,fallbackWho,fallbackAvatar,source=active){
+    const id=findDialogue(keyOrText), r=byId.get(id), values=source?.values||{};
+    const customWho=id&&values[id+'.who'], customAvatar=id&&values[id+'.avatar'];
+    const speaker=customWho||fallbackWho||r?.who||'misha';
+    const avatar=customAvatar||customWho||fallbackAvatar||(speaker==='npc'?r?.avatar:null)||speaker;
+    return {speaker,avatar,speakerChanged:!!customWho,avatarChanged:!!customAvatar};
+  }
+  const speakerFor=(key,fallback)=>dialogueMeta(key,fallback).speaker;
+  const avatarFor=(key,fallback)=>dialogueMeta(key,undefined,fallback).avatar;
+  function speakerName(key,fallback,source=active){
+    const id='speaker.'+key, values=source?.values||{};
+    return (Object.hasOwn(values,id)&&values[id]) || byId.get(id)?.value || roster.get(key)?.label || fallback || (key==='npc'?'Житель':key||'');
+  }
+  function portraitInfo(key,season='summer'){
+    if(!roster.has(key))return null;
+    return roster.get(key).preset?{who:'npc',npcPreset:key,season}:{who:key,season};
+  }
   async function loadPublished(){
     if(baseURL.protocol==='file:')return blank();
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),3500);
@@ -169,6 +238,7 @@
     if(!doc){try{doc=await loadPublished();}catch(e){if(location.protocol!=='file:')console.warn('Оригинальное содержание игры сохранено: '+e.message);doc=blank();}}
     preferPublished=preview||Object.keys(doc.values).length>0;apply(doc);
   }
-  window.MDContent=Object.freeze({version:1,draftKey,baseURL:baseURL.href,catalog:()=>clone(rows),check,validate,apply,loadPublished,start,line,
+  window.MDContent=Object.freeze({version:1,draftKey,baseURL:baseURL.href,catalog:()=>clone(rows),speakers:()=>clone([...roster.values()]),check,validate,apply,loadPublished,start,line,
+    normalize,lineFor,shopReply,dialogueMeta,speakerFor,avatarFor,speakerName,portraitInfo,
     hasOverrides:()=>preferPublished,publishedURL:publishedURL.href});
 })();

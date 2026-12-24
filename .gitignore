@@ -11,5 +11,6 @@ media/sfx/local/*
 .tgcloud/
 dist-tgcloud/
 old-sounds-all.zip
+docs/CHAT_AND_KRUZH_REPORT.md
 
 tools/target/

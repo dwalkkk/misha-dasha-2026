@@ -1150,3 +1150,23 @@ footer {
     transition: background 0.12s, border-color 0.12s;
   }
 }
+
+/* Dialogue Studio: the preview uses the same 48px canvas renderer as the game. */
+.filter-help { margin: .4rem 0 .7rem; font-size: .79rem; line-height: 1.45; color: var(--muted, #52685a); }
+.dialogue-controls { min-inline-size: 0; margin: .75rem 0 1rem; padding: 1rem; border: 1px solid #b7c8b8; border-radius: .7rem; background: #f3f6eb; color: #233d31; }
+.dialogue-controls legend { padding: 0 .4rem; font-size: .96rem; font-weight: 700; }
+.dialogue-grid { display: grid; grid-template-columns: minmax(70px, 85px) minmax(0, 1fr); align-items: start; gap: .85rem; }
+.dialogue-picture { min-width: 0; display: grid; justify-items: center; gap: .35rem; padding: .25rem 0; }
+.dialogue-portrait { display: block; box-sizing: content-box; width: 72px; height: 72px; object-fit: contain; background: #26352e; border: 2px solid #405744; border-radius: 3px; image-rendering: pixelated; }
+.dialogue-portrait[hidden] { display: none; }
+.dialogue-portrait-caption { overflow-wrap: anywhere; font-size: .72rem; text-align: center; }
+.dialogue-pickers { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: .65rem; }
+.dialogue-pickers label { min-width: 0; margin: 0; }
+.dialogue-pickers select { width: 100%; min-width: 0; min-height: 44px; margin-top: .25rem; }
+.dialogue-controls .hint { margin: .7rem 0 0; }
+.compare-val { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .dialogue-controls { padding: .65rem; }
+  .dialogue-grid { grid-template-columns: 63px minmax(0,1fr); gap: .55rem; }
+  .dialogue-portrait { width: 48px; height: 48px; }
+}

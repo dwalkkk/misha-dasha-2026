@@ -1280,3 +1280,115 @@
   #dacha-hud.fh-in-house .fh-status .fh-quest-count { display:none; }
   #dacha-hud.fh-in-house .fh-status .fh-quest-drawer { position:fixed; left:var(--fh-l); right:auto; top:calc(var(--fh-t) + 52px); }
 }
+
+/* Seasonal story plates and arena controls. These classes are never mounted on the farm. */
+#season-scene.seasons-boss[open] {
+  --rail: clamp(100px, 13vw, 145px);
+  --paper: #f6e8cd;
+  --ink: #24191e;
+  --gold: #f5d33f;
+  --safe-x: max(8px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --safe-y: max(5px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px));
+  --scene-w: min(940px, calc(100vw - var(--rail) - 2 * var(--safe-x) - 8px), calc(200dvh - 4 * var(--safe-y) - 116px));
+  display:grid; grid-template-columns:var(--scene-w) var(--rail); grid-template-areas:"hud hud" "stage rail";
+  grid-template-rows:48px auto; place-content:center; align-items:stretch; justify-items:stretch; gap:6px;
+  padding:var(--safe-y) var(--safe-x); overflow:hidden; font:400 16px/1.2 "MinecraftPixel",monospace;
+  color:var(--paper); background:radial-gradient(ellipse at 48% 46%,#3a3737 0,#23282a 53%,#161b20 100%);
+}
+#season-scene.seasons-boss-summer[open] { background:radial-gradient(ellipse at 48% 46%,#544439 0,#342b2d 56%,#201d23 100%); }
+#season-scene.seasons-boss-winter[open] { background:radial-gradient(ellipse at 48% 46%,#415061 0,#293442 53%,#1a202b 100%); }
+#season-scene.seasons-boss .seasons-boss-hud {
+  grid-area:hud; display:flex; flex-wrap:nowrap; align-items:center; justify-content:space-between;
+  box-sizing:border-box; width:100%; min-width:0; min-height:0; padding:0 2px 0 11px; gap:8px;
+  background:var(--ink); border:2px solid var(--gold); box-shadow:inset 0 0 0 2px #533c39, 0 2px 0 #15151c;
+}
+#season-scene.seasons-boss .seasons-boss-name { display:grid; gap:1px; min-width:0; color:var(--paper); }
+#season-scene.seasons-boss .seasons-boss-month, #season-scene.seasons-boss .seasons-boss-guide-kicker, #season-scene.seasons-boss .seasons-dialog-place {
+  color:var(--season-accent); font:400 10px/1.1 "MinecraftPixel",monospace; letter-spacing:.11em;
+}
+#season-scene.seasons-boss .seasons-boss-title { font:400 16px/1.05 "MinecraftPixel",monospace; white-space:nowrap; }
+#season-scene.seasons-boss .seasons-boss-status { display:flex; align-items:center; justify-content:flex-end; flex:1 1 auto; gap:5px; white-space:nowrap; min-width:0; }
+#season-scene.seasons-boss .seasons-boss-round { color:#dec7a4; padding-right:7px; border-right:1px solid #735b50; }
+#season-scene.seasons-boss .seasons-boss-token { width:21px; height:21px; display:inline-block; flex:none; }
+#season-scene.seasons-boss .seasons-boss-count { color:#fff1b6; }
+#season-scene.seasons-boss .seasons-boss-cue { margin:0 3px; color:var(--season-accent); font-size:12px; }
+#season-scene.seasons-boss .seasons-boss-hearts { width:50px; height:14px; display:block; flex:none; image-rendering:pixelated; }
+#season-scene.seasons-boss .seasons-boss-hud button { min-width:44px; min-height:44px; color:#f8e6bf; font-size:13px; padding:2px 9px; background:transparent; border:0; border-left:1px solid #806344; box-shadow:none; }
+#season-scene.seasons-boss .seasons-boss-stage {
+  grid-area:stage; width:100%; min-width:0; aspect-ratio:2/1; position:relative; box-sizing:border-box;
+  overflow:hidden; align-self:center; border:0; box-shadow:0 0 0 2px #655749, 0 3px 0 2px #16171d; background:#34494c;
+}
+#season-scene.seasons-boss .seasons-boss-stage > canvas { width:100%; height:100%; display:block; image-rendering:pixelated; }
+#season-scene.seasons-boss .seasons-boss-rail {
+  grid-area:rail; display:flex; flex-wrap:nowrap; flex-direction:column; justify-content:flex-end; align-items:stretch;
+  width:100%; min-width:0; min-height:0; box-sizing:border-box; padding:7px; gap:12px;
+  background:#2b2529; border:1px solid #66554a; box-shadow:inset 0 3px 0 #57433c, inset 0 -3px 0 #201c21;
+}
+#season-scene.seasons-boss .seasons-boss-guide { margin:auto 0; min-width:0; display:grid; gap:7px; padding:3px; }
+#season-scene.seasons-boss .seasons-boss-guide::before { content:""; width:21px; height:2px; background:#b5a377; margin-bottom:4px; }
+#season-scene.seasons-boss .seasons-boss-guide-kicker { font-size:9px; line-height:1.25; }
+#season-scene.seasons-boss .seasons-boss-guide-text { color:#e4d8c0; font-size:14px; line-height:1.3; overflow-wrap:anywhere; }
+#season-scene.seasons-boss .seasons-boss-action {
+  min-height:44px; width:100%; padding:6px 3px; font:400 15px/1.1 "MinecraftPixel",monospace;
+  background:#463435; color:#fff0d4; border:2px solid #af9267; box-shadow:inset 0 -3px 0 #33262c,0 2px 0 #19171c;
+}
+#season-scene.seasons-boss .seasons-boss-action.primary { color:#352823; background:#ebd39a; border-color:#ffe7a7; box-shadow:inset 0 -3px 0 #bc996a,0 2px 0 #17151a; }
+#season-scene.seasons-boss .seasons-boss-action:active { transform:translateY(1px); }
+#season-scene.seasons-boss .seasons-boss-action:focus-visible { outline:2px dashed #71482f; outline-offset:-5px; }
+#season-scene.seasons-boss .seasons-dialog {
+  position:absolute; z-index:1; bottom:5px; left:5px; right:5px; padding:6px 10px 7px; box-sizing:border-box;
+  pointer-events:none; background:rgba(35,27,34,.97); border:2px solid #d6ba80;
+  box-shadow:inset 0 0 0 1px #675449,0 2px 0 rgba(23,26,32,.65); color:var(--paper);
+}
+#season-scene.seasons-boss .seasons-dialog[hidden] { display:none; }
+#season-scene.seasons-boss .seasons-dialog-place { color:#dac696; margin-bottom:3px; }
+#season-scene.seasons-boss .seasons-dialog-line { display:grid; grid-template-columns:5.2ch 1fr; gap:7px; margin:2px 0 0; font:400 clamp(13px,1.8vmin,17px)/1.23 "MinecraftPixel",monospace; color:#f7ecd5; }
+#season-scene.seasons-boss .seasons-dialog-speaker { font-weight:400; }
+#season-scene.seasons-boss .seasons-dialog-speaker::after { content:":"; }
+#season-scene.seasons-boss .seasons-dialog-dasha { color:#f1b6ae; }
+#season-scene.seasons-boss .seasons-dialog-misha { color:#a9d9c5; }
+#season-scene.seasons-boss[data-phase="leaving"] { opacity:0; transition:opacity .2s ease-out; }
+@media (max-aspect-ratio: 3/2) {
+  #season-scene.seasons-boss[open] { --scene-w:min(840px,calc(100vw - 2 * var(--safe-x)),calc(200dvh - 240px));
+    grid-template-columns:var(--scene-w);grid-template-areas:"hud" "stage" "rail";grid-template-rows:48px auto auto;gap:6px; }
+  #season-scene.seasons-boss .seasons-boss-rail { flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px; }
+  #season-scene.seasons-boss .seasons-boss-action { width:auto;min-width:94px;padding:6px 9px; }
+  #season-scene.seasons-boss .seasons-boss-guide { margin:0;gap:2px; }
+  #season-scene.seasons-boss .seasons-boss-guide::before { display:none; }
+}
+@media (max-width:640px) {
+  #season-scene.seasons-boss .seasons-boss-cue { display:none; }
+  #season-scene.seasons-boss .seasons-boss-hud { gap:4px;padding-left:6px; }
+  #season-scene.seasons-boss .seasons-boss-title { font-size:14px; }
+  #season-scene.seasons-boss .seasons-boss-round, #season-scene.seasons-boss .seasons-boss-count { font-size:12px; }
+  #season-scene.seasons-boss .seasons-boss-round { padding-right:3px; }
+  #season-scene.seasons-boss .seasons-boss-hearts { width:38px;height:11px; }
+  #season-scene.seasons-boss .seasons-boss-hud button { font-size:12px;padding:2px 4px; }
+  #season-scene.seasons-boss .seasons-dialog { padding:4px 6px;bottom:3px;left:3px;right:3px; }
+}
+@media (max-height:320px) and (min-aspect-ratio:3/2) {
+  #season-scene.seasons-boss .seasons-dialog { padding:4px 7px;bottom:3px;left:3px;right:3px; }
+  #season-scene.seasons-boss .seasons-dialog-place { font-size:9px;margin-bottom:2px; }
+}
+@media (prefers-reduced-motion: reduce) { #season-scene.seasons-boss[data-phase="leaving"] { transition:none; } }
+
+/* Keep long Russian names and the whole illustration visible on small screens. */
+#season-scene.seasons-boss .seasons-boss-name { flex:0 0 auto; }
+#season-scene.seasons-boss .seasons-boss-month .seasons-boss-round { padding:0;border:0;font:inherit;color:#e3cda9; }
+#season-scene.seasons-boss .seasons-boss-hud button { white-space:nowrap; }
+@media (max-aspect-ratio: 1/1) {
+  #season-scene.seasons-boss .seasons-boss-stage { display:flex;flex-direction:column;aspect-ratio:auto;overflow:visible; }
+  #season-scene.seasons-boss .seasons-boss-stage > canvas { width:100%;height:auto;aspect-ratio:2/1; }
+  #season-scene.seasons-boss .seasons-dialog { position:relative;inset:auto;width:100%;padding:7px;box-shadow:none; }
+}
+@media (max-height:330px) and (min-aspect-ratio:12/5) {
+  #season-scene.seasons-boss[open] { --rail:clamp(195px,32vw,270px); }
+  #season-scene.seasons-boss .seasons-boss-stage { overflow:visible; }
+  #season-scene.seasons-boss .seasons-dialog { left:calc(100% + 6px);right:auto;top:0;bottom:auto;
+    width:var(--rail);max-height:calc(100% - 57px);overflow-y:auto;pointer-events:auto;
+    padding:8px;box-shadow:inset 0 0 0 1px #675449; }
+  #season-scene.seasons-boss:not([data-phase="play"]) .seasons-boss-guide { visibility:hidden; }
+  #season-scene.seasons-boss .seasons-dialog-line { grid-template-columns:1fr;gap:0;margin-top:5px;font-size:13px;line-height:1.13; }
+  #season-scene.seasons-boss .seasons-dialog-place { font-size:9px; }
+  #season-scene.seasons-boss .seasons-dialog-speaker::after { content:""; }
+}

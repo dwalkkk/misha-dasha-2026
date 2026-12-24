@@ -60,14 +60,19 @@ window.Seasons = (() => {
   }
 
   function drawShadow(ctx, cx, cy, rx, ry) {
-    // Unified NW -> SE soft shadow (rgba(18, 24, 42, 0.26))
-    ctx.fillStyle = "rgba(18, 24, 42, 0.26)";
-    const x = Math.round(cx - rx + 1);
-    const y = Math.round(cy - ry + 1);
-    const w = Math.round(rx * 2);
-    const h = Math.round(ry * 2);
-    ctx.fillRect(x + 1, y, Math.max(1, w - 2), h);
-    if (h >= 3) ctx.fillRect(x, y + 1, w, Math.max(1, h - 2));
+    const X=Math.round(cx),Y=Math.round(cy),castY=clamp(Math.round(ry*.95),2,8);
+    if(window.PixelSprites?.drawUnifiedShadowWorld){
+      window.PixelSprites.drawUnifiedShadowWorld(ctx,X,Y,1,{kind:"oval",rx,ry,castY,yBase:0});return;
+    }
+    // Same one-pass stepped footprint as the main map: the cast moves right as it moves down.
+    ctx.fillStyle="rgba(18,24,42,.26)";
+    for(let row=-ry;row<=ry+castY;row++){
+      let lo=Infinity,hi=-Infinity;
+      for(let d=0;d<=castY;d++){const yy=row-d;if(Math.abs(yy)>ry)continue;
+        const span=Math.round(rx*Math.sqrt(Math.max(0,1-yy*yy/(ry*ry+.1)))),x=Math.round(d*.7);
+        lo=Math.min(lo,x-span);hi=Math.max(hi,x+span);}
+      if(hi>=lo)ctx.fillRect(X+lo,Y+row,hi-lo+1,1);
+    }
   }
 
   function createDialog(title, onClose, isDacha = false) {
@@ -122,7 +127,7 @@ window.Seasons = (() => {
     head.lastChild.onclick = () => close(false);
     root.oncancel = (e) => { e.preventDefault(); close(false); };
     root.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !(isDacha && root.dataset.farmKeysReady === "1")) {
         e.preventDefault();
         const confirm=root.querySelector(".farm-sleep-confirm");
         const menu=root.querySelector(".dacha-places:not([hidden])");
@@ -813,7 +818,7 @@ window.Seasons = (() => {
   /* ==========================================================================
      «ЧЕРЕЗ 60 ЛЕТ · НАША ДАЧА» — Полноэкранная уютная 16-битная ферма!
      Карта 48×28 тайлов (768×448 арт-пикселей), целочисленный масштаб,
-     плавная камера, 4 культуры (4 стадии), инструменты, живые животные
+     плавная камера, посадки и инструменты, живые животные
      (курочки, цыплята, коровка, кот на крыльце, ВЕРХОВАЯ ЛОШАДКА), колодец,
      пруд с утками и кувшинками, ящик отправки, смена дня и скамейка на закате.
      ========================================================================== */
@@ -862,68 +867,14 @@ window.Seasons = (() => {
       ],
     },
   };
-  // Archive Data/Crops.xnb: field plants advance only on watered nights.
-  // The eight story beds deliberately retain their short gift-game progression.
-  const FIELD_GROW = {carrot:{days:3},strawberry:{days:8,regrow:4},sunflower:{days:8},pumpkin:{days:13}};
-  const CROP_ORDER = ["carrot", "strawberry", "sunflower", "pumpkin"];
-
-  function drawToolIconCanvas(kind, size = 16) {
-    const c = document.createElement("canvas");
-    c.width = size;
-    c.height = size;
-    const g = c.getContext("2d");
-    g.imageSmoothingEnabled = false;
-    if(window.FarmReferenceObjects?.draw(g,kind.startsWith("seed:")?kind:"icon:"+kind,8,16))return c;
-    if(kind.startsWith("seed:"))kind=kind.slice(5);
-    if (kind === "hoe") {
-      stampTo(g, 2, 1, [
-        ".....MMM",
-        "....MmmM",
-        "...bb.m.",
-        "..bb..m.",
-        ".bb.....",
-        ".b......",
-        "b.......",
-      ], { M: "#dce6f2", m: "#7a8da6", b: "#9e6234" }, 2);
-    } else if (kind === "seed") {
-      stampTo(g, 2, 2, [
-        ".ooooo.",
-        "oPPPPPo",
-        "oPggGPo",
-        "oPgGGPo",
-        "oPggGPo",
-        ".ooooo.",
-      ], { o: "#52321b", P: "#f0d29c", g: "#4aa63c", G: "#9ee866" }, 2);
-    } else if (kind === "can") {
-      stampTo(g, 1, 2, [
-        "..bbbb..",
-        "b.bBBb..",
-        "bbbBBb..",
-        ".bBBBBb.",
-        ".bBBCCb.",
-        "..bbbb..",
-      ], { b: "#263f59", B: "#5caee0", C: "#b5ecff" }, 2);
-    } else if (kind === "hand") {
-      stampTo(g, 2, 1, [
-        "..g..g..",
-        ".gGGggG.",
-        "..oOOo..",
-        ".oOrrOo.",
-        ".oOOOOo.",
-        "..oooo..",
-      ], { g: "#3c8532", G: "#78d14f", o: "#b84316", O: "#ff8c2e", r: "#ffc266" }, 2);
-    } else {
-      const cr = CROPS[kind];
-      if (cr) {
-        const st = cr.stages[3];
-        const oy = Math.max(0, Math.floor((size - st.rows.length * 2) / 2));
-        const ox = Math.max(0, Math.floor((size - st.rows[0].length * 2) / 2));
-        stampTo(g, ox, oy, st.rows, st.pal, 2);
-      }
-    }
-    return c;
-  }
-
+  const newCrop=(id,name,color,fruit,pal)=>({id,name,color,stages:[
+    {rows:["..ss..","...s.."],pal:{s:"#c69a62"}},
+    {rows:["..gG..",".GggG.","..gg.."],pal:{g:"#397443",G:"#89b855"}},
+    {rows:[".gGg..","GgGgG.",".ggGg.","..gg.."],pal:{g:"#306644",G:"#78a853"}},
+    {rows:fruit,pal}
+  ]});
+  CROPS.blueberry=newCrop("blueberry","Черника","#7889d6",["..gGg..",".GBgBg.","gBbGBbg",".gBgB..","..gg..."],{g:"#305e45",G:"#74a563",B:"#5969b3",b:"#9aa5e2"});
+  CROPS.melon=newCrop("melon","Дыня","#edc467",[".gGg...","..gOoo.",".oOWOOo","oOWOOWo",".oOOOo.","..ooo.."],{g:"#367340",G:"#77b366",o:"#a4713e",O:"#e0ad54",W:"#f8d57c"});
   function bakeDachaGround() {
     const { c, g } = makeOffscreen(WW, WH);
 
@@ -1496,23 +1447,12 @@ window.Seasons = (() => {
     }, 2, flip);
   }
 
-  function drawHorse(ctx, x, y, dir, frame, riding, t, rider=null) {
+  function drawHorse(ctx, x, y, dir, frame, riding, t) {
     drawShadow(ctx, x, y + 2, 14, 5);
     const flip = dir === "left";
     const bob = riding && (frame === 1 || frame === 3) ? -1 : 0;
-    const drawRider=(who,px,py)=>{
-      if(rider)rider(who,px,py,dir,0,false,true,null,true);
-      else drawElder(ctx,who,px,py,dir,0,false,true,null);
-    };
-    if (farmAnimal(ctx, farmPose(dir, 18, 16, 17), frame, x, y, flip)) {
-      if (riding) {
-        const side = dir === "left" || dir === "right";
-        const offset = side ? (flip ? -7 : 7) : 5;
-        drawRider("dasha",x-offset,y-(side?17:21)+bob);
-        drawRider("misha",x+offset,y-(side?15:14)+bob);
-      }
-      return;
-    }
+    // The yard renderer composites exactly one canonical rider at the saddle.
+    if(farmAnimal(ctx,farmPose(dir,18,16,17),frame,x,y,flip))return;
     const step = frame === 1 ? -1 : frame === 3 ? 1 : 0;
     const rows = [
       "........oo..",
@@ -1533,11 +1473,6 @@ window.Seasons = (() => {
       fillBox(ctx, x - 6 + step * 2, y - 2, 3, 3, "#301b12");
       fillBox(ctx, x + 5 - step * 2, y - 2, 3, 3, "#301b12");
     }
-    if (riding) {
-      // Cozy elderly couple riding together on horseback!
-      drawRider("dasha",x-(flip?-4:4),y-13+bob);
-      drawRider("misha",x+(flip?-4:4),y-11+bob);
-    }
   }
 
   function drawDuck(ctx, x, y, t, dir) {
@@ -1553,66 +1488,6 @@ window.Seasons = (() => {
       "oWWWWWo.",
       ".ooooo..",
     ], { o: "#2c3d47", W: "#f7f3e6", g: "#2f784a", G: "#4cb06b", y: "#f5b83d" }, 1, dir < 0);
-  }
-
-  // Original farm portraits: separate nape/profile/front planes, not a mirrored front.
-  // Prepared once; the walking loop draws two tiny transparent canvases, not pixel rows per frame.
-  const FARM_ELDERS = {
-    misha: {
-      pal: { o:"#322726", s:"#9c9fa7", S:"#dedfd7", h:"#777e89", p:"#ebbc99", P:"#ffdab7", e:"#392e31", c:"#eee1ca", v:"#915c3a", V:"#ad774f", t:"#545662", d:"#3a2c28" },
-      front: ["...ooooo...",".oosSSsso..","osSSssSSso.",".osSssSso..",".opPppPpo..",".opeppepo..","..oppppo..."],
-      back:  ["...ooooo...",".oosSSsso..","osSSssSSso.",".osSssSsso.",".ohsssssho.","..ohhhhho..","...occco..."],
-      side:  ["...oooo....","..osSSsso..",".osSSssSso.",".ossshpPpo.",".ohshpppeo.","..ohpPpPpo.","...oppppo.."],
-      coat: [".ocvVVvco..","occvvvvcco.",".opvvvvpo..",".otttttto.."],
-      rearCoat: [".ocVVVvco..","occvVvvcco.",".opvvvvpo..",".otttttto.."],
-      profile: ["..ocVVvco..","..ocVvvcco.","..opvvvpo..","..ottttto.."],
-    },
-    dasha: {
-      pal: { o:"#362630", s:"#9ca0ae", S:"#e1e2e6", h:"#777988", p:"#efc3a4", P:"#ffdbba", e:"#21805c", r:"#a5506c", R:"#c67787", a:"#ede3ce", t:"#796474", d:"#47383e" },
-      front: ["..oooooo...",".osSSSSso..","osSshssSso.","ossPppPsso.","osseppesoo.",".ospppppo.."],
-      back:  ["..oooooo...",".osSSSSso..","osSssSsSso.","osShssssso.","oshhsSSsso.",".ohhoSSoho."],
-      side:  ["...ooooo...","..osSSSSo..",".osSSshsso.",".osshpPpeo.","osShhpPPpo.",".ohhoPPpo.."],
-      coat: [".orrRarro..","orrrraarro.",".opraarpo..",".orarraao..",".oaaaaaao.."],
-      rearCoat: [".orrRRrro..","orrraaarro.",".oprrarpo..",".oraarrao..",".orrrrrro.."],
-      profile: ["..orrRrro..","..orraaaro.","..oprraPo..","..orarrao..","..oaaaaao.."],
-    },
-  };
-  const farmElderCache = new Map();
-  function drawElder(ctx, who, x, y, dir, frame, working, sitting, liftingCrop) {
-    const view = dir === "up" ? "back" : dir === "down" ? "front" : "side";
-    const flip = dir === "left";
-    const stride = sitting ? 0 : frame === 1 ? -1 : frame === 3 ? 1 : 0;
-    const key = [who, dir, stride, Boolean(sitting), Boolean(working)].join("/");
-    let icon = farmElderCache.get(key);
-    if (!icon) {
-      const art = FARM_ELDERS[who], pal = art.pal;
-      const { c, g } = makeOffscreen(24, 28);
-      const coat = view === "back" ? art.rearCoat : view === "side" ? art.profile : art.coat;
-      const rows = art[view].concat(sitting ? coat.slice(0, 3) : coat);
-      const top = sitting ? 27 - rows.length * 2 - 2 : 27 - rows.length * 2 - 4 + (working ? 1 : 0);
-      stampTo(g, 1, top, rows, pal, 2, flip);
-      const ankle = top + rows.length * 2;
-      if (sitting) {
-        fillBox(g, 5, ankle, 13, 2, pal.t);
-      } else {
-        for (let k=0; k<2; k++) {
-          const phase = k ? stride : -stride;
-          const dx = view === "side" ? phase * (flip ? -2 : 2) : 0;
-          const lift = phase < 0 ? 1 : 0;
-          const lx = 6 + k*7 + dx;
-          fillBox(g, lx, ankle-1, 4, 3-lift, pal.t);
-          fillBox(g, lx + (flip ? -1 : 0), ankle+2-lift, 5, 2, pal.d);
-        }
-      }
-      farmElderCache.set(key, icon = c);
-    }
-    if (!sitting) drawShadow(ctx, x, y + 1, 7, 3);
-    ctx.drawImage(icon, Math.round(x)-12, Math.round(y)-27);
-    if(liftingCrop && window.FarmReferenceObjects?.draw(ctx,"icon:"+liftingCrop,x,y-30)) return;
-    if (liftingCrop && CROPS[liftingCrop]) {
-      const st = CROPS[liftingCrop].stages[3];
-      stampTo(ctx, x - st.rows[0].length, y - 38, st.rows, st.pal, 2);
-    }
   }
 
   /* ==================== MAIN FULL-VIEWPORT FARM SESSION ==================== */
@@ -1632,1489 +1507,822 @@ window.Seasons = (() => {
     }
     return farmModules.get(file);
   }
-  function openDacha(opts = {}) {
+  // Simulation data is independent of the UI; the legacy save and its plot coordinates remain valid.
+  const FARM_CROPS = {
+    carrot:     {price:5, sellPrice:20, days:3, regrow:0},
+    strawberry: {price:16,sellPrice:30, days:8, regrow:4},
+    sunflower:  {price:12,sellPrice:38, days:8, regrow:0},
+    pumpkin:    {price:20,sellPrice:65, days:13,regrow:0},
+    blueberry:  {price:14,sellPrice:28, days:7, regrow:3},
+    melon:      {price:18,sellPrice:50, days:9, regrow:0}
+  };
+  const SHOP = {seeds:Object.entries(FARM_CROPS).map(([id,c])=>({id,name:CROPS[id].name,...c})),
+    upgrades:[{id:"watering_can_plus",name:"Большая лейка",price:80},{id:"lucky_boots",name:"Удобные сапоги",price:65},{id:"extra_hen",name:"Ещё одна курица",price:95}]};
+  const RECIPES = [
+    {id:"carrot_pie",name:"Морковный пирог",ingredients:{carrot:2,milk:1}},
+    {id:"strawberry_jam",name:"Клубничный джем",ingredients:{strawberry:2}},
+    {id:"herb_omelet",name:"Омлет с травами",ingredients:{egg:1,carrot:1}},
+    {id:"pumpkin_soup",name:"Тыквенный суп",ingredients:{pumpkin:1,milk:1}},
+    {id:"fish_soup",name:"Уха из пруда",ingredients:{fish:1,carrot:1}}
+  ];
+  const FISH = {carp:{name:"Карп",price:21},perch:{name:"Окунь",price:16},goldfish:{name:"Золотая рыбка",price:45},trout:{name:"Форель",price:32}};
+  const TOOLS = ["hoe","seed","water","hand","rod"];
+  const TOOL_NAMES = ["Мотыга","Семена","Лейка","Руки","Удочка"];
+  const WALKS = [0,1,0,3], PROGRESS=["walked","hoed","planted","watered","animalOrFish","enteredHouse","slept"];
+  const known=(obj,key)=>typeof key==="string"&&Object.hasOwn(obj,key);
+  const count=(val,def=0)=>Number.isSafeInteger(val)&&val>=0?Math.min(val,99999999):def;
+  const counts=(ids,src={},defaults={})=>Object.fromEntries(ids.map(k=>[k,count(src?.[k],defaults[k]||0)]));
+  const dist2=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  function face(dx,dy,previous="down") {
+    if(Math.hypot(dx,dy)<.01)return previous;
+    return ["right","down_right","down","down_left","left","up_left","up","up_right"][(Math.round(Math.atan2(dy,dx)/(Math.PI/4))+8)%8];
+  }
+  function stageOf(crop,age) {
+    const n=FARM_CROPS[crop]?.days||1;
+    return age>=n?3:age>=n*.6?2:age>0?1:0;
+  }
+  function readFarm(storage) {
+    let v={};try{v=JSON.parse(storage.getItem(GARDEN_KEY))||{};}catch{}
+    const ids=Object.keys(FARM_CROPS), validCrop=k=>known(FARM_CROPS,k);
+    const g={day:Math.max(1,count(v.day,1)),dayClock:clamp(Number(v.dayClock)||0,0,240),coins:count(v.coins),harvest:count(v.harvest),shipped:count(v.shipped),
+      beds:Array.from({length:8},(_,i)=>clamp(count(v.beds?.[i]),0,5)),bedCrops:Array.from({length:8},(_,i)=>validCrop(v.bedCrops?.[i])?v.bedCrops[i]:"carrot"),
+      bedPlots:[],plots:{},nativePlots:{},cleared:[...new Set((Array.isArray(v.cleared)?v.cleared:[]).filter(i=>Number.isSafeInteger(i)&&i>=0&&i<5200))],
+      produce:counts(ids,v.produce),basket:0,seeds:counts(ids,v.seeds,{carrot:6,strawberry:2,sunflower:2,pumpkin:1,blueberry:1,melon:1}),
+      resources:{...counts(["eggs","milk","wood","stone"],v.resources),fish:counts(Object.keys(FISH),v.resources?.fish)},
+      dishes:counts(RECIPES.map(r=>r.id),v.dishes),upgrades:Object.fromEntries(SHOP.upgrades.map(u=>[u.id,v.upgrades?.[u.id]===true])),
+      water:count(v.water,MAX_WATER),hero:v.hero==="misha"?"misha":"dasha",weather:v.weather==="rain"?"rain":"sunny",
+      tomorrowWeather:v.tomorrowWeather==="rain"?"rain":v.tomorrowWeather==="sunny"?"sunny":(count(v.day,1)%3===1?"rain":"sunny"),
+      tutorialProgress:Object.fromEntries(PROGRESS.map(k=>[k,v.tutorialProgress?.[k]===true])),daily:{},debris:{},giftCount:count(v.giftCount),
+      boost:clamp(Number(v.boost)||0,0,90),selectedSeed:validCrop(v.selectedSeed)?v.selectedSeed:"carrot",tool:TOOLS.includes(v.tool)?v.tool:"hand"};
+    g.water=Math.min(g.water,g.upgrades.watering_can_plus?24:MAX_WATER);
+    const total=Object.values(g.produce).reduce((a,b)=>a+b,0);
+    // The old basket had no crop IDs. Preserve its count and original sale price, without inventing ingredients.
+    g.legacyProduce=count(v.legacyProduce,Math.max(0,count(v.basket,v.shipped!=null?Math.max(0,g.harvest-g.shipped):0)-total));
+    g.basket=total+g.legacyProduce;
+    const plot=o=>{
+      if(!o || !(o.crop===null||validCrop(o.crop)))return null;
+      const n=FARM_CROPS[o.crop]?.days||1;
+      const age=o.crop?clamp(count(o.age,Math.ceil(clamp(count(o.stage),0,3)*n/3)),0,n):0;
+      return {crop:o.crop,age,stage:o.crop?stageOf(o.crop,age):0,watered:!!o.watered||(g.weather==="rain"&&!!o.crop)};
+    };
+    for(const z of ["plots","nativePlots"]) for(const [k,p] of Object.entries(v[z]||{})){
+      if(!/^\d{1,2},\d{1,2}$/.test(k))continue;
+      const [x,y]=k.split(",").map(Number);
+      if(z==="plots"?(x<19||x>28||y<13||y>18):(x>79||y>64))continue;
+      const q=plot(p);if(q)g[z][k]=q;
+    }
+    for(let i=0;i<8;i++){
+      const n=g.beds[i],c=g.bedCrops[i],p=plot(v.bedPlots?.[i]);
+      g.bedPlots[i]=p?{...p,legacy:!!v.bedPlots[i].legacy}:n?{crop:c,legacy:true,age:n===5?FARM_CROPS[c].days:n>=3?1:0,stage:n===5?3:n>=3?2:0,watered:n===2||n===4||g.weather==="rain"}:null;
+    }
+    for(const [k,vv] of Object.entries(v.daily||{}))if(/^(pet:(hen[0-5]|chick[0-2]|cow|cat)|egg|milk)$/.test(k)&&vv===g.day)g.daily[k]=vv;
+    for(const [k,vv] of Object.entries(v.debris||{}))if(/^\d{1,2},\d{1,2}$/.test(k)&&["weed","twig","stone"].includes(vv))g.debris[k]=vv;
+    return g;
+  }
+  function openDacha(opts={}) {
     loadFarmAnimals();
-    const s = createDialog("Через 60 лет · Наша дача", opts.onClose, true);
-    s.status.textContent = "Открываем ворота…";
-    s.root.dataset.layout = "loading";
-    // Existing callers receive a synchronously usable close handle even on slow mobile networks.
-    let settled = false;
-    function enter(pack) {
-      if(settled || !s.root.open) return;
-      settled = true; clearTimeout(limit);
-      startGarden(opts, s, pack);
-    }
-    const limit = setTimeout(()=>enter(null), 6500);
-    const optional=(file,global)=>farmModule(file).then(()=>window[global].load()).catch(()=>false);
-    Promise.all([farmModule("farm-layout.js").then(()=>window.FarmLayout.load()),
-      farmModule("media/farm-reference-objects.js").then(()=>window.FarmReferenceObjects.load()).then(ok=>{if(ok===false) throw Error("missing farm objects");}),
-      optional("media/farm-reference-hud.js","FarmReferenceHud"),optional("media/farm-reference-people.js","FarmReferencePeople")])
-      .then(([pack,_,hudReady,peopleReady])=>enter({...pack,hudReady,peopleReady}),()=>enter(null));
-    return { close: () => s.close(false) };
+    const s=createDialog("Через 60 лет · Наша дача",opts.onClose,true);
+    s.status.textContent="Открываем ворота…";s.root.dataset.layout="loading";
+    let settled=false,timer;
+    const enter=pack=>{
+      if(settled||!s.root.open)return;
+      if(!window.FarmLayout){s.status.textContent="Карта не загрузилась";s.button("Попробовать снова",()=>{s.close(false);openDacha(opts);});return;}
+      settled=true;clearTimeout(timer);startGarden(opts,s,pack);
+    };
+    const core=farmModule("farm-layout.js").then(()=>Promise.all([window.FarmLayout.load(),
+      farmModule("media/farm-reference-objects.js").then(()=>window.FarmReferenceObjects.load())])).then(([p,ok])=>ok?p:null).catch(()=>null);
+    const modules=Promise.all([farmModule("farm-hud-tutorial.js").catch(()=>null),farmModule("farm-interior.js").catch(()=>null),
+      window.PixelSprites?null:farmModule("sprites.js").catch(()=>null)]);
+    timer=setTimeout(()=>{if(window.FarmLayout)enter(null);},8000);
+    Promise.all([core,modules]).then(([pack])=>enter(pack));
+    s.setBeforeClose(()=>clearTimeout(timer));
+    return {close:()=>s.close(false)};
   }
-  function startGarden(opts, s, pack) {
-    const storage = opts.storage || localStorage;
-    const fromEpilogue = Boolean(opts.fromEpilogue);
-    const { root, ctx, main, foot, wakeBtn, canvas, status, waterFill, button, close, setBeforeClose } = s;
-    const layout = pack ? window.FarmLayout.geometry(pack) : null;
-    const WW = layout ? pack.data.width*TILE : MAP_TW*TILE;
-    const WH = layout ? pack.data.height*TILE : MAP_TH*TILE;
-    root.dataset.layout = layout ? "archive" : "classic";
-    const objects = layout ? window.FarmReferenceObjects : null;
-    const nativeHud=layout && pack.hudReady ? window.FarmReferenceHud : null;
-    const nativePeople=layout && pack.peopleReady ? window.FarmReferencePeople : null;
-    root.classList.toggle("native-farm-hud",Boolean(nativeHud));
-    if(nativePeople)root.dataset.people="archive";
-
-    // Detect touch / compact mode
-    const hasTouch = ("ontouchstart" in window) || navigator.maxTouchPoints > 0 || /[?&]touch=1\b/.test(location.search) || window.innerWidth <= 900;
-    if (hasTouch) root.classList.add("has-touch");
-
-    // Load & migrate backwards-compatible save (md2026_garden_v1)
-    let g = {
-      day: 1,
-      harvest: 0,
-      beds: Array(8).fill(0),
-      bedCrops: Array(8).fill("carrot"),
-      plots: {},
-      nativePlots: {},
-      cleared: [],
-      water: MAX_WATER,
-      shipped: 0,
-      coins: 0,
-      basket: 0,
+  function startGarden(opts,s,pack) {
+    const {root,ctx,canvas,head,main,foot,wakeBtn,status,waterFill,button,close}=s;
+    const storage=opts.storage||localStorage, g=readFarm(storage), L=pack?window.FarmLayout.geometry(pack):window.FarmLayout.classic();
+    const {data,points:P,beds:B,field:F,mid}=L, width=data.width*TILE,height=data.height*TILE,art=pack?window.FarmReferenceObjects:null;
+    const base=pack?pack.back:bakeDachaGround(), motion=matchMedia("(prefers-reduced-motion: reduce)");
+    const grid=p=>[Math.floor(p.x/TILE),Math.floor(p.y/TILE)], safe=(p,accept=()=>true)=>L.nearest(...grid(p),(x,y)=>L.walkable(x,y)&&accept(mid(x,y)),40);
+    L.seedResources(new Set(g.cleared));
+    const at=(p,dx=0,dy=0)=>({x:p.x+dx,y:p.y+dy}), home=p=>safe(p)||safe(P.spawn);
+    const actor=(point,id)=>({...home(point),id,dir:"down",stride:0,frame:0,route:[],moving:false});
+    const pl=actor(P.spawn,g.hero),npc=actor(at(P.spawn,-38,15),g.hero==="misha"?"dasha":"misha");
+    Object.assign(npc,{pause:2.2,station:0,heart:5,say:0});
+    const animals=[],horse=actor(P.horse,"horse"),ducks=P.ducks.map((p,i)=>({...p,dir:i?1:-1}));
+    const addAnimal=(kind,id,i)=>{
+      const h=kind==="cow"?P.cow:kind==="cat"?P.cat:P.hens,p=kind==="cat"||kind==="cow"?h:at(h,((i%3)-1)*13,Math.floor(i/3)*13);
+      animals.push({...actor(p,id),kind,home:h,variant:i%2?"brown":"white",wait:1+i*.36,peck:false});
     };
-    try {
-      const raw = JSON.parse(storage.getItem(GARDEN_KEY) || "null");
-      if (raw && Array.isArray(raw.beds) && raw.beds.length === 8 && raw.beds.every((v) => Number.isInteger(v) && v >= 0 && v <= 5)) {
-        g.day = Number.isInteger(raw.day) && raw.day >= 1 ? raw.day : 1;
-        g.harvest = Number.isInteger(raw.harvest) && raw.harvest >= 0 ? raw.harvest : 0;
-        g.beds = raw.beds.slice();
-        if(Array.isArray(raw.cleared))g.cleared=[...new Set(raw.cleared.filter(v=>Number.isSafeInteger(v)&&v>=0&&v<5200))];
-        if (Array.isArray(raw.bedCrops) && raw.bedCrops.length === 8) {
-          g.bedCrops = raw.bedCrops.map((c) => (CROPS[c] ? c : "carrot"));
-        }
-        for (const zone of ["plots","nativePlots"]) {
-          const values = raw[zone];
-          if (!values || typeof values !== "object") continue;
-          for (const [k,v] of Object.entries(values)) {
-            if (!/^\d{1,2},\d{1,2}$/.test(k) || !v || !(v.crop === null || Object.hasOwn(CROPS,v.crop))) continue;
-            const crop=v.crop||null,stage=clamp(Math.trunc(Number(v.stage)||0),0,3);
-            // Keep old ripe plants ripe; an old intermediate stage keeps its proportional progress.
-            const days=crop ? FIELD_GROW[crop].days : 1;
-            g[zone][k]={crop,stage,watered:Boolean(v.watered),
-              age:Number.isSafeInteger(v.age) ? clamp(v.age,0,days) : Math.ceil(stage*days/3)};
-          }
-        }
-        if (Number.isInteger(raw.water)) g.water = clamp(raw.water, 0, MAX_WATER);
-        if (Number.isInteger(raw.shipped) && raw.shipped >= 0) g.shipped = raw.shipped;
-        if (Number.isInteger(raw.coins) && raw.coins >= 0) g.coins = raw.coins;
-        // Pre-basket saves tracked all harvest and shipments independently.
-        const unshipped = Math.max(0, g.harvest - g.shipped);
-        g.basket = Number.isSafeInteger(raw.basket)
-          ? clamp(raw.basket, 0, unshipped)
-          : (Number.isSafeInteger(raw.shipped) ? unshipped : 0);
+    for(let i=0;i<4;i++)addAnimal("hen","hen"+i,i);
+    for(let i=0;i<3;i++)addAnimal("chick","chick"+i,4+i);
+    addAnimal("cow","cow",0);addAnimal("cat","cat",0);
+    if(g.upgrades.extra_hen)addAnimal("hen","hen4",6);
+    let HUD=window.FarmHUD||null,inside=false,seated=false,mounted=false,asleep=0,t=0,last=0,raf=0,nextHud=0,closed=false;
+    let camX=0,camY=0,vw=1,vh=1,joy=false,arrival=null,pointer=null,actionHeld=false,holdPulse=0,fish=null,feedback=null,work=null;
+    const keys=new Set(),vec={x:0,y:0}, particles=[],listeners=[];
+    const initial=g.tool;if(opts.initialTool)g.tool=TOOLS.includes(opts.initialTool)?opts.initialTool:opts.initialTool==="can"?"water":initial;
+    try{joy=storage.getItem("md2026_farm_joystick")==="1";}catch{}
+    const observe=(node,key,fn,opts)=>{node.addEventListener(key,fn,opts);listeners.push(()=>node.removeEventListener(key,fn,opts));};
+    const play=(key,vol=.14)=>window.__playFoley?.(key,vol);
+    function save(){try{storage.setItem(GARDEN_KEY,JSON.stringify(g));}catch{}nextHud=0;}
+    function mark(key){if(!g.tutorialProgress[key]){g.tutorialProgress[key]=true;save();}}
+    function toast(msg){if(!msg)return;if(HUD?.showToast)HUD.showToast(msg);else{feedback={msg,until:t+2.7};status.textContent=msg;}}
+    const ok=message=>({ok:true,message}), no=message=>({ok:false,message});
+    const maxWater=()=>g.upgrades.watering_can_plus?24:MAX_WATER;
+    const timeOfDay=()=>seated?"evening":g.dayClock<80?"morning":g.dayClock<165?"day":"evening";
+    const partnerName=()=>npc.id==="misha"?"Миша":"Даша";
+    function burst(p,color,heart=false,n=5){for(let i=0;i<n;i++)particles.push({x:p.x+Math.random()*5-2,y:p.y-9,dx:(Math.random()-.5)*17,dy:-12-Math.random()*16,life:.85,color,heart});}
+    function stop(){pl.route=[];arrival=null;}
+    function resetInput(){keys.clear();vec.x=vec.y=extJoy.x=extJoy.y=0;actionHeld=false;holdPulse=0;pointer=null;stop();}
+    const maxQty=(q)=>Number.isSafeInteger(q)&&q>=1&&q<=99;
+    function buySeed(id,qty=1){
+      if(!known(FARM_CROPS,id)||!maxQty(qty))return no("Такой покупки нет");
+      const price=FARM_CROPS[id].price*qty;if(g.coins<price)return no("Не хватает монет");
+      g.coins-=price;g.seeds[id]+=qty;save();return ok(CROPS[id].name+": семян куплено "+qty);
+    }
+    function buyUpgrade(id){
+      const u=SHOP.upgrades.find(v=>v.id===id);
+      if(!u)return no("Такого улучшения нет");if(g.upgrades[id])return no("Уже куплено");
+      if(g.coins<u.price)return no("Не хватает монет");
+      g.coins-=u.price;g.upgrades[id]=true;if(id==="extra_hen")addAnimal("hen","hen4",6);
+      if(id==="watering_can_plus")g.water=maxWater();save();return ok(u.name+": готово");
+    }
+    function fishAmount(){return Object.values(g.resources.fish).reduce((a,b)=>a+b,0);}
+    const amount=id=>id==="fish"?fishAmount():id==="egg"?g.resources.eggs:id==="milk"?g.resources.milk:g.produce[id]||0;
+    function use(id,n){
+      if(id==="fish"){for(const k of Object.keys(FISH).sort((a,b)=>FISH[a].price-FISH[b].price)){const take=Math.min(n,g.resources.fish[k]);n-=take;g.resources.fish[k]-=take;if(!n)break;}}
+      else if(id==="egg")g.resources.eggs-=n;else if(id==="milk")g.resources.milk-=n;else {g.produce[id]-=n;g.basket-=n;}
+    }
+    function cookRecipe(id){const r=RECIPES.find(v=>v.id===id);if(!r)return no("Рецепт не найден");
+      if(Object.entries(r.ingredients).some(([k,n])=>amount(k)<n))return no("Не хватает ингредиентов");
+      for(const [k,n] of Object.entries(r.ingredients))use(k,n);g.dishes[id]++;save();return ok("Готово: "+r.name);
+    }
+    function eatDish(id){const r=RECIPES.find(v=>v.id===id);if(!r||!g.dishes[id])return no("Этого блюда пока нет");
+      g.dishes[id]--;g.boost=90;save();return ok(r.name+" придаёт сил: 90 секунд быстрой ходьбы");
+    }
+    function gift(id){
+      const r=RECIPES.find(v=>v.id===id);
+      if(r&&g.dishes[id]>0)g.dishes[id]--;
+      else if(known(FARM_CROPS,id)&&g.produce[id]>0){g.produce[id]--;g.basket--;}
+      else return no("Угощения в корзинке нет");
+      g.giftCount++;burst(npc,"#ec6a87",true);save();return ok(partnerName()+": «Как вкусно! Спасибо, что оставил"+(g.hero==="dasha"?"а":"")+" мне кусочек».");
+    }
+    function talk(){
+      const dish=RECIPES.find(r=>g.dishes[r.id]>0);
+      if(dish){toast(gift(dish.id).message);return;}
+      const lines=["Посидим вечером на лавочке?","У колодца прохладно, даже в полдень.","Я придержу корзинку. Что сегодня сажаем?","На крыльце тебя ждёт чашка чая."];
+      toast(partnerName()+": «"+lines[npc.say++%lines.length]+"»");npc.route=[];npc.pause=3;npc.dir=face(pl.x-npc.x,pl.y-npc.y);burst(npc,"#ec6a87",true,2);
+    }
+    // Index tilled plots once; walking the full 80x65 farm must not parse every saved tile each frame.
+    const plotChunks=new Map(),chunkKey=(tx,ty)=>Math.floor(tx/8)+","+Math.floor(ty/8);
+    function trackPlot(tx,ty,p){
+      const k=chunkKey(tx,ty);if(!plotChunks.has(k))plotChunks.set(k,[]);
+      plotChunks.get(k).push({x:tx*TILE,y:ty*TILE,p});
+    }
+    for(const [zone,native] of [[g.plots,false],[g.nativePlots,true]])for(const [k,p] of Object.entries(zone)){
+      const [x,y]=k.split(",").map(Number);trackPlot(native?x:x+F.tx-19,native?y:y+F.ty-13,p);
+    }
+    function plotAt(tx,ty){
+      const x=tx-F.tx+19,y=ty-F.ty+13,old=x>=19&&x<=28&&y>=13&&y<=18;
+      const zone=old?g.plots:g.nativePlots,key=old?x+","+y:tx+","+ty;return {zone,key,p:zone[key],old};
+    }
+    const bedAt=(x,y)=>B.findIndex(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);
+    const openSoil=(tx,ty)=>L.bit("diggable",tx,ty)&&L.walkable(tx,ty)&&bedAt((tx+.5)*TILE,(ty+.5)*TILE)<0&&!L.flora.has(ty*data.width+tx);
+    const newPlot=()=>({age:0,stage:0,crop:null,watered:g.weather==="rain"});
+    function syncBed(i){
+      const p=g.bedPlots[i];if(!p?.crop){g.beds[i]=0;return;}
+      g.bedCrops[i]=p.crop;
+      g.beds[i]=p.stage===3?5:p.stage>=1?(p.watered?4:3):(p.watered?2:1);
+    }
+    function debrisAt(tx,ty){const {old,key}=plotAt(tx,ty);return old?g.debris[key]:null;}
+    function scatterDebris(){
+      if(Object.keys(g.debris).length>=11)return;
+      const free=[];
+      for(let y=F.ty;y<F.ty+6;y++)for(let x=F.tx;x<F.tx+10;x++){
+        const {key,p}=plotAt(x,y);
+        if(openSoil(x,y)&&!p&&!g.debris[key]&&dist2(mid(x,y),mid(F.tx,F.ty))>21)free.push(key);
       }
-    } catch {}
-
-    function saveGarden() {
-      try { storage.setItem(GARDEN_KEY, JSON.stringify(g)); } catch {}
-    }
-    saveGarden();
-    setBeforeClose(saveGarden);
-
-    if(layout) layout.seedResources(new Set(g.cleared));
-    const groundBuf = layout ? pack.back : bakeDachaGround();
-
-    // Key landmark coordinates (in 768x448 art-px)
-    const BED_POS = layout ? layout.beds : Array.from({ length: 8 }, (_, i) => ({
-      x: 300 + (i % 4) * 36,
-      y: 126 + Math.floor(i / 4) * 34,
-      w: 32,
-      h: 24,
-    }));
-    const BENCH = layout ? layout.points.bench : { x: 8 * TILE, y: 11 * TILE };          // (128, 176)
-    const WELL = layout ? layout.points.well : { x: 15 * TILE + 12, y: 12 * TILE + 12 }; // (252, 204)
-    const DOOR = layout ? layout.points.door : { x: 10 * TILE + 46, y: 8 * TILE + 14 };  // (206, 142)
-    const BIN = layout ? layout.points.bin : { x: 18 * TILE + 7, y: 8 * TILE + 16 };    // (295, 144)
-    const MAILBOX = layout ? layout.points.mailbox : { x: 10 * TILE + 2, y: 9 * TILE + 12 };// (162, 156)
-    const CAT = layout ? layout.points.cat : { x: 10 * TILE + 28, y: 8 * TILE + 8 };    // (188, 136)
-
-    const ACTIONS = ["Посадить", "Полить", "Полито", "Полить", "Полито", "Собрать"];
-
-    // Static decorative trees & bushes (sorted by Y for proper 3/4 overlap!)
-    const TREES = layout ? [] : [
-      { x: 40, y: 74, k: "pine" }, { x: 82, y: 76, k: "oak" }, { x: 124, y: 72, k: "apple" },
-      { x: 312, y: 60, k: "pine" }, { x: 356, y: 58, k: "orange" }, { x: 416, y: 62, k: "pine" },
-      { x: 468, y: 58, k: "oak" }, { x: 642, y: 68, k: "pine" }, { x: 686, y: 72, k: "apple" }, { x: 728, y: 68, k: "pine" },
-      // Blossom tree shading the cozy bench!
-      { x: 104, y: 164, k: "blossom" },
-      // Fruit orchard & perimeter framing
-      { x: 46, y: 164, k: "orange" }, { x: 48, y: 268, k: "apple" }, { x: 84, y: 348, k: "pine" },
-      { x: 168, y: 382, k: "oak" }, { x: 256, y: 392, k: "pine" }, { x: 368, y: 388, k: "apple" },
-      { x: 486, y: 386, k: "orange" }, { x: 604, y: 368, k: "pine" }, { x: 696, y: 294, k: "oak" },
-      { x: 702, y: 186, k: "orange" }, { x: 716, y: 394, k: "pine" },
-    ];
-    const BUSHES = layout ? [] : [
-      { x: 146, y: 148, b: true }, { x: 274, y: 128, b: false }, { x: 466, y: 152, b: true },
-      { x: 492, y: 222, b: false }, { x: 132, y: 260, b: true }, { x: 220, y: 268, b: false },
-      { x: 656, y: 224, b: true }, { x: 468, y: 332, b: true },
-    ];
-    const LILIES = layout ? [] : [
-      { x: 528, y: 228, f: true }, { x: 598, y: 254, f: false }, { x: 546, y: 270, f: false }, { x: 618, y: 226, f: true },
-    ];
-
-    // Keep poultry feet out of the coop footprint; the roof/ramp is scenery, not walkable ground.
-    // The west strip and south apron are connected, so a blocked diagonal can slide round the corner.
-    const insideHenHouse = (x, y) => layout ? layout.solid(x,y) : x > 520 && y < 117;
-    // Living animals AI
-    const animals = [
-      { kind: "hen", v: "white", x: 496, y: 108, tx: 520, ty: 112, dir: "right", wt: 1.4, peck: false, frame: 0 },
-      { kind: "hen", v: "brown", x: 544, y: 118, tx: 512, ty: 122, dir: "left", wt: 2.1, peck: true, frame: 0 },
-      { kind: "hen", v: "white", x: 562, y: 125, tx: 548, ty: 126, dir: "left", wt: 0.9, peck: false, frame: 0 },
-      { kind: "hen", v: "brown", x: 486, y: 126, tx: 516, ty: 104, dir: "right", wt: 1.7, peck: false, frame: 0 },
-      { kind: "chick", x: 512, y: 118, tx: 524, ty: 122, dir: "right", wt: 0.7, frame: 0 },
-      { kind: "chick", x: 534, y: 119, tx: 544, ty: 118, dir: "left", wt: 1.1, frame: 0 },
-      { kind: "chick", x: 554, y: 124, tx: 536, ty: 116, dir: "right", wt: 1.3, frame: 0 },
-      { kind: "cow", x: 518, y: 318, tx: 552, ty: 322, dir: "right", wt: 2.5, frame: 0 },
-    ];
-    const horse = { x: 146, y: 292, dir: "right", frame: 0, walkT: 0, mounted: false };
-    const ducks = [
-      { x: 558, y: 244, dir: 1, ph: 0 },
-      { x: 594, y: 262, dir: -1, ph: 2.1 },
-    ];
-
-    const FIELD_ORIGIN = layout ? layout.field : {tx:19,ty:13};
-    if (layout) {
-      const {mid,nearest,walkable,points} = layout;
-      animals.forEach((a,i)=>{
-        const land=a.kind==="cow"?points.cow:points.hens;
-        const p=nearest(Math.floor(land.x/TILE)+(i%3)-1,Math.floor(land.y/TILE)+Math.floor(i/3),walkable);
-        Object.assign(a,{...p,tx:p.x,ty:p.y});
-      });
-      Object.assign(horse, points.horse);
-      ducks.forEach((d,i)=>Object.assign(d,points.ducks[i]));
-    }
-    // Particles (hearts, splashes, dust, sparkles, smoke, petals, coins)
-    let particles = [];
-    let smoke = [];
-    let petals = Array.from({ length: 12 }, (_, i) => ({
-      x: 70 + (i * 19) % 100,
-      y: 120 + (i * 13) % 60,
-      vx: 6 + (i % 3) * 3,
-      vy: 8 + (i % 2) * 4,
-      ph: i * 1.1,
-    }));
-
-    function spawnParticles(x, y, col, count = 8, kind = "spark") {
-      for (let i = 0; i < count; i++) {
-        particles.push({
-          x: x + (Math.random() - 0.5) * 14,
-          y: y - 4,
-          vx: (Math.random() - 0.5) * (kind === "dust" ? 20 : 38),
-          vy: kind === "heart" ? (-20 - Math.random() * 14) : kind === "dust" ? (-8 - Math.random() * 10) : (-22 - Math.random() * 28),
-          col,
-          kind,
-          life: kind === "heart" ? 1.1 : 0.55 + Math.random() * 0.3,
-          maxLife: kind === "heart" ? 1.1 : 0.85,
-        });
+      for(let n=0;n<2&&free.length&&Object.keys(g.debris).length<11;n++){
+        const [k]=free.splice(Math.floor(Math.random()*free.length),1);
+        g.debris[k]=["weed","twig","stone"][(g.day+n)%3];
       }
     }
-
-    // Player state
-    const pl = {
-      x: layout ? layout.points.spawn.x : 268,
-      y: layout ? layout.points.spawn.y : 164,
-      dir: "right",
-      frame: 0,
-      walkT: 0,
-      target: null,
-      pendingBed: -1,
-      pendingAction: null,
-      workT: 0,workDuration:0,workTool:"hand",
-      liftCrop: null,
-      liftT: 0,
-    };
-
-    let activeTool = opts.initialTool || "hand"; // "hoe" | "seed" | "can" | "hand"
-    function renderFarmer(who,x,y,dir,frame,working,sitting,lifting,mounted=false){
-      if(nativePeople?.draw(ctx,who,x,y,dir,frame,working,sitting,lifting,mounted,working?pl.workTool:activeTool,Math.max(0,pl.workDuration-pl.workT)))return;
-      drawElder(ctx,who,x,y,dir,frame,working,sitting,lifting);
+    function harvest(p,pos){
+      const id=p.crop;g.harvest++;g.basket++;g.produce[id]++;
+      const c=FARM_CROPS[id];if(c.regrow){p.age=c.days-c.regrow;p.stage=stageOf(id,p.age);}else{p.crop=null;p.age=p.stage=0;}
+      p.watered=g.weather==="rain";p.legacy=false;
+      work={id,until:t+.65,lift:true};burst(pos,CROPS[id].color);play("farm_harvest");toast("Собрано: "+CROPS[id].name);
     }
-    function beginWork(tool,t=.4){
-      pl.workTool=tool;pl.workDuration=pl.workT=nativePeople?({hoe:.475,can:.675,hand:.4,seed:.4}[tool]||t):t;
+    function seed(p){
+      if(!g.seeds[g.selectedSeed]){toast("Семян нет. Новые продаются у почтового ящика.");return false;}
+      g.seeds[g.selectedSeed]--;p.crop=g.selectedSeed;p.age=p.stage=0;p.legacy=false;p.watered=p.watered||g.weather==="rain";
+      play("farm_seed");mark("planted");return true;
     }
-    let activeSeed = "carrot";
-    let seated = false;
-    let admiring = false;
-    let duskBlend = 0;
-    let sleeping = false;
-    let binLidT = 0, binFrame = 0, binPhase = 0;
-    let toastTimer = null;
-
-    // Camera state (smooth follow + hard clamp)
-    let viewW = 422, farmLead = .68;
-    let viewH = 195;
-    let pixelScale = 2;
-    let camX = 81;
-    let camY = 55;
-
-    const keys = { left: false, right: false, up: false, down: false };
-    const touchJoy = { x: 0, y: 0, id: null, cx: 0, cy: 0 };
-
-    const mkCanvas=(w,h,cls)=>{
-      const c=document.createElement("canvas"); c.width=w;c.height=h;c.className=cls||"";
-      c.setAttribute("aria-hidden","true");return c;
-    };
-    function hudGraphic(key,w,h,cls="farm-ui-art") {
-      const f=nativeHud?.frame(key),c=mkCanvas(f?.w||w||16,f?.h||h||16,cls);
-      const g=c.getContext("2d");g.imageSmoothingEnabled=false;
-      if(f)nativeHud.draw(g,key,0,0,c.width,c.height);
-      return c;
+    function water(pos,plots){
+      const dry=[...new Set(plots)].filter(p=>p&&!p.watered&&p.stage!==3);
+      if(!dry.length){toast("Здесь уже достаточно воды");return;}
+      if(!g.water){toast("Лейка пуста. Набери воды у колодца или пруда.");return;}
+      dry.forEach(p=>{p.watered=true;});g.water--;burst(pos,"#8eddf3");play("farm_water");mark("watered");
     }
-    const addHudIcon=(el,key)=>{el.append(hudGraphic(key));el.classList.add("farm-icon");};
-    let nativeDate,nativeMoney,nativeWater,harvestNumber,inventoryMenu;
-    if(nativeHud) {
-      // Numeric UI is live garden state; never substitute fictitious money or energy.
-      const badge=s.head.querySelector(".dacha-badge");
-      badge.classList.add("native-clock");
-      status.classList.add("farm-sr");
-      badge.querySelector("b").classList.add("farm-sr");
-      badge.querySelector(".dacha-water-meter").classList.add("farm-sr");
-      const dateBox=document.createElement("div");dateBox.className="native-calendar";
-      dateBox.append(hudGraphic("clock",71,43,"native-calendar-art"));
-      const hand=hudGraphic("clock:hand",7,19,"native-clock-hand");dateBox.append(hand);
-      const sun=hudGraphic("sun",12,8,"native-clock-sun");dateBox.append(sun);
-      const season=hudGraphic("season",12,8,"native-clock-season");dateBox.append(season);
-      const phase=document.createElement("span");phase.className="native-time";phase.textContent="Утро";dateBox.append(phase);
-      nativeDate=document.createElement("span");nativeDate.className="native-date";
-      dateBox.append(nativeDate);
-      const goldBox=document.createElement("div");goldBox.className="native-gold";
-      goldBox.append(hudGraphic("money",65,17,"native-gold-art"));
-      nativeMoney=document.createElement("span");nativeMoney.className="native-money";goldBox.append(nativeMoney);
-      badge.append(dateBox,goldBox);
-      if(nativeHud.url?.("panel"))root.style.setProperty("--farm-panel",`url("${nativeHud.url("panel")}")`);
-      if(nativeHud.url?.("slot"))root.style.setProperty("--farm-slot",`url("${nativeHud.url("slot")}")`);
-      const meter=document.createElement("div");meter.className="native-water";
-      const waterIcon=drawToolIconCanvas("can",16);
-      waterIcon.className="native-water-art";meter.append(waterIcon);
-      const amount=document.createElement("span");amount.className="native-water-amount";meter.append(amount);
-      nativeWater=amount;
-      meter.title="Вода в лейке";meter.setAttribute("role","img");badge.append(meter);
-      const back=s.head.querySelector('[data-role="back"]');back.textContent="";
-      back.setAttribute("aria-label","В мир");back.title="В мир";addHudIcon(back,"close");
-      wakeBtn.textContent="";wakeBtn.title="Вернуть интерфейс";addHudIcon(wakeBtn,"menu");
+    function swing(id,pos){work={id,until:t+.35,pos};}
+    function bedTool(i){
+      const b=B[i],pos={x:b.x+b.w/2,y:b.y+b.h-3};let p=g.bedPlots[i];
+      if(p?.crop&&p.stage===3&&g.tool==="hand")harvest(p,pos);
+      else if((!p||!p.crop)&&(g.tool==="seed"||g.tool==="hand")){p=p||newPlot();if(!seed(p))return;g.bedPlots[i]=p;burst(pos,"#b5d77b");swing("seed",pos);}
+      else if(p?.crop&&p.stage!==3&&(g.tool==="water"||g.tool==="hand")){
+        const neighbours=[p];
+        if(g.upgrades.watering_can_plus&&g.tool==="water")for(const j of [i-1,i+1])if((i>>2)===(j>>2)&&g.bedPlots[j]?.crop)neighbours.push(g.bedPlots[j]);
+        water(pos,neighbours);swing("water",pos);
+      }else if(g.tool==="hoe"&&!p?.crop){g.bedPlots[i]=newPlot();play("farm_hoe");mark("hoed");swing("hoe",pos);}
+      else{toast(p?.stage===3?"Собери урожай руками":"Выбери семена или лейку");return;}
+      B.forEach((_,n)=>syncBed(n));save();
     }
-    // Build extra UI elements (seed bar, hint pill, toast, fade overlay, touch controls)
-    const seedBar = document.createElement("div");
-    seedBar.className = "dacha-seed-bar hidden";
-    CROP_ORDER.forEach((cid) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "dacha-seed-btn";
-      b.appendChild(drawToolIconCanvas(cid, 16));
-      const lbl = document.createElement("span");
-      lbl.textContent = CROPS[cid].name;
-      b.appendChild(lbl);
-      b.onclick = () => { activeSeed = cid; activeTool = "seed"; syncHotbar(); showToast("Семена: " + CROPS[cid].name); };
-      b.dataset.crop = cid;
-      seedBar.appendChild(b);
-    });
-    root.appendChild(seedBar);
-
-    const hintPill = document.createElement("div");
-    hintPill.className = "dacha-hint-pill hidden";
-    root.appendChild(hintPill);
-
-    const toastEl = document.createElement("div");
-    toastEl.className = "dacha-toast";
-    root.appendChild(toastEl);
-
-    const fadeEl = document.createElement("div");
-    fadeEl.className = "dacha-fade" + (fromEpilogue ? " is-on" : "");
-    fadeEl.innerHTML = '<div class="dacha-fade-title">Прошли годы...</div><div class="dacha-fade-sub">Наша уютная дача</div>';
-    root.appendChild(fadeEl);
-
-    // Touch controls overlay
-    const touchWrap = document.createElement("div");
-    touchWrap.className = "dacha-touch";
-    touchWrap.innerHTML =
-      '<div class="dacha-joy" aria-label="Джойстик">' +
-      '<img class="dacha-joy-base" src="media/sprites/ui/mc_joy_base.png" alt="" draggable="false" />' +
-      '<img class="dacha-joy-knob" src="media/sprites/ui/mc_joy_knob.png" alt="" draggable="false" />' +
-      '</div>' +
-      '<button type="button" class="dacha-use-btn" aria-label="Действие">E</button>';
-    root.appendChild(touchWrap);
-
-    const joyEl = touchWrap.firstChild;
-    let knobEl = joyEl.lastChild;
-    const useBtn = touchWrap.lastChild;
-    let joystickVisible=!nativeHud;
-    if(nativeHud){
-      try {joystickVisible=storage.getItem("md2026_farm_joystick")==="1";}catch{}
-      joyEl.hidden=!joystickVisible;
-      useBtn.textContent="";addHudIcon(useBtn,"action");
-      // Original mobile control icons; custom joystick fallback is shown only by request.
-      if(nativeHud.frame("joy")){
-        const base=joyEl.firstChild;base.replaceWith(hudGraphic("joy",36,36,"dacha-joy-base"));
-        const knob=hudGraphic("joy",37,37,"dacha-joy-knob");knobEl.replaceWith(knob);knobEl=knob;
+    function clearDebris(tx,ty,kind,spawned){
+      if(spawned)delete g.debris[plotAt(tx,ty).key];else{const idx=L.clear(tx,ty);if(idx===null)return false;g.cleared.push(idx);}
+      const k=kind==="stone"?"stone":"wood";g.resources[k]++;
+      let msg=k==="stone"?"Камень +1":"Древесина +1";
+      if(Math.random()<(kind==="weed" ? .38 : .18)){const id=Object.keys(FARM_CROPS)[Math.floor(Math.random()*6)];g.seeds[id]++;msg+=" · Семена: "+CROPS[id].name;}
+      swing(g.tool,mid(tx,ty));burst(mid(tx,ty),"#ba9b69");toast(msg);save();return true;
+    }
+    function fieldAction(tx,ty){
+      const pos=mid(tx,ty),cropbed=bedAt(pos.x,pos.y);if(cropbed>=0){bedTool(cropbed);return;}
+      const wild=L.flora.get(ty*data.width+tx),debris=debrisAt(tx,ty);
+      if((g.tool==="hoe"||g.tool==="hand")&&(debris||wild))return clearDebris(tx,ty,debris||wild.key,!!debris);
+      if(!openSoil(tx,ty))return;
+      const {zone,key,p}=plotAt(tx,ty);
+      if(g.tool==="hoe"&&!p){zone[key]=newPlot();trackPlot(tx,ty,zone[key]);play("farm_hoe");mark("hoed");swing("hoe",pos);burst(pos,"#b58a62");}
+      else if(g.tool==="seed"){if(!p){toast("Сначала вскопай землю мотыгой");return;}if(p.crop){toast("Здесь уже что-то растёт");return;}if(!seed(p))return;swing("seed",pos);burst(pos,"#a4c06b");}
+      else if(g.tool==="water"&&p){
+        const splash=[p];if(g.upgrades.watering_can_plus){
+          const horiz=pl.dir==="up"||pl.dir==="down"||pl.dir.includes("_");
+          for(const d of [-1,1])splash.push(plotAt(tx+(horiz?d:0),ty+(horiz?0:d)).p);
+        }water(pos,splash);swing("water",pos);
+      }else if(g.tool==="hand"&&p?.crop&&p.stage===3)harvest(p,pos);else return;
+      save();
+    }
+    function dayAdvance(){
+      if(asleep>0)return no("Уже наступает утро");
+      if(seated)stand();fish=null;resetInput();g.day++;g.dayClock=0;
+      const oldRain=g.weather==="rain";g.weather=g.tomorrowWeather;g.tomorrowWeather=Math.random()<.3?"rain":"sunny";
+      const grow=p=>{if(!p)return;if(p.crop&&(p.watered||oldRain)){
+        if(p.legacy){p.age=p.stage>=1?FARM_CROPS[p.crop].days:1;p.stage=p.stage>=1?3:2;}
+        else{p.age=Math.min(FARM_CROPS[p.crop].days,p.age+1);p.stage=stageOf(p.crop,p.age);}
+      }p.watered=g.weather==="rain";};
+      for(const zone of [g.plots,g.nativePlots])Object.values(zone).forEach(grow);
+      g.bedPlots.forEach((p,i)=>{grow(p);syncBed(i);});g.daily={};g.water=maxWater();g.boost=0;scatterDebris();
+      g.tutorialProgress.slept=true;asleep=motion.matches ? .35 : 1.15;fadeTitle.textContent="День "+g.day;
+      fadeSub.textContent=g.weather==="rain"?"Дождь сам напоил грядки":"Утро. В лейке свежая вода.";fadeEl.classList.add("is-on");
+      save();return ok("Доброе утро! День "+g.day);
+    }
+    function care(a){
+      const key="pet:"+a.id,first=g.daily[key]!==g.day,prod=a.kind==="cow"?"milk":a.kind==="hen"?"egg":null;
+      const replies={hen:"Курочка тихонько заквохтала.",chick:"Цыплёнок прижался к ладони.",cow:"Коровка ласково ткнулась носом.",cat:"Кот замурлыкал."};
+      let msg=first?replies[a.kind]:"Сегодня вы уже поздоровались.";
+      if(first){g.daily[key]=g.day;burst(a,"#e96889",true,3);play("farm_"+(a.kind==="chick"?"hen":a.kind));}
+      if(prod&&g.daily[prod]!==g.day){g.daily[prod]=g.day;g.resources[prod==="egg"?"eggs":"milk"]++;msg+=prod==="egg"?" В корзинке яйцо.":" В кувшине свежее молоко.";}
+      a.route=[];a.wait=2;mark("animalOrFish");toast(msg);save();
+    }
+    function collectEgg(){
+      if(g.daily.egg===g.day){toast("На сегодня все яйца собраны");return;}
+      g.daily.egg=g.day;g.resources.eggs++;mark("animalOrFish");play("farm_hen");burst(P.coop,"#f7e3ab");toast("В гнезде нашлось яйцо");save();
+    }
+    function ship(){
+      let earnings=g.legacyProduce*20,n=g.basket;
+      for(const [id,q] of Object.entries(g.produce))earnings+=q*FARM_CROPS[id].sellPrice;
+      for(const [id,q] of Object.entries(g.resources.fish)){earnings+=q*FISH[id].price;n+=q;}
+      // Leave eggs, milk, materials and cooked dishes in the pantry.
+      if(!n){toast("Ящик пуст. Можно отправить урожай и рыбу.");return;}
+      g.coins+=earnings;g.shipped+=g.basket;g.basket=g.legacyProduce=0;
+      for(const id of Object.keys(g.produce))g.produce[id]=0;for(const id of Object.keys(FISH))g.resources.fish[id]=0;
+      burst(P.bin,"#e6c46e");play("farm_ship");toast("Отправлено: "+n+" · +"+earnings+" мон.");save();
+    }
+    function refill(){if(g.water===maxWater()){toast("Лейка уже полная");return;}g.water=maxWater();play("farm_refill");burst(pl,"#86ddf7");toast("Лейка полная");save();}
+    function walkTo(point,done=null,reach=25){
+      if(inside||asleep)return;stop();const route=L.path(pl.x,pl.y,point.x,point.y);
+      if(!route){toast("Здесь не пройти");return;}
+      pl.route=route;arrival=done?()=>{if(dist2(pl,point)<=reach)done();}:null;
+      if(!route.length&&arrival){const cb=arrival;arrival=null;cb();}
+    }
+    function stand(){if(!seated)return;const p=safe(P.bench,q=>q.y>P.seat.y+2);
+      if(!p)return;Object.assign(pl,p,{dir:"down"});seated=false;stop();}
+    function toggleSeat(){if(seated){stand();return;}if(mounted&&!dismount())return;
+      Object.assign(pl,P.seat,{dir:"down"});seated=true;stop();toast("На лавочке тихо. Нажми действие, чтобы встать.");}
+    function dismount(){
+      if(!mounted)return true;
+      // Preserve the horse's real position. The rider, not the horse, steps onto the nearest connected clear spot.
+      const options=[];const [tx,ty]=grid(pl);
+      for(let j=ty-3;j<=ty+3;j++)for(let i=tx-3;i<=tx+3;i++){
+        const q=mid(i,j),d=dist2(q,horse);
+        if(d>13&&d<42&&L.canStand(q.x,q.y)&&dist2(q,npc)>12)options.push(q);
       }
+      options.sort((a,b)=>dist2(a,pl)-dist2(b,pl));
+      const q=options.find(p=>L.path(pl.x,pl.y,p.x,p.y,0));
+      if(!q){toast("Для спуска нужно чуть больше места");return false;}
+      Object.assign(pl,q,{dir:"down"});mounted=false;horse.frame=0;stop();return true;
     }
-
-    joyEl.addEventListener("pointerdown", (e) => {
-      e.stopPropagation();
-      joyEl.setPointerCapture(e.pointerId);
-      const r = joyEl.getBoundingClientRect();
-      touchJoy.id = e.pointerId;
-      touchJoy.cx = r.left + r.width / 2;
-      touchJoy.cy = r.top + r.height / 2;
-      updateTouchJoy(e.clientX, e.clientY);
-    });
-    joyEl.addEventListener("pointermove", (e) => {
-      if (touchJoy.id !== e.pointerId) return;
-      updateTouchJoy(e.clientX, e.clientY);
-    });
-    const endTouchJoy = (e) => {
-      if (touchJoy.id !== e.pointerId) return;
-      touchJoy.id = null;
-      touchJoy.x = 0;
-      touchJoy.y = 0;
-      knobEl.style.transform = "";
-    };
-    joyEl.addEventListener("pointerup", endTouchJoy);
-    joyEl.addEventListener("pointercancel", endTouchJoy);
-    joyEl.addEventListener("lostpointercapture",endTouchJoy);
-    useBtn.addEventListener("click", (e) => { e.stopPropagation(); performContextAction(); });
-
-    function updateTouchJoy(pxClient, pyClient) {
-      const dx = pxClient - touchJoy.cx;
-      const dy = pyClient - touchJoy.cy;
-      const maxR = 26;
-      const d = Math.hypot(dx, dy);
-      const k = d > maxR ? maxR / d : 1;
-      const kx = dx * k;
-      const ky = dy * k;
-      touchJoy.x = kx / maxR;
-      touchJoy.y = ky / maxR;
-      knobEl.style.transform = `translate(${kx}px, ${ky}px)`;
-      if (seated && d > 8) setBenchRest(false, false);
-      pl.target = null;
-      pl.pendingBed = -1;
-      pl.pendingAction = null;
+    function mount(){stop();if(mounted){dismount();return;}Object.assign(pl,{x:horse.x,y:horse.y,dir:horse.dir});mounted=true;toast("Верхом. Нажми действие, чтобы спешиться.");}
+    function switchHero(){if(asleep||fish||inside){toast(inside?"Сменить героя можно во дворе":"Сначала закончи действие");return;}
+      stand();if(!dismount())return;resetInput();const old={x:pl.x,y:pl.y,dir:pl.dir,id:pl.id};
+      Object.assign(pl,{x:npc.x,y:npc.y,dir:npc.dir,id:npc.id,stride:0,frame:0});Object.assign(npc,old,{route:[],pause:3,frame:0});
+      g.hero=pl.id;save();toast("Теперь играешь за "+(g.hero==="dasha"?"Дашу":"Мишу"));
     }
-
-    function showToast(msg) {
-      toastEl.textContent = msg;
-      toastEl.classList.add("is-on");
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.remove("is-on"), 2100);
+    function exitToYard(){
+      if(!inside)return;inside=false;resetInput();Object.assign(pl,home(P.door),{dir:"down",frame:0});
+      root.dataset.inHouse="false";resize();snapCamera();nextHud=0;
     }
-
-    // Fade in gently when entering from the 2035 epilogue!
-    if (fromEpilogue) {
-      setTimeout(() => fadeEl.classList.remove("is-on"), 1550);
+    function exitHouse(){if(!inside)return;window.FarmInterior?.exit?.();exitToYard();}
+    function enterHouse(){
+      if(inside||asleep)return;const house=window.FarmInterior;if(!house?.enter){toast("Домик пока не загрузился");return;}
+      stand();if(!dismount())return;resetInput();fish=null;
+      inside=true;root.dataset.inHouse="true";resize();
+      try{house.enter(g,{recipes:RECIPES,getTimeOfDay:timeOfDay,onExit:exitToYard,onSleep:dayAdvance,onCook:cookRecipe,onEat:eatDish,onGiftPartner:gift,onToast:toast,playSfx:play});}
+      catch{exitToYard();toast("Домик пока не открылся");return;}
+      mark("enteredHouse");nextHud=0;
     }
-
-    // 8 canonical bed DOM hit buttons (keeps 100% test & accessibility compatibility!)
-    const bedBtns = BED_POS.map((b, i) => {
-      const el = button("", () => walkAndTendBed(i), main);
-      el.className = "bed";
-      return el;
-    });
-
-    function syncBedButtons() {
-      const coinTxt = g.coins > 0 ? ` · Монеты ${g.coins}` : "";
-      status.textContent = `День ${g.day} · Урожай ${g.harvest}${coinTxt}` + (seated ? " · Отдыхаем на лавочке" : horse.mounted ? " · Верхом" : "");
-      if (waterFill) waterFill.style.width = `${Math.round((g.water / MAX_WATER) * 100)}%`;
-      if(nativeHud) {
-        nativeDate.textContent="День "+g.day;
-        nativeMoney.textContent=String(g.coins);
-        nativeWater.textContent=g.water+"/"+MAX_WATER;
-        nativeWater.parentElement.style.setProperty("--water-level",String(g.water/MAX_WATER*100)+"%");
-        nativeWater.parentElement.setAttribute("aria-label",`Вода: ${g.water} из ${MAX_WATER}`);
-        if(harvestNumber){harvestNumber.textContent=String(g.basket);harvestNumber.parentElement.setAttribute("aria-label",`Собранный урожай: ${g.basket}`);}
-      }
-      bedBtns.forEach((b, i) => {
-        const v = g.beds[i];
-        b.hidden = seated || admiring || horse.mounted;
-        b.disabled = v === 2 || v === 4;
-        b.textContent = ACTIONS[v];
-        b.setAttribute("aria-label", `Грядка ${i + 1} · ${ACTIONS[v]}`);
-      });
+    function teleportTo(id){
+      const dest={house:P.door,field:mid(F.tx,F.ty),coop:P.coop,pond:P.pond,bench:P.bench};
+      if(!known(dest,id)||asleep)return;
+      if(inside)exitHouse();stand();if(!dismount())return;
+      const q=home(dest[id]);if(!q||!L.path(P.spawn.x,P.spawn.y,q.x,q.y,0)){toast("Туда пока не пройти");return;}
+      resetInput();fish=null;Object.assign(pl,q,{dir:id==="house"||id==="bench"?"up":id==="pond"?"right":"down",frame:0});
+      snapCamera();nextHud=0;
     }
-
-    function setTool(tool,crop=null) {
-      if(sleeping||admiring)return;
-      stopRoute();
-      activeTool=tool;if(crop)activeSeed=crop;
-      syncHotbar();
-      if(nativeHud)showToast(tool==="seed"?"Семена: "+CROPS[activeSeed].name:({hoe:"Мотыга",can:"Лейка",hand:"Руки"}[tool]||""));
+    function waterHere(p,radius=34){
+      const [x,y]=grid(p);let best=null,d=radius;
+      for(let j=y-3;j<=y+3;j++)for(let i=x-3;i<=x+3;i++)if(L.bit("water",i,j)){const q=mid(i,j),z=dist2(p,q);if(z<d){best=q;d=z;}}
+      return best;
     }
-    function syncNativeHotbar() {
-      const current=document.activeElement?.dataset?.slot;
-      foot.replaceChildren();foot.setAttribute("aria-label","Панель инструментов");
-      const items=[
-        {id:"hoe",icon:"hoe",label:"Мотыга"},
-        {id:"seed",crop:"carrot",icon:"seed:carrot",label:"Семена: Морковь"},
-        {id:"can",icon:"can",label:"Лейка"},
-        {id:"hand",icon:"hand",label:"Руки · Сбор"},
-        {id:"seed",crop:"strawberry",icon:"seed:strawberry",label:"Семена: Клубника"},
-        {id:"seed",crop:"sunflower",icon:"seed:sunflower",label:"Семена: Подсолнух"},
-        {id:"seed",crop:"pumpkin",icon:"seed:pumpkin",label:"Семена: Тыква"},
-        {id:"basket",icon:"carrot",label:"Собранный урожай"}
-      ];
-      for(let i=0;i<12;i++){
-        const it=items[i], selected=it&&it.id===activeTool&&(it.id!=="seed"||activeSeed===it.crop);
-        const el=document.createElement(it&&it.id!=="basket"?"button":"div");
-        el.className="dacha-native-slot"+(selected?" is-active":"");el.dataset.slot=String(i);
-        el.append(hudGraphic(selected?"slot:selected":"slot",18,18,"native-slot-frame"));
-        if(it){
-          const icon=drawToolIconCanvas(it.icon,16);icon.className="native-slot-item";icon.setAttribute("aria-hidden","true");
-          el.append(icon);el.setAttribute("aria-label",it.label);el.title=it.label;
-          if(it.id==="basket"){
-            harvestNumber=document.createElement("span");harvestNumber.className="native-slot-number";el.append(harvestNumber);
-            el.setAttribute("role","img");
-          }else{
-            el.type="button";el.setAttribute("aria-pressed",String(Boolean(selected)));el.onclick=()=>setTool(it.id,it.crop);
-            if(!hasTouch){const key=document.createElement("span");key.className="native-slot-key";key.textContent=String(i+1);el.append(key);}
-          }
-        } else el.setAttribute("aria-hidden","true");
-        foot.append(el);
-      }
-      seedBar.classList.add("hidden");
-      if(current!==undefined)foot.querySelector(`button[data-slot="${current}"]`)?.focus({preventScroll:true});
-      syncBedButtons();
+    function cast(target){
+      if(fish||asleep||mounted||inside||!target)return;
+      const aim=dist2(pl,target)<46&&L.bit("water",...grid(target))?target:waterHere(pl);
+      if(!aim){toast("Подойди к воде ближе");return;}
+      stop();pl.dir=face(aim.x-pl.x,aim.y-pl.y);actionHeld=false;holdPulse=0;
+      const species=Object.keys(FISH)[Math.floor(Math.random()*4)];fish={phase:"wait",age:0,wait:1.75+Math.random()*1.75,aim,
+        id:species,marker:.5,green:.5,v:0,progress:.4,seed:Math.random()*6};nextHud=0;toast("Поплавок в воде. Жди поклёвки.");
     }
-    function syncHotbar() {
-      if(nativeHud){syncNativeHotbar();return;}
-      foot.replaceChildren();
-      const tools = [
-        { id: "hoe", key: "1", label: "Мотыга" },
-        { id: "seed", key: "2", label: "Семена" },
-        { id: "can", key: "3", label: "Лейка" },
-        { id: "hand", key: "4", label: "Сбор" },
-      ];
-      for (const tl of tools) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.setAttribute("aria-label", tl.id === "seed" ? `Семена: ${CROPS[activeSeed].name}` : tl.label);
-        b.setAttribute("aria-pressed", String(activeTool === tl.id));
-        b.className = "dacha-tool-btn" + (activeTool === tl.id ? " is-active" : "");
-        b.innerHTML = `<span class="slot-key">${tl.key}</span>`;
-        b.appendChild(drawToolIconCanvas(tl.id === "seed" ? "seed:"+activeSeed : tl.id, 16)).className = "tool-ico";
-        const span = document.createElement("span");
-        span.className = "tool-lbl";
-        span.textContent = tl.label;
-        b.appendChild(span);
-        b.onclick = () => {
-          if (tl.id === "seed" && activeTool === "seed") {
-            const ni = (CROP_ORDER.indexOf(activeSeed) + 1) % CROP_ORDER.length;
-            activeSeed = CROP_ORDER[ni];
-            showToast("Семена: " + CROPS[activeSeed].name);
-          }
-          activeTool = tl.id;
-          syncHotbar();
-        };
-        foot.appendChild(b);
-      }
-      const sep = document.createElement("span");
-      sep.className = "dacha-sep";
-      foot.appendChild(sep);
-
-      button("Следующий день", triggerSleep, foot, "dacha-act-btn");
-      if (!seated) {
-        button("Сесть вдвоём", () => setBenchRest(true, true), foot, "dacha-act-btn is-warm");
-      } else {
-        button("Встать к грядкам", () => setBenchRest(false, false), foot, "dacha-act-btn is-warm");
-      }
-
-      seedBar.classList.toggle("hidden", activeTool !== "seed" || seated || admiring);
-      Array.from(seedBar.children).forEach((b) => {
-        b.classList.toggle("is-active", b.dataset.crop === activeSeed);
-      });
-      syncBedButtons();
+    function fishDown(){
+      if(!fish)return;if(fish.phase==="bite"){fish.phase="catch";fish.age=0;nextHud=0;}
+      if(fish.phase==="catch"){actionHeld=true;holdPulse=.14;}
     }
-
-    function setBenchRest(sit, hideUi) {
-      if (sit && horse.mounted) dismountHorse();
-      const wasSeated=seated;
-      seated = Boolean(sit);
-      if(wasSeated&&!seated){
-        // Standing feet belong on the ground, not inside the seat. The authored
-        // footprint is two tiles wide, so reserve clearance for both elderly sprites.
-        stopRoute();
-        if(layout){
-          const tx=Math.floor(BENCH.x/TILE),ty=Math.floor((BENCH.y+24)/TILE);
-          const p=layout.nearest(tx,ty,(x,y)=>layout.walkable(x-1,y)&&layout.walkable(x,y)&&layout.walkable(x+1,y),2);
-          if(p){pl.x=p.x;pl.y=p.y;}
-        }else pl.y=BENCH.y+18;
-        pl.dir="down";
-      }
-      admiring = Boolean(sit && hideUi);
-      root.classList.toggle("is-admiring", admiring);
-      if (seated) {
-        stopRoute();
-        pl.pendingBed = -1;
-        pl.x = BENCH.x;
-        pl.y = BENCH.y;
-        pl.dir = "right";
-      }
-      syncHotbar();
-    }
-
-    function requestSleep() {
-      if(!nativeHud){triggerSleep();return;}
-      if(sleeping||root.querySelector(".farm-sleep-confirm"))return;
-      stopRoute();
-      const dlg=document.createElement("section");dlg.className="farm-sleep-confirm";
-      dlg.setAttribute("role","alertdialog");dlg.setAttribute("aria-label","Сон");
-      const panel=document.createElement("div");panel.className="farm-confirm-panel";dlg.append(panel);
-      const title=document.createElement("p");title.textContent="Лечь спать? Наступит новый день.";panel.append(title);
-      const yes=button("Спать",()=>{dlg.remove();triggerSleep();},panel);
-      const no=button("Отмена",()=>{dlg.remove();root.focus({preventScroll:true});},panel);
-      root.append(dlg);no.focus();
-    }
-    function triggerSleep() {
-      if (sleeping) return;
-      stopRoute(); sleeping = true;
-      if (seated) setBenchRest(false, false);
-      fadeEl.querySelector(".dacha-fade-title").textContent = `День ${g.day + 1}`;
-      fadeEl.querySelector(".dacha-fade-sub").textContent = "Утро на нашей даче · Все политые грядки выросли";
-      fadeEl.classList.add("is-on");
-      // Commit the chosen day once, before a player can leave during the fade.
-      g.day++;
-      g.beds = g.beds.map((v) => (v === 2 || v === 4 ? v + 1 : v));
-      for (const zone of [g.plots,g.nativePlots]) for(const p of Object.values(zone)) {
-        if (p.watered && p.crop) {
-          const days=FIELD_GROW[p.crop].days;
-          p.age=Math.min(days,(p.age||0)+1);
-          p.stage=p.age===days ? 3 : p.age>=days*.6 ? 2 : p.age>0 ? 1 : 0;
-        }
-        p.watered=false;
-      }
-      saveGarden();
-      setTimeout(() => {
-        if (!root.open) return;
-        syncBedButtons();
-        spawnParticles(layout ? pl.x : 360, layout ? pl.y : 160, "#ffe88a", 12);
-      }, 550);
-      setTimeout(() => {
-        if (!root.open) return;
-        fadeEl.classList.remove("is-on");
-        sleeping = false;
-      }, 1350);
-    }
-
-    // Only successful actions make sound. Animal replies have a shared short cooldown
-    // so holding the action key cannot stack a chorus; normal mute/volume still applies.
-    let nextAnimalSoundAt = 0;
-    function petSound(kind) {
-      if (!["hen", "cow", "cat"].includes(kind)) return;
-      const now = performance.now();
-      if (now < nextAnimalSoundAt) return;
-      nextAnimalSoundAt = now + (kind === "cow" ? 1850 : kind === "cat" ? 850 : 550);
-      window.__playFoley?.("farm_" + kind, 0.13);
-    }
-
-    function refillWater() {
-      if (g.water === MAX_WATER) { showToast("Лейка уже полная"); return; }
-      window.__playFoley?.("farm_refill", 0.15);
-      g.water = MAX_WATER;
-      saveGarden();
-      syncBedButtons();
-      spawnParticles(pl.x, pl.y - 12, "#78e2ff", 12);
-      showToast("Лейка полная!");
-    }
-
-    function interactBed(i) {
-      if (sleeping) return;
-      const v = g.beds[i];
-      const b = BED_POS[i];
-      const cx = b.x + b.w / 2;
-      const cy = b.y + b.h / 2;
-      if (v === 5) {
-        g.harvest++;
-        const cropId = g.bedCrops[i] || "carrot";
-        g.beds[i] = 0;
-        g.basket++;
-        pl.liftCrop = cropId;
-        pl.liftT = 0.9;
-        beginWork("hand",.45);
-        spawnParticles(cx, cy, CROPS[cropId].color, 14);
-        showToast("Собрано: " + CROPS[cropId].name + "!");
-        window.__playFoley?.("farm_harvest", 0.13);
-      } else if (v === 0) {
-        g.beds[i] = 1;
-        g.bedCrops[i] = activeTool === "seed" ? activeSeed : (g.bedCrops[i] || "carrot");
-        beginWork("seed",.4);
-        window.__playFoley?.("farm_seed", 0.12);
-        spawnParticles(cx, cy, "#9e6b3e", 8);
-      } else if (v === 1 || v === 3) {
-        if (g.water <= 0) { showToast("Лейка пуста · К колодцу или пруду"); return; }
-        g.beds[i]++;
-        g.water = Math.max(0, g.water - 1);
-        beginWork("can",.45);
-        window.__playFoley?.("farm_water", 0.18);
-        spawnParticles(cx, cy, "#78d8ff", 10);
-      }
-      saveGarden();
-      syncBedButtons();
-    }
-
-    function walkAndTendBed(i) {
-      if (seated || admiring) setBenchRest(false, false);
-      if (horse.mounted) dismountHorse();
-      if (sleeping) return;
-      pl.pendingAction = null;
-      const b = BED_POS[i];
-      const standX = b.x + b.w / 2;
-      const standY = b.y + b.h + 6;
-      if (dist(pl.x, pl.y, standX, standY) < 28) {
-        stopRoute();
-        interactBed(i);
-      } else {
-        navigate({x:standX,y:standY},()=>interactBed(i));
+    function fishingTick(dt){
+      if(!fish)return;const f=fish;f.age+=dt;
+      if(f.phase==="wait"&&f.age>=f.wait){f.phase="bite";f.age=0;burst(f.aim,"#d4f2ff");nextHud=0;}
+      else if(f.phase==="bite"&&f.age>=.9){f.phase="catch";f.age=0;nextHud=0;}
+      else if(f.phase==="catch"){
+        holdPulse=Math.max(0,holdPulse-dt);
+        f.v+=(actionHeld||holdPulse>0?1.27:-1.17)*dt;f.v*=Math.exp(-2.2*dt);f.green=clamp(f.green+f.v*dt,0,1);
+        if((f.green===0&&f.v<0)||(f.green===1&&f.v>0))f.v=0;
+        f.marker=clamp(.48+.25*Math.sin(f.age*1.05+f.seed)+.12*Math.sin(f.age*2.15),0,1);
+        f.progress+=dt*(Math.abs(f.marker-f.green)<.22?.26:-.15);
+        if(f.progress>=1){g.resources.fish[f.id]++;mark("animalOrFish");toast("Поймана рыба: "+FISH[f.id].name);burst(pl,"#f7cf72");fish=null;actionHeld=false;save();}
+        else if(f.progress<=0){toast("Рыба сорвалась. Можно забросить ещё раз.");fish=null;actionHeld=false;nextHud=0;}
       }
     }
-
-    function isOpenFieldTile(tx, ty) {
-      return layout ? layout.bit("diggable",tx,ty) && !layout.tileSolid(tx,ty) &&
-        !BED_POS.some(b => tx*TILE>=b.x && tx*TILE<b.x+b.w && ty*TILE>=b.y && ty*TILE<b.y+b.h) :
-        tx >= 19 && tx <= 28 && ty >= 13 && ty <= 18;
+    function tapWater(target){
+      if(!["rod","water"].includes(g.tool))return false;
+      const use=()=>g.tool==="rod"?cast(target):refill();
+      if(waterHere(pl)&&dist2(target,pl)<47){use();return true;}
+      const candidates=[],[x,y]=grid(target);
+      for(let j=y-6;j<=y+6;j++)for(let i=x-6;i<=x+6;i++){
+        const q=mid(i,j);if(L.walkable(i,j)&&waterHere(q,26))candidates.push(q);
+      }
+      candidates.sort((a,b)=>(dist2(a,target)+dist2(a,pl)*.15)-(dist2(b,target)+dist2(b,pl)*.15));
+      const q=candidates.find(v=>L.path(pl.x,pl.y,v.x,v.y,0));if(q)walkTo(q,use);else toast("С этого берега не подойти");return true;
     }
-
-    function tileInFront() {
-      const ox = pl.dir === "left" ? -14 : pl.dir === "right" ? 14 : 0;
-      const oy = pl.dir === "up" ? -14 : pl.dir === "down" ? 14 : 0;
-      return {
-        tx: Math.floor((pl.x + ox) / TILE),
-        ty: Math.floor((pl.y - 4 + oy) / TILE),
-      };
+    function openShop(){stop();if(HUD?.openShop)HUD.openShop();else if(HUD?.showShop)HUD.showShop(snapshot());else fallbackShop();}
+    function selectTool(id){if(!TOOLS.includes(id)||inside||asleep)return;
+      if(fish&&id!=="rod"){fish=null;actionHeld=false;}stop();g.tool=id;save();
     }
-
-    function applyToolAtTile(tx, ty) {
-      if(layout && activeTool==="hand"){
-        const removed=layout.clear(tx,ty);
-        if(removed!==null){g.cleared.push(removed); saveGarden();beginWork("hand",.35);showToast("Место расчищено");return true;}
+    function selectSeed(id){if(!known(FARM_CROPS,id)||inside)return;g.selectedSeed=id;selectTool("seed");}
+    function targets(){
+      const target=(kind,p,text,run,hit=p,r=22,priority=0)=>({kind,p,text,run,hit,r,priority});
+      const all=[
+        target("door",P.door,"Войти в дом",enterHouse,at(P.doorArt,0,-5),20,-3),
+        target("bin",P.bin,"Отправить урожай и рыбу",ship,pack?at(P.bin,8,-23):at(P.bin,0,-18)),
+        target("mailbox",P.mailbox,"Магазин семян",openShop,at(P.mailbox,0,-24)),
+        target("coop",P.coop,"Проверить гнездо",collectEgg,at(P.coop,0,-21),19,-1),
+        target("well",P.well,"Набрать воды",refill,at(P.well,0,-23),24),
+        target("bench",P.bench,"Сесть на лавочку",toggleSeat,at(P.seat,0,-8),22),
+        target("horse",horse,"Сесть верхом",mount,at(horse,0,-10),21),
+        target("npc",npc,Object.values(g.dishes).some(n=>n>0)?"Угостить: "+partnerName():"Поговорить: "+partnerName(),talk,at(npc,0,-14),23)];
+      for(const a of animals){
+        const label={cat:"Погладить кота",cow:g.daily.milk===g.day?"Погладить корову":"Позаботиться о корове",chick:"Погладить цыплёнка",hen:"Погладить курицу"}[a.kind];
+        all.push(target("animal",a,label,()=>care(a),at(a,0,a.kind==="cow"?-12:-7),a.kind==="cow"?25:17));
       }
-      if (!isOpenFieldTile(tx, ty) || layout?.flora.has(ty*pack.data.width+tx)) return false;
-      // Map the historic 10×6 field onto a safe patch; keep its save keys byte-for-byte compatible.
-      const lx=tx-FIELD_ORIGIN.tx+19, ly=ty-FIELD_ORIGIN.ty+13;
-      const native=layout && !(lx>=19 && lx<=28 && ly>=13 && ly<=18);
-      const zone=native?g.nativePlots:g.plots, key=native?`${tx},${ty}`:`${lx},${ly}`;
-      const plot = zone[key];
-      const wx = tx * TILE + 8;
-      const wy = ty * TILE + 8;
-
-      if (activeTool === "hoe") {
-        if (!plot) {
-          zone[key] = { age:0, crop: null, stage: 0, watered: false };
-          beginWork("hoe",.35);
-          window.__playFoley?.("farm_hoe", 0.13);
-          spawnParticles(wx, wy, "#8f5932", 8);
-          saveGarden();
-          return true;
-        }
-        return false;
-      }
-      if (activeTool === "seed") {
-        if (!plot) {
-          zone[key] = { age:0, crop: activeSeed, stage: 0, watered: false };
-        } else if (!plot.crop) {
-          plot.crop = activeSeed;
-          plot.stage = 0; plot.age = 0;
-        } else return false;
-        beginWork("seed",.35);
-        window.__playFoley?.("farm_seed", 0.12);
-        spawnParticles(wx, wy, "#c4e070", 7);
-        saveGarden();
-        return true;
-      }
-      if (activeTool === "can") {
-        if (g.water <= 0) {
-          showToast("Нужна вода! К колодцу или пруду");
-          return true;
-        }
-        if (plot && !plot.watered) {
-          plot.watered = true;
-          g.water = Math.max(0, g.water - 1);
-          beginWork("can",.4);
-          window.__playFoley?.("farm_water", 0.18);
-          spawnParticles(wx, wy, "#78d8ff", 10);
-          saveGarden();
-          syncBedButtons();
-          return true;
-        }
-        return false;
-      }
-      if (activeTool === "hand") {
-        if (plot && plot.crop && plot.stage >= 3) {
-          const cid = plot.crop;
-          g.harvest++;
-          g.basket++;
-          pl.liftCrop = cid;
-          pl.liftT = 0.9;
-          beginWork("hand",.45);
-          const regrow=FIELD_GROW[cid].regrow;
-          if(regrow) {plot.age=FIELD_GROW[cid].days-regrow; plot.stage=2;}
-          else {plot.crop=null; plot.stage=0; plot.age=0;}
-          plot.watered=false;
-          spawnParticles(wx, wy, CROPS[cid].color, 14);
-          showToast("Собрано: " + CROPS[cid].name + "!");
-          window.__playFoley?.("farm_harvest", 0.13);
-          saveGarden();
-          syncBedButtons();
-          return true;
-        }
-      }
-      return false;
+      return all;
     }
-
-    function dismountHorse() {
-      horse.mounted = false;
-      if(layout) {
-        const p=layout.nearest(Math.floor((pl.x-16)/TILE),Math.floor(pl.y/TILE),layout.walkable);
-        Object.assign(horse,p||{x:pl.x,y:pl.y});
-      } else {
-        horse.x=clamp(pl.x-16,48,WW-48); horse.y=clamp(pl.y,88,WH-32);
+    function tileChoice(tx,ty){
+      const q=mid(tx,ty),b=bedAt(q.x,q.y),{p}=plotAt(tx,ty),wild=L.flora.get(ty*data.width+tx);
+      if(b>=0){
+        const bp=g.bedPlots[b];
+        if(g.tool==="rod")return null;
+        let text="",available=true;
+        if(bp?.stage===3){text=g.tool==="hand"?"Собрать: "+CROPS[bp.crop].name:"Урожай созрел. Выбери руки";available=g.tool==="hand";}
+        else if(!bp?.crop){
+          if(g.tool==="hoe"){text=bp?"Грядка вскопана":"Вскопать грядку";available=!bp;}
+          else if(g.tool==="seed"||g.tool==="hand"){available=g.seeds[g.selectedSeed]>0;text=available?"Посадить: "+CROPS[g.selectedSeed].name:"Нужны семена";}
+          else {text="Пустая грядка";available=false;}
+        }else if(g.tool==="water"||g.tool==="hand"){
+          text=bp.watered?"Грядка полита":g.water?"Полить грядку":"Лейка пуста";available=!bp.watered&&g.water>0;
+        }else {text="Здесь растёт "+CROPS[bp.crop].name.toLowerCase();available=false;}
+        return {p:q,text,available,run:()=>bedTool(b)};
       }
-      showToast("Спешились");
-      syncBedButtons();
+      if(["hoe","hand"].includes(g.tool)&&(debrisAt(tx,ty)||(wild&&["grass","weed","twig","stone","sapling"].includes(wild.key))))return {p:q,text:"Расчистить землю",run:()=>fieldAction(tx,ty)};
+      if(!openSoil(tx,ty))return null;
+      let text=null;
+      if(g.tool==="hoe"&&!p)text="Вскопать землю";
+      if(g.tool==="seed"&&p&&!p.crop)text="Посадить: "+CROPS[g.selectedSeed].name;
+      if(g.tool==="water"&&p&&!p.watered&&p.stage!==3)text="Полить";
+      if(g.tool==="hand"&&p?.crop&&p.stage===3)text="Собрать: "+CROPS[p.crop].name;
+      return text?{p:q,text,run:()=>fieldAction(tx,ty)}:null;
     }
-
-    function isNearPond(px, py) {
-      if(layout) {
-        const x=Math.floor(px/TILE),y=Math.floor(py/TILE);
-        for(let j=y-2;j<=y+2;j++) for(let i=x-2;i<=x+2;i++)
-          if(layout.bit("water",i,j) && dist(px,py,(i+.5)*TILE,(j+.5)*TILE)<=33) return true;
-        return false;
-      }
-      const dx = (px - 35.8 * TILE) / (4.9 * TILE + 22);
-      const dy = (py - 15.2 * TILE) / (3.1 * TILE + 22);
-      return Math.hypot(dx, dy) <= 1.05;
+    function frontTile(){
+      const dx=pl.dir.includes("left")?-1:pl.dir.includes("right")?1:0,dy=pl.dir.includes("up")?-1:pl.dir.includes("down")?1:0;
+      return grid(at(pl,dx*13,dy*13));
     }
-
-    function nearestBed() {
-      let nearest = -1, shortest = 36;
-      BED_POS.forEach((b, i) => {
-        const d = dist(pl.x, pl.y, b.x + b.w / 2, b.y + b.h / 2);
-        if (d < shortest) { shortest = d; nearest = i; }
-      });
-      return nearest;
+    function context(){
+      if(inside){const v=window.FarmInterior?.getPrompt?.();return v?.available?{text:v.text,run:()=>{interiorAction=true;}}:null;}
+      if(seated)return {text:"Встать с лавочки",run:stand};if(mounted)return {text:"Спешиться",run:dismount};
+      if(fish)return {text:fish.phase==="wait"?"Ждём поклёвку":fish.phase==="bite"?"Подсечь рыбу":"Удерживай, чтобы поднять шкалу",run:()=>{if(fish?.phase!=="wait"){fishDown();actionHeld=false;holdPulse=.24;}}};
+      const nearWater=waterHere(pl);
+      if(g.tool==="rod"&&nearWater)return {text:"Забросить удочку",run:()=>cast(nearWater)};
+      const tile=tileChoice(...frontTile())||tileChoice(...grid(pl));
+      if(g.tool!=="hand"&&tile&&tile.available!==false)return tile;
+      const direct=targets().filter(v=>dist2(pl,v.p)<=v.r).sort((a,b)=>(dist2(pl,a.p)+a.priority)-(dist2(pl,b.p)+b.priority))[0];
+      if(direct)return direct;if(g.tool==="water"&&nearWater)return {text:"Набрать воды",run:refill};return tile;
     }
-
-    function performContextAction() {
-      if (sleeping || root.querySelector(".farm-sleep-confirm")) return;
-      if(placesMenu&&!placesMenu.hidden)return;
-      stopRoute();
-      if (admiring) { setBenchRest(true, false); return; }
-      if (seated) { setBenchRest(false, false); return; }
-      if (horse.mounted) { dismountHorse(); return; }
-
-      // 1. Mount horse
-      if (dist(pl.x, pl.y, horse.x, horse.y) < 32) {
-        horse.mounted = true;
-        spawnParticles(horse.x, horse.y - 10, "#ffe48f", 8);
-        showToast(nativeHud?"Верхом!":"Вперёд! (E — спешиться)");
-        syncBedButtons();
-        return;
-      }
-      // 2. Cabin door -> Sleep
-      if (dist(pl.x, pl.y, DOOR.x, DOOR.y) < 28) {
-        requestSleep();
-        return;
-      }
-      // 3. Shipping bin -> Ship basket
-      if (dist(pl.x, pl.y, BIN.x, BIN.y) < 28) {
-        binLidT = 0.6;
-        if (g.basket > 0) {
-          const earned = g.basket * 20;
-          g.shipped += g.basket;
-          g.coins += earned;
-          window.__playFoley?.("farm_ship", 0.13);
-          showToast(`Отправлено ${g.basket} (+${earned} мон.)`);
-          g.basket = 0;
-          spawnParticles(BIN.x, BIN.y - 10, "#ffd866", 14);
-          saveGarden();
-          syncBedButtons();
-        } else {
-          showToast("Собери спелый урожай для отправки!");
-        }
-        return;
-      }
-      // 4. Mailbox
-      if (dist(pl.x, pl.y, MAILBOX.x, MAILBOX.y) < 24) {
-        window.__playFoley?.("paper", 0.09);
-        showToast("Письмо: «Всегда рядом, твоя Даша»");
-        spawnParticles(MAILBOX.x, MAILBOX.y - 12, "#ff7aa2", 8, "heart");
-        return;
-      }
-      // 5. Well or Pond -> Refill watering can
-      if (dist(pl.x, pl.y, WELL.x, WELL.y) < 34 || isNearPond(pl.x, pl.y)) {
-        refillWater();
-        return;
-      }
-      // 6. Bench -> Sit
-      if (dist(pl.x, pl.y, BENCH.x, BENCH.y) < 32) {
-        setBenchRest(true, false);
-        return;
-      }
-      // 7. Pet cat on porch
-      if (dist(pl.x, pl.y, CAT.x, CAT.y) < 26) {
-        petSound("cat");
-        spawnParticles(CAT.x, CAT.y - 12, "#ff6b98", 3, "heart");
-        showToast("Мур-мур!");
-        return;
-      }
-      // 8. Pet hens, chicks or cow
-      for (const a of animals) {
-        if (dist(pl.x, pl.y, a.x, a.y) < 26) {
-          petSound(a.kind);
-          spawnParticles(a.x, a.y - 12, "#ff6b98", 3, "heart");
-          showToast(a.kind === "cow" ? "Муу! Коровка рада" : a.kind === "chick" ? "Пи-пи!" : "Ко-ко!");
-          return;
-        }
-      }
-      // 9. Canonical raised bed nearby
-      const nearBed = nearestBed();
-      if (nearBed >= 0) { interactBed(nearBed); return; }
-
-      // 10. Open field tile under/in front of player
-      const front = tileInFront();
-      if (applyToolAtTile(front.tx, front.ty)) return;
-      const underTx = Math.floor(pl.x / TILE);
-      const underTy = Math.floor((pl.y - 4) / TILE);
-      applyToolAtTile(underTx, underTy);
+    let interiorAction=false,interiorCancel=false;
+    function triggerAction(){
+      if(asleep||HUD?.isModalOpen?.()||miniPanel)return;
+      if(inside){interiorAction=true;return;}stop();const c=context();if(c?.available!==false)c?.run();nextHud=0;
     }
-
-    function getPromptText() {
-      if (seated || admiring) return "";
-      if (horse.mounted) return "E — спешиться";
-      if (dist(pl.x, pl.y, horse.x, horse.y) < 32) return "E — сесть на лошадку";
-      if (dist(pl.x, pl.y, DOOR.x, DOOR.y) < 28) return "E — спать (следующий день)";
-      if (dist(pl.x, pl.y, BIN.x, BIN.y) < 28) return g.basket > 0 ? `E — отправить (${g.basket})` : "Ящик отправки";
-      if (dist(pl.x, pl.y, MAILBOX.x, MAILBOX.y) < 24) return "E — прочитать письмо";
-      if (dist(pl.x, pl.y, WELL.x, WELL.y) < 34 || isNearPond(pl.x, pl.y)) return "E — набрать воду";
-      if (dist(pl.x, pl.y, BENCH.x, BENCH.y) < 32) return "E — сесть на лавочку";
-      if (dist(pl.x, pl.y, CAT.x, CAT.y) < 26) return "E — погладить котика";
-      for (const a of animals) {
-        if (dist(pl.x, pl.y, a.x, a.y) < 26) return a.kind === "cow" ? "E — погладить коровку" : a.kind === "chick" ? "E — погладить цыплёнка" : "E — погладить курочку";
+    function routeTarget(v){
+      if(["animal","npc","horse"].includes(v.kind)){
+        if(v.kind==="npc"){npc.route=[];npc.pause=Math.max(3,dist2(pl,npc)/72+1.5);}
+        if(v.kind==="animal"){v.p.route=[];v.p.wait=Math.max(3,dist2(pl,v.p)/72+1.5);}
+        if(dist2(pl,v.p)<v.r){stop();v.run();return;}
+        const {x,y}=v.p,near=safe(at(v.p,0,13),q=>dist2(q,v.p)>=12&&dist2(q,v.p)<=22);
+        if(near)walkTo(near,()=>{if(Math.hypot(pl.x-x,pl.y-y)<=26)v.run();});return;
       }
-      const nearBed = nearestBed();
-      if (nearBed >= 0) return `E — ${ACTIONS[g.beds[nearBed]]}`;
-      const front = tileInFront();
-      if(layout?.flora.has(front.ty*pack.data.width+front.tx) && activeTool==="hand") return "E — расчистить";
-      if(nativeHud&&activeTool==="hand"){
-        const under={tx:Math.floor(pl.x/TILE),ty:Math.floor((pl.y-4)/TILE)};
-        for(const target of [front,under]){
-          const {tx,ty}=target,lx=tx-FIELD_ORIGIN.tx+19,ly=ty-FIELD_ORIGIN.ty+13;
-          const flora=layout.flora.get(ty*pack.data.width+tx);
-          if(flora&&["grass","weed","twig","stone","sapling"].includes(flora.key))return "E — расчистить";
-          const plot=lx>=19&&lx<=28&&ly>=13&&ly<=18?g.plots[`${lx},${ly}`]:g.nativePlots[`${tx},${ty}`];
-          if(plot?.crop&&plot.stage===3)return "E — собрать";
-        }
-        return "";
-      }
-      if (isOpenFieldTile(front.tx, front.ty)) {
-        const names = { hoe: "вскопать", seed: `посадить (${CROPS[activeSeed].name})`, can: "полить", hand: "собрать" };
-        return `E — ${names[activeTool]}`;
-      }
-      return "";
+      if(dist2(pl,v.p)<=v.r){stop();v.run();}else walkTo(v.p,v.run,v.r);
     }
-
-    // The compact layout hides the separate keyboard hint; name the touch action itself.
-    if (hasTouch) useBtn.style.fontSize = "12px";
-    function shortFarmAction(s) {
-      if (!s) return "Дело";
-      if (s.includes("спешиться")) return "Сойти";
-      if (s.includes("лошадку") || s.includes("лавочку")) return "Сесть";
-      if (s.includes("спать")) return "Сон";
-      if (s.includes("отправ")) return "Ящик";
-      if (s.includes("письмо")) return "Почта";
-      if (s.includes("вод")) return "Вода";
-      if (s.includes("погладить")) return "Гладить";
-      if (/посадить/i.test(s) || s === "Посадить") return "Сеять";
-      if (s === "Полито") return "Ждать";
-      if (s === "Полить" || s === "полить") return "Полив";
-      if (s === "Собрать" || s === "собрать") return "Сбор";
-      if (s === "вскопать") return "Копать";
-      return s;
+    const modal=()=>Boolean(miniPanel||HUD?.isModalOpen?.());
+    const api={selectTool,selectSeed,triggerAction,switchHero,enterHouse,exitHouse,requestSleep:dayAdvance,buySeed,buyUpgrade,cookRecipe,eatDish,
+      teleportTo,toggleJoystick(enabled){joy=!!enabled;vec.x=vec.y=0;try{storage.setItem("md2026_farm_joystick",joy?"1":"0");}catch{}nextHud=0;},
+      setJoystickVector(x,y){vec.x=clamp(Number(x)||0,-1,1);vec.y=clamp(Number(y)||0,-1,1);if(seated&&Math.hypot(vec.x,vec.y)>.15)stand();},
+      setActionHeld(on){if(fish&&on)fishDown();else actionHeld=false;},exitDacha(){close(false);},storage};
+    function snapshot(){
+      const p=inside?window.FarmInterior?.getPrompt?.():context();
+      const season=["spring","summer","autumn","winter"][Math.floor((g.day-1)/28)%4];
+      return {day:g.day,season,weather:g.weather,tomorrowWeather:g.tomorrowWeather,timeOfDay:timeOfDay(),
+        coins:g.coins,water:g.water,maxWater:maxWater(),hero:pl.id,inHouse:inside,tool:g.tool,selectedSeed:g.selectedSeed,seeds:g.seeds,
+        basket:{...g.produce,...(g.legacyProduce?{legacy:g.legacyProduce}:{})},dishes:g.dishes,resources:g.resources,upgrades:g.upgrades,
+        prompt:{text:p?.text||"",key:p?.key||"E",available:!!p&&(p.available!==false)&&!asleep&&fish?.phase!=="wait"},joystickEnabled:joy,
+        tutorialProgress:g.tutorialProgress,shopCatalog:SHOP,recipes:RECIPES,fishCatalog:FISH,fishingPhase:fish?.phase||null,boost:g.boost};
     }
-
-    // Resize & crisp integer pixel scaling (100% viewport edge-to-edge!)
-    function resize() {
-      const cssW = Math.max(1, root.clientWidth || window.innerWidth);
-      const cssH = Math.max(1, root.clientHeight || window.innerHeight);
-      const dpr = Math.min(layout?3:2, window.devicePixelRatio || 1);
-      const devW = Math.round(cssW * dpr);
-      const devH = Math.round(cssH * dpr);
-      // Choose crisp integer art-pixel scale targeting cozy Stardew view (~380..480 art-px wide)
-      const compactFarm=layout && cssH<=305 && cssW>cssH;
-      farmLead=compactFarm?(nativeHud?.65:.74):.68;
-      pixelScale = Math.max(1, Math.round(Math.max(devW / (layout?(compactFarm?630:510):440), devH / (layout?270:230))));
-      while (devW / pixelScale > WW || devH / pixelScale > WH) pixelScale++;
-      viewW = Math.ceil(devW / pixelScale);
-      viewH = Math.ceil(devH / pixelScale);
-      if (canvas.width !== viewW || canvas.height !== viewH) {
-        canvas.width = viewW;
-        canvas.height = viewH;
-        ctx.imageSmoothingEnabled = false;
+    let miniPanel=null,miniKnob=null,miniHint=null,miniJoy=null;
+    function fallbackShop(){
+      if(miniPanel)return;
+      miniPanel=document.createElement("section");miniPanel.className="dacha-places";miniPanel.setAttribute("aria-label","Магазин");
+      const heading=document.createElement("h2");heading.textContent="Почтовый каталог";miniPanel.append(heading);
+      for(const v of SHOP.seeds)button(v.name+" · "+v.price,()=>toast(buySeed(v.id).message),miniPanel);
+      for(const v of SHOP.upgrades)button(v.name+" · "+v.price,()=>toast(buyUpgrade(v.id).message),miniPanel);
+      button("Закрыть",closeMini,miniPanel);root.append(miniPanel);
+    }
+    function closeMini(){miniPanel?.remove();miniPanel=null;}
+    function fallbackUI(){
+      head.style.display="";foot.style.display="";wakeBtn.style.display="none";foot.replaceChildren();
+      for(const [i,id] of TOOLS.entries())button(TOOL_NAMES[i],()=>{
+        if(id==="seed"&&g.tool==="seed")selectSeed(Object.keys(FARM_CROPS)[(Object.keys(FARM_CROPS).indexOf(g.selectedSeed)+1)%6]);else selectTool(id);
+      },foot,"dacha-tool-btn");
+      button("Действие",triggerAction,foot,"dacha-tool-btn");button("Сменить героя",switchHero,foot,"dacha-tool-btn");
+      button("Сон",dayAdvance,foot,"dacha-tool-btn");
+      miniHint=document.createElement("div");miniHint.className="dacha-hint-pill";root.append(miniHint);
+      miniJoy=document.createElement("div");miniJoy.className="dacha-touch";miniJoy.innerHTML='<div class="dacha-joy"><img class="dacha-joy-base" src="media/sprites/ui/mc_joy_base.png" alt=""><img class="dacha-joy-knob" src="media/sprites/ui/mc_joy_knob.png" alt=""></div>';root.append(miniJoy);
+      const base=miniJoy.firstChild;miniKnob=base.lastChild;let id=null;
+      function steer(e){const r=base.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/24,y=(e.clientY-r.top-r.height/2)/24,d=Math.max(1,Math.hypot(x,y));
+        api.setJoystickVector(x/d,y/d);miniKnob.style.transform="translate("+x/d*16+"px,"+y/d*16+"px)";}
+      base.onpointerdown=e=>{id=e.pointerId;base.setPointerCapture(id);steer(e);};
+      base.onpointermove=e=>{if(id===e.pointerId)steer(e);};
+      base.onpointerup=base.onpointercancel=base.onlostpointercapture=()=>{id=null;api.setJoystickVector(0,0);miniKnob.style.transform="";};
+    }
+    function syncHud(){
+      const v=snapshot();if(HUD)HUD.update(v);else{
+        if(!feedback||feedback.until<t)status.textContent="День "+g.day+" · "+g.coins+" мон. · "+CROPS[g.selectedSeed].name;
+        if(waterFill)waterFill.style.width=(100*g.water/maxWater())+"%";
+        if(miniHint){miniHint.textContent=v.prompt.text;miniHint.hidden=!v.prompt.available;}
+        [...foot.querySelectorAll("button")].slice(0,5).forEach((el,i)=>el.setAttribute("aria-pressed",String(g.tool===TOOLS[i])));
       }
     }
-    window.addEventListener("resize", resize);
-    setBeforeClose(() => { saveGarden(); window.removeEventListener("resize", resize); extJoy.x = 0; extJoy.y = 0; });
-    resize();
-    camX = clamp(pl.x - viewW / 2 + 24, 0, Math.max(0, WW - viewW));
-    camY = clamp(pl.y - (layout?viewH*farmLead:viewH/2+12), 0, Math.max(0, WH - viewH));
-
-    function stopRoute() {pl.target=null;pl.route=[];pl.pendingBed=-1;pl.pendingAction=null;}
-    function navigate(point,done=null) {
-      stopRoute();
-      const route=layout?layout.path(pl.x,pl.y,point.x,point.y):[point];
-      if(!route?.length){if(route&&done)done();else if(!route)showToast("Здесь не пройти");return;}
-      pl.route=route;pl.target=pl.route.shift();
-      pl.pendingAction=done?()=>{if(!layout||dist(pl.x,pl.y,point.x,point.y)<24)done();}:null;
+    const fadeEl=document.createElement("div");fadeEl.className="dacha-fade";fadeEl.innerHTML='<div class="dacha-fade-title"></div><div class="dacha-fade-sub"></div>';
+    const [fadeTitle,fadeSub]=fadeEl.children;root.append(fadeEl);
+    function resize(){
+      const cssW=Math.max(1,root.clientWidth||innerWidth),cssH=Math.max(1,root.clientHeight||innerHeight);
+      const dpr=Math.min(3,devicePixelRatio||1),w=Math.round(cssW*dpr),h=Math.round(cssH*dpr);
+      let scale=inside?1:Math.max(1,Math.round(Math.max(w/(cssH<=305&&cssW>cssH?630:510),h/270)));
+      if(!inside)while(w/scale>width||h/scale>height)scale++;
+      vw=Math.ceil(w/scale);vh=Math.ceil(h/scale);
+      if(canvas.width!==vw||canvas.height!==vh){canvas.width=vw;canvas.height=vh;}
+      ctx.imageSmoothingEnabled=false;
     }
-    function orient(point) {
-      const dx=point.x-pl.x,dy=point.y-pl.y;
-      pl.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?"right":"left"):(dy>0?"down":"up");
+    function cameraTarget(){return {x:clamp(pl.x-vw*.5,0,Math.max(0,width-vw)),y:clamp(pl.y-vh*(innerHeight<=305?.64:.62),0,Math.max(0,height-vh))};}
+    function snapCamera(){const p=cameraTarget();camX=p.x;camY=p.y;}
+    function walk(a,dx,dy,step,r=5){
+      const mag=Math.hypot(dx,dy);if(mag<.025||step<=0){a.frame=0;return 0;}
+      const d=L.slide(a,dx/Math.max(1,mag)*step,dy/Math.max(1,mag)*step,r);
+      a.dir=face(dx,dy,a.dir);a.stride+=d;a.frame=d>.02?WALKS[Math.floor(a.stride/6)%4]:0;return d;
     }
-    function destinations(){
-      const place=(name,at,run=null,hit=null)=>({name,at:typeof at==="function"?at:()=>at,run,hit,noTap:name==="Поле"||name==="Грядки"});
-      const horseSpot=()=>({x:horse.x,y:horse.y});
-      return [
-        place("Дом",DOOR,requestSleep,{x:DOOR.x,y:DOOR.y-8}),place("Ящик отправки",BIN,null,{x:72*TILE,y:15*TILE-9}),
-        place("Грядки",()=>({x:BED_POS[0].x+8,y:BED_POS[0].y+22})),
-        place("Поле",()=>({x:FIELD_ORIGIN.tx*TILE+8,y:FIELD_ORIGIN.ty*TILE+8})),
-        place("Колодец",WELL,refillWater,{x:53.5*TILE,y:25*TILE-18}),place("Письмо",MAILBOX,null,{x:1098,y:260}),
-        place("Кот",CAT),place("Лошадь",horseSpot),
-        place("Курятник",()=>({...animals[0]})),place("Коровка",()=>({...animals[animals.length-1]})),
-        place("Лавочка",BENCH,()=>setBenchRest(true,false))];
+    function follow(a,dt,speed,cb,r=5){
+      let left=speed*dt,total=0;
+      while(left>.001&&a.route?.length){
+        const q=a.route[0],x=q.x-a.x,y=q.y-a.y,d=Math.hypot(x,y);
+        if(d<.3){a.route.shift();continue;}
+        const step=Math.min(d,left),m=walk(a,x/d,y/d,step,r);total+=m;left-=step;
+        if(m+.03<step*.4){a.route=[];if(a===pl)arrival=null;break;}
+        if(dist2(a,q)<.3){if(L.canStand(q.x,q.y,r))Object.assign(a,q);a.route.shift();}
+      }
+      if(!a.route?.length&&cb)cb();if(!total)a.frame=0;return total;
     }
-    let placesMenu=null,menuToggle=null;
-    function places(open){
-      if(!placesMenu)return;
-      placesMenu.hidden=!open;menuToggle.setAttribute("aria-expanded",String(open));
-      if(open)stopRoute();
+    function updateNpcs(dt){
+      npc.pause-=dt;npc.heart-=dt;
+      if(dist2(pl,npc)<32&&npc.heart<=0){npc.heart=9;burst(npc,"#e87994",true,1);}
+      if(npc.route.length){
+        // Give the player space on a narrow path; the companion never follows the player's input.
+        if(dist2(npc,pl)<17&&dist2(npc.route[0],pl)<dist2(npc,pl)){npc.frame=0;npc.route=[];npc.pause=1.5;}
+        else follow(npc,dt,27,()=>{npc.pause=2+Math.random()*4;});
+      }else if(npc.pause<=0){
+        const st=[at(B[1],5,32),at(P.bench,-22,5),at(P.coop,24,8),at(P.door,16,15),mid(F.tx+2,F.ty-1)];
+        const dest=st[npc.station++%st.length],p=safe(at(dest,Math.floor(Math.random()*3-1)*TILE,0),q=>dist2(q,pl)>16);
+        npc.route=p?L.path(npc.x,npc.y,p.x,p.y,0)||[]:[];npc.pause=3;
+      }else npc.frame=0;
+      for(const a of animals){
+        if(a.kind==="cat")continue;
+        if(a.route.length){follow(a,dt,a.kind==="cow"?11:15);if(!a.route.length)a.wait=1.2+Math.random()*3;}
+        else if((a.wait-=dt)<=0){
+          const q=safe(at(a.home,(Math.floor(Math.random()*5)-2)*TILE,(Math.floor(Math.random()*3)-1)*TILE));
+          a.route=q?L.path(a.x,a.y,q.x,q.y,0)||[]:[];a.wait=2;a.peck=false;
+        }else{a.frame=0;a.peck=a.kind==="hen"&&a.wait<1.6;}
+      }
+      for(const d of ducks){const nx=d.x+d.dir*7*dt;if(L.bit("water",Math.floor((nx+d.dir*4)/TILE),Math.floor(d.y/TILE)))d.x=nx;else d.dir*=-1;}
     }
-    if(layout) {
-      const header=s.head, menu=document.createElement("section");menu.className="dacha-places";menu.hidden=true;
-      menu.setAttribute("aria-label","Места на ферме");root.append(menu);placesMenu=menu;
-      const toggle=document.createElement("button");toggle.type="button";toggle.className="dacha-places-toggle";
-      toggle.setAttribute("aria-label","Места");toggle.title="Места и управление";toggle.setAttribute("aria-expanded","false");
-      if(nativeHud){
-        addHudIcon(toggle,"menu");
-        const heading=document.createElement("h2");heading.textContent="Наша дача";menu.append(heading);
-        // Keep the native map unobstructed; explicit actions are inside the menu, not giant footer buttons.
-        const actions=document.createElement("div");actions.className="farm-menu-actions";menu.append(actions);
-        button("Следующий день",()=>{places(false);requestSleep();},actions);
-        button("Сесть вдвоём",()=>{places(false);navigate(BENCH,()=>setBenchRest(true,true));},actions);
-        if(hasTouch){
-          const joystick=button(joystickVisible?"Джойстик: вкл.":"Джойстик: выкл.",()=>{
-            joystickVisible=!joystickVisible;joyEl.hidden=!joystickVisible;
-            touchJoy.x=touchJoy.y=0;touchJoy.id=null;knobEl.style.transform="";
-            joystick.textContent=joystickVisible?"Джойстик: вкл.":"Джойстик: выкл.";
-            joystick.setAttribute("aria-pressed",String(joystickVisible));
-            try{storage.setItem("md2026_farm_joystick",joystickVisible?"1":"0");}catch{}
-          },actions);
-          joystick.setAttribute("aria-pressed",String(joystickVisible));
-        }
-        const tip=document.createElement("p");tip.className="farm-tap-tip";tip.textContent="Коснись земли, чтобы идти. Выбери инструмент и коснись цели.";menu.append(tip);
-      } else toggle.textContent="Места";
-      header.insertBefore(toggle,header.firstChild);menuToggle=toggle;
-      toggle.onclick=()=>places(menu.hidden);
-      for(const v of destinations()) {
-        button(v.name,()=>{
-          places(false);if(seated)setBenchRest(false,false);
-          navigate(v.at());root.focus({preventScroll:true});
-        },menu,"farm-destination");
-      }
-    }
-    // A native-sized tile can be tapped from across the screen: approach along the real
-    // collision grid first, then apply exactly once, never farming through scenery remotely.
-    canvas.onpointerdown = (e) => {
-      if(sleeping||root.querySelector(".farm-sleep-confirm")) return;
-      if(placesMenu&&!placesMenu.hidden){places(false);return;}
-      if(admiring){setBenchRest(true,false);return;}
-      if(seated)setBenchRest(false,false);
-      const r=canvas.getBoundingClientRect();
-      const wx=clamp(camX+(e.clientX-r.left)*viewW/Math.max(1,r.width),1,WW-1);
-      const wy=clamp(camY+(e.clientY-r.top)*viewH/Math.max(1,r.height),1,WH-1);
-      const tx=Math.floor(wx/TILE),ty=Math.floor(wy/TILE);
-      if(layout) {
-        const poi = destinations().filter(v => !v.noTap).map(v=>{
-          const p=v.hit||v.at();return {v,d:dist(wx,wy,p.x,p.y-4)};
-        }).sort((a,b)=>a.d-b.d)[0];
-        if(poi && poi.d<14) {const v=poi.v; navigate(v.at(),()=>{if(v.run)v.run();else performContextAction();});return;}
-        if(!horse.mounted && activeTool==="hand" && layout.flora.has(ty*pack.data.width+tx)) {
-          const point={x:tx*TILE+8,y:ty*TILE+8};
-          navigate(point,()=>applyToolAtTile(tx,ty));return;
-        }
-        if(!horse.mounted && isOpenFieldTile(tx,ty) && (activeTool!=="hand"||g.plots[`${tx-FIELD_ORIGIN.tx+19},${ty-FIELD_ORIGIN.ty+13}`]||g.nativePlots[`${tx},${ty}`])) {
-          const point={x:tx*TILE+8,y:ty*TILE+8};
-          if(dist(pl.x,pl.y,point.x,point.y)<24) applyToolAtTile(tx,ty);
-          else navigate(point,()=>{orient(point);applyToolAtTile(tx,ty);});
-          return;
-        }
-      } else {
-        if(dist(wx,wy,BENCH.x,BENCH.y)<28){navigate(BENCH,()=>setBenchRest(true,false));return;}
-        if(dist(wx,wy,WELL.x,WELL.y)<26 && dist(pl.x,pl.y,WELL.x,WELL.y)<42){refillWater();return;}
-        if(dist(wx,wy,horse.x,horse.y)<22 && dist(pl.x,pl.y,horse.x,horse.y)<40){performContextAction();return;}
-        if(isOpenFieldTile(tx,ty)&&dist(pl.x,pl.y,wx,wy)<44&&applyToolAtTile(tx,ty))return;
-      }
-      navigate({x:wx,y:wy});
-    };
-
-    wakeBtn.onclick = () => setBenchRest(true, false);
-
-    root.addEventListener("keydown", (e) => {
-      if (admiring) { setBenchRest(true, false); return; }
-      if(root.querySelector(".farm-sleep-confirm"))return;
-      if(placesMenu&&!placesMenu.hidden&&e.code!=="Escape"&&!e.target.closest?.("button"))return;
-      if (e.code === "ArrowLeft" || e.code === "KeyA") { e.preventDefault(); keys.left = true; if (seated) setBenchRest(false, false); stopRoute(); }
-      else if (e.code === "ArrowRight" || e.code === "KeyD") { e.preventDefault(); keys.right = true; if (seated) setBenchRest(false, false); stopRoute(); }
-      else if (e.code === "ArrowUp" || e.code === "KeyW") { e.preventDefault(); keys.up = true; if (seated) setBenchRest(false, false); stopRoute(); }
-      else if (e.code === "ArrowDown" || e.code === "KeyS") { e.preventDefault(); keys.down = true; if (seated) setBenchRest(false, false); stopRoute(); }
-      else if (e.code === "Digit1") { setTool("hoe"); }
-      else if (e.code === "Digit2") { setTool("seed",nativeHud?"carrot":null); }
-      else if (e.code === "Digit3") { setTool("can"); }
-      else if (e.code === "Digit4") { setTool("hand"); }
-      else if(nativeHud&&["Digit5","Digit6","Digit7"].includes(e.code)){setTool("seed",["strawberry","sunflower","pumpkin"][Number(e.code.slice(-1))-5]);}
-      else if (e.code === "KeyC") {
-        const ni = (CROP_ORDER.indexOf(activeSeed) + 1) % CROP_ORDER.length;
-        activeSeed = CROP_ORDER[ni];
-        activeTool = "seed";
-        syncHotbar();
-        showToast("Семена: " + CROPS[activeSeed].name);
-      } else if (e.code === "KeyE" || e.code === "Space" || e.code === "Enter") {
-        if (e.code !== "KeyE" && e.target.closest?.("button")) return;
-        e.preventDefault();
-        performContextAction();
-      }
-    });
-    root.addEventListener("keyup", (e) => {
-      if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
-      else if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
-      else if (e.code === "ArrowUp" || e.code === "KeyW") keys.up = false;
-      else if (e.code === "ArrowDown" || e.code === "KeyS") keys.down = false;
-    });
-
-    function isSolid(x, y) {
-      if(layout) return layout.solid(x,y);
-      // Pond oval collision
-      const pdx = (x - 35.8 * TILE) / (4.55 * TILE);
-      const pdy = (y - 15.2 * TILE) / (2.7 * TILE);
-      if (Math.hypot(pdx, pdy) < 0.94 && !(x < 32 * TILE && y > 14 * TILE + 6 && y < 16 * TILE + 4)) return true;
-      // Cabin body (allow porch walking!)
-      if (x > 10 * TILE + 6 && x < 17 * TILE - 4 && y > 3 * TILE + 26 && y < 8 * TILE + 2) return true;
-      // Well
-      if (x > WELL.x - 16 && x < WELL.x + 16 && y > WELL.y - 12 && y < WELL.y + 12) return true;
-      // Chicken coop building
-      if (x > 33 * TILE && x < 36.8 * TILE && y > 4 * TILE + 12 && y < 7 * TILE + 2) return true;
-      // World outer treeline border
-      if (x < 36 || x > WW - 36 || y < 88 || y > WH - 28) return true;
-      return false;
-    }
-
-    let t = 0;
-    let lastTs = 0;
-    let smokeT = 0;
-
-    function updateBedButtonPositions() {
-      const r = canvas.getBoundingClientRect();
-      const sx = r.width / viewW;
-      const sy = r.height / viewH;
-      for (let i = 0; i < 8; i++) {
-        const b = BED_POS[i];
-        const el = bedBtns[i];
-        const left = (b.x - camX) * sx;
-        const top = (b.y - camY) * sy;
-        el.style.left = `${Math.round(left)}px`;
-        el.style.top = `${Math.round(top)}px`;
-        el.style.width = `${Math.round(b.w * sx)}px`;
-        el.style.height = `${Math.round(b.h * sy)}px`;
-      }
-    }
-
-    function drawCanonicalBed(b, idx) {
-      const v = g.beds[idx];
-      const cropId = g.bedCrops[idx] || "carrot";
-      const crop = CROPS[cropId] || CROPS.carrot;
-      const wet = v === 2 || v === 4;
-      if(layout) {
-        for(let y=b.y;y<b.y+b.h;y+=16) for(let x=b.x;x<b.x+b.w;x+=16) {
-          objects.draw(ctx,wet?"soil:wet":"soil:dry",x+8,y+16);
-          if(v) objects.draw(ctx,"crop:"+cropId+":"+(v<=2?0:v<=4?2:3),x+8,y+16);
-        }
-        return;
-      }
-      // Cedar raised planter box with NW->SE shadow
-      drawShadow(ctx, b.x + b.w * 0.5 + 1, b.y + b.h + 1, b.w * 0.5, 4);
-      fillBox(ctx, b.x, b.y, b.w, b.h, "#422415");
-      fillBox(ctx, b.x + 1, b.y + 1, b.w - 2, b.h - 2, "#b57442");
-      fillBox(ctx, b.x + 2, b.y + 2, b.w - 4, b.h - 4, wet ? "#4a2c22" : "#875232");
-      // Soil furrow lines
-      fillBox(ctx, b.x + 3, b.y + 8, b.w - 6, 1, wet ? "#361e16" : "#6e4026");
-      fillBox(ctx, b.x + 3, b.y + 14, b.w - 6, 1, wet ? "#361e16" : "#6e4026");
-      // Render 2-3 lush crop sprites per bed
-      const stageIdx = v === 0 ? -1 : v <= 2 ? 1 : v <= 4 ? 2 : 3;
-      if (stageIdx >= 0) {
-        const st = crop.stages[stageIdx];
-        const sway = Math.round(Math.sin(t * 2.2 + idx * 1.3) * 0.5);
-        const xs = [b.x + 4, b.x + 16];
-        for (const cx of xs) {
-          stampTo(ctx, cx + sway, b.y + 17 - st.rows.length * 2, st.rows, st.pal, 2);
-        }
-      }
-      if (v === 5) {
-        // Gentle golden sparkle on ripe harvestable beds!
-        if (Math.sin(t * 5 + idx) > 0.4) {
-          fillBox(ctx, b.x + 24, b.y + 2, 2, 2, "#fff5a8");
-        }
-      }
-    }
-
-    function drawOpenFieldPlots() {
-      for (const [zone,native] of (layout ? [[g.plots,false],[g.nativePlots,true]] : [[g.plots,false]])) for (const [key,p] of Object.entries(zone)) {
-        let [tx,ty]=key.split(",").map(Number);
-        if(!native) {tx+=FIELD_ORIGIN.tx-19; ty+=FIELD_ORIGIN.ty-13;}
-        const x = tx * TILE;
-        const y = ty * TILE;
-        if(layout && objects.draw(ctx,p.watered?"soil:wet":"soil:dry",x+8,y+16)) {
-          if(p.crop) objects.draw(ctx,"crop:"+p.crop+":"+p.stage,x+8,y+16);
-          continue;
-        }
-        // Rich furrowed tilled soil tile
-        fillBox(ctx, x + 1, y + 1, TILE - 2, TILE - 2, p.watered ? "#40261d" : "#78482c");
-        fillBox(ctx, x + 2, y + 4, TILE - 4, 2, p.watered ? "#2f1b14" : "#5e3720");
-        fillBox(ctx, x + 2, y + 9, TILE - 4, 2, p.watered ? "#2f1b14" : "#5e3720");
-        fillBox(ctx, x + 2, y + 13, TILE - 4, 1, p.watered ? "#4d3025" : "#915b38");
-        if (p.crop && CROPS[p.crop]) {
-          const st = CROPS[p.crop].stages[p.stage] || CROPS[p.crop].stages[0];
-          const sway = p.stage >= 2 ? Math.round(Math.sin(t * 2.3 + tx + ty) * 0.5) : 0;
-          stampTo(ctx, x + 8 - st.rows[0].length + sway, y + 14 - st.rows.length * 2, st.rows, st.pal, 2);
-        }
-      }
-      // Subtle highlight tile indicator when using Hoe/Seeds/Can in open field
-      if (!seated && !horse.mounted && (activeTool === "hoe" || activeTool === "seed" || activeTool === "can")) {
-        const f = tileInFront();
-        if (isOpenFieldTile(f.tx, f.ty)) {
-          ctx.strokeStyle = "rgba(255, 244, 148, 0.78)";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(f.tx * TILE + 0.5, f.ty * TILE + 0.5, TILE - 1, TILE - 1);
-        }
-      }
-    }
-
-    const reduceFarmMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
-    function drawMapMotion(layer,x,y) {
-      if(!pack.motion||reduceFarmMotion.matches)return;
-      const columns=pack.data.animationColumns||16;
-      for(const a of pack.data.animations||[]){
-        const dx=a.x*TILE,dy=a.y*TILE;
-        if(a.layer!==layer||dx+16<x||dx>x+viewW||dy+16<y||dy>y+viewH)continue;
-        const id=a.frames[Math.floor(t*1000/a.ms)%a.frames.length];
-        ctx.drawImage(pack.motion,(id%columns)*16,Math.floor(id/columns)*16,16,16,dx,dy,16,16);
-      }
-    }
-    function frame(now) {
-      if (!root.open) return;
-      const dt = document.hidden ? 0 : Math.min(0.05, Math.max(0, (now - (lastTs || now)) / 1000));
-      lastTs = now;
-      t += dt;
-      duskBlend += ((seated ? 1 : 0) - duskBlend) * Math.min(1, dt * 2.2);
-      if (pl.workT > 0) pl.workT = Math.max(0, pl.workT - dt);
-      if (pl.liftT > 0) { pl.liftT = Math.max(0, pl.liftT - dt); if (pl.liftT <= 0) pl.liftCrop = null; }
-      if (binLidT > 0) binLidT = Math.max(0, binLidT - dt);
-      if(layout){
-        const near=pl.x>=70*TILE&&pl.x<74*TILE&&pl.y>=13*TILE&&pl.y<16*TILE;
-        binFrame=clamp(binFrame+(near||binLidT>0?1:-1)*dt*50,0,12);binPhase=Math.round(binFrame);
-      }
-
-      // Chimney smoke puffs
-      smokeT -= dt;
-      if (smokeT <= 0) {
-        smoke.push({ x: layout?1046:242, y: layout?135:34, vx: 4 + Math.random() * 4, vy: -9 - Math.random() * 4, r: 3, life: 2.8 });
-        smokeT = 0.55;
-      }
-      for (let i = smoke.length - 1; i >= 0; i--) {
-        const sm = smoke[i];
-        sm.x += sm.vx * dt;
-        sm.y += sm.vy * dt;
-        sm.r += dt * 1.8;
-        sm.life -= dt;
-        if (sm.life <= 0) smoke.splice(i, 1);
-      }
-
-      // Update drifting cherry petals near bench tree
-      for (const pt of petals) {
-        pt.x += (pt.vx + Math.sin(t + pt.ph) * 4) * dt;
-        pt.y += pt.vy * dt;
-        if (pt.y > BENCH.y+32 || pt.y<BENCH.y-95) {pt.x=BENCH.x-36+Math.random()*65;pt.y=BENCH.y-48;}
-      }
-
-      // Update animals AI
-      for (const a of animals) {
-        a.wt -= dt;
-        const d = dist(a.x, a.y, a.tx, a.ty);
-        if (d > 3 && !a.peck) {
-          const sp = a.kind === "cow" ? 14 : a.kind === "chick" ? 20 : 18;
-          const nx = a.x + ((a.tx - a.x) / d) * sp * dt;
-          const ny = a.y + ((a.ty - a.y) / d) * sp * dt;
-          const px = a.x, py = a.y;
-          if (layout ? !layout.solid(nx,a.y) : a.kind==="cow" || !insideHenHouse(nx,a.y)) a.x=nx;
-          if (layout ? !layout.solid(a.x,ny) : a.kind==="cow" || !insideHenHouse(a.x,ny)) a.y=ny;
-          if(layout && Math.abs(px-a.x)+Math.abs(py-a.y)<.04 && dt>0) {a.tx=a.x;a.ty=a.y;}
-          const dx = a.x - px, dy = a.y - py;
-          a.dir = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
-          a.frame = Math.floor(t * (a.kind === "cow" ? 4 : 7)) % 4;
-        } else {
-          a.frame = 0;
-          if (a.wt <= 0) {
-            if(layout) {
-              const home=a.kind==="cow"?layout.points.cow:layout.points.hens;
-              const p=layout.nearest(Math.floor(home.x/TILE)+Math.floor(Math.random()*5)-2,Math.floor(home.y/TILE)+Math.floor(Math.random()*3)-1,layout.walkable);
-              a.tx=p.x; a.ty=p.y; a.peck=a.kind!=="cow" && Math.random()<.30; a.wt=1+Math.random()*2.2;
-            } else if (a.kind === "cow") {
-              a.tx = 468 + Math.random() * 116;
-              a.ty = 300 + Math.random() * 44;
-              a.wt = 2.6 + Math.random() * 2.5;
-            } else {
-              a.peck = Math.random() < 0.45;
-              a.tx = 478 + Math.random() * 98;
-              a.ty = 98 + Math.random() * 34;
-              if (insideHenHouse(a.tx, a.ty)) a.ty = 118 + Math.random() * 14;
-              a.wt = 1.4 + Math.random() * 2.2;
-            }
-          }
-        }
-      }
-      for (const dk of ducks) {
-        const nx=dk.x+dk.dir*8*dt;
-        if(layout) {if(layout.bit("water",Math.floor((nx+dk.dir*5)/TILE),Math.floor(dk.y/TILE)))dk.x=nx;else dk.dir*=-1;}
-        else {dk.x=nx;if(dk.x>616)dk.dir=-1;if(dk.x<536)dk.dir=1;}
-      }
-
-      // Update player movement (WASD + Arrows + built-in Touch Joystick + external sync)
-      if (!seated && !sleeping && (placesMenu?.hidden!==false) && !root.querySelector(".farm-sleep-confirm")) {
-        let mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + touchJoy.x + extJoy.x;
-        let my = (keys.down ? 1 : 0) - (keys.up ? 1 : 0) + touchJoy.y + extJoy.y;
-        if(Math.hypot(mx,my)>=0.1 && pl.target) stopRoute();
-        if (Math.hypot(mx, my) < 0.1 && pl.target) {
-          const dx = pl.target.x - pl.x;
-          const dy = pl.target.y - pl.y;
-          const d = Math.hypot(dx, dy);
-          if (d <= (layout?2:6)) {
-            if(layout && !isSolid(pl.target.x,pl.target.y)) {pl.x=pl.target.x;pl.y=pl.target.y;}
-            pl.target=pl.route?.shift()||null;
-            if(!pl.target) {
-              if(pl.pendingBed>=0){const bi=pl.pendingBed;pl.pendingBed=-1;interactBed(bi);}
-              else if(pl.pendingAction){const fn=pl.pendingAction;pl.pendingAction=null;fn();}
-            }
-          } else {
-            mx = dx / d; my = dy / d;
-          }
-        }
-        const mag = Math.hypot(mx, my);
-        if (mag > 0.1) {
-          const spd = horse.mounted ? 158 : 76;
-          const step=pl.target ? Math.min(spd*dt,dist(pl.x,pl.y,pl.target.x,pl.target.y)) : spd*dt;
-          const nx = pl.x + (mx / Math.max(1, mag)) * step;
-          const ny = pl.y + (my / Math.max(1, mag)) * step;
-          if (!isSolid(nx, pl.y)) pl.x = nx;
-          if (!isSolid(pl.x, ny)) pl.y = ny;
-          pl.dir = Math.abs(mx) > Math.abs(my) ? (mx < 0 ? "left" : "right") : (my < 0 ? "up" : "down");
-          pl.walkT += dt;
-          if (pl.walkT > (horse.mounted ? 0.09 : nativePeople ? 0.20 : 0.14)) {
-            pl.walkT = 0;
-            pl.frame = (pl.frame % 4) + 1;
-            if (horse.mounted && Math.random() < 0.65) {
-              spawnParticles(pl.x, pl.y + 1, "#d9c298", 1, "dust");
-            }
-          }
-          if (horse.mounted) {
-            horse.x = pl.x;
-            horse.y = pl.y;
-            horse.dir = pl.dir;
-            horse.frame = pl.frame;
-          }
-        } else {
-          pl.frame = 0;
-          if (horse.mounted) horse.frame = 0;
-        }
-      }
-
-      // Smooth camera follow with strict world clamping
-      const txCam = clamp(pl.x - viewW / 2, 0, Math.max(0, WW - viewW));
-      const tyCam = clamp(pl.y - (layout?viewH*farmLead:viewH/2+6), 0, Math.max(0, WH - viewH));
-      camX += (txCam - camX) * (1 - Math.exp(-7 * dt));
-      camY += (tyCam - camY) * (1 - Math.exp(-7 * dt));
-      const cX = Math.round(camX);
-      const cY = Math.round(camY);
-
-      // Context hint pill
-      const pt = getPromptText();
-      if (hintPill.textContent !== pt) hintPill.textContent = pt;
-      hintPill.classList.toggle("hidden", !pt);
-      if(nativeHud)hintPill.textContent=pt.replace(/^E — /,"");
-      if (hasTouch) {
-        const action = seated ? "Встать" : pt.replace(/^E — /, "");
-        const short = shortFarmAction(action);
-        if(!nativeHud && useBtn.textContent!==short)useBtn.textContent=short;
-        if(nativeHud){useBtn.classList.toggle("is-available",Boolean(action));useBtn.title=action||"Действие";}
-        const label = action || "Рядом нет действия";
-        if (useBtn.getAttribute("aria-label") !== label) useBtn.setAttribute("aria-label", label);
-      }
-
-      // ==================== RENDER FARM ====================
+    function dir4(dir){return dir.includes("left")?"left":dir.includes("right")?"right":dir;}
+    function person(a,mode="walk"){
+      const riding=mode==="ride",sitting=mode==="seat",x=Math.round(a.x),y=Math.round(a.y),sc=1;
+      if(!riding&&!sitting)drawShadow(ctx,x,y,6,2);
+      let feet=y;if(riding)feet-=7+(horse.frame===1?1:0);if(sitting)feet+=1;
       ctx.save();
-      ctx.translate(-cX, -cY);
-      if(layout) ctx.drawImage(groundBuf,cX,cY,viewW,viewH,cX,cY,viewW,viewH);
-      else ctx.drawImage(groundBuf,0,0);
-      if(layout) drawMapMotion("back",cX,cY);
-      // Shimmering animated water ripples & lily pads on pond
-      for (let i = 0; !layout && i < 6; i++) {
-        const rx = Math.round(528 + ((i * 23 + t * 8) % 92));
-        const ry = 216 + (i % 4) * 14;
-        fillBox(ctx, rx, ry, 7, 1, "rgba(198, 244, 255, 0.55)");
-      }
-      for (const lp of LILIES) {
-        fillBox(ctx, lp.x - 4, lp.y - 2, 8, 5, "#2f7836");
-        fillBox(ctx, lp.x - 3, lp.y - 1, 6, 3, "#54ad4e");
-        fillBox(ctx, lp.x + 1, lp.y - 2, 2, 2, "#3a94c4");
-        if (lp.f) fillBox(ctx, lp.x - 2, lp.y - 2, 3, 2, "#ff99bf");
-      }
-      for (const dk of ducks) drawDuck(ctx, dk.x, dk.y, t, dk.dir);
-
-      // Open field tilled soil plots (drawn under characters)
-      drawOpenFieldPlots();
-      for (let i = 0; i < 8; i++) drawCanonicalBed(BED_POS[i], i);
-
-      // Y-sorted world drawables!
-      const drawables = layout ? [] : [
-        { y: 8 * TILE + 12, draw: () => drawCabin(ctx, duskBlend, t) },
-        { y: CAT.y, draw: () => drawCat(ctx, CAT.x, CAT.y, t) },
-        { y: BIN.y, draw: () => drawShippingBin(ctx, binLidT) },
-        { y: MAILBOX.y, draw: () => drawMailbox(ctx) },
-        { y: 7 * TILE, draw: () => drawCoop(ctx) },
-        { y: WELL.y, draw: () => drawWell(ctx, t) },
-        { y: 12 * TILE + 12, draw: () => drawScarecrow(ctx, t) },
-        { y: BENCH.y, draw: () => {
-          drawBench(ctx);
-          if (seated) {
-            renderFarmer("dasha", BENCH.x - 8, BENCH.y - 2, "right", 0, false, true, null);
-            renderFarmer("misha", BENCH.x + 8, BENCH.y - 2, "left", 0, false, true, null);
-            const hb = Math.round(Math.sin(t * 3.2) * 1.4);
-            stampTo(ctx, BENCH.x - 5, BENCH.y - 34 + hb, [".h.h.", "hhhhh", ".hhh.", "..h.."], { h: "#ff6b8b" }, 2);
-          }
-        }},
-      ];
-      if(layout) {
-        for(const f of [...layout.fixtures,...layout.visible(cX,cY,viewW,viewH)]) {
-          if(f.x<cX-120 || f.x>cX+viewW+120 || f.y<cY-40 || f.y>cY+viewH+170)continue;
-          drawables.push({y:f.depth,draw:()=>{
-            const key=f.key==="bin" ? "bin:"+binPhase : f.key==="coop" ? "coop:open" : (f.visual||f.key);
-            const frame=objects.frame(key) || objects.frame(f.key);
-            const behind=!seated && frame && pl.y<f.depth && pl.y>=f.y-frame.h+8 && Math.abs(pl.x-f.x)<frame.w*.45;
-            ctx.save();if(behind)ctx.globalAlpha=.68;
-            if(!objects.draw(ctx,key,f.x,f.y))objects.draw(ctx,f.key,f.x,f.y);
-            ctx.restore();
-          }});
-        }
-        drawables.push({y:CAT.y,draw:()=>drawCat(ctx,CAT.x,CAT.y,t)});
-        if(seated) drawables.push({y:BENCH.y+8,draw:()=>{
-          renderFarmer("dasha",BENCH.x-8,BENCH.y-2,"right",0,false,true,null);
-          renderFarmer("misha",BENCH.x+8,BENCH.y-2,"left",0,false,true,null);
-          stampTo(ctx,BENCH.x-5,BENCH.y-33,[".h.h.","hhhhh",".hhh.","..h.."],{h:"#ff6b8b"},2);
-        }});
-      }
-      for (const tr of TREES) drawables.push({ y: tr.y, draw: () => drawTreeSprite(ctx, tr.x, tr.y, tr.k, t) });
-      for (const bu of BUSHES) drawables.push({ y: bu.y, draw: () => drawBush(ctx, bu.x, bu.y, bu.b, t) });
-      for (const a of animals) {
-        drawables.push({
-          y: a.y,
-          draw: () => {
-            if (a.kind === "hen") drawHen(ctx, a.x, a.y, a.v, a.dir, a.frame, a.peck, t);
-            else if (a.kind === "chick") drawChick(ctx, a.x, a.y, a.dir, a.frame);
-            else if (a.kind === "cow") drawCow(ctx, a.x, a.y, a.dir, t, a.frame);
-          },
-        });
-      }
-      if (!horse.mounted) {
-        drawables.push({ y: horse.y, draw: () => drawHorse(ctx, horse.x, horse.y, horse.dir, horse.frame, false, t) });
-      }
-      if (!seated) {
-        drawables.push({
-          y: pl.y,
-          draw: () => {
-            if (horse.mounted) {
-              drawHorse(ctx,horse.x,horse.y,horse.dir,horse.frame,true,t,nativePeople?renderFarmer:null);
-            } else {
-              const ox = pl.dir === "up" || pl.dir === "down" ? 11 : 9;
-              renderFarmer("dasha", pl.x - ox, pl.y, pl.dir, pl.frame, pl.workT > 0, false, pl.liftCrop);
-              renderFarmer("misha", pl.x + ox, pl.y, pl.dir, pl.frame, pl.workT > 0, false, null);
-            }
-          },
-        });
-      }
-
-      drawables.sort((a, b) => a.y - b.y);
-      for (const d of drawables) d.draw();
-      if(layout) {
-        ctx.drawImage(pack.front,cX,cY,viewW,viewH,cX,cY,viewW,viewH);
-        drawMapMotion("foreground",cX,cY);
-      }
-      // Chimney smoke
-      for (const sm of smoke) {
-        const a = clamp(sm.life / 2.8, 0, 1) * 0.65;
-        ctx.fillStyle = `rgba(242, 236, 230, ${a.toFixed(2)})`;
-        ctx.fillRect(Math.round(sm.x - sm.r), Math.round(sm.y - sm.r * 0.7), Math.round(sm.r * 2), Math.round(sm.r * 1.4));
-      }
-
-      // Drifting cherry blossom petals
-      for (const pt of petals) {
-        fillBox(ctx, pt.x, pt.y, 2, 2, "#ffc4db");
-      }
-
-      // Golden sunset atmosphere when sitting on the bench
-      if (duskBlend > 0.04) {
-        fillBox(ctx, cX, cY, viewW, viewH, `rgba(242, 138, 76, ${(0.20 * duskBlend).toFixed(2)})`);
-        for (let i = 0; i < 16; i++) {
-          const fx = (layout?cX:110) + ((i * 47 + Math.sin(t * 0.9 + i) * 26) % 420);
-          const fy = (layout?cY:110) + ((i * 29 + Math.cos(t * 1.1 + i) * 16) % 160);
-          const a = duskBlend * (0.35 + 0.55 * Math.abs(Math.sin(t * 2.5 + i)));
-          fillBox(ctx, fx, fy, 2, 2, `rgba(255, 244, 150, ${a.toFixed(2)})`);
-        }
-      }
-
-      // Particles (hearts, splash drops, hoof dust, golden harvest sparkles)
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const sp = particles[i];
-        sp.x += sp.vx * dt;
-        sp.y += sp.vy * dt;
-        if (sp.kind !== "heart") sp.vy += 65 * dt;
-        sp.life -= dt;
-        if (sp.life <= 0) { particles.splice(i, 1); continue; }
-        if (sp.kind === "heart") {
-          stampTo(ctx, sp.x - 3, sp.y - 3, [".h.h.", "hhhhh", ".hhh.", "..h.."], { h: "#ff6b98" }, 1);
-        } else {
-          fillBox(ctx, sp.x, sp.y, 2, 2, sp.col);
-        }
-      }
-
+      if(riding||sitting){ctx.beginPath();ctx.rect(x-18,feet-32,36,riding?26:27);ctx.clip();}
+      const toolBend=a===pl&&work&&!work.lift&&t<work.until&&mode==="walk"?1:0;
+      window.PixelSprites?.drawCharacter(ctx,a.id,x-8*sc,feet-23*sc+toolBend,sc,riding||sitting?0:a.frame,["spring","summer","autumn","winter"][Math.floor((g.day-1)/28)%4],false,a.dir,{t:t+(a===npc ? .7 : 0)});
       ctx.restore();
-      updateBedButtonPositions();
-      requestAnimationFrame(frame);
+      if(a===pl&&work?.lift&&t<work.until)drawCrop(work.id,3,x,y-33,false);
+      else if(a===pl&&work?.pos&&work.until>t){
+        const q=work.pos,dx=clamp(q.x-x,-14,14),dy=clamp(q.y-y,-9,9),n=(work.until-t)/.35;
+        fillBox(ctx,x+dx-1,y-7+dy-5*n,2,6,"#9c7242");
+        if(work.id==="hoe")fillBox(ctx,x+dx-2,y-9+dy-5*n,5,2,"#b6c1bd");
+        if(work.id==="water"){fillBox(ctx,x+dx-3,y-8+dy,6,5,"#7da7ae");fillBox(ctx,x+dx+2,y-7+dy,3,2,"#a4ced1");}
+      }
     }
-
-    syncHotbar();
-    if(nativeHud){
-      try{if(!storage.getItem("md2026_farm_hud_seen")){storage.setItem("md2026_farm_hud_seen","1");showToast("Коснись мира, чтобы идти и действовать");}}catch{}
+    function drawCrop(id,stage,x,y,shadow=true){
+      if(!known(CROPS,id))return;
+      if(shadow&&stage>=1)drawShadow(ctx,x,y-1,stage===3?4:3,1);
+      if(art?.draw(ctx,"crop:"+id+":"+stage,x,y))return;
+      const st=CROPS[id].stages[stage];if(!st)return;
+      const scale=stage<2?1:2;stampTo(ctx,x-st.rows[0].length*scale/2,y-st.rows.length*scale,st.rows,st.pal,scale);
     }
-    requestAnimationFrame(frame);
-    return { close: () => close(false) };
+    const inView=(p,pad=30)=>p.x>camX-pad&&p.x<camX+vw+pad&&p.y>camY-pad&&p.y<camY+vh+pad;
+    function soil(x,y,wet){
+      if(art?.draw(ctx,wet?"soil:wet":"soil:dry",x+8,y+16))return;
+      fillBox(ctx,x+1,y+1,14,14,wet?"#573e31":"#9d7046");
+      for(let j=0;j<3;j++)fillBox(ctx,x+2,y+4+j*4,12,1,wet?"#3f2d27":"#785231");
+    }
+    function drawGroundCrops(add){
+      const one=(x,y,p)=>{if(!inView({x,y}))return;soil(x,y,!!p?.watered);if(p?.crop)add(y+14,()=>drawCrop(p.crop,p.stage,x+8,y+15));};
+      const chunk=TILE*8;
+      for(let j=Math.max(0,Math.floor((camY-24)/chunk));j<=Math.floor((camY+vh+34)/chunk);j++)
+        for(let i=Math.max(0,Math.floor((camX-24)/chunk));i<=Math.floor((camX+vw+24)/chunk);i++)
+          for(const cell of plotChunks.get(i+","+j)||[])one(cell.x,cell.y,cell.p);
+      B.forEach((b,i)=>{for(let y=b.y;y<b.y+b.h;y+=16)for(let x=b.x;x<b.x+b.w;x+=16)one(x,y,g.bedPlots[i]);});
+      for(const [k,id] of Object.entries(g.debris)){
+        const [tx,ty]=k.split(",").map(Number),x=(tx+F.tx-19)*TILE+8,y=(ty+F.ty-13)*TILE+16;
+        if(!inView({x,y}))continue;add(y-1,()=>{
+          if(art?.draw(ctx,id,x,y))return;
+          if(id==="twig")stampTo(ctx,x-4,y-8,[".....b.","...bb..","..bb.b.",".bb...."],{b:"#825839"},2);
+          else if(id==="stone")stampTo(ctx,x-5,y-7,[".hh.","hHhh","hhss"],{h:"#8c8981",H:"#b6b1a1",s:"#656862"},2);
+          else stampTo(ctx,x-5,y-10,["g...G.","gG.Gg.",".gGg.G","..ggG."],{g:"#39703c",G:"#80a653"},2);
+        });
+      }
+    }
+    function drawCues(){
+      const d=P.door,p=P.pond;
+      // Both markers sit on tested land. The mat marks the interaction, not a hole in the wall.
+      if(inView(d)){
+        fillBox(ctx,d.x-10,d.y-5,20,7,"#72533c");fillBox(ctx,d.x-9,d.y-5,18,5,"#ba946b");
+        fillBox(ctx,d.x-6,d.y-4,12,1,"#e0c192");if(Math.sin(t*.8)>.35)fillBox(ctx,d.x-2,d.y-3,4,1,"#eed7a7");
+        for(let i=0;i<3;i++){fillBox(ctx,d.x-4+i%2*4,d.y+9+i*6,7,3,"#a08a6d");fillBox(ctx,d.x-3+i%2*4,d.y+9+i*6,5,1,"#c4b197");}
+      }
+      if(pack&&inView(p)){
+        for(let i=0;i<4;i++){fillBox(ctx,p.x-7+i*4,p.y-7,4,15,"#715039");fillBox(ctx,p.x-7+i*4,p.y-7,3,13,i%2?"#b68c57":"#c89f69");}
+        fillBox(ctx,p.x+7,p.y-10,3,20,"#674c37");fillBox(ctx,p.x+7,p.y-11,4,3,"#d1b987");
+      }
+    }
+    function fixedShadow(f,fr){
+      if(!fr||!inView(f,175)||/^(grass|weed|sapling)/.test(f.key))return;
+      if(f.key.startsWith("tree:")){const spec={kind:"tree",rootR:3,rx:9,ry:3,trunkH:23};
+        if(window.PixelSprites?.drawUnifiedShadowWorld)window.PixelSprites.drawUnifiedShadowWorld(ctx,f.x,f.y-2,1,spec);
+        else drawShadow(ctx,f.x+3,f.y+2,10,3);return;}
+      if(/^(house|barn|coop|greenhouse|stable|well)/.test(f.key)){
+        const span=Math.floor((f.right-f.left)*TILE*.44);
+        if(window.PixelSprites?.drawUnifiedShadowWorld)window.PixelSprites.drawUnifiedShadowWorld(ctx,f.x,f.y-1,1,{kind:"box",xLeft:-span,xRight:span,height:fr.h,scale:.1});
+        else drawShadow(ctx,f.x+3,f.y,span,4);
+      }else drawShadow(ctx,f.x,f.y-1,Math.max(3,Math.min(11,fr.w*.25)),2);
+    }
+    const originalDraw={
+      house:()=>drawCabin(ctx,seated ? .7 : 0,t),coop:()=>drawCoop(ctx),bin:()=>drawShippingBin(ctx,dist2(pl,P.bin)<25 ? .8 : 0),
+      well:()=>drawWell(ctx,t),mailbox:()=>drawMailbox(ctx),bench:()=>drawBench(ctx),scarecrow:()=>drawScarecrow(ctx,t)
+    };
+    function mapMotion(layer,x,y){
+      if(!pack?.motion||motion.matches)return;const cols=data.animationColumns||16;
+      for(const a of data.animations||[]){const tx=a.x*TILE,ty=a.y*TILE;
+        if(a.layer!==layer||tx+16<x||ty+16<y||tx>x+vw||ty>y+vh)continue;
+        const id=a.frames[Math.floor(t*1000/a.ms)%a.frames.length];ctx.drawImage(pack.motion,id%cols*16,Math.floor(id/cols)*16,16,16,tx,ty,16,16);
+      }
+    }
+    function drawFishing(){
+      if(!fish)return;const f=fish,q=f.aim,bob=f.phase==="bite"?Math.round(Math.sin(t*21)*2):Math.round(Math.sin(t*4));
+      ctx.strokeStyle="#594e37";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(Math.round(pl.x+3)+.5,Math.round(pl.y-12)+.5);
+      const rodX=Math.round(pl.x+(q.x>=pl.x?12:-12)),rodY=Math.round(pl.y-25);ctx.lineTo(rodX+.5,rodY+.5);ctx.stroke();
+      ctx.strokeStyle="rgba(226,224,190,.85)";ctx.beginPath();ctx.moveTo(rodX+.5,rodY+.5);ctx.lineTo(Math.round(q.x)+.5,Math.round(q.y+bob)+.5);ctx.stroke();
+      fillBox(ctx,q.x-2,q.y+bob-4,4,4,"#e8e4ce");fillBox(ctx,q.x-2,q.y+bob-4,4,2,"#ce594a");
+      if(f.phase==="bite"){fillBox(ctx,q.x-1,q.y-15,2,6,"#fff1a7");fillBox(ctx,q.x-1,q.y-7,2,2,"#fff1a7");}
+    }
+    function catchBar(){
+      if(fish?.phase!=="catch")return;
+      const x=Math.round(vw*.52)+9,y=Math.max(12,Math.round(vh*.42)-31),h=Math.min(63,vh*.42);
+      fillBox(ctx,x-1,y-1,19,h+2,"#372d32");fillBox(ctx,x,y,17,h,"#e8d1a2");fillBox(ctx,x+2,y+2,9,h-4,"#355663");
+      const atV=v=>y+h-4-v*(h-8),low=atV(clamp(fish.green+.22,0,1)),high=atV(clamp(fish.green-.22,0,1));
+      fillBox(ctx,x+2,low,9,Math.max(2,high-low),"#70b578");
+      const yy=atV(fish.marker);stampTo(ctx,x+3,yy-2,[".oo..o","oOoooo",".oo..o"],{o:"#f3cd73",O:"#795941"});
+      fillBox(ctx,x+13,y+2,2,h-4,"#655b50");const prog=(h-4)*Math.max(0,fish.progress);
+      fillBox(ctx,x+13,y+h-2-prog,2,prog,"#95c979");
+    }
+    function renderYard(dt){
+      const x=Math.round(camX),y=Math.round(camY),queue=[],add=(depth,draw)=>queue.push({depth,draw});
+      ctx.save();ctx.imageSmoothingEnabled=false;ctx.translate(-x,-y);
+      ctx.drawImage(base,x,y,vw,vh,x,y,vw,vh);mapMotion("back",x,y);
+      const visible=[...L.fixtures,...L.visible(x,y,vw,vh)].filter(f=>inView(f,175));
+      drawGroundCrops(add);drawCues();
+      if(art)for(const f of visible)fixedShadow(f,art.frame(f.visual||f.key));
+      for(const f of visible){
+        const key=f.key==="coop"?"coop:open":f.key==="bin"?"bin:"+Math.max(0,Math.min(12,Math.round((32-dist2(pl,P.bin))*.6))):f.visual||f.key;
+        add(f.depth,()=>{
+          if(art){
+            const fr=art.frame(key)||art.frame(f.key);
+            const behind=fr&&pl.y<f.depth&&pl.y>f.y-fr.h+4&&pl.x>f.x-fr.ax+3&&pl.x<f.x-fr.ax+fr.w-3;
+            ctx.save();if(behind)ctx.globalAlpha=.63;
+            if(!art.draw(ctx,key,f.x,f.y))art.draw(ctx,f.key,f.x,f.y);ctx.restore();
+          }else if(originalDraw[f.key])originalDraw[f.key]();
+          else if(f.key.startsWith("tree:"))drawTreeSprite(ctx,f.x,f.y,f.key.split(":")[1],t);
+          else if(f.key==="bush")drawBush(ctx,f.x,f.y,false,t);
+        });
+      }
+      for(const d of ducks)if(inView(d))add(d.y,()=>drawDuck(ctx,d.x,d.y,t,d.dir));
+      for(const a of animals)if(inView(a))add(a.y,()=>{
+        const d=dir4(a.dir);
+        if(a.kind==="cat")drawCat(ctx,a.x,a.y,t);
+        if(a.kind==="cow")drawCow(ctx,a.x,a.y,d,t,a.frame);
+        if(a.kind==="hen")drawHen(ctx,a.x,a.y,a.variant,d,a.frame,a.peck,t);
+        if(a.kind==="chick")drawChick(ctx,a.x,a.y,d,a.frame);
+      });
+      if(inView(npc))add(npc.y,()=>person(npc));
+      if(inView(horse))add(horse.y,()=>{drawHorse(ctx,horse.x,horse.y,dir4(horse.dir),horse.frame,mounted,t);
+        if(mounted)person(pl,"ride");});
+      if(!mounted)add(seated?P.seat.y+7:pl.y,()=>person(pl,seated?"seat":"walk"));
+      queue.sort((a,b)=>a.depth-b.depth);for(const q of queue)q.draw();
+      if(pack){ctx.drawImage(pack.front,x,y,vw,vh,x,y,vw,vh);mapMotion("foreground",x,y);}
+      drawFishing();
+      if(!fish&&!mounted&&!seated&&!inside&&["hoe","seed","water"].includes(g.tool)){
+        const [tx,ty]=frontTile();
+        if(openSoil(tx,ty)){ctx.strokeStyle="rgba(251,228,151,.82)";ctx.lineWidth=1;ctx.strokeRect(tx*TILE+.5,ty*TILE+.5,15,15);}
+      }
+      for(let i=particles.length-1;i>=0;i--){
+        const p=particles[i];p.life-=dt;if(p.life<=0){particles.splice(i,1);continue;}
+        p.x+=p.dx*dt;p.y+=p.dy*dt;if(!p.heart)p.dy+=36*dt;
+        if(p.heart)stampTo(ctx,p.x-2,p.y-2,[".h.h.","hhhhh",".hhh.","..h.."],{h:p.color});else fillBox(ctx,p.x,p.y,2,2,p.color);
+      }
+      ctx.restore();
+      if(seated)fillBox(ctx,0,0,vw,vh,"rgba(230,144,82,.10)");
+      if(g.weather==="rain"){
+        fillBox(ctx,0,0,vw,vh,"rgba(76,99,124,.12)");
+        if(!motion.matches){for(let i=0,n=Math.min(75,Math.ceil(vw*vh/1600));i<n;i++){
+          const px=((i*71-t*17)%vw+vw)%vw,py=(i*41+t*(49+i%7))%vh;
+          fillBox(ctx,px,py,1,3,"rgba(217,234,240,.42)");fillBox(ctx,px+1,py-2,1,2,"rgba(212,231,246,.31)");
+        }}
+      }
+      catchBar();
+    }
+    function keyDown(e){
+      if(e.defaultPrevented)return;
+      if(e.code==="Escape"){
+        if(modal()){if(miniPanel){e.preventDefault();closeMini();}return;}
+        e.preventDefault();if(inside){if(window.FarmInterior?.isModalOpen?.())interiorCancel=true;else exitHouse();return;}if(fish){fish=null;actionHeld=false;nextHud=0;return;}
+        if(seated){stand();return;}close(false);return;
+      }
+      if(modal())return;
+      if(["KeyW","KeyS","KeyA","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code)){
+        if(inside&&window.FarmInterior?.isModalOpen?.())return;e.preventDefault();keys.add(e.code);if(seated)stand();stop();return;
+      }
+      if(e.code==="KeyE"||e.code==="Space"||e.code==="Enter"){
+        if(e.code!=="KeyE"&&e.target.closest?.("button")&&!fish)return;
+        e.preventDefault();if(inside&&window.FarmInterior?.isModalOpen?.()){if(!e.repeat)window.FarmInterior.keyDown?.(e.code);return;}
+        if(fish){if(!e.repeat)fishDown();return;}if(!e.repeat)triggerAction();return;
+      }
+      if(asleep||inside)return;
+      if(/^Digit[1-5]$/.test(e.code)){e.preventDefault();selectTool(TOOLS[Number(e.code.slice(-1))-1]);return;}
+      if(e.code==="KeyC"&&!e.repeat)selectSeed(Object.keys(FARM_CROPS)[(Object.keys(FARM_CROPS).indexOf(g.selectedSeed)+1)%6]);
+      if(e.code==="KeyQ"&&!e.repeat)switchHero();
+    }
+    function keyUp(e){keys.delete(e.code);if(["Space","KeyE","Enter"].includes(e.code))actionHeld=false;}
+    function pointerDown(e){
+      if(asleep||modal())return;
+      const r=canvas.getBoundingClientRect(),sx=(e.clientX-r.left)*vw/Math.max(1,r.width),sy=(e.clientY-r.top)*vh/Math.max(1,r.height);
+      if(inside){window.FarmInterior?.handlePointerDown?.(sx,sy,vw,vh);return;}
+      if(pointer!=null&&pointer!==e.pointerId)return;pointer=e.pointerId;
+      try{canvas.setPointerCapture(e.pointerId);}catch{}
+      if(fish){fishDown();return;}
+      if(seated){stand();return;}
+      const q={x:clamp(Math.round(camX)+sx,1,width-1),y:clamp(Math.round(camY)+sy,1,height-1)},[tx,ty]=grid(q);
+      if(!mounted&&L.bit("water",tx,ty)&&tapWater(q))return;
+      const pick=targets().map(v=>({v,d:dist2(q,v.hit)})).filter(a=>a.d<(a.v.kind==="door"?20:13)).sort((a,b)=>a.d-b.d)[0]?.v;
+      if(pick&&!mounted){routeTarget(pick);return;}
+      if(mounted&&dist2(q,pl)<17){dismount();return;}
+      const b=bedAt(q.x,q.y);
+      if(b>=0&&!mounted){
+        const p={x:B[b].x+B[b].w/2,y:B[b].y+B[b].h+3};
+        if(dist2(pl,p)<25){stop();bedTool(b);}else walkTo(p,()=>bedTool(b));return;
+      }
+      const opt=mounted?null:tileChoice(tx,ty);
+      if(opt){if(dist2(pl,opt.p)<24){stop();opt.run();}else walkTo(opt.p,opt.run);return;}
+      walkTo(q);
+    }
+    function pointerUp(e){if(pointer===e.pointerId){pointer=null;actionHeld=false;}}
+    const axes=()=>({
+      x:((keys.has("KeyD")||keys.has("ArrowRight"))?1:0)-((keys.has("KeyA")||keys.has("ArrowLeft"))?1:0)+vec.x+extJoy.x,
+      y:((keys.has("KeyS")||keys.has("ArrowDown"))?1:0)-((keys.has("KeyW")||keys.has("ArrowUp"))?1:0)+vec.y+extJoy.y
+    });
+    let wasModal=false,walked=0;
+    function frame(ts){
+      if(closed||!root.open)return;
+      const dt=document.hidden?0:Math.min(.055,Math.max(0,(ts-(last||ts))/1000));last=ts;t+=dt;
+      if(asleep){asleep=Math.max(0,asleep-dt);if(!asleep)fadeEl.classList.remove("is-on");}
+      const blocked=modal();
+      if(!blocked&&!asleep)g.dayClock=Math.min(240,g.dayClock+dt);
+      if(blocked&&!wasModal)resetInput();wasModal=blocked;
+      if(inside){
+        const house=window.FarmInterior, input=axes();
+        if(house?.isActive?.()){
+          const norm=Math.max(1,Math.hypot(input.x,input.y));
+          house.update(asleep||blocked?0:dt,{dx:blocked||asleep?0:input.x/norm,dy:blocked||asleep?0:input.y/norm,
+            interactPressed:!blocked&&!asleep&&interiorAction,cancelPressed:!blocked&&interiorCancel});
+          if(inside){ctx.imageSmoothingEnabled=false;ctx.save();house.render(ctx,vw,vh,t);ctx.restore();}
+        }else exitToYard();
+        interiorAction=interiorCancel=false;
+      }else{
+        if(!asleep&&!blocked){
+          updateNpcs(dt);fishingTick(dt);
+          if(g.boost>0)g.boost=Math.max(0,g.boost-dt);
+          if(!fish&&!seated){
+            const ax=axes(),mag=Math.hypot(ax.x,ax.y),speed=mounted?143:76*(g.upgrades.lucky_boots?1.18:1)*(g.boost>0?1.27:1);
+            let d=0;
+            if(mag>.09){stop();d=walk(pl,ax.x,ax.y,speed*dt,mounted?6:5);}
+            else if(pl.route.length)d=follow(pl,dt,speed,()=>{const fn=arrival;arrival=null;if(fn)fn();},mounted?6:5);
+            else {pl.frame=0;const cb=arrival;arrival=null;if(cb)cb();}
+            if(mounted)Object.assign(horse,{x:pl.x,y:pl.y,dir:pl.dir,frame:pl.frame});
+            if(d>0&&!g.tutorialProgress.walked){walked+=d;if(walked>=9)mark("walked");}
+          }
+        }
+        // A route callback can enter the house at the last waypoint and resize the canvas.
+        if(!inside){const c=cameraTarget(),k=1-Math.exp(-7*dt);camX+=(c.x-camX)*k;camY+=(c.y-camY)*k;renderYard(dt);}
+      }
+      if(nextHud<=t){nextHud=t+1/12;syncHud();}
+      raf=requestAnimationFrame(frame);
+    }
+    root.dataset.layout=pack?"archive":"classic";root.dataset.people="canonical";root.dataset.farmKeysReady="1";root.dataset.inHouse="false";
+    if(navigator.maxTouchPoints||innerWidth<901)root.classList.add("has-touch");
+    root.tabIndex=-1;
+    s.setBeforeClose(()=>{closed=true;cancelAnimationFrame(raf);if(inside)exitHouse();listeners.splice(0).forEach(f=>f());HUD?.destroy?.();closeMini();resetInput();save();});
+    root.oncancel=e=>{e.preventDefault();if(modal()){if(miniPanel)closeMini();return;}if(inside){if(window.FarmInterior?.isModalOpen?.())interiorCancel=true;else exitHouse();return;}close(false);};
+    observe(root,"keydown",keyDown);observe(root,"keyup",keyUp);observe(window,"keyup",keyUp);
+    observe(window,"blur",resetInput);observe(document,"visibilitychange",()=>{if(document.hidden){resetInput();save();}});
+    observe(window,"resize",()=>{resize();if(!inside)snapCamera();});
+    observe(canvas,"pointerdown",pointerDown);observe(canvas,"pointerup",pointerUp);observe(canvas,"pointercancel",pointerUp);observe(canvas,"lostpointercapture",pointerUp);
+    if(HUD){try{head.style.display=foot.style.display=wakeBtn.style.display="none";HUD.mount(root,api);}catch{HUD?.destroy?.();HUD=null;}}
+    if(!HUD)fallbackUI();
+    if(opts.fromEpilogue){asleep=motion.matches ? .35 : 1.05;fadeTitle.textContent="Прошли годы...";fadeSub.textContent="Наша дача";fadeEl.classList.add("is-on");}
+    resize();snapCamera();save();syncHud();root.focus({preventScroll:true});raf=requestAnimationFrame(frame);
+    return {close:()=>close(false)};
   }
-
   function garden(storage, done) {
     return openDacha({ storage: storage || localStorage, onClose: done });
   }

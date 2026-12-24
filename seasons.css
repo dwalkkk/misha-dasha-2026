@@ -896,3 +896,263 @@
 @media(max-width:600px){
  #season-scene.native-farm-hud .dacha-hint-pill{bottom:calc(var(--farm-safe-bottom) + 103px);}
 }
+
+/* Gift-game HUD. Keep the archived layout as a loading fallback and leave the
+   seasonal boss dialog alone. Only an explicitly mounted farm switches skin. */
+#season-scene.is-dacha.farm-hud-mounted > :is(header, footer, .dacha-touch,
+  .dacha-seed-bar, .dacha-hint-pill, .dacha-toast, .dacha-places, .dacha-places-toggle) { display:none !important; }
+#season-scene.is-dacha.farm-hud-mounted.is-admiring #dacha-hud { visibility:hidden; pointer-events:none; }
+#season-scene.is-dacha.farm-hud-mounted.is-admiring #dacha-hud * { pointer-events:none; }
+#dacha-hud {
+  --fh-ink:#24191e; --fh-panel:#2c1e26; --fh-raised:#38252d; --fh-cream:#fff5e4;
+  --fh-paper:#f3e6d3; --fh-gold:#ffe07d; --fh-bright:#f5d33f; --fh-edge:#8b5a2b; --fh-deep:#191318;
+  --fh-l:max(8px,env(safe-area-inset-left,0px)); --fh-r:max(8px,env(safe-area-inset-right,0px));
+  --fh-t:max(6px,env(safe-area-inset-top,0px)); --fh-b:max(8px,env(safe-area-inset-bottom,0px));
+  position:absolute; inset:0; z-index:10; overflow:visible; pointer-events:none;
+  font:400 16px/1.125 "MinecraftPixel",monospace; color:var(--fh-cream);
+  font-synthesis:none; font-variant-ligatures:none; -webkit-font-smoothing:none;
+  -moz-osx-font-smoothing:unset; text-rendering:optimizeSpeed;
+  image-rendering:pixelated; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+}
+#dacha-hud *, #dacha-hud *::before, #dacha-hud *::after { box-sizing:border-box; }
+#dacha-hud [hidden] { display:none !important; }
+#dacha-hud :is(button,kbd,h2,h3,strong) { font:inherit; }
+#dacha-hud :is(button,img,canvas) { border-radius:0; -webkit-tap-highlight-color:transparent; }
+#dacha-hud button {
+  appearance:none; -webkit-appearance:none; min-width:44px; min-height:44px; margin:0; padding:4px 8px;
+  color:var(--fh-cream); border:2px solid var(--fh-edge); background:var(--fh-raised);
+  box-shadow:inset 0 2px #50353d,0 2px var(--fh-deep); text-shadow:none;
+  cursor:pointer; touch-action:manipulation; pointer-events:auto;
+}
+#dacha-hud button:disabled { opacity:1; color:#c0aea2; background:#33272c; border-color:#69524b; box-shadow:none; cursor:not-allowed; }
+@media(hover:hover) {
+  #dacha-hud button:not(:disabled):hover { background:#49303a; border-color:var(--fh-gold); }
+}
+#dacha-hud button:active:not(:disabled) { box-shadow:inset 0 2px var(--fh-deep); }
+#dacha-hud button:focus-visible { outline:2px solid var(--fh-cream); outline-offset:-4px; }
+#dacha-hud :is(.fh-icon,.fh-img) {
+  position:static; flex:none; display:block; width:32px; height:32px;
+  object-fit:contain; pointer-events:none; touch-action:auto; image-rendering:pixelated;
+}
+#dacha-hud .fh-panel {
+  background:var(--fh-panel); color:var(--fh-cream); border:2px solid var(--fh-edge);
+  box-shadow:inset 0 2px #513840,0 2px var(--fh-deep),2px 0 var(--fh-deep),-2px 0 var(--fh-deep);
+}
+#dacha-hud .fh-top { position:absolute; inset:var(--fh-t) var(--fh-r) auto var(--fh-l); display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+#dacha-hud .fh-left { min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+#dacha-hud .fh-status { display:flex; align-items:center; min-height:44px; gap:0; padding:0 0 0 8px; white-space:nowrap; }
+#dacha-hud :is(.fh-day,.fh-money,.fh-hero) { display:inline-flex; align-items:center; gap:4px; }
+#dacha-hud .fh-day { color:var(--fh-cream); }
+#dacha-hud .fh-money { margin-left:8px; padding-left:8px; color:var(--fh-gold); border-left:2px solid #63454a; }
+#dacha-hud :is(.fh-day,.fh-money,.fh-hero) :is(.fh-icon,.fh-img) { width:16px; height:16px; }
+#dacha-hud .fh-water { display:grid; gap:3px; margin:0 8px; padding-left:8px; border-left:2px solid #63454a; }
+#dacha-hud .fh-water-track { height:4px; background:#1b161d; border-left:1px solid #513c4c; }
+#dacha-hud .fh-water-track i { display:block; height:4px; background:#80bdc7; }
+#dacha-hud .fh-hero { justify-content:center; padding:0 8px; min-height:44px; border:0; border-left:2px solid var(--fh-edge); color:var(--fh-gold); }
+#dacha-hud .fh-indoor { display:flex; align-items:center; gap:8px; padding-left:8px; }
+#dacha-hud .fh-indoor span { color:var(--fh-gold); }
+#dacha-hud .fh-indoor button { border-width:0 0 0 2px; }
+#dacha-hud .fh-commands { display:flex; flex:none; align-items:flex-start; gap:4px; }
+#dacha-hud .fh-command { display:flex; align-items:center; justify-content:center; gap:4px; height:46px; }
+#dacha-hud .fh-command .fh-img { width:24px; height:24px; }
+#dacha-hud .fh-question { font-size:24px; color:var(--fh-gold); }
+#dacha-hud .fh-guide { display:grid; grid-template-columns:minmax(0,1fr) 44px; width:282px; max-width:100%; align-items:start; }
+#dacha-hud .fh-guide-body {
+  display:flex; flex-direction:column; gap:4px; justify-content:center; padding:6px 4px 6px 8px;
+  min-width:0; width:100%; text-align:left; border:0; background:none; box-shadow:none;
+}
+#dacha-hud .fh-guide-skip { display:grid; place-items:center; width:44px; border:0; background:none; box-shadow:none; padding:0; }
+#dacha-hud .fh-guide-skip .fh-img { width:16px; height:16px; }
+#dacha-hud .fh-guide-meta { display:flex; align-items:center; gap:8px; color:var(--fh-gold); font-size:16px; }
+#dacha-hud .fh-ticks { display:inline-flex; align-items:center; gap:2px; }
+#dacha-hud .fh-ticks i { width:6px; height:4px; background:#755849; }
+#dacha-hud .fh-ticks i.is-done { background:#a1ce8a; }
+#dacha-hud .fh-ticks i.is-next { background:var(--fh-gold); }
+#dacha-hud .fh-step-title { font-size:16px; color:var(--fh-cream); }
+#dacha-hud .fh-step-hint { color:#e4cfc3; font-size:16px; }
+#dacha-hud .fh-guide.is-folded .fh-step-hint { display:none; }
+#dacha-hud .fh-guide.is-folded .fh-guide-body { gap:2px; }
+#dacha-hud .fh-belt {
+  position:absolute; left:var(--fh-l); right:var(--fh-r); bottom:var(--fh-b); display:flex;
+  align-items:center; flex-direction:column; gap:6px;
+}
+#dacha-hud .fh-bar { display:flex; align-items:center; gap:2px; padding:2px; pointer-events:auto; }
+#dacha-hud .fh-slot {
+  position:relative; display:grid; place-items:center; align-content:center; gap:1px;
+  width:96px; height:62px; padding:0 2px; border-color:#77523e; box-shadow:inset 0 2px #49363a;
+}
+#dacha-hud .fh-slot[aria-pressed="true"],#dacha-hud .fh-seed[aria-pressed="true"],#dacha-hud .fh-tab[aria-pressed="true"],#dacha-hud .fh-small[aria-pressed="true"] {
+  border-color:var(--fh-bright); color:var(--fh-gold); background:#493431; box-shadow:inset 0 -2px #9b6b34;
+}
+#dacha-hud .fh-slot[aria-pressed="true"]::before { content:""; position:absolute; left:50%; top:0; margin-left:-3px; width:6px; height:2px; background:var(--fh-bright); }
+#dacha-hud .fh-slot-label { font-size:16px; line-height:1; }
+#dacha-hud .fh-keycap { position:absolute; top:3px; left:4px; color:#e7cc94; font:400 8px/1 "MinecraftPixel",monospace; }
+#dacha-hud .fh-amount { position:absolute; top:2px; right:3px; padding:1px 2px; background:var(--fh-ink); color:var(--fh-gold); font-size:16px; line-height:1; }
+#dacha-hud .fh-seeds { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; padding:2px; width:min(680px,100%); pointer-events:auto; }
+#dacha-hud .fh-seed { display:grid; grid-template-columns:1fr 1fr; justify-items:center; align-items:center; column-gap:3px; padding:2px; min-width:0; min-height:48px; }
+#dacha-hud .fh-seed .fh-icon { justify-self:end; width:16px; height:16px; }
+#dacha-hud .fh-seed-name { grid-row:2; grid-column:1/-1; }
+#dacha-hud .fh-seed-qty { grid-row:1; grid-column:2; justify-self:start; color:var(--fh-gold); }
+#dacha-hud .fh-action {
+  position:absolute; right:var(--fh-r); bottom:var(--fh-b); display:flex; align-items:center; justify-content:center;
+  gap:6px; min-height:48px; max-width:min(222px,21%); padding:4px 10px; text-align:left;
+  color:var(--fh-gold); border-color:var(--fh-gold); background:var(--fh-panel);
+}
+#dacha-hud .fh-act-key { flex:none; display:grid; place-items:center; padding:2px 4px; color:var(--fh-ink); background:var(--fh-gold); border-bottom:2px solid #ba8c42; }
+#dacha-hud .fh-joy {
+  position:absolute; left:var(--fh-l); bottom:var(--fh-b); width:80px; height:80px; pointer-events:auto; touch-action:none;
+}
+#dacha-hud .fh-joy .fh-img { position:absolute; inset:0; width:100%; height:100%; }
+#dacha-hud .fh-joy .fh-knob { left:50%; top:50%; width:32px; height:32px; margin:-16px; }
+#dacha-hud .fh-toast {
+  position:absolute; left:50%; top:calc(var(--fh-t) + 52px); transform:translateX(-50%);
+  width:max-content; max-width:min(38%,420px); padding:6px 10px; border-color:var(--fh-gold); text-align:center;
+}
+
+
+/* Native dialogs keep focus and touches inside the current panel. Scrolling
+   belongs to the content pane; its title and close button stay put. */
+#dacha-hud .fh-dialog {
+  position:fixed; inset:var(--fh-t) var(--fh-r) var(--fh-b) var(--fh-l); margin:auto;
+  width:min(580px,calc(100vw - var(--fh-l) - var(--fh-r) - 4px)); max-width:none;
+  height:max-content; max-height:calc(100dvh - var(--fh-t) - var(--fh-b) - 6px);
+  padding:0; border:2px solid var(--fh-gold); background:var(--fh-panel); color:var(--fh-cream);
+  box-shadow:3px 3px var(--fh-deep),-2px -2px var(--fh-edge);
+  font:400 16px/1.2 "MinecraftPixel",monospace; text-shadow:none;
+  overflow:hidden; pointer-events:auto; touch-action:pan-y;
+}
+#dacha-hud .fh-dialog:not([open]) { display:none; }
+#dacha-hud .fh-dialog[open] { display:flex; flex-direction:column; }
+#dacha-hud .fh-dialog::backdrop { background:rgba(25,17,24,.64); }
+#dacha-hud .fh-dialog[data-mode="sleep"] { width:min(350px,calc(100vw - var(--fh-l) - var(--fh-r) - 4px)); }
+#dacha-hud .fh-dialog[data-mode="basket"] { margin:auto auto 0; }
+#dacha-hud .fh-dialog-head { display:flex; flex:0 0 auto; align-items:center; justify-content:space-between; gap:8px; padding-left:12px; background:var(--fh-ink); border-bottom:2px solid var(--fh-edge); }
+#dacha-hud .fh-dialog h2 { margin:0; color:var(--fh-gold); font-size:24px; }
+#dacha-hud .fh-dialog h3 { margin:0; color:var(--fh-cream); font-size:16px; }
+#dacha-hud .fh-close { display:grid; place-items:center; padding:0; width:44px; height:44px; border-width:0 0 0 2px; box-shadow:none; }
+#dacha-hud .fh-close .fh-img { width:16px; height:16px; }
+#dacha-hud .fh-tabs { display:flex; flex:none; gap:4px; padding:4px 8px; border-bottom:2px solid #63454a; }
+#dacha-hud .fh-tab { flex:1 1 0; overflow-wrap:anywhere; }
+#dacha-hud .fh-scroll { min-height:0; padding:8px 10px 10px; overflow:auto; overscroll-behavior:contain; touch-action:pan-y; scrollbar-width:thin; scrollbar-color:var(--fh-edge) var(--fh-ink); }
+#dacha-hud .fh-scroll::-webkit-scrollbar { width:8px; }
+#dacha-hud .fh-scroll::-webkit-scrollbar-thumb { background:var(--fh-edge); }
+#dacha-hud .fh-note { flex:none; color:var(--fh-gold); background:#493431; padding:4px 10px; border-bottom:2px solid var(--fh-edge); }
+#dacha-hud .fh-line { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:0 0 4px; }
+#dacha-hud :is(.fh-wallet,.fh-stack) { color:var(--fh-gold); }
+#dacha-hud :is(.fh-quantity,.fh-options) { display:flex; align-items:stretch; gap:4px; flex-wrap:wrap; }
+#dacha-hud .fh-row { min-height:48px; display:flex; align-items:center; gap:8px; padding:6px 2px; border-bottom:2px solid #533a40; }
+#dacha-hud .fh-row:last-child { border-bottom:0; }
+#dacha-hud .fh-row-copy { flex:1 1 50%; min-width:0; overflow-wrap:anywhere; }
+#dacha-hud .fh-caption { margin:4px 0; color:#dfcbbf; }
+#dacha-hud .fh-item-art { display:grid; place-items:center; width:40px; height:40px; flex:none; background:#392a31; border:2px solid #694a41; }
+#dacha-hud .fh-item-art .fh-img { width:24px; height:24px; }
+#dacha-hud .fh-buy { min-width:98px; max-width:42%; }
+#dacha-hud :is(.fh-btn,.fh-small) { color:var(--fh-gold); }
+#dacha-hud .fh-btn:disabled { color:#b6aaa0; }
+#dacha-hud .fh-primary { background:var(--fh-gold); color:var(--fh-ink); border-color:var(--fh-bright); box-shadow:inset 0 -2px #bc8e3b; }
+#dacha-hud .fh-primary:hover:not(:disabled) { background:#ffea99; color:var(--fh-ink); }
+#dacha-hud .fh-empty { min-height:76px; padding:12px; border-left:3px solid var(--fh-edge); background:var(--fh-ink); }
+#dacha-hud .fh-step-no { flex:none; width:32px; height:32px; display:grid; place-items:center; color:var(--fh-gold); border:2px solid var(--fh-edge); }
+#dacha-hud .is-done .fh-step-no { color:#b2d49b; border-color:#749563; }
+#dacha-hud .fh-section { margin:4px 0 6px !important; color:var(--fh-gold) !important; }
+#dacha-hud .fh-places { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin-bottom:10px; }
+#dacha-hud .fh-options { margin:6px 0; }
+#dacha-hud .fh-options .fh-btn { flex:1 1 auto; }
+@media (max-width:1100px), (max-height:520px) {
+  #dacha-hud .fh-slot { width:48px; height:48px; gap:0; }
+  #dacha-hud .fh-slot-label { display:none; }
+  #dacha-hud .fh-amount { top:auto; right:1px; bottom:1px; font-size:16px; }
+  #dacha-hud .fh-indoors .fh-slot { display:flex; width:auto; padding:0 8px; gap:4px; }
+  #dacha-hud .fh-indoors .fh-slot-label { display:inline; }
+  #dacha-hud .fh-indoors .fh-amount { position:static; }
+  #dacha-hud .fh-guide { width:256px; }
+}
+@media (max-width:940px), (max-height:320px) {
+  #dacha-hud .fh-command-label { display:none; }
+  #dacha-hud .fh-command { width:44px; padding:0; }
+  #dacha-hud .fh-slot { width:44px; height:44px; }
+  #dacha-hud .fh-joy { width:64px; height:64px; }
+  #dacha-hud .fh-seeds { max-width:620px; }
+  #dacha-hud .fh-guide-body { gap:2px; padding-top:4px; padding-bottom:4px; }
+  #dacha-hud .fh-guide { width:238px; }
+  #dacha-hud .fh-dialog h2 { font-size:16px; }
+  #dacha-hud .fh-tabs { padding:2px 6px; }
+}
+@media (max-height:320px) and (min-width:620px) {
+  #dacha-hud .fh-indoor:not([hidden]) + .fh-guide .fh-step-hint { display:none; }
+  #dacha-hud .fh-scroll { padding-top:4px; }
+}
+@media (max-width:619px) {
+  #dacha-hud .fh-top { display:block; }
+  #dacha-hud .fh-commands { position:absolute; right:0; top:54px; }
+  #dacha-hud .fh-left { width:100%; align-items:flex-start; }
+  #dacha-hud .fh-status { max-width:100%; padding-left:4px; }
+  #dacha-hud .fh-money { margin-left:4px; padding-left:4px; }
+  #dacha-hud .fh-water { margin:0 4px; padding-left:4px; }
+  #dacha-hud .fh-hero { padding:0 4px; }
+  #dacha-hud .fh-guide { width:min(238px,calc(100% - 146px)); min-width:0; }
+  #dacha-hud .fh-ticks { display:none; }
+  #dacha-hud .fh-belt { gap:4px; }
+  #dacha-hud .fh-action, #dacha-hud .fh-joy { bottom:calc(var(--fh-b) + 60px); }
+  #dacha-hud .fh-action { max-width:55%; }
+  #dacha-hud .fh-seeds { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #dacha-hud .fh-belt:has(.fh-seeds:not([hidden])) { z-index:2; }
+  #dacha-hud .fh-toast { top:auto; bottom:calc(var(--fh-b) + 120px); max-width:80%; }
+  #dacha-hud .fh-dialog { width:calc(100vw - var(--fh-l) - var(--fh-r) - 4px); }
+}
+@media (max-width:374px) {
+  #dacha-hud .fh-day .fh-icon,#dacha-hud .fh-hero .fh-img { display:none; }
+  #dacha-hud .fh-status { width:100%; justify-content:space-between; }
+  #dacha-hud .fh-guide { grid-template-columns:minmax(0,1fr) 44px; }
+  #dacha-hud .fh-guide-body { padding-left:4px; }
+  #dacha-hud .fh-tabs { padding-left:2px; padding-right:2px; gap:2px; }
+}
+
+
+#dacha-hud.fh-cabin-panel > :is(.fh-top,.fh-belt,.fh-action,.fh-joy) { visibility:hidden; pointer-events:none; }
+#dacha-hud.fh-cabin-panel > :is(.fh-top,.fh-belt,.fh-joy) * { pointer-events:none; }
+
+/* Keep the visible shop name where the measured status strip leaves room. */
+@media (min-width:756px) and (max-width:940px) {
+  #dacha-hud.fh-room-for-shop .fh-command[data-fh="shop"] { width:auto; padding:0 6px; }
+  #dacha-hud.fh-room-for-shop .fh-command[data-fh="shop"] .fh-command-label { display:inline; }
+}
+/* In portrait the status uses two short rows, without pushing the help button
+   off-screen. Rotation requires no remount and loses no open-panel state. */
+@media (max-width:619px) {
+  #dacha-hud .fh-top { display:grid; grid-template-columns:minmax(0,1fr) max-content; column-gap:4px; row-gap:6px; }
+  #dacha-hud .fh-left { display:contents; }
+  #dacha-hud .fh-status { grid-column:1/-1; grid-row:1; display:grid; grid-template-columns:max-content minmax(0,1fr) max-content; padding-left:6px; width:100%; min-width:0; justify-content:stretch; }
+  #dacha-hud .fh-day { grid-column:1/3; grid-row:1; }
+  #dacha-hud .fh-money { grid-column:1; grid-row:2; border:0; margin:0 4px 0 0; padding:0; align-self:center; justify-self:start; }
+  #dacha-hud .fh-water { grid-column:2; grid-row:2; grid-auto-flow:column; justify-content:start; align-items:center; gap:4px; }
+  #dacha-hud .fh-water-track { width:20px; }
+  #dacha-hud .fh-hero { grid-column:3; grid-row:1/3; align-self:stretch; }
+  #dacha-hud .fh-commands { position:static; grid-row:2; grid-column:2; justify-self:end; }
+  #dacha-hud .fh-guide { grid-column:1; grid-row:2; width:100%; max-width:256px; }
+  #dacha-hud .fh-indoor { grid-column:1; grid-row:2; flex-wrap:wrap; gap:2px; min-width:0; }
+  #dacha-hud .fh-indoor:not([hidden]) + .fh-guide { grid-row:3; grid-column:1/-1; }
+}
+
+/* Keep the indoor exit in the outer rail, not across the stove. Mobile
+   browsers can adjust a touch to a nearby button beyond its painted edge. */
+#dacha-hud .fh-indoor { width:110px; max-width:100%; display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch; gap:0; padding:0; }
+#dacha-hud .fh-indoor > span { padding:3px 1px; text-align:center; }
+#dacha-hud .fh-indoor > button { width:100%; min-width:44px; min-height:44px; padding:2px 3px; border-width:2px 0 0; white-space:normal; }
+
+/* In the cabin the middle of the bottom edge is the playable door mat. */
+#dacha-hud .fh-belt.fh-indoors { left:var(--fh-l); right:auto; align-items:flex-start; }
+#dacha-hud.fh-with-stick .fh-belt.fh-indoors { bottom:calc(var(--fh-b) + 88px); }
+@media (max-width:1100px), (max-height:520px) {
+  #dacha-hud .fh-indoors .fh-slot { display:grid; place-items:center; width:48px; min-height:44px; padding:0; }
+  #dacha-hud .fh-indoors .fh-slot-label { display:none; }
+  #dacha-hud .fh-indoors .fh-amount { position:absolute; right:1px; bottom:1px; }
+  #dacha-hud.fh-in-house .fh-action { display:grid; place-items:center; width:110px; max-width:110px; padding:3px; gap:2px; text-align:center; overflow-wrap:anywhere; }
+}
+@media (max-width:940px), (max-height:320px) {
+  #dacha-hud.fh-with-stick .fh-belt.fh-indoors { bottom:calc(var(--fh-b) + 70px); }
+}
+@media (max-width:619px) {
+  #dacha-hud.fh-with-stick .fh-belt.fh-indoors { bottom:var(--fh-b); }
+}
+

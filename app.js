@@ -7101,7 +7101,7 @@
     }
   }
   function openTrailSpot(spot) {
-    if (!spot || state.trail.bannerActive || state.overlayActive || state.actionCutscene || state.dialogue.active || state.dialogueSeq || isInteractOnCooldown()) return;
+    if (!spot || state.trail.bannerActive || state.overlayActive || state.actionCutscene || (state.dialogue.active && spot.kind !== "trail_car") || state.dialogueSeq || isInteractOnCooldown()) return;
     if (spot.kind === "trail_car") {
       toggleTrailCar();
       return;
@@ -15873,6 +15873,7 @@
     if (state.seasonActive) return;
     const ac = actionCode(e), mc = movementCode(e);
     const mapInput = state.screen === "map" && !isAnyModalOpen();
+    const exitKey = mapInput && ac === "KeyE" && state.trailCar.driving && !state.dialogueSeq;
     if (mapInput && mc) {
       heldMoveKeys.add(mc);
       if (state.dialogueSeq || movementNeedsUp.has(mc)) { movementNeedsUp.add(mc); e.preventDefault(); return; }
@@ -15887,8 +15888,7 @@
       heldActionKeys.add(ac);
       e.preventDefault();
       if (e.repeat || held || needsActionRelease) return;
-      if (advanceActiveDialogue()) return;
-      if (dialogueReleaseGuard()) return;
+      if (!exitKey && (advanceActiveDialogue() || dialogueReleaseGuard())) return;
     }
     if (state.overlayActive && typeof state.overlaySkipFn === "function") {
       if (e.key === "Escape" || ac) {
@@ -15945,6 +15945,10 @@
         // Удержание Пробела за рулём включает управляемый дрифт (не выбрасывая из машины и не ломая Пробел в диалогах и мини-играх!)
         e.preventDefault();
         state.input.drift = true;
+      }
+      else if (exitKey) {
+        // Passenger chatter hides the proximity prompt; parking is a driver command, not a nearby object.
+        if (!state.transitioning && !state.overlayActive && !state.trail.bannerActive && performance.now() >= interactCooldownUntil) toggleTrailCar();
       }
       else if (ac && (state.schoolQuest || state.yardQuest || state.gymLive || state.nearSpot)) {
         e.preventDefault(); triggerMapAction();

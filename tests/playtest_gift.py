@@ -11,6 +11,13 @@ from playtest_map import OUT_DIR, QuietHandler, ThreadingHTTPServer
 OUT = Path(OUT_DIR)
 
 
+def wait_for_spoken_line(page):
+    # A standalone subtitle owns the action button through reveal/hold, then its
+    # 550 ms release guard. Wait for the real UI, not just for dialogueSeq to clear.
+    page.locator("#rpg-dialogue").wait_for(state="hidden", timeout=16000)
+    page.wait_for_timeout(600)
+
+
 def check_trip(page, url):
     page.goto(url)
     page.wait_for_function("window.__mdBootReady === true")
@@ -66,10 +73,14 @@ def check_trip(page, url):
     page.wait_for_timeout(120)
     page.screenshot(path=OUT / "diary_start.png")
 
-    # 1. Pick up the shining 2026 Diary right near Start, verify cinematic + hidden #rpg-dialogue + a11y + instant skip
+    # 1. Pick up the shining 2026 Diary right near Start (manual E action — must NOT auto-pick!), verify cinematic + a11y + instant skip
     assert page.evaluate("__mdState().npcCount >= 24"), "Open world must have 24+ living NPCs"
     page.click("#diary-guide-note")
     page.evaluate("() => {for(let n=0;n<120;n++) __mdState().stepTrail(1/60)}")
+    page.wait_for_function("__mdState().near === 'story-diary'")
+    page.wait_for_timeout(600)
+    assert page.evaluate("__mdState().diaryFound") is False, "Diary must not auto-pick without pressing action"
+    page.keyboard.press("KeyE")
     page.wait_for_function("__mdState().diaryFound === true")
     page.wait_for_function("__mdState().cinematicActive === true")
     page.wait_for_selector("#btn-cine-skip:visible")
@@ -95,7 +106,9 @@ def check_trip(page, url):
     assert page.evaluate("__mdState().worldPose") is None
     assert page.evaluate("__mdState().snowAngels >= 1")
     page.screenshot(path=OUT / "snow_angels_imprint.png")
-    page.evaluate("() => __mdState().teleport(1160, 640)")
+    # Leave room for BOTH doors and the full U-turn, not just the car body.
+    # At the old winter fixture a bin at (1378, 577) blocks the passenger path.
+    page.evaluate("() => __mdState().teleport(2496, 1242)")
     page.wait_for_timeout(80)
 
     # Observe the actual map frames, not obsolete whole-sprite state names.
@@ -126,23 +139,37 @@ def check_trip(page, url):
         assert (m<d)==(kind=="car_exit"), (kind,m,d)
 
     page.click("#btn-trail-prev")
-    page.wait_for_function("__mdState().driving")
+    page.wait_for_function("__mdState().driving && __mdState().carTransfer===null")
+    page.wait_for_timeout(120)
+    if page.evaluate("__mdState().dialogueOpen()"):
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(600)
     page.screenshot(path=OUT / "in-car.png")
     page.evaluate("carFrames.length=0")
     page.keyboard.down("ArrowRight")
-    page.wait_for_function("__mdState().px>1350")
+    page.wait_for_function("__mdState().px>2630")
     page.keyboard.up("ArrowRight")
+    if page.evaluate("__mdState().dialogueOpen()"):
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(600)
     page.keyboard.press("KeyE")
     page.wait_for_function("!__mdState().driving && __mdState().carTransfer===null && __mdState().near==='trail-car'")
     verify_car_frames("car_exit", 0)
 
     page.evaluate("carFrames.length=0")
+    page.wait_for_timeout(600)
     page.keyboard.press("KeyE")
     page.wait_for_function("__mdState().driving && __mdState().carTransfer===null")
     verify_car_frames("car_board", 0)
+    if page.evaluate("__mdState().dialogueOpen()"):
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(600)
     page.keyboard.down("ArrowLeft")
-    page.wait_for_function("__mdState().px<1220")
+    page.wait_for_function("__mdState().px<2490 && __mdState().dir8===4")
     page.keyboard.up("ArrowLeft")
+    if page.evaluate("__mdState().dialogueOpen()"):
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(600)
     page.keyboard.press("KeyE")
     page.wait_for_function("!__mdState().driving && __mdState().carTransfer===null && __mdState().near==='trail-car'")
     verify_car_frames("car_exit", 4)
@@ -162,13 +189,15 @@ def check_trip(page, url):
     }""")
     page.goto(url + "?screen=map")
     page.wait_for_function("window.__mdBootReady")
-    for n,(x,y) in enumerate(page.evaluate("TrailWorld.storyPoints.flowers.map(p=>[p.x,p.y])"),1):
-        page.evaluate("([x,y])=>__mdState().teleport(x,y)",[x,y+18])
-        page.keyboard.down("ArrowUp")
-        try:
-            page.wait_for_function("n=>JSON.parse(localStorage.md2026_story_v1).flowers.length===n",arg=n)
-        finally:
-            page.keyboard.up("ArrowUp")
+    for n, (fid, x, y) in enumerate(page.evaluate("TrailWorld.storyPoints.flowers.map(p=>[p.id,p.x,p.y])"), 1):
+        page.evaluate("([x,y])=>__mdState().teleport(x,y)", [x, y+18])
+        page.wait_for_function("id=>__mdState().near === 'flower-'+id", arg=fid)
+        # Reaching a flower only reveals its prompt. Picking is a separate action.
+        assert page.evaluate("JSON.parse(localStorage.md2026_story_v1).flowers.length") == n-1
+        page.keyboard.press("KeyE")
+        page.wait_for_function("n=>JSON.parse(localStorage.md2026_story_v1).flowers.length===n", arg=n)
+        if n < 3:
+            wait_for_spoken_line(page)
     # The third flower now starts the bouquet camera sequence, then its dialogue.
     # Skipping the camera must not skip the exchange, and controls unlock after both.
     page.wait_for_function("__mdState().cinematicActive || __mdState().dialogueOpen()")
@@ -180,8 +209,8 @@ def check_trip(page, url):
     bxy=page.evaluate("(() => {const p=TrailWorld.spots.find(s=>s.id==='story-bonya');return [p.doorX,p.doorY]})()")
     page.evaluate("([x,y])=>__mdState().teleport(x,y)",bxy)
     page.wait_for_function("__mdState().near==='story-bonya'")
-    # Teleport skips the walk from the bouquet; let its 360 ms input guard expire.
-    page.wait_for_timeout(450)
+    # Teleport skips the walk from the bouquet, including the subtitle release guard.
+    page.wait_for_timeout(600)
     page.keyboard.press("KeyE")
     page.wait_for_function("JSON.parse(localStorage.md2026_story_v1).bonya")
     progress = page.evaluate("JSON.parse(localStorage.md2026_story_v1)")
@@ -257,9 +286,12 @@ def check_gym(page, url):
     for sx, sy, pose_kind in [(1065, 240, "gym_studio_stretch"), (350, 298, "gym_lounge_sit")]:
         page.goto(url + f"?interior=gym&ix={sx}&iy={sy}")
         page.wait_for_function("([x,y])=>__mdState().px===x && __mdState().py===y", arg=[sx, sy])
-        page.wait_for_function("__mdState().near && __mdState().near!=='gym_exit'")
+        wait_for_spoken_line(page)
+        page.wait_for_function("id=>__mdState().near===id", arg=pose_kind.rsplit("_", 1)[0])
         page.keyboard.press("KeyE")
         page.wait_for_function("(k)=>__mdState().worldPose===k", arg=pose_kind)
+        wait_for_spoken_line(page)
+        page.wait_for_function("__mdState().near==='world_pose_stand'")
         assert page.inner_text("#action-label").strip() == "ВСТАТЬ", "Action button must say ВСТАТЬ during worldPose"
         assert not page.is_visible("#btn-emote"), "#btn-emote must stay hidden during worldPose"
         if pose_kind == "gym_lounge_sit":
@@ -270,8 +302,10 @@ def check_gym(page, url):
             assert not page.evaluate("__mdState().hasWalkTarget")
             page.click("#btn-map-action")
             page.wait_for_function("__mdState().worldPose===null")
+            page.wait_for_function("__mdState().near==='gym_lounge'")
             page.keyboard.press("KeyE")
             page.wait_for_function("__mdState().worldPose==='gym_lounge_sit'")
+            wait_for_spoken_line(page)
             page.keyboard.press("KeyE")
             page.wait_for_function("__mdState().worldPose===null")
         else:
@@ -285,7 +319,8 @@ def check_gym(page, url):
                        (726, 538, "treadmill"), (1148, 514, "bench")]:
         page.goto(url + f"?interior=gym&ix={x}&iy={y}")
         page.wait_for_function("([x,y])=>__mdState().px===x && __mdState().py===y", arg=[x, y])
-        page.wait_for_function("__mdState().near && __mdState().near!=='gym_exit'")
+        wait_for_spoken_line(page)
+        page.wait_for_function("g=>PixelInteriors.get('gym').interactables.some(s=>s.id===__mdState().near && s.gameId===g)", arg=game)
         page.keyboard.press("KeyE")
         assert page.evaluate("window.__gymActive") == game
         assert page.locator("#gym-game-modal").count() == 0
@@ -459,11 +494,17 @@ def check_album(page, url):
         "pressedDuringHold": True,
         "releasedClean": True,
     }, touch_loupe_check
+    # The synthetic action may have advanced the waypoint line or selected a pose.
+    # A real tap must test the two pose commands, not the subtitle's "Next" action.
+    wait_for_spoken_line(page)
     if page.evaluate("__mdState().worldPose !== null"):
         page.tap("#btn-map-action")
         page.wait_for_function("__mdState().worldPose === null")
+        wait_for_spoken_line(page)
+    assert page.evaluate("__mdState().near === null && __mdState().worldPose === null")
     page.tap("#btn-map-action")
     assert page.evaluate("__mdState().worldPose !== null"), "Single tap on #btn-map-action must engage pose (not double-fire & cancel!)"
+    wait_for_spoken_line(page)
     page.tap("#btn-map-action")
     assert page.evaluate("__mdState().worldPose === null"), "Second tap on #btn-map-action must exit pose cleanly"
 
@@ -499,9 +540,12 @@ def check_album(page, url):
         assert page.is_visible("#voice-bar") == (month >= 2)
         assert page.evaluate("""() => {
             const rect=s=>document.querySelector(s).getBoundingClientRect();
-            return rect('#btn-to-map').bottom<=innerHeight &&
-              rect('.cal-grid-wrap').bottom<=rect('.cal-footer').top+1 &&
-              rect('.cal-month-title').top>=0;
+            const g=rect('.cal-grid-wrap'), f=rect('.cal-footer');
+            const inView=r=>r.width>0 && r.height>0 && r.left>=-1 && r.top>=-1 &&
+              r.right<=innerWidth+1 && r.bottom<=innerHeight+1;
+            // Small landscape uses two columns: the footer can sit BESIDE the grid.
+            const separate=g.right<=f.left+1 || f.right<=g.left+1 || g.bottom<=f.top+1 || f.bottom<=g.top+1;
+            return separate && [g,f,rect('#btn-to-map'),rect('.cal-month-title')].every(inView);
         }""")
         if month == 2:
             page.screenshot(path=OUT / "calendar.png")

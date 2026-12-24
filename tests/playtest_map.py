@@ -53,7 +53,7 @@ def run_full_playtest():
             if pg.evaluate("() => window.__mdState().dialogueOpen()"):
                 pg.keyboard.press("Escape")
                 pg.wait_for_function("() => !window.__mdState().dialogueOpen()")
-            pg.wait_for_timeout(180)
+            pg.wait_for_timeout(650)
 
             # 1A. Visit & unlock ALL 12 chapters on the map + verify localStorage save across page reload!
             chest_coords = pg.evaluate("""() => window.TrailWorld.spots
@@ -61,18 +61,47 @@ def run_full_playtest():
                 .map(s => ({ idx: s.monthIdx, x: s.doorX, y: s.doorY }))""")
             assert len(chest_coords) == 12, f"Expected 12 chests, got {len(chest_coords)}"
             for ch in chest_coords:
-                pg.evaluate(f"() => window.__mdState().teleport({ch['x']}, {ch['y']})")
+                if ch["idx"] == 0:
+                    # Cross the interaction radius on foot, rather than only testing a teleport.
+                    pg.evaluate("([x,y]) => __mdState().teleport(x+72,y)", [ch["x"], ch["y"]])
+                    pg.keyboard.down("ArrowLeft")
+                    try:
+                        pg.wait_for_function("__mdState().near==='chest-0'", timeout=5000)
+                    finally:
+                        pg.keyboard.up("ArrowLeft")
+                    assert pg.evaluate("__mdState().px") < ch["x"] + 56
+                else:
+                    pg.evaluate("([x,y]) => __mdState().teleport(x,y)", [ch["x"], ch["y"]])
+                pg.wait_for_function("n => __mdState().near==='chest-'+n", arg=ch["idx"])
+                pg.wait_for_timeout(120)
+                assert pg.evaluate("__mdState().screen==='map' && !__mdState().dialogueOpen() && !document.querySelector('#season-scene')")
+                # Negative check: walking up to a chest MUST NOT auto-open it!
+                assert not pg.evaluate("n => __mdState().openedChapters.includes(n)", ch["idx"]), (
+                    f"Chest {ch['idx']} auto-opened without pressing action!"
+                )
+                pg.keyboard.press("KeyE")
                 if ch["idx"] in (3, 6, 11):
+                    # Boss chest shows a short intro dialogue line before opening #season-scene
+                    pg.wait_for_timeout(80)
+                    for _ in range(4):
+                        if pg.evaluate("() => window.__mdState().dialogueOpen()"):
+                            pg.keyboard.press("Space")
+                            pg.wait_for_timeout(60)
                     pg.wait_for_selector("#season-scene")
                     assert not pg.evaluate("n => __mdState().openedChapters.includes(n)", ch["idx"])
                     pg.evaluate("() => {window.originalRandom=Math.random;Math.random=()=>.5}")
-                    for label in ("начать", "раунд 2", "раунд 3", "Открыть главу"):
+                    for label in ("Начать", "Раунд 2", "Раунд 3", "Открыть главу"):
                         pg.locator("#season-scene footer button").filter(has_text=label).click(timeout=30000)
                     pg.evaluate("() => {Math.random=window.originalRandom;delete window.originalRandom}")
                     pg.locator("#btn-to-map").click()
-                    pg.wait_for_selector("#map-canvas")
-                # A chapter is recorded in the next simulation frame, not at teleport().
+                    pg.wait_for_function("() => document.querySelector('#screen-map')?.classList.contains('active')")
+                else:
+                    pg.wait_for_function("n => __mdState().openedChapters.includes(n)", arg=ch["idx"], timeout=5000)
+                    pg.wait_for_function("() => document.querySelector('#screen-calendar')?.classList.contains('active')", timeout=5000)
+                    pg.locator("#btn-to-map").click()
+                    pg.wait_for_function("() => document.querySelector('#screen-map')?.classList.contains('active')", timeout=5000)
                 pg.wait_for_function("n => __mdState().openedChapters.includes(n)", arg=ch["idx"], timeout=5000)
+                pg.wait_for_timeout(350)
             opened_before = pg.evaluate("() => window.__mdState().openedChapters.length")
             print(f"[1A] Chapters unlocked by visiting all 12 chests: {opened_before}/12")
             assert opened_before == 12, f"Expected 12 unlocked chapters, got {opened_before}"
@@ -146,8 +175,11 @@ def run_full_playtest():
             # The next scenes test a walking player, starting with a genuine
             # exit in an independent open parking fixture.
             pg.evaluate("() => __mdState().boardCarInstant(2760,1845,Math.PI)")
-            pg.wait_for_function("() => __mdState().near==='trail-car'")
+            pg.wait_for_function("__mdState().driving && __mdState().near===null && !document.querySelector('#rpg-dialogue').classList.contains('hidden')")
+            # The previous parking hint is still speaking and has hidden the prompt.
+            # One E must start the real exit immediately, not just advance the hint.
             pg.keyboard.press("e")
+            pg.wait_for_function("__mdState().carTransfer?.kind==='car_exit'")
             pg.wait_for_function("() => !__mdState().driving && __mdState().carTransfer === null")
             pg.evaluate("() => window.__mdState().teleport(2360, 1485)")
             pg.wait_for_timeout(220)
@@ -179,8 +211,10 @@ def run_full_playtest():
             # Walk horizontally behind the canopy (y = ty - 38 -> inside foliage crown, above trunk!)
             pg.evaluate(f"() => window.__mdState().teleport({tx - 36}, {ty - 38})")
             pg.keyboard.down("ArrowRight")
-            pg.wait_for_timeout(340)
-            pg.keyboard.up("ArrowRight")
+            try:
+                pg.wait_for_function("x=>__mdState().px > x+10", arg=tx, timeout=3000)
+            finally:
+                pg.keyboard.up("ArrowRight")
             canopy_x = pg.evaluate("() => window.__mdState().px")
             print(f"[1C] Walking behind birch canopy (tx={tx}): moved from {tx-36} -> {canopy_x:.1f}")
             assert canopy_x > tx + 10, f"Canopy wrongly blocked player! canopy_x={canopy_x}, tx={tx}"
@@ -336,9 +370,8 @@ def run_full_playtest():
             assert pg.evaluate("() => window.__mdState().driving") is True, "Spacebar during dialogue ejected player from car!"
             print("[1F-2] Spacebar RPG dialogue non-regression PASSED!")
 
-            # The preceding last Space intentionally shields interaction for 380 ms.
-            # A fresh E after that guard should exit, not the dialogue-closing input.
-            pg.wait_for_timeout(430)
+            # A fresh E after the 550 ms dialogue guard should exit, not the closing input.
+            pg.wait_for_timeout(600)
 
             # The deterministic drift can stop beside street furniture;
             # stage a legal open parking spot at the same heading to test E.
@@ -346,7 +379,9 @@ def run_full_playtest():
             pg.wait_for_function("() => __mdState().near==='trail-car'")
             pg.keyboard.press("KeyE")
             pg.wait_for_function("() => !__mdState().driving && __mdState().carTransfer === null")
-            assert pg.evaluate("() => window.__mdState().near") == "trail-car", "Expected KeyE to exit within boarding reach!"
+            # During the passenger's exit line the HUD intentionally has no proximity prompt.
+            pg.wait_for_function("__mdState().near==='trail-car'", timeout=16000)
+            pg.wait_for_timeout(600)  # The fixture teleports instead of walking to the first interior.
 
             # 1G. Enter & Exit ALL 7 walkable interiors!
             all_buildings = pg.evaluate("""() => {

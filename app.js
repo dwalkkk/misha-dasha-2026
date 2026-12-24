@@ -1417,6 +1417,8 @@
     return bytes.buffer;
   }
 
+  const FINALE_CUE_GAP_MS = 240;
+  const tuningValue = (key, fallback = 1) => window.AudioTuning?.get?.(key) ?? fallback;
   const Sfx = (function createSfx() {
     const buffers = new Map();
     const loading = new Map();
@@ -1432,9 +1434,10 @@
     let sfxBus = null;
     let uiBus = null;
     let transportBus = null;
+    let storyBus = null, finaleFilter = null;
+    const finaleBuses = {};
     let engineNode = null;
     let engineGain = null;
-    let lastStep = 0;
     let typeTickCount = 0;
     let uiCueCount = 0;
     let lastUiCue = "";
@@ -1461,6 +1464,7 @@
       car_door_close: [0.10, "punch"],
       room_door_open: [0.14, "clink"],
     };
+    let lastFinaleStart = -Infinity;
     let lastStepSurface = "";
     let currentDuck = 1.0;
 
@@ -1496,14 +1500,20 @@
 
     function syncBuses(immediate) {
       busGainTargets.masterBus = (ambientMusic.on && audioSettings.enabled) ? 1.0 : 0.0;
-      busGainTargets.footstepBus = sliderToGain(audioSettings.steps);
+      busGainTargets.footstepBus = sliderToGain(audioSettings.steps) * tuningValue("footsteps");
       busGainTargets.ambienceDuckBus = currentDuck;
       busGainTargets.treesBus = sliderToGain(audioSettings.trees);
       busGainTargets.natureBus = sliderToGain(audioSettings.nature);
       busGainTargets.dialogueBus = audioSettings.typingOn ? sliderToGain(audioSettings.typing) : 0.0;
       busGainTargets.sfxBus = 1.0;
       const underVoice = currentDuck < 0.99;
-      busGainTargets.uiBus = underVoice ? 0.66 : 1.0;
+      busGainTargets.storyBus = underVoice ? 0.66 : 1.0;
+      busGainTargets.uiBus = busGainTargets.storyBus * tuningValue("ui");
+      // Even at maximum tuning, two full-scale bursts sum to less than 0.22.
+      busGainTargets.finaleFireworks = 0.36 * tuningValue("fireworks");
+      busGainTargets.finaleCards = 0.48 * tuningValue("cards");
+      busGainTargets.finaleUi = 0.42 * busGainTargets.uiBus;
+      busGainTargets.finaleStory = 0.42 * busGainTargets.storyBus;
       busGainTargets.transportBus = underVoice ? 0.53 : 1.0;
       for (const entry of mediaShots) applyMediaVolume(entry);
 
@@ -1516,6 +1526,9 @@
       applyParamSmooth(dialogueBus.gain, busGainTargets.dialogueBus, immediate);
       applyParamSmooth(sfxBus.gain, busGainTargets.sfxBus, immediate);
       applyParamSmooth(uiBus.gain, busGainTargets.uiBus, immediate);
+      applyParamSmooth(storyBus.gain, busGainTargets.storyBus, immediate);
+      applyParamSmooth(finaleFilter.frequency, tuningValue("lowpass", 3600), immediate);
+      for (const [mix, bus] of Object.entries(finaleBuses)) applyParamSmooth(bus.gain, busGainTargets[mix], immediate);
       applyParamSmooth(transportBus.gain, busGainTargets.transportBus, immediate);
     }
 
@@ -1560,6 +1573,20 @@
         sfxBus.connect(masterBus);
         uiBus = c.createGain();
         uiBus.connect(sfxBus);
+        storyBus = c.createGain();
+        storyBus.connect(sfxBus);
+        finaleFilter = c.createBiquadFilter();
+        finaleFilter.type = "lowpass";
+        finaleFilter.Q.value = 0.65;
+        const softKnee = c.createDynamicsCompressor();
+        softKnee.threshold.value = -18; softKnee.knee.value = 12; softKnee.ratio.value = 3;
+        softKnee.attack.value = 0.008; softKnee.release.value = 0.16;
+        finaleFilter.connect(softKnee);
+        softKnee.connect(sfxBus);
+        for (const mix of ["finaleFireworks", "finaleCards", "finaleUi", "finaleStory"]) {
+          finaleBuses[mix] = c.createGain();
+          finaleBuses[mix].connect(finaleFilter);
+        }
         transportBus = c.createGain();
         transportBus.connect(sfxBus);
 
@@ -1723,10 +1750,11 @@
 
     function applyMediaVolume(entry) {
       const gainByGroup = {
-        transport: busGainTargets.transportBus, ui: busGainTargets.uiBus, story: busGainTargets.uiBus,
+        transport: busGainTargets.transportBus, ui: busGainTargets.uiBus, story: busGainTargets.storyBus,
         steps: busGainTargets.footstepBus, typing: busGainTargets.dialogueBus, effects: busGainTargets.sfxBus,
       };
-      const gain = gainByGroup[entry.group] ?? 1;
+      // HTMLAudio-only engines cannot filter; give the same mix extra headroom.
+      const gain = entry.mix ? busGainTargets[entry.mix] * 0.75 : (gainByGroup[entry.group] ?? 1);
       entry.audio.volume = Math.min(1, Math.max(0, entry.volume * gain));
     }
 
@@ -1738,7 +1766,12 @@
       mediaShots.clear();
     }
 
-    function playMediaCue(kind, group, file, vol, rate, offset, voiceSync = null, owner = null) {
+    function mayStartFinaleShot(run, reserved = false) {
+      return finaleOwns(run) && !finaleCalm() && !finaleCovered() &&
+        run.shots.size - (reserved ? 1 : 0) < 2 && performance.now() - lastFinaleStart >= FINALE_CUE_GAP_MS;
+    }
+
+    function playMediaCue(kind, group, file, vol, rate, offset, voiceSync, owner, mix) {
       if (!mediaFallbackArmed || !enabled() || !file || mediaShots.size >= 12) return false;
       // Linux/Windows WebKit builds may have HTMLAudio but omit Web Audio entirely.
       // This remains a real sample, is armed only by a trusted gesture, and does not touch the voice/video elements.
@@ -1752,7 +1785,8 @@
         }
       }
       const audio = new Audio();
-      const entry = { audio, group, volume: vol, started: false, cancelled: false };
+      const entry = { audio, group, mix, volume: vol, started: false, cancelled: false };
+      if (owner) audio.muted = true; // Buffer silently until its actual onset can claim the shared cooldown.
       const generation = cueGeneration;
       const deadline = performance.now() + (group === "ui" ? 500 : 545);
       const release = () => { mediaShots.delete(entry); owner?.shots.delete(cancel); };
@@ -1806,6 +1840,11 @@
         if (!enabled() || generation !== cueGeneration || performance.now() > deadline) {
           audio.pause(); release(); return;
         }
+        if (owner) {
+          if (!mayStartFinaleShot(owner, true)) { cancel(); return; }
+          lastFinaleStart = performance.now();
+          audio.muted = false;
+        }
         entry.started = true;
         audio.removeEventListener("timeupdate", observeProgress);
         recordCue(kind, group, file, "html-audio");
@@ -1834,7 +1873,8 @@
         if (promise) promise.then(observeProgress, release);
         const later = fn => owner ? finaleLater(owner,fn,20) : setTimeout(fn,20);
         const probeStart = () => {
-          if (entry.started || entry.cancelled || !mediaShots.has(entry) || performance.now() > deadline) return;
+          if (entry.started || entry.cancelled || !mediaShots.has(entry)) return;
+          if (performance.now() > deadline) { if (owner) cancel(); return; }
           observeProgress();
           if (!entry.started) later(probeStart);
         };
@@ -1848,19 +1888,24 @@
 
     function dispatchCue(kind, group, url, vol, rate, fallback, offset = 0, voiceSync = null, owner = null) {
       // Enforce ownership at the engine boundary too, including legacy foley callers.
-      if ((owner || kind === "firework" || kind === "firework_launch") && !finaleOwns(owner)) return false;
+      const burst = kind === "card_spread" ? "finaleCards" : /^(firework|firework_launch)$/.test(kind) ? "finaleFireworks" : null;
+      if ((owner || burst) && !mayStartFinaleShot(owner)) return false;
+      const onHeart = state.screen === "finale" && !window.__mdEpilogueOpen && !window.__mdDachaOpen;
+      const mix = burst || (onHeart && group === "ui" ? "finaleUi" :
+        onHeart && (group === "story" || group === "effects") ? "finaleStory" : null);
+      if (mix) vol = Math.min(vol, mix === "finaleCards" ? 0.16 : 0.30);
       const c = ac();
       if (!enabled()) return false;
       if (!c) {
         const mediaFile = url || (fallback ? pickNoRepeat(fallback) : null);
-        return playMediaCue(kind, group, mediaFile, vol, rate, url ? offset : 0, voiceSync, owner);
+        return playMediaCue(kind, group, mediaFile, vol, rate, url ? offset : 0, voiceSync, owner, mix);
       }
       if (c.state === "closed" || !ensureBuses()) return false;
       const alternate = fallback ? pickNoRepeat(fallback) : null;
       const generation = cueGeneration;
       const deadline = performance.now() + (group === "transport" ? 260 : 205);
-      const busByGroup = { transport: transportBus, ui: uiBus, story: uiBus, steps: footstepBus, typing: dialogueBus, effects: sfxBus };
-      const bus = busByGroup[group] || sfxBus;
+      const busByGroup = { transport: transportBus, ui: uiBus, story: storyBus, steps: footstepBus, typing: dialogueBus, effects: sfxBus };
+      const bus = finaleBuses[mix] || busByGroup[group] || sfxBus;
       const soundUrl = url || alternate;
       if (!soundUrl) return false;
 
@@ -1874,9 +1919,12 @@
           else setTimeout(() => submit(target), 18);
           return;
         }
+        // Multiple asynchronous decodes may finish in one tick. Gate the actual start, too.
+        if (owner && !mayStartFinaleShot(owner)) return;
         const source = playUrl(target, vol, rate, bus, target === url ? offset : 0, Boolean(voiceSync?.loop));
         if (!source) return;
         if (owner) {
+          lastFinaleStart = performance.now();
           const cancel = () => { try { source.disconnect(); source.stop(); } catch {} };
           owner.shots.add(cancel);
           source.addEventListener("ended", () => owner.shots.delete(cancel), {once:true});
@@ -1992,13 +2040,11 @@
         return dispatchCue(kind, "transport", pickNoRepeat(kind), volume == null ? level : volume,
           0.985 + Math.random() * 0.03, fallback ?? defaultFallback, offset || 0);
       },
-      step(surface, ownedContact = false) {
+      step(surface) {
         const resolved = list(`step_${surface}`).length ? String(surface) : "grass";
         lastStepSurface = resolved;
         if (!enabled() || audioSettings.steps <= 0.001) return;
-        const now = performance.now();
-        if (!ownedContact && now - lastStep < 220) return;
-        lastStep = now;
+        // Both walking loops and the farm emit actual animation contacts; do not debounce them again.
         const u = pickNoRepeat(`step_${resolved}`);
         // Тактильная 16-bit Stardew вариация высоты (±5.5%) и громкости (±1.5 dB) без эффекта «пулемёта»
         const rate = 0.945 + Math.random() * 0.11;
@@ -2214,10 +2260,12 @@
       },
     };
   })();
+  Sfx.syncBuses(true);
+  window.addEventListener("md-audio-tuning", () => Sfx.syncBuses(false));
   window.__playFoley = (name, vol) => Sfx.foley(name, vol);
   window.__playUiCue = kind => Sfx.ui(kind);
   // Dacha uses the same recorded samples, mixer buses, mute and trusted-gesture unlock as the trail.
-  window.__mdPlayStep = surface => Sfx.step(String(surface || "grass").replace(/^step_/, ""), true);
+  window.__mdPlayStep = surface => Sfx.step(String(surface || "grass").replace(/^step_/, ""));
   window.__mdPlaySfx = (key, volume, who) => {
     if (typeof key !== "string") return false;
     if (key.startsWith("step_")) return window.__mdPlayStep(key);
@@ -4932,7 +4980,7 @@
   /* ==================== ДВИЖОК ТРОПИНКИ 2026 (СТИЛЬ ВИДЕО) ==================== */
   const TRAIL_SPEED = 260;
   function walkingSpeed(full) { return full * (state.input.sprint ? 1 : .68); }
-  function walkingBeat() { return state.input.sprint ? .105 : .15; }
+  function walkingBeat() { return state.input.sprint ? .115 : .165; } // Two frames per foot contact.
   const TRAIL_FREE_OFF = 75;
   const TRAIL_MAX_OFF = 100;
   const TRAIL_SPRING = 2.2;
@@ -14814,7 +14862,7 @@
       finaleIntro.spreadSfx = true;
       const spreadCount = Math.min(4, Math.max(1, Math.ceil(cards.length / 15)));
       for (let sIdx = 0; sIdx < spreadCount; sIdx++) {
-        finaleLater(finaleRun, () => finaleSound("card_spread", sIdx === 0 ? .16 : .12), sIdx * 135);
+        finaleLater(finaleRun, () => finaleSound("card_spread", sIdx === 0 ? .16 : .12), sIdx * (FINALE_CUE_GAP_MS + 20));
       }
     }
     cards.forEach((card, i) => {
@@ -14838,20 +14886,14 @@
   }
 
   /* ==================== ИНТЕРАКТИВНЫЙ САЛЮТ ФИНАЛА ==================== */
-  const fw = { rockets: [], parts: [], interactive: [], stardust: [], autoT: 2.8, side: 0, touchHue: 0, dustT: 0, lastTapSfx: 0 };
+  const fw = { rockets: [], parts: [], interactive: [], stardust: [], autoT: 2.8, side: 0, touchHue: 0, dustT: 0 };
   const FW_TOUCH = ["#ff88c4", "#86f4df", "#ffd882", "#c5a5ff"];
   const FW_HEART_PIXELS = [
     "0110110", "1111111", "1111111", "0111110", "0011100", "0001000",
   ];
   function finaleRipple(x, y, heart, brush = false) {
     if (finaleCalm()) return;
-    if (!brush) {
-      const now = performance.now();
-      if (now - fw.lastTapSfx > 140) {
-        fw.lastTapSfx = now;
-        finaleSound("card_spread", heart ? 0.15 : 0.11);
-      }
-    }
+    if (!brush) finaleSound("card_spread", heart ? 0.15 : 0.11);
     if (fw.interactive.length >= 36) fw.interactive.shift();
     fw.interactive.push({
       x, y, heart, brush, age: 0, life: brush ? 0.66 : 0.82,

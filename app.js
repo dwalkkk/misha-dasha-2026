@@ -465,6 +465,8 @@
       try { window.TrailWorld.resetSideQuestItems(); } catch {}
     }
     state.trail.opened = new Set();
+    deliveryPins.clear();
+    state.trail.beforeDelivery = null;
     state.trail.waypoint = null;
     state.trail.x = null;
     state.trail.y = null;
@@ -3944,7 +3946,7 @@
     const distInfo = TW && typeof TW.districtAt === "function"
       ? TW.districtAt(state.player.x, state.player.y)
       : { name: "Йошкар-Ола 2026" };
-    if (!state.story.diaryFound) {
+    if (!state.story.diaryFound && !state.trail.waypoint?.delivery) {
       txt.textContent = `${distInfo.name} · Подними на тропинке «Дневник 2026»`;
       return;
     }
@@ -4278,9 +4280,7 @@
 
   function speakingActor() {
     const d = state.dialogue, sq = state.schoolQuest, yard = state.yardQuest;
-    if (sq && !sq.bossFled && (sq.stage === "boss_intro" ||
-        (sq.stage === "boss_fight" && !["windup", "vulnerable"].includes(sq.bossState)) ||
-        (sq.stage === "boss_defeated" && d.active && d.who === "koroleva"))) {
+    if (sq && d.active && d.who === "koroleva") {
       const live = drawnActors.koroleva;
       return live
         ? { ...live, who: "koroleva" }
@@ -5022,7 +5022,7 @@
   }
 
   function walkOpenWorldTo(wx, wy) {
-    if (!window.TrailWorld || state.trail.bannerActive || state.actionCutscene) return;
+    if (!window.TrailWorld || state.trail.bannerActive || state.actionCutscene || state.dialogueSeq) return;
     const TW = window.TrailWorld;
     const tr = state.trail;
     const x = Math.max(110, Math.min(TW.W - 110, wx));
@@ -6373,7 +6373,8 @@
       ];
       const i=Math.round(spot.x+spot.y)%replies.length;
       const voice=i===0 ? {speaker:"Голос из домофона",npcPreset:"ded_nikolay"} : {speaker:"Соседка",npcPreset:"babushka_nina"};
-      setSpeech(replies[i],3.8,i===1?"misha":"npc","happy",i===1?undefined:voice);
+      if (i===1) setSpeech(replies[i],3.8,"misha","happy");
+      else playDialogueSeq([{...voice,who:"npc",text:replies[i],expr:"happy",timer:3.8}],null,conversationShot(spot));
     }
   }
 
@@ -6672,7 +6673,7 @@
 
   function advanceChronologyHint(forcePin) {
     if (!state.story.diaryFound || !window.TrailWorld) return;
-    if (!forcePin && state.trail.waypoint && state.trail.waypoint.id === "custom") return;
+    if (state.trail.waypoint?.delivery || (!forcePin && state.trail.waypoint?.id === "custom")) return;
     const qs = getOpenWorldQuests();
     const nextQ = qs.find((q) => !q.done);
     if (nextQ) {
@@ -6733,7 +6734,7 @@
   }
 
   function pinWaypoint(x, y, label, id) {
-    state.trail.waypoint = { x, y, label, id: id || "" };
+    state.trail.waypoint = deliveryPins.get(id) || { x, y, label, id: id || "" };
     renderTrailChaptersUI(true);
     updateTrailNextButton();
     updateQuestPill();
@@ -6934,10 +6935,70 @@
     if (!Array.isArray(state.story.sideDone)) state.story.sideDone = [];
     return new Set(state.story.sideDone);
   }
+  const deliveryPins = new Map();
+  function trackDelivery(q) {
+    const id = "delivery-"+q.id;
+    const npc = window.TrailWorld?.getWorldNpcs?.().find(n=>n.id===q.npcId);
+    if (!npc) return null;
+    // Use the same coordinates as the NPC renderer, including sidesteps around
+    // the car. A re-pin from the route button must not turn these into a snapshot.
+    const wp = {id, label:q.npcName, delivery:true,
+      get x() { return npc.cx+(npc.dodgeX||0); },
+      get y() { return npc.cy+(npc.dodgeY||0); }};
+    deliveryPins.delete(id);
+    deliveryPins.set(id,wp);
+    return wp;
+  }
+  function selectDelivery(wp) {
+    if (!wp) return;
+    if (!state.trail.waypoint?.delivery) state.trail.beforeDelivery = state.trail.waypoint;
+    pinWaypoint(wp.x,wp.y,wp.label,wp.id);
+  }
+  function finishDelivery(q) {
+    const id = "delivery-"+q.id;
+    deliveryPins.delete(id);
+    if (state.trail.waypoint?.id !== id) return;
+    const next = Array.from(deliveryPins.values()).pop();
+    if (next) { selectDelivery(next); return; }
+    const previous = state.trail.beforeDelivery;
+    state.trail.beforeDelivery = null;
+    state.trail.waypoint = null;
+    if (previous?.id === "custom" || previous?.id?.startsWith("chest-")) {
+      pinWaypoint(previous.x,previous.y,previous.label,previous.id);
+    } else if (state.story.diaryFound) {
+      advanceChronologyHint(true);
+    } else if (window.TrailWorld?.DIARY_POS) {
+      const dp = window.TrailWorld.DIARY_POS;
+      pinWaypoint(dp.x,dp.y,"Дневник 2026","story-diary");
+    }
+  }
+  function drawOtherDeliveryPins(ctx, locate) {
+    if (!deliveryPins.size) return;
+    for (const wp of deliveryPins.values()) {
+      if (wp === state.trail.waypoint) continue;
+      const pos = locate(wp);
+      if (!pos) continue;
+      const [x,y,s] = pos;
+      ctx.fillStyle = "#342319";
+      ctx.fillRect(x-2*s,y-3*s,4*s,4*s);
+      ctx.fillRect(x-s,y+s,2*s,s);
+      ctx.fillStyle = "#ffe066";
+      ctx.fillRect(x-s,y-2*s,2*s,3*s);
+    }
+  }
   function syncSideQuestItemsToWorld() {
     if (window.TrailWorld && typeof window.TrailWorld.setCollectedSideQuestItems === "function") {
       try { window.TrailWorld.setCollectedSideQuestItems([...getSideQuestCollectedSet()]); } catch {}
     }
+    // Rebuild pending recipients in pickup order for old and new saves alike.
+    const quests = window.TrailWorld?.getSideQuests?.() || [];
+    const done = getSideQuestDoneSet();
+    let last = null;
+    for (const id of getSideQuestCollectedSet()) {
+      const q = quests.find(q=>q.itemIds.includes(id));
+      if (q && !done.has(q.id)) last = trackDelivery(q);
+    }
+    selectDelivery(last);
   }
   function findSideQuestById(qid) {
     if (!qid || !window.TrailWorld || typeof window.TrailWorld.getSideQuests !== "function") return null;
@@ -6971,18 +7032,82 @@
     if (q) {
       const have = (q.itemIds || []).filter((id) => collected.has(id)).length;
       const need = q.need || (q.itemIds ? q.itemIds.length : 1);
-      if (have >= need) {
-        setSpeech(`Нашли: ${item.label || q.title}! Отнесём к ${q.npcName}`, 4.2, "dasha", "love");
-      } else {
-        setSpeech(`Нашли: ${item.label || q.title} (${have}/${need})`, 3.4, "dasha", "happy");
-      }
+      const hints = {
+        sq_glasses: "Очки нашлись! Отнеси их дедушке Николаю.",
+        sq_croissant: "Круассан готов! Отнеси его бабушке Нине.",
+        sq_water: "Вода нашлась! Отнеси бутылку спортсменке Полине.",
+        sq_maple_leaves: have >= need ? "Все три листа собраны! Отнеси их художнице Алине." :
+          `Лист для художницы Алины: ${have} из ${need}. Осталось найти ${need-have}.`
+      };
+      if (!getSideQuestDoneSet().has(q.id)) selectDelivery(trackDelivery(q));
+      setSpeech(hints[q.id] || `${item.label || q.title}. Получатель: ${q.npcName}.`,4.2,"dasha","happy");
     } else {
       setSpeech(`Нашли: ${item.label || "вещь"}!`, 3.2, "dasha", "happy");
     }
     setInteractCooldown(360);
   }
   function npcPoint(npc) {
-    return {x:npc.cx+(npc.dodgeX||0), y:npc.cy+(npc.dodgeY||0)};
+    return {x:(npc.cx ?? npc.x)+(npc.dodgeX||0), y:(npc.cy ?? npc.y)+(npc.dodgeY||0)};
+  }
+  function faceCardinal(dx, dy, fallback = "down") {
+    if (!dx && !dy) return fallback;
+    return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
+  }
+  function conversationShot(point, npc = null) {
+    const {x,y} = point, p = state.player;
+    const dx = x - p.x, dy = y - p.y;
+    p.dir = faceCardinal(dx, dy, p.dir);
+    p.facingLeft = isLeftDir(p.dir);
+    p.walkTimer = 0;
+    if (npc) {
+      npc.dir = faceCardinal(-dx, -dy, {up:"down",down:"up",left:"right",right:"left"}[p.dir]);
+      npc.frame = 0;
+    }
+    const focus = {...groupFocus(x,y), talkAt:{x,y}, npc};
+    if (npc?.fixed && state.interior?.landmark === "gym") {
+      // The room owns five composite exercise poses, separate from walking NPCs.
+      // Replace only the speaker for the duration of this shot.
+      const room = state.interior.room;
+      const slot = ["artem","vika","denis","polina","katya"].indexOf(npc.preset);
+      if (slot !== -1) {
+        const view = Object.create(room);
+        const idle = (ctx, footY=y, mirror=false) => {
+          const dir = mirror ? ({up:"down",down:"up"}[npc.dir] || npc.dir) : npc.dir;
+          window.PixelSprites.drawNpcCharacter(ctx,npc.preset,x,footY,2,0,"gym",dir,{noShadow:mirror});
+        };
+        view.pushGymNpcObjects = function(list,t) {
+          const poses = [];
+          room.pushGymNpcObjects.call(this,poses,t);
+          if (poses[slot]) poses[slot] = {y:poses[slot].y, draw:c=>idle(c)};
+          list.push(...poses);
+        };
+        if (npc.preset === "katya") view.drawStudioAthlete = (c,t,mirrorY) =>
+          idle(c,Number.isFinite(mirrorY) ? mirrorY : y,Number.isFinite(mirrorY));
+        focus.roomView = view;
+      }
+    }
+    return {focus};
+  }
+  function counterShot(role) {
+    const pos = drawnActors["counter_"+role] || drawnActors.cashier || state.nearSpot;
+    return conversationShot(pos || state.player);
+  }
+  function advancePatrols(dt) {
+    const focus=state.dialogueSeq?.focus;
+    if (focus?.group && !focus.talkAt) return; // Other staged group scenes hold the whole set.
+    const n=focus?.npc, pause=n?.pause, hold=Number.isFinite(pause);
+    const dodgeX=n?.dodgeX, dodgeY=n?.dodgeY;
+    if (hold) n.pause=Infinity;
+    try {
+      if (state.interior) window.PixelInteriors?.updateRoomNpcs?.(state.interior.landmark,dt);
+      else window.TrailWorld?.updateNpcs?.(dt,state.player,state.trailCar);
+    } finally {
+      if (hold) {
+        n.pause=pause; n.frame=0;
+        if (dodgeX!==undefined) n.dodgeX=dodgeX;
+        if (dodgeY!==undefined) n.dodgeY=dodgeY;
+      }
+    }
   }
   function canStartQuestEncounter() {
     return state.screen === "map" && !studioStage && !isDiaryReading() && !isAnyModalOpen() && !isSoundSettingsPanelOpen()
@@ -7000,21 +7125,22 @@
     const collected=getSideQuestCollectedSet();
     const ready=(q.itemIds||[]).filter(id=>collected.has(id)).length >= (q.need || q.itemIds?.length || 1);
     // Only the introduction and completed hand-in interrupt a walk, once each.
-    if (!ready && state.story.sideMet.includes(q.id)) return false;
+    if (!ready && state.story.sideMet?.includes(q.id)) return false;
     handleNpcConversation(npc); return true;
   }
   function handleNpcConversation(npc) {
-    if (!npc) return;
+    if (!npc || state.dialogueSeq) return;
     playSfx("click");
     const q = npc.sideQuestId ? findSideQuestById(npc.sideQuestId) : null;
     const say = (text,timer,expr) => {
       const o={actor:npc, speaker:npc.name || "Житель города", npcPreset:npc.preset || npc.look || npc.sprite};
-      if (!questWasOpen) return setSpeech(text,timer,"npc",expr,o);
-      const pos=npcPoint(npc);
-      playDialogueSeq([{...o, who:"npc",text,timer,expr}],null,{focus:groupFocus(pos.x,pos.y)});
+      playDialogueSeq([{...o, who:"npc",text,timer,expr}],null,conversationShot(npcPoint(npc),npc));
     };
     const questWasOpen = q && !getSideQuestDoneSet().has(q.id);
-    if (questWasOpen && !state.story.sideMet.includes(q.id)) { state.story.sideMet.push(q.id); saveStory(); }
+    if (questWasOpen && !state.story.sideMet?.includes(q.id)) {
+      (state.story.sideMet ||= []).push(q.id);
+      saveStory();
+    }
     if (q) {
       const collected = getSideQuestCollectedSet();
       const done = getSideQuestDoneSet();
@@ -7030,6 +7156,7 @@
       if (have >= need) {
         done.add(q.id);
         state.story.sideDone = [...done];
+        finishDelivery(q);
         saveStory();
         playSfx("ach");
         unlockAchievement(`sq_${q.id}`, q.rewardText || q.title || "Доброе дело");
@@ -8640,6 +8767,12 @@
       skipCrispText: Boolean(state.cinematic),
       weatherStep: gameSettings.weather === "low" ? 4 : (gameSettings.weather === "medium" ? 2 : 1),
     });
+    if (!state.cinematic && gameSettings.showHints && deliveryPins.size) {
+      drawOtherDeliveryPins(ctx,wp=>{
+        const x=2*Math.round((wp.x-camX)/2), y=2*Math.round((wp.y-camY-66)/2);
+        return x>=0 && x<viewW && y>=0 && y<viewH ? [x,y,2] : null;
+      });
+    }
     ctx.restore();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
@@ -8656,6 +8789,10 @@
           opened: state.trail.opened,
           waypoint: state.trail.waypoint,
           diaryPending: !state.story.diaryFound,
+        });
+        if (deliveryPins.size) drawOtherDeliveryPins(mctx,wp=>{
+          const x=Math.round(wp.x*mini.width/TW.W), y=Math.round(wp.y*mini.height/TW.H);
+          return Math.abs(wp.x-state.player.x)*mini.width/TW.W<4 && Math.abs(wp.y-state.player.y)*mini.height/TW.H<4 ? null : [x,y,1];
         });
       }
     }
@@ -9089,9 +9226,7 @@
           window.TrailWorld.updateNpcs(dt, state.player, state.trailCar);
         }
       } else if (state.interior) {
-        if (!state.dialogueSeq?.focus?.group && window.PixelInteriors && window.PixelInteriors.updateRoomNpcs) {
-          window.PixelInteriors.updateRoomNpcs(state.interior.landmark, dt);
-        }
+        advancePatrols(dt);
         if (state.car) {
           updateYardCar(dt);
         } else if (state.swing) {
@@ -9111,9 +9246,7 @@
         }
       } else {
         updateTrailWalker(dt);
-        if (!state.dialogueSeq?.focus?.group && window.TrailWorld && window.TrailWorld.updateNpcs) {
-          window.TrailWorld.updateNpcs(dt, state.player, state.trailCar);
-        }
+        advancePatrols(dt);
       }
       updateMapNatureAmbience();
       syncBenchRest(ts);
@@ -9144,7 +9277,7 @@
   }
 
   function updatePlayer(dt) {
-    if (state.dialogueSeq || state.porchScene || state.overlayActive) {
+    if (state.dialogueSeq || state.porchScene || state.overlayActive || state.schoolQuest) {
       state.player.vx = 0;
       state.player.vy = 0;
       state.player.frame = 0;
@@ -9784,7 +9917,7 @@
           updateInteriorHud();
           updateQuestPill();
           setSpeech("Бежим на нашу лавочку на бульваре! ", 4, "dasha", "love");
-        });
+        }, counterShot("cashier"));
       } else if (state.nearSpot.kind === "school_scenario") {
         startSchoolScenario("lesson");
       } else if (state.nearSpot.kind === "yard_scenario") {
@@ -9839,14 +9972,14 @@
             { who: "misha", text: "Один ванильный раф для Даши и горячее какао с маршмеллоу!", expr: "happy" },
             ...[window.MDContent?.shopReply?.("barista")].filter(Boolean),
             { who: "dasha", text: "Ммм, стаканчики такие тёплые! Пойдём за столик у окна?", expr: "love" },
-          ]);
+          ], null, counterShot("barista"));
         } else if (sh === "bakery") {
           state.carryingTreat = "croissant";
           playDialogueSeq([
             { who: "dasha", text: "Возьмём два горячих круассана и синнабон с корицей!", expr: "love" },
             ...[window.MDContent?.shopReply?.("baker")].filter(Boolean),
             { who: "misha", text: "Свежайшие, прямо тают! Садимся пить чай", expr: "happy" },
-          ]);
+          ], null, counterShot("baker"));
         } else if (sh === "flowers") {
           state.carryingTreat = "bouquet";
           for (let k = 0; k < 14; k++) {
@@ -9865,7 +9998,7 @@
             { who: "misha", text: "Этот пышный букет пионов и роз - самой красивой девушке!", expr: "love" },
             ...[window.MDContent?.shopReply?.("florist")].filter(Boolean),
             { who: "dasha", text: "Миша… они невероятно пахнут, спасибо!", expr: "love" },
-          ]);
+          ], null, counterShot("florist"));
         }
         updateQuestPill();
       } else if (state.nearSpot.kind === "cafe_treat") {
@@ -10686,9 +10819,12 @@
       const dBob = (typing && state.dialogue.who === "dasha") ? talkBob : 0;
       const mBob = (typing && state.dialogue.who === "misha") ? talkBob : 0;
       if (speakerNow === "dasha") drawSpeakerBackGlow(ctx, dashaX + 8 * sc, py - dBob, "dasha", t, sc);
-      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy - dBob, sc, 0, season, false, "right", { t });
+      const at = state.dialogueSeq?.focus?.talkAt;
+      const dDir = at ? faceCardinal(at.x-dashaX-8*sc, at.y-py, dir) : "right";
+      const mDir = at ? faceCardinal(at.x-mishaX-8*sc, at.y-py, dir) : "left";
+      window.PixelSprites.drawCharacter(ctx, "dasha", dashaX, dy - dBob, sc, 0, season, false, dDir, { t });
       if (speakerNow === "misha") drawSpeakerBackGlow(ctx, mishaX + 8 * sc, py - mBob, "misha", t, sc);
-      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - mBob, sc, 0, season, false, "left", { t });
+      window.PixelSprites.drawCharacter(ctx, "misha", mishaX, dy - mBob, sc, 0, season, false, mDir, { t });
       reportActor("dasha", dashaX + 8 * sc, py, Math.round(25 * sc), true);
       reportActor("misha", mishaX + 8 * sc, py, Math.round(25 * sc), true);
     } else {
@@ -10821,7 +10957,7 @@
 
   /* ==========================================================================
      БЕСШОВНЫЙ ШКОЛЬНЫЙ СЦЕНАРИЙ ПРЯМО В КАБИНЕТЕ (БЕЗ ОТДЕЛЬНЫХ ОКОН!)
-     Акт 1: Урок (передай записки за партой!) -> Кат-сцена -> Акт 2: Босс КОРОЛЁВА!
+     Акт 1: записки на уроке. Акт 2: три раунда у доски с Королёвой.
      ========================================================================== */
   function sqTone(freq, dur, type, vol, slideTo) {
     if (Sfx.chip(freq, dur, type, vol, slideTo)) return;
@@ -10830,1141 +10966,269 @@
     else Sfx.foley("punch", 0.14);
   }
 
-  function sqGunshotSfx(isUlt) {
-    if (!ambientMusic.on) return;
-    Sfx.play(isUlt ? "burst" : "pistol", isUlt ? 0.21 : 0.15);
-  }
-
+  // IDs/stages stay compatible with existing gifts and saves. The meter
+  // represents solved problems on the board, never damage to a character.
+  const SCHOOL_ROUNDS = [
+    {name:"Разминка", color:"#75d9ae", questions:[
+      ["8 + 7 = ?",["14","15","16"],1], ["18 − 9 = ?",["9","8","7"],0], ["5 × 3 = ?",["10","12","15"],2]]},
+    {name:"Закономерности", color:"#ffd266", questions:[
+      ["Шаг +4: 2, 6, 10, …",["12","13","14"],2], ["Удвой: 3, 6, 12, …",["24","18","21"],0],
+      ["Шаги +2, +3: 1, 3, 6, 8, 11, …",["14","13","15"],1]]},
+    {name:"Порядок действий", color:"#bfa5ff", questions:[
+      ["18 − (4 + 7) = ?",["7","11","21"],0], ["3 × (9 − 5) = ?",["8","12","22"],1],
+      ["(24 − 6) : 3 + 2 = ?",["4","6","8"],2]]}
+  ];
+  const schoolPhase = sq => Math.min(2,Math.floor(sq.solved/3));
+  const schoolQuestion = sq => SCHOOL_ROUNDS[schoolPhase(sq)].questions[sq.solved%3];
   function startSchoolScenario(startAt) {
+    clearInputs();
+    document.body.classList.add("school-board-open");
+    if (!$("school-challenge-layout")) {
+      const sheet=document.createElement("style"); sheet.id="school-challenge-layout";
+      sheet.textContent=`
+        body.school-board-open :is(#touch-dpad,#trail-quick-poses,#btn-emote,#gamepad-hint){display:none!important}
+        #school-scenario-hud[data-school-phase] .ss-hearts {font-size:clamp(12px,2.4vh,16px);letter-spacing:0}
+        @media(min-aspect-ratio:3/2){
+          #school-scenario-hud[data-school-phase]{left:max(12px,env(safe-area-inset-left));width:min(43vw,408px);transform:none}
+        }`;
+      document.head.append(sheet);
+    }
     state.schoolQuestPlayed = true;
     window.__schoolPoopTrophy = null;
-    const isBoss = startAt !== "lesson";
-    const sq = {
-      stage: isBoss ? "boss_intro" : "lesson_notes",
-      timer: isBoss ? 1.8 : 0,
-
-      // Акт 1: Записки на уроке прямо за вашей партой (712, 468)
-      noteProg: 0,
-      noteFly: 0,
-      teacherState: "write", // write | warn | look
-      teacherTimer: 2.0,
-
-      // Акт 2: Битва с боссом КОРОЛЁВОЙ прямо на паркете кабинета!
-      bossHp: 210,
-      bossMaxHp: 210,
-      patternIndex: 0,
-      attacksSinceBreak: 0,
-      bossX: 640,
-      bossY: 206,
-      bossTargetX: 640,
-      bossState: "idle",
-      bossTimer: 0.9,
-      phase2: false,
-      hurtFlash: 0,
-      damageFlash: 0,
-      phase2Flash: 0,
-      lastAttack: "",
-      pendingAttack: null,
-      quote: isBoss ? "К ДОСКЕ, ЖИВО!!" : "Тишина в классе! Пишем конспект!",
-
-      hp: 6,
-      maxHp: 6,
-      invuln: 0.85,
-      dashTimer: 0,
-      dashCd: 0,
-      dashVx: 0,
-      dashVy: 0,
-      shootCd: 0,
-      ammo: 6,
-      reload: 0,
-      ult: 0,
-      ultFlash: 0,
-      combo: 0,
-      gunRecoil: 0,
-      muzzleFlash: 0,
-      muzzleX: 640,
-      muzzleY: 400,
-      gunAngle: -Math.PI / 2,
-      shells: [], // вылетающие латунные гильзы!
-      smokes: [], // дымок из ствола!
-      bloodDrops: [], // летящие пиксельные капли крови при попаданиях по Королёвой!
-      bloodSplatters: [], // стойкие алые кляксы на паркете кабинета!
-      hitSparks: [], // пиксельные искры при попадании по паре!
-
-      // Комичный финал поражения Королёвой (~4.2s)
-      defeatTimer: 0,
-      defeatDur: 4.2,
-      poopPile: null,
-      poopDrops: [],
-      nextPoopDropT: 1.7,
-      bossFled: false,
-
-      enemyBullets: [],
-      lasers: [],
-      shockwaves: [],
-      playerShots: [],
-      pickups: [],
-      pickupTimer: 4.5,
-      trails: [],
-      floats: [],
-    };
-
-    state.schoolQuest = sq;
-    window.__schoolQuest = sq;
-
-    if (isBoss) {
-      // Мягкая страховка входа в арену класса [396..900, 264..482] без софтлока в дверях
-      state.player.x = Math.max(396, Math.min(900, state.player.x));
-      state.player.y = Math.max(264, Math.min(482, state.player.y));
-      state.player.target = null;
-      state.player.path = [];
-      state.player.dir = "up";
-      sqTone(180, 0.22, "sawtooth", 0.06, 95);
-    } else {
-      // Садимся вместе за последнюю парту «Камчатка»!
-      state.player.x = 712;
-      state.player.y = 468;
-      state.player.dir = "up";
-      setSpeech(touchControls() ? "Пока учитель пишет, жми кнопку справа, чтобы передать записку!" : "Пока учитель пишет, передавай записки! Жми пробел или кнопку действия.", 4, "dasha", "happy");
-    }
+    const notes = startAt === "lesson";
+    const sq = {stage:notes?"lesson_notes":"boss_intro",timer:1.0,
+      noteProg:0,noteFly:0,teacherState:"write",teacherTimer:2,attempts:3,
+      solved:0,selected:0,combo:0,cooldown:0,ring:0,feedback:"",floats:[],
+      bossX:640,bossY:206,quote:notes?"Пока учитель пишет, можно передать записку.":"Три задания в каждом раунде. Работаем в паре!"};
+    state.schoolQuest = window.__schoolQuest = sq;
+    state.player.x = notes ? 712 : 640;
+    state.player.y = notes ? 468 : 292;
+    state.player.dir = "up";
+    state.player.frame = 0;
+    state.player.facingLeft = false;
     updateQuestPill();
     syncSchoolScenarioHud();
   }
 
   function stopSchoolScenario() {
-    state.schoolQuest = null;
-    window.__schoolQuest = null;
+    state.schoolQuest = window.__schoolQuest = null;
+    document.body.classList.remove("school-board-open");
     const hud = $("school-scenario-hud");
-    if (hud) hud.classList.add("hidden");
+    if (hud) {
+      hud.classList.add("hidden");
+      delete hud.dataset.schoolPhase;
+      hud.style.removeProperty("border-color");
+    }
+    $("school-answer-row")?.remove();
+    $("school-phase-cuts")?.remove();
+    const track = $("ss-bar-fill")?.parentElement;
+    if (track?.hasAttribute("data-school-progress")) {
+      for (const attr of ["role","aria-label","aria-valuemin","aria-valuemax","aria-valuenow","data-school-progress"]) track.removeAttribute(attr);
+    }
+    if ($("ss-bar-fill")) $("ss-bar-fill").style.removeProperty("background");
+    if ($("ss-quote")) $("ss-quote").style.removeProperty("font-size");
+    if ($("ss-title")) $("ss-title").style.removeProperty("font-size");
     const dash = $("btn-boss-dash");
-    if (dash) dash.classList.add("hidden");
-    const act = $("btn-map-action");
-    if (act) act.classList.remove("is-boss-ult-ready");
-    if ($("action-icon")) $("action-icon").innerHTML = pxIconHtml("heart");
+    if (dash) {
+      dash.classList.add("hidden"); dash.setAttribute("aria-label","Рывок");
+      dash.querySelector("span").textContent="Рывок";
+    }
+    $("btn-map-action")?.classList.remove("is-boss-ult-ready");
+    if ($("action-icon")) $("action-icon").innerHTML=pxIconHtml("heart");
+  }
+
+  function ensureSchoolWidgets(hud,sq) {
+    const track=$("ss-bar-fill").parentElement;
+    if (!$("school-phase-cuts")) {
+      const cuts=document.createElement("div");
+      cuts.id="school-phase-cuts";
+      cuts.style.cssText="position:absolute;inset:0;pointer-events:none;display:grid;grid-template-columns:repeat(3,1fr)";
+      cuts.setAttribute("aria-hidden","true");
+      for (let i=0;i<2;i++) {
+        const part=document.createElement("i"); part.style.borderRight="3px solid #e6d9aa"; cuts.append(part);
+      }
+      track.append(cuts);
+      track.setAttribute("data-school-progress",""); track.setAttribute("role","progressbar");
+      track.setAttribute("aria-label","Решено заданий"); track.setAttribute("aria-valuemin","0"); track.setAttribute("aria-valuemax","9");
+    }
+    track.setAttribute("aria-valuenow",String(sq.solved));
+    let row=$("school-answer-row");
+    if (!row) {
+      row=document.createElement("div"); row.id="school-answer-row"; row.setAttribute("role","group");
+      row.setAttribute("aria-label","Варианты ответа");
+      row.style.cssText="display:flex;gap:6px;pointer-events:auto";
+      for(let i=0;i<3;i++) {
+        const btn=document.createElement("button"); btn.type="button";
+        btn.style.cssText="flex:1;min-width:0;min-height:44px;font:inherit;font-family:var(--font-ui);font-size:15px;line-height:1;background:#263a3c;color:#fff4d8;border:2px solid #80968b;touch-action:manipulation;cursor:pointer";
+        btn.addEventListener("click",()=>answerSchoolBoard(i));
+        row.append(btn);
+      }
+      hud.append(row);
+    }
+    const active=sq.stage==="boss_fight";
+    row.style.display=active?"flex":"none";
+    if (active) {
+      const choices=schoolQuestion(sq)[1];
+      [...row.children].forEach((btn,i)=>{
+        const selected=i===sq.selected;
+        btn.textContent=choices[i]; btn.setAttribute("aria-label","Ответ "+choices[i]);
+        btn.style.borderColor=selected?"#ffe298":"#80968b";
+        btn.style.background=selected?"#385047":"#243439";
+      });
+      if (row.contains(document.activeElement)) row.children[sq.selected].focus({preventScroll:true});
+    }
   }
 
   function syncSchoolScenarioHud() {
-    const sq = state.schoolQuest;
-    const hud = $("school-scenario-hud");
-    const dash = $("btn-boss-dash");
-    const act = $("btn-map-action");
-    const actIcon = $("action-icon");
-    const actLabel = $("action-label");
+    const sq=state.schoolQuest,hud=$("school-scenario-hud");
     if (!sq || !hud) return;
-
-    hud.classList.remove("hidden");
-    const isBoss = sq.stage === "boss_intro" || sq.stage === "boss_fight" || sq.stage === "boss_defeated" || sq.stage === "boss_lost";
-    hud.classList.toggle("is-boss", isBoss);
-    hud.classList.toggle("is-phase2", !!sq.phase2);
-
-    if (sq.stage === "lesson_notes") {
-      $("ss-title").textContent = "Урок: передай записки";
-      $("ss-hearts").textContent = `${Math.floor(sq.noteProg)}%`;
-      $("ss-bar-fill").style.width = `${Math.min(100, sq.noteProg)}%`;
-      $("ss-bar-mid").classList.add("hidden");
-      $("ss-quote").textContent = authoredText(sq.quote);
-      $("ss-ult").textContent = sq.teacherState === "look" ? "Стоп" : sq.teacherState === "warn" ? "Осторожно" : "Передать";
-      if (dash) dash.classList.add("hidden");
-      if (act) { act.classList.add("is-ready"); act.classList.remove("is-boss-ult-ready"); }
-      if (actIcon) actIcon.innerHTML = pxIconHtml("heart");
-      if (actLabel) actLabel.textContent = "Записка";
-    } else if (sq.stage === "boss_intro") {
-      $("ss-title").innerHTML = `${pxIconHtml("crown")} Королёва входит в класс`;
-      $("ss-hearts").innerHTML = pxHeartsHtml(5, 5);
-      $("ss-bar-fill").style.width = "100%";
-      $("ss-bar-mid").classList.remove("hidden");
-      $("ss-quote").textContent = authoredText(sq.quote);
-      $("ss-ult").textContent = "Приготовься";
-      if (dash) dash.classList.add("hidden");
-      if (actIcon) actIcon.innerHTML = pxIconHtml("crown");
-      if (actLabel) actLabel.textContent = "В бой";
-    } else if (sq.stage === "boss_fight") {
-      const pct = Math.max(0, Math.ceil((sq.bossHp / sq.bossMaxHp) * 100));
-      $("ss-title").innerHTML = `${pxIconHtml("crown")} ${sq.phase2 ? "Королёва, фаза 2" : "Босс: Королёва"}`;
-      $("ss-hearts").innerHTML = pxHeartsHtml(sq.hp, sq.maxHp);
-      $("ss-bar-fill").style.width = `${pct}%`;
-      $("ss-bar-mid").classList.remove("hidden");
-      $("ss-quote").textContent = authoredText(sq.bossState === "vulnerable" ? "Стреляй! Двойной урон" :
-        sq.bossState === "windup" ? ({
-          aimed_twos: "Двойки! Уйди с линии",
-          pointer_laser: "Указка! Выйди из полосы",
-          pop_quiz_rain: "Контрольная! Смотри вверх",
-          bell_shockwave: "Звонок! Рывок сквозь волну",
-          bouncing_chalk: "Мел отскакивает от стен"
-        })[sq.pendingAttack] : `Королёва: «${authoredText(sq.quote)}»`);
-      $("ss-ult").textContent = sq.ult >= 100 ? "Залп готов" : `${Math.floor(sq.ult)}%`;
-      if (dash) dash.classList.remove("hidden");
-      if (act) {
-        act.classList.add("is-ready");
-        act.classList.toggle("is-boss-ult-ready", sq.ult >= 100);
-      }
-      if (actIcon) actIcon.innerHTML = pxIconHtml(sq.ult >= 100 ? "crown" : "arrow_right");
-      if (actLabel) actLabel.textContent = sq.ult >= 100 ? "Залп" : sq.reload > 0 ? "Зарядка" : "Огонь " + sq.ammo;
-    } else if (sq.stage === "boss_defeated") {
-      $("ss-title").innerHTML = `${pxIconHtml("crown")} Королёва повержена · 5 автоматом!`;
-      $("ss-hearts").innerHTML = pxHeartsHtml(sq.hp, sq.maxHp);
-      $("ss-bar-fill").style.width = "0%";
-      $("ss-bar-mid").classList.add("hidden");
-      $("ss-quote").textContent = `Королёва: «${authoredText(sq.quote)}»`;
-      $("ss-ult").textContent = "Победа!";
-      if (dash) dash.classList.add("hidden");
-      if (act) { act.classList.remove("is-boss-ult-ready"); }
-      if (actIcon) actIcon.innerHTML = pxIconHtml("crown");
-      if (actLabel) actLabel.textContent = "Победа";
-    } else if (sq.stage === "boss_lost") {
-      $("ss-title").textContent = "Пересдача, попробуй ещё раз";
-      $("ss-hearts").innerHTML = pxHeartsHtml(0, 5);
-      $("ss-bar-fill").style.width = `${Math.ceil((sq.bossHp / sq.bossMaxHp) * 100)}%`;
-      $("ss-quote").textContent = authoredText("Королёва: «Пересдача прямо сейчас»");
-      $("ss-ult").textContent = "Реванш";
-      if (dash) dash.classList.add("hidden");
-      if (act) { act.classList.add("is-ready"); act.classList.remove("is-boss-ult-ready"); }
-      if (actIcon) actIcon.innerHTML = pxIconHtml("arrow_right");
-      if (actLabel) actLabel.textContent = "Реванш";
+    const notes=sq.stage==="lesson_notes", intro=sq.stage==="boss_intro", won=sq.stage==="boss_defeated", lost=sq.stage==="boss_lost";
+    const phase=schoolPhase(sq), round=SCHOOL_ROUNDS[phase];
+    hud.classList.remove("hidden","is-boss","is-phase2");
+    hud.dataset.schoolPhase=String(phase+1);
+    hud.style.borderColor=notes?"#ffe07d":round.color;
+    $("ss-title").style.fontSize="clamp(12px, 2.4vh, 17px)";
+    $("ss-quote").style.fontSize="clamp(12px, 2.4vh, 16px)";
+    $("ss-title").textContent=notes?"Урок: передай записки":won?"Урок сдан на пять":lost?"Пересдача":"Фаза "+(phase+1)+"/3 · "+round.name;
+    $("ss-hearts").textContent=notes?sq.noteProg+"%":won?"5/5":"Попытки: "+sq.attempts;
+    $("ss-bar-fill").style.width=(notes?sq.noteProg:sq.solved/9*100)+"%";
+    $("ss-bar-fill").style.background=round.color;
+    $("ss-bar-mid").classList.add("hidden");
+    $("ss-quote").textContent=notes?sq.quote:intro?"Выбери ответ кнопкой или клавишей 1, 2, 3.":won?"Королёва: «Отлично! Пятёрка обоим.»":lost?"Можно начать заново или выйти.":schoolQuestion(sq)[0];
+    $("ss-ult").textContent=notes?"Записка":sq.feedback || (sq.combo>1?"Серия: "+sq.combo:"Решено: "+sq.solved+"/9");
+    $("action-icon").innerHTML=pxIconHtml(won?"crown":notes?"heart":"arrow_right");
+    $("action-label").textContent=notes?"Записка":lost?"Заново":won?"Дальше":intro?"Начать":"Ответить";
+    $("btn-map-action").classList.add("is-ready");
+    $("btn-map-action").classList.remove("is-boss-ult-ready");
+    const exit=$("btn-boss-dash");
+    if(exit) {
+      exit.classList.remove("hidden"); exit.setAttribute("aria-label","Выйти из школьного испытания");
+      exit.querySelector("span").textContent="Выйти";
     }
+    if (!notes) ensureSchoolWidgets(hud,sq);
   }
 
-  function schoolScenarioDash() {
-    const sq = state.schoolQuest;
-    if (!sq || sq.stage !== "boss_fight" || sq.dashCd > 0) return;
-    let dx = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
-    let dy = (state.input.down ? 1 : 0) - (state.input.up ? 1 : 0);
-    if (state.joyVec) {
-      dx += state.joyVec.x;
-      dy += state.joyVec.y;
+  function schoolPulse(sq) {
+    sq.ring=.55;
+    if (!shotMotion.matches) {
+      state.camShake=Math.max(state.camShake,3.8);
+      state.hitstop=Math.max(state.hitstop,.045);
     }
-    if (Math.hypot(dx, dy) < 0.08) dx = state.player.x > 640 ? -1 : 1;
-    const len = Math.hypot(dx, dy) || 1;
-    sq.dashVx = (dx / len) * 520;
-    sq.dashVy = (dy / len) * 420;
-    sq.dashTimer = 0.22;
-    sq.countered = false;
-    sq.dashCd = 0.65;
-    sq.invuln = Math.max(sq.invuln, 0.28);
-    sqTone(220, 0.08, "triangle", 0.06, 480);
   }
-
+  function answerSchoolBoard(choice) {
+    const sq=state.schoolQuest;
+    if (!sq || sq.stage!=="boss_fight" || sq.cooldown>0 || !Number.isInteger(choice) || choice<0 || choice>2) return;
+    const oldPhase=schoolPhase(sq);
+    sq.selected=choice; sq.cooldown=.24;
+    if (choice!==schoolQuestion(sq)[2]) {
+      sq.combo=0; sq.attempts--; sq.feedback="Проверь ещё раз";
+      if (!sq.attempts) { sq.stage="boss_lost"; sq.feedback="Ничего страшного!"; }
+      playSfx("blip");
+    } else {
+      sq.solved++; sq.combo++; sq.selected=0;
+      sq.feedback=sq.combo>1?"Серия: "+sq.combo:"Верно!";
+      if (sq.solved===9) {
+        sq.stage="boss_defeated"; sq.timer=2; sq.feedback="9 из 9"; schoolPulse(sq);
+        window.__korolevaDefeated=true;
+        state.gymDone.add("school_bell"); state.gymDone.add("koroleva_boss");
+        state.story.febLesson=true; saveStory();
+        unlockAchievement("boss_win","Пятёрка у доски");
+        advanceChronologyHint(true); renderTrailChaptersUI(true); updateTrailNextButton(); playSfx("ach");
+      } else if (oldPhase!==schoolPhase(sq)) {
+        schoolPulse(sq); playSfx("pickup");
+      } else playSfx("click");
+    }
+    syncSchoolScenarioHud();
+  }
+  function finishBoardLesson() {
+    stopSchoolScenario();
+    clearInputs();
+    if (!canWalkTo(state.player.x,state.player.y)) { state.player.x=618; state.player.y=320; }
+    updateInteriorHud(); updateQuestPill(); setInteractCooldown(400);
+    setSpeech("Пятёрка на двоих! Теперь успеем на нашу тридцатую.",3.8,"dasha","happy");
+  }
   function schoolScenarioAction() {
-    const sq = state.schoolQuest;
+    const sq=state.schoolQuest;
     if (!sq) return;
-
-    if (sq.stage === "boss_lost") {
-      startSchoolScenario("boss");
-      return;
-    }
-
-    if (sq.stage === "lesson_notes") {
-      if (sq.teacherState === "look") {
-        // Спалили с запиской!
-        sq.noteProg = Math.max(0, sq.noteProg - 16);
-        sq.quote = "ЭЙ НА КАМЧАТКЕ! ПОЛОЖИЛИ ЗАПИСКУ!!";
-        sqTone(140, 0.16, "sawtooth", 0.06, 90);
-        sq.floats.push({ x: 712, y: 420, text: "СПАЛИЛИ! -16%", color: "#ff4d6d", life: 0.9 });
-      } else {
-        sq.noteProg = Math.min(100, sq.noteProg + 14);
-        sq.noteFly = 1;
-        sqTone(340, 0.07, "square", 0.045, 520);
-        sq.floats.push({ x: 712, y: 420, text: " ЗАПИСКА!", color: "#ffe07d", life: 0.75 });
-        for (let i = 0; i < 6; i++) {
-          state.mapSparks.push({
-            x: 712, y: 432,
-            vx: (Math.random() - 0.5) * 90, vy: -40 - Math.random() * 50,
-            col: i % 2 ? "#ff4d6d" : "#ffe07d", life: 0.55,
-          });
-        }
-        if (sq.noteProg >= 100) {
-          // Урок пройден - засчитываем сюжет февраля!
-          state.story.febLesson = true;
-          saveStory();
-          advanceChronologyHint(true);
-          renderTrailChaptersUI(true);
-          updateTrailNextButton();
-          // БЕСШОВНЫЙ ПЕРЕХОД В АКТ 2: ПОЯВЛЕНИЕ БОССА КОРОЛЁВОЙ!
-          sq.stage = "boss_intro";
-          sq.timer = 2.2;
-          sq.quote = "ЭТО ЧТО ЗА ЗАПИСКИ?! ЗВОНОК ДЛЯ УЧИТЕЛЯ!!";
-          state.player.dir = "up";
-          sqTone(170, 0.25, "sawtooth", 0.07, 90);
-          setTimeout(() => sqTone(130, 0.3, "sawtooth", 0.07, 70), 180);
-          sq.floats.push({ x: 640, y: 180, text: " БОСС: КОРОЛЁВА!", color: "#ff4d6d", life: 1.8 });
-        }
+    if (sq.stage==="boss_lost") { startSchoolScenario("boss"); return; }
+    if (sq.stage==="boss_defeated") { finishBoardLesson(); return; }
+    if (sq.stage==="boss_intro") { sq.stage="boss_fight"; syncSchoolScenarioHud(); return; }
+    if (sq.stage==="boss_fight") { answerSchoolBoard(sq.selected); return; }
+    if (sq.stage!=="lesson_notes") return;
+    if (sq.teacherState==="look") {
+      sq.noteProg=Math.max(0,sq.noteProg-16); sq.quote="Учитель обернулся, подождём."; playSfx("blip");
+    } else {
+      sq.noteProg=Math.min(100,sq.noteProg+14); sq.noteFly=1; playSfx("click");
+      if (sq.noteProg===100) {
+        state.story.febLesson=true; saveStory(); advanceChronologyHint(true);
+        sq.stage="boss_intro"; sq.timer=1.0; state.player.x=640; state.player.y=292; state.player.dir="up";
       }
-      syncSchoolScenarioHud();
-      return;
     }
-
-    if (sq.stage === "boss_fight") {
-      const targetX = sq.bossX;
-      const targetY = sq.bossY - 34;
-      const gunStartX = state.player.x;
-      const gunStartY = state.player.y - 24;
-      const ang = Math.atan2(targetY - gunStartY, targetX - gunStartX);
-      sq.gunAngle = ang;
-
-      if (sq.ult >= 100) {
-        // МОЩНЫЙ ДВОЙНОЙ ПИСТОЛЕТНЫЙ ЗАЛП С АВТОНАВОДКОЙ!
-        sq.ult = 0;
-        sq.ultFlash = 0.5;
-        state.camShake = Math.max(state.camShake, 7);
-        state.hitstop = 0.045;
-        sq.gunRecoil = 6;
-        sq.muzzleFlash = 0.14;
-        sq.muzzleX = gunStartX + Math.cos(ang) * 18;
-        sq.muzzleY = gunStartY + Math.sin(ang) * 18;
-        sq.enemyBullets = [];
-        sq.lasers = [];
-        sqGunshotSfx(true);
-        sq.floats.push({ x: state.player.x, y: state.player.y - 46, text: " ДВОЙНОЙ ЗАЛП!", color: "#ffe066", life: 1.1 });
-        for (let i = -2; i <= 2; i++) {
-          const a = ang + i * 0.11;
-          sq.playerShots.push({
-            x: gunStartX + Math.cos(ang) * 14 + i * 6,
-            y: gunStartY + Math.sin(ang) * 14,
-            vx: Math.cos(a) * 520,
-            vy: Math.sin(a) * 520,
-            dmg: 7,
-            isUlt: true,
-            homing: true,
-          });
-          // Вылетающие гильзы и дым!
-          sq.shells.push({ x: gunStartX + i * 4, y: gunStartY, vx: (Math.random() > 0.5 ? 1 : -1) * (50 + Math.random() * 50), vy: -80 - Math.random() * 40, floorY: state.player.y + 4, life: 0.7 });
-        }
-        syncSchoolScenarioHud();
-        return;
-      }
-      if (sq.shootCd > 0 || sq.reload > 0) return;
-      if (--sq.ammo === 0) sq.reload = 1.25;
-      syncSchoolScenarioHud();
-      sq.shootCd = 0.19;
-      sq.gunRecoil = 4;
-      sq.muzzleFlash = 0.08;
-      // Стреляют оба по очереди (Миша справа, Даша слева) - 100% АВТОНАВОДКА прямо в Королёву!
-      const side = (sq.combo++ % 2 === 0) ? 14 : -14;
-      const sx = state.player.x + side;
-      const sy = state.player.y - 22;
-      const shotAng = Math.atan2(targetY - sy, targetX - sx);
-      sq.muzzleX = sx + Math.cos(shotAng) * 16;
-      sq.muzzleY = sy + Math.sin(shotAng) * 16;
-      sq.playerShots.push({
-        x: sq.muzzleX,
-        y: sq.muzzleY,
-        vx: Math.cos(shotAng) * 540,
-        vy: Math.sin(shotAng) * 540,
-        dmg: 5,
-        isUlt: false,
-        homing: true,
-      });
-      // Вылетающая латунная гильза + дымок из ствола!
-      sq.shells.push({
-        x: sx,
-        y: sy,
-        vx: (side > 0 ? 1 : -1) * (55 + Math.random() * 35),
-        vy: -75 - Math.random() * 35,
-        floorY: state.player.y + 4,
-        life: 0.65,
-      });
-      sq.smokes.push({
-        x: sq.muzzleX,
-        y: sq.muzzleY,
-        vx: (Math.random() - 0.5) * 18,
-        vy: -24 - Math.random() * 16,
-        life: 0.32,
-      });
-      sqGunshotSfx(false);
-    }
+    syncSchoolScenarioHud();
   }
 
   function updateSchoolScenario(dt) {
-    // Без скриптов и телепортов: зашли в класс - Королёва сразу вступает в бой!
-    if (!state.schoolQuest) {
-      window.__korolevaDefeated = state.gymDone.has("koroleva_boss");
-      if (!state.gymDone.has("koroleva_boss") && state.player.x >= 396 &&
-          Math.hypot(state.player.x-604,state.player.y-202) <= 165 && canStartQuestEncounter()) {
-        playDialogueSeq([{who:"koroleva",text:"К доске, ребята. Готовы начать?",timer:3.0}], () => {
-          if (state.screen === "map" && state.interior?.landmark === "school" && !state.gymDone.has("koroleva_boss")) startSchoolScenario("boss");
-        },{focus:groupFocus(604,202)});
+    const sq=state.schoolQuest;
+    if (!sq) {
+      window.__korolevaDefeated=state.gymDone.has("koroleva_boss");
+      if (!window.__korolevaDefeated && state.player.x>=396 && Math.hypot(state.player.x-604,state.player.y-202)<=165 && canStartQuestEncounter()) {
+        const teacher={id:"school-board-teacher",x:640,y:206};
+        playDialogueSeq([{who:"koroleva",text:"К доске, ребята. Готовы начать?",timer:3}],()=>{
+          if (state.screen==="map" && state.interior?.landmark==="school" && !state.gymDone.has("koroleva_boss")) startSchoolScenario("boss");
+        },conversationShot(teacher,teacher));
       }
       return;
     }
-
-    const sq = state.schoolQuest;
-    for (let i = sq.floats.length - 1; i >= 0; i--) {
-      sq.floats[i].y -= 34 * dt;
-      sq.floats[i].life -= dt;
-      if (sq.floats[i].life <= 0) sq.floats.splice(i, 1);
-    }
-
-    /* ----- АКТ 1: ЗАПИСКИ НА УРОКЕ ----- */
-    if (sq.stage === "lesson_notes") {
-      sq.noteFly = Math.max(0, sq.noteFly - dt * 3.2);
-      sq.teacherTimer -= dt;
-      if (sq.teacherTimer <= 0) {
-        if (sq.teacherState === "write") {
-          sq.teacherState = "warn";
-          sq.teacherTimer = 0.68;
-          sq.quote = " Внимание, оборачивается...";
-          sqTone(220, 0.06, "triangle", 0.05, 160);
-        } else if (sq.teacherState === "warn") {
-          sq.teacherState = "look";
-          sq.teacherTimer = 1.2 + Math.random() * 0.55;
-          sq.quote = " НЕ ШЕВЕЛИСЬ! СМОТРИТ НА КАМЧАТКУ!";
-        } else {
-          sq.teacherState = "write";
-          sq.teacherTimer = 1.6 + Math.random() * 1.0;
-          sq.quote = "Пишет на доске - передавай записки! ";
-        }
+    sq.cooldown=Math.max(0,sq.cooldown-dt); sq.ring=Math.max(0,sq.ring-dt);
+    if (sq.stage==="boss_intro" || sq.stage==="boss_defeated") {
+      sq.timer-=dt;
+      if (sq.timer<=0) schoolScenarioAction();
+    } else if (sq.stage==="lesson_notes") {
+      sq.noteFly=Math.max(0,sq.noteFly-dt*3.2); sq.teacherTimer-=dt;
+      if (sq.teacherTimer<=0) {
+        if (sq.teacherState==="write") { sq.teacherState="warn"; sq.teacherTimer=.68; sq.quote="Учитель оборачивается…"; }
+        else if (sq.teacherState==="warn") { sq.teacherState="look"; sq.teacherTimer=1.4; sq.quote="Подожди, пока учитель снова начнёт писать."; }
+        else { sq.teacherState="write"; sq.teacherTimer=2.2; sq.quote="Пишет на доске. Передавай!"; }
         syncSchoolScenarioHud();
       }
-      return;
-    }
-
-    /* ----- ПЕРЕХОДНАЯ КАТ-СЦЕНА К БОССУ ----- */
-    if (sq.stage === "boss_intro") {
-      sq.timer -= dt;
-      if (sq.timer <= 0) {
-        sq.stage = "boss_fight";
-        state.player.x = Math.max(396, Math.min(900, state.player.x));
-        state.player.y = Math.max(264, Math.min(482, state.player.y));
-        sq.bossTimer = 0.85;
-        sq.quote = "А ГОЛОВУ ТЫ ДОМА НЕ ЗАБЫЛ?!";
-        syncSchoolScenarioHud();
-      }
-      return;
-    }
-
-    // Физика пиксельных капель крови (оставляют стойкие алые кляксы на паркете кабинета!) и искр попадания
-    for (let i = sq.bloodDrops.length - 1; i >= 0; i--) {
-      const bd = sq.bloodDrops[i];
-      bd.x += bd.vx * dt;
-      bd.y += bd.vy * dt;
-      bd.vy += 410 * dt;
-      bd.life -= dt;
-      if (bd.y >= bd.floorY || bd.life <= 0) {
-        if (bd.x >= 366 && bd.x <= 924 && bd.floorY >= 146 && bd.floorY <= 512) {
-          if (sq.bloodSplatters.length < 64) {
-            sq.bloodSplatters.push({
-              x: Math.round(bd.x / 2) * 2,
-              y: Math.round(bd.floorY / 2) * 2,
-              r: bd.big ? 6 : 4,
-              col: bd.col || "#b5122b",
-              dotX: (sq.bloodSplatters.length % 2 === 0 ? 1 : -1) * 4,
-            });
-          }
-        }
-        sq.bloodDrops.splice(i, 1);
-      }
-    }
-    for (let i = sq.hitSparks.length - 1; i >= 0; i--) {
-      const hs = sq.hitSparks[i];
-      hs.x += hs.vx * dt;
-      hs.y += hs.vy * dt;
-      hs.life -= dt;
-      if (hs.life <= 0) sq.hitSparks.splice(i, 1);
-    }
-    sq.damageFlash = Math.max(0, sq.damageFlash - dt * 2.6);
-    sq.phase2Flash = Math.max(0, sq.phase2Flash - dt * 1.8);
-
-    /* ----- КОМИЧНАЯ СЦЕНА ПОРАЖЕНИЯ КОРОЛЁВОЙ (~4.2s) ----- */
-    if (sq.stage === "boss_defeated") {
-      sq.defeatTimer += dt;
-      sq.hurtFlash = sq.defeatTimer < 1.35 ? ((Math.floor(sq.defeatTimer * 18) % 2 === 0) ? 0.1 : 0) : 0;
-      for (let i = sq.shells.length - 1; i >= 0; i--) {
-        const sh = sq.shells[i];
-        sh.x += sh.vx * dt;
-        sh.y += sh.vy * dt;
-        sh.vy += 320 * dt;
-        if (sh.y > sh.floorY) { sh.y = sh.floorY; sh.vy *= -0.35; sh.vx *= 0.6; }
-        sh.life -= dt;
-        if (sh.life <= 0) sq.shells.splice(i, 1);
-      }
-      for (let i = sq.smokes.length - 1; i >= 0; i--) {
-        const sm = sq.smokes[i];
-        sm.x += sm.vx * dt;
-        sm.y += sm.vy * dt;
-        sm.life -= dt;
-        if (sm.life <= 0) sq.smokes.splice(i, 1);
-      }
-      for (let i = sq.shockwaves.length - 1; i >= 0; i--) {
-        const sw = sq.shockwaves[i];
-        sw.r += 245 * dt;
-        if (sw.r > sw.maxR) sq.shockwaves.splice(i, 1);
-      }
-      if (sq.defeatTimer >= 1.35 && !sq.bossFled) {
-        // Панический бег Королёвой в сторону угла / двери коридора (x -> 352, y -> 252) с маленькими капельками по пути!
-        const toDoorX = 352 - sq.bossX;
-        const toDoorY = 252 - sq.bossY;
-        const dist = Math.hypot(toDoorX, toDoorY);
-        if (dist > 8) {
-          const runSpd = 185;
-          sq.bossX += (toDoorX / dist) * runSpd * dt;
-          sq.bossY += (toDoorY / dist) * runSpd * dt;
-          if (sq.defeatTimer >= sq.nextPoopDropT && sq.poopDrops.length < 4 && sq.bossX > 384) {
-            sq.nextPoopDropT += 0.56;
-            sq.poopDrops.push({
-              x: Math.round(sq.bossX / 2) * 2,
-              y: Math.round((sq.bossY + 2) / 2) * 2,
-            });
-            Sfx.foley("punch", 0.11);
-          }
-        } else {
-          sq.bossFled = true;
-        }
-      }
-      if (sq.defeatTimer >= sq.defeatDur) {
-        stopSchoolScenario();
-        if (!canWalkTo(state.player.x, state.player.y)) {
-          state.player.x = 618;
-          state.player.y = 320;
-        }
-        state.player.target = null;
-        updateInteriorHud();
-        unlockAchievement("boss_win", "Гроза Королёвой");
-        updateQuestPill();
-        setSpeech("Ахахах, сбежала из класса! Ставит 5 автоматом — можем идти на 30-ку!", 5.2, "misha", "happy");
-      }
-      return;
-    }
-
-    if (sq.stage !== "boss_fight") return;
-
-    /* ----- АКТ 2: ИМПРОВИЗИРОВАННЫЙ БОЙ С БОССОМ КОРОЛЁВОЙ ПРЯМО В КАБИНЕТЕ ----- */
-    sq.hurtFlash = Math.max(0, sq.hurtFlash - dt);
-    sq.invuln = Math.max(0, sq.invuln - dt);
-    sq.dashCd = Math.max(0, sq.dashCd - dt);
-    sq.shootCd = Math.max(0, sq.shootCd - dt);
-    if (sq.reload > 0) {
-      sq.reload = Math.max(0, sq.reload - dt);
-      if (!sq.reload) {
-        sq.ammo = 6;
-        Sfx.play("rack",0.15);
-        syncSchoolScenarioHud();
-      }
-    }
-    sq.ultFlash = Math.max(0, sq.ultFlash - dt);
-    sq.gunRecoil = Math.max(0, sq.gunRecoil - dt * 28);
-    sq.muzzleFlash = Math.max(0, sq.muzzleFlash - dt);
-    sq.gunAngle = Math.atan2((sq.bossY - 34) - (state.player.y - 24), sq.bossX - state.player.x);
-
-    // Физика вылетающих гильз и дымка от выстрелов
-    for (let i = sq.shells.length - 1; i >= 0; i--) {
-      const sh = sq.shells[i];
-      sh.x += sh.vx * dt;
-      sh.y += sh.vy * dt;
-      sh.vy += 320 * dt;
-      if (sh.y > sh.floorY) { sh.y = sh.floorY; sh.vy *= -0.35; sh.vx *= 0.6; }
-      sh.life -= dt;
-      if (sh.life <= 0) sq.shells.splice(i, 1);
-    }
-    for (let i = sq.smokes.length - 1; i >= 0; i--) {
-      const sm = sq.smokes[i];
-      sm.x += sm.vx * dt;
-      sm.y += sm.vy * dt;
-      sm.life -= dt;
-      if (sm.life <= 0) sq.smokes.splice(i, 1);
-    }
-
-    // Рывок игрока
-    if (sq.dashTimer > 0) {
-      sq.dashTimer -= dt;
-      const nx = state.player.x + sq.dashVx * dt;
-      const ny = state.player.y + sq.dashVy * dt;
-      if (canWalkTo(nx, state.player.y)) state.player.x = nx;
-      if (canWalkTo(state.player.x, ny)) state.player.y = ny;
-      sq.trails.push({ x: state.player.x, y: state.player.y, life: 0.2 });
-    }
-    for (let i = sq.trails.length - 1; i >= 0; i--) {
-      sq.trails[i].life -= dt;
-      if (sq.trails[i].life <= 0) sq.trails.splice(i, 1);
-    }
-
-    // Движение и нескриптовый ИИ Королёвой вдоль доски
-    sq.bossX += (sq.bossTargetX - sq.bossX) * Math.min(1, dt * (sq.phase2 ? 4.4 : 2.8));
-    sq.bossTimer -= dt;
-    if (sq.bossTimer <= 0) {
-      if (sq.bossState === "idle" || sq.bossState === "vulnerable") {
-        const pool = sq.phase2
-          ? ["aimed_twos", "pointer_laser", "pop_quiz_rain", "bell_shockwave", "bouncing_chalk"]
-          : ["aimed_twos", "pointer_laser", "pop_quiz_rain", "bell_shockwave"];
-        const chosen = pool[sq.patternIndex++ % pool.length];
-        sq.aimX = state.player.x;
-        sq.aimY = state.player.y;
-        sq.lastAttack = chosen;
-        sq.pendingAttack = chosen;
-        sq.bossState = "windup";
-        sq.bossTimer = sq.phase2 ? 0.67 : 0.9;
-        sq.bossTargetX = Math.max(430, Math.min(860, state.player.x + (Math.random() - 0.5) * 200));
-        if (chosen === "aimed_twos") sq.quote = "ЛОВИ ДВОЙКИ В ДНЕВНИК!";
-        else if (chosen === "pointer_laser") sq.quote = "К ДОСКЕ, ЖИВО!";
-        else if (chosen === "pop_quiz_rain") sq.quote = "ВНЕЗАПНАЯ КОНТРОЛЬНАЯ!";
-        else if (chosen === "bell_shockwave") sq.quote = "ЗВОНОК ДЛЯ УЧИТЕЛЯ!";
-        else sq.quote = "МЕЛОМ ПО ПАРТАМ!";
-        sqTone(260, 0.06, "triangle", 0.05, 180);
-        syncSchoolScenarioHud();
-      } else if (sq.bossState === "windup") {
-        sq.bossState = "attack";
-        const kind = sq.pendingAttack || "aimed_twos";
-        if (kind === "aimed_twos") {
-          const count = sq.phase2 ? 4 : 3;
-          const base = Math.atan2(sq.aimY - sq.bossY, sq.aimX - sq.bossX);
-          const spd = sq.phase2 ? 155 : 125;
-          for (let i = 0; i < count; i++) {
-            const off = (i - (count - 1) / 2) * 0.34;
-            sq.enemyBullets.push({ x: sq.bossX, y: sq.bossY + 6, vx: Math.cos(base + off) * spd, vy: Math.sin(base + off) * spd, kind: "two", r: 10, bounces: 0 });
-          }
-          sq.bossTimer = sq.phase2 ? 1.15 : 1.45;
-        } else if (kind === "pointer_laser") {
-          sq.lasers.push({ x: sq.aimX, w: 46, timer: 0.85, active: false, hitDone: false });
-          if (sq.phase2) {
-            const x2 = Math.max(420, Math.min(870, state.player.x + (state.player.x > 640 ? -130 : 130)));
-            sq.lasers.push({ x: x2, w: 42, timer: 1.15, active: false, hitDone: false });
-          }
-          sq.bossTimer = 1.45;
-        } else if (kind === "pop_quiz_rain") {
-          const count = sq.phase2 ? 7 : 5;
-          for (let i = 0; i < count; i++) {
-            sq.enemyBullets.push({ x: 400 + Math.random() * 500, y: 140 - i * 42, vx: (Math.random() - 0.5) * 28, vy: 112 + Math.random() * 48, kind: "paper", r: 10, bounces: 0 });
-          }
-          sq.bossTimer = 1.55;
-        } else if (kind === "bell_shockwave") {
-          sq.shockwaves.push({ x: sq.bossX, y: sq.bossY, r: 22, maxR: 430, hitDone: false, epic: sq.phase2 });
-          if (sq.phase2) {
-            sq.shockwaves.push({ x: sq.bossX, y: sq.bossY, r: 6, maxR: 390, hitDone: true, visualOnly: true, epic: true });
-          }
-          sqTone(150, 0.2, "sawtooth", 0.06, 95);
-          sq.floats.push({ x: state.player.x, y: state.player.y - 44, text: " ЖМИ SHIFT / РЫВОК!", color: "#72efdd", life: 0.9 });
-          sq.bossTimer = 1.45;
-        } else {
-          for (let i = 0; i < 3; i++) {
-            sq.enemyBullets.push({ x: sq.bossX + (i - 1) * 24, y: sq.bossY + 10, vx: (i % 2 ? 1 : -1) * (125 + Math.random() * 40), vy: 115 + Math.random() * 40, kind: "chalk", r: 9, bounces: 2 });
-          }
-          sq.bossTimer = 1.4;
-        }
-        sq.ult = Math.min(100, sq.ult + 10);
-        syncSchoolScenarioHud();
-      } else if (sq.bossState === "attack") {
-        if (++sq.attacksSinceBreak >= 2) {
-          sq.attacksSinceBreak = 0;
-          Sfx.play("action_bell", 0.19);
-          sq.bossState = "vulnerable";
-          sq.bossTimer = 1.6;
-          sq.quote = "ГДЕ МОЙ КРАСНЫЙ МАРКЕР?!";
-          sq.floats.push({ x: sq.bossX, y: sq.bossY - 56, text: "УЯЗВИМА! x2!", color: "#7be088", life: 1.2 });
-          syncSchoolScenarioHud();
-        } else {
-          sq.bossState = "idle";
-          sq.bossTimer = sq.phase2 ? 0.35 + Math.random() * 0.35 : 0.55 + Math.random() * 0.45;
-          sq.bossTargetX = 430 + Math.random() * 430;
-        }
-      }
-    }
-
-    // Случайные бонусы на полу класса (Кофе +1 / Шпаргалка +45% ульты)
-    sq.pickupTimer -= dt;
-    if (sq.pickupTimer <= 0 && sq.pickups.length < 1) {
-      sq.pickupTimer = 5.5 + Math.random() * 3.0;
-      const kind = sq.hp < sq.maxHp && Math.random() < 0.55 ? "coffee" : "cheat";
-      sq.pickups.push({ x: 430 + Math.random() * 440, y: 310 + Math.random() * 150, kind, life: 7.5 });
-    }
-    for (let i = sq.pickups.length - 1; i >= 0; i--) {
-      const pk = sq.pickups[i];
-      pk.life -= dt;
-      if (Math.hypot(pk.x - state.player.x, pk.y - state.player.y) < 34) {
-        if (pk.kind === "coffee") {
-          sq.hp = Math.min(sq.maxHp, sq.hp + 1);
-          sq.floats.push({ x: pk.x, y: pk.y - 20, text: "+1  КОФЕ!", color: "#7be088", life: 1.0 });
-        } else {
-          sq.ult = Math.min(100, sq.ult + 45);
-          sq.floats.push({ x: pk.x, y: pk.y - 20, text: "ШПАРГАЛКА +45%!", color: "#ffe066", life: 1.0 });
-        }
-        sqTone(660, 0.1, "square", 0.05, 990);
-        sq.pickups.splice(i, 1);
-        syncSchoolScenarioHud();
-        continue;
-      }
-      if (pk.life <= 0) sq.pickups.splice(i, 1);
-    }
-
-    function hitPlayer() {
-      if (sq.dashTimer > 0) {
-        if (!sq.countered) {
-          sq.countered = true;
-          sq.ammo = 6;
-          sq.reload = 0;
-          sq.ult = Math.min(100, sq.ult + 25);
-          sq.dashCd = 0.15;
-          sq.floats.push({x:state.player.x,y:state.player.y-42,text:"УВОРОТ +25%",color:"#72efdd",life:0.85});
-          Sfx.play("rack",0.15);
-          syncSchoolScenarioHud();
-        }
-        return;
-      }
-      if (sq.invuln > 0) return;
-      sq.hp -= 1;
-      sq.invuln = 1.35;
-      state.camShake = Math.max(state.camShake, 8.5);
-      state.damageVignette = 1;
-      sq.damageFlash = Math.max(sq.damageFlash, 0.34);
-      state.hitstop = 0.04;
-      sqTone(140, 0.18, "sawtooth", 0.06, 85);
-      sq.floats.push({ x: state.player.x, y: state.player.y - 36, text: "-1 ДВОЙКА!", color: "#ff4d6d", life: 0.95 });
-      for (let k = 0; k < 10; k++) {
-        const a = (Math.PI * 2 * k) / 10;
-        sq.hitSparks.push({
-          x: state.player.x,
-          y: state.player.y - 20,
-          vx: Math.cos(a) * (65 + (k % 3) * 28),
-          vy: Math.sin(a) * (55 + (k % 2) * 24) - 18,
-          col: k % 3 === 0 ? "#ffffff" : (k % 2 === 0 ? "#ffe066" : "#ff2a4b"),
-          life: 0.32,
-        });
-      }
-      if (sq.hp <= 0) {
-        sq.hp = 4;
-        sq.invuln = 1.2;
-        sq.enemyBullets = [];
-        sq.lasers = [];
-        sq.shockwaves = [];
-        sq.floats.push({ x: state.player.x, y: state.player.y - 44, text: "+4 НЕ СДАЁМСЯ!", color: "#7be088", life: 1.1 });
-        setSpeech("Даша, держись - мы её сделаем!", 2.4, "misha", "battle");
-      }
-      syncSchoolScenarioHud();
-    }
-
-    // Выстрелы игрока (пули из пистолетов с 100% АВТОНАВОДКОЙ прямо в Королёву!)
-    for (let i = sq.playerShots.length - 1; i >= 0; i--) {
-      const s = sq.playerShots[i];
-      if (s.homing) {
-        const toAng = Math.atan2((sq.bossY - 34) - s.y, sq.bossX - s.x);
-        const spd = Math.hypot(s.vx, s.vy) || 520;
-        s.vx += (Math.cos(toAng) * spd - s.vx) * Math.min(1, dt * 10);
-        s.vy += (Math.sin(toAng) * spd - s.vy) * Math.min(1, dt * 10);
-      }
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      if (Math.abs(s.x - sq.bossX) < 40 && Math.abs(s.y - (sq.bossY - 32)) < 46) {
-        const crit = sq.bossState === "vulnerable" || s.isUlt;
-        if (!s.isUlt && sq.bossState === "vulnerable") s.dmg *= 2;
-        sq.bossHp = Math.max(0, sq.bossHp - s.dmg);
-        sq.hurtFlash = 0.18;
-        sq.damageFlash = Math.max(sq.damageFlash, crit ? 0.28 : 0.13);
-        if (crit) {
-          state.camShake = Math.max(state.camShake, 5.5);
-          state.hitstop = Math.max(state.hitstop, 0.035);
-        } else {
-          state.camShake = Math.max(state.camShake, 2.2);
-          state.hitstop = Math.max(state.hitstop, 0.014);
-        }
-        sq.ult = Math.min(100, sq.ult + (s.isUlt ? 0 : crit ? 12 : 5));
-        sqTone(crit ? 820 : 520, 0.08, "square", 0.05, crit ? 1120 : 660);
-        sq.floats.push({ x: sq.bossX + (Math.random() - 0.5) * 40, y: sq.bossY - 64, text: crit ? `КРИТ -${s.dmg}!` : `-${s.dmg}`, color: crit ? "#ffe066" : "#ff99ac", life: 0.85 });
-        const dropCols = ["#e01e37", "#b5122b", "#8a0c20", "#ff3b5c"];
-        const dropCount = crit ? 14 : 8;
-        for (let k = 0; k < dropCount; k++) {
-          const ang = (Math.random() - 0.5) * Math.PI * 1.4 - Math.PI * 0.5;
-          const spdB = 55 + Math.random() * (crit ? 135 : 95);
-          sq.bloodDrops.push({
-            x: sq.bossX + (Math.random() - 0.5) * 20,
-            y: sq.bossY - 26 + (Math.random() - 0.5) * 14,
-            vx: Math.cos(ang) * spdB + (Math.random() - 0.5) * 45,
-            vy: Math.sin(ang) * spdB - 24,
-            floorY: Math.max(152, Math.min(496, sq.bossY + 2 + (Math.random() - 0.3) * 38)),
-            col: dropCols[k % dropCols.length],
-            big: crit && k % 3 === 0,
-            life: 0.72,
-          });
-        }
-        if (sq.bloodSplatters.length < 64) {
-          sq.bloodSplatters.push({
-            x: Math.round((sq.bossX + (Math.random() - 0.5) * 34) / 2) * 2,
-            y: Math.round((sq.bossY + (Math.random() - 0.25) * 18) / 2) * 2,
-            r: crit ? 6 : 4,
-            col: crit ? "#c91632" : "#9e112a",
-            dotX: crit ? 4 : 0,
-          });
-        }
-        for (let k = 0; k < (crit ? 8 : 4); k++) {
-          state.mapSparks.push({ x: sq.bossX, y: sq.bossY - 26, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.5) * 120 - 40, col: k % 2 ? "#ffe066" : "#ff4d6d", life: 0.55 });
-        }
-        sq.playerShots.splice(i, 1);
-
-        if (sq.bossHp > 0 && sq.bossHp <= sq.bossMaxHp * 0.5 && !sq.phase2) {
-          sq.phase2 = true;
-          sq.phase2Flash = 0.68;
-          sq.damageFlash = 0.36;
-          state.camShake = Math.max(state.camShake, 12.5);
-          state.hitstop = Math.max(state.hitstop, 0.055);
-          sq.bossState = "windup";
-          sq.bossTimer = 0.8;
-          sq.pendingAttack = "bell_shockwave";
-          sq.shockwaves.push({ x: sq.bossX, y: sq.bossY, r: 16, maxR: 460, hitDone: true, visualOnly: true, epic: true });
-          sq.quote = "ДОСТАЁМ ДВОЙНЫЕ ЛИСТОЧКИ!!";
-          sq.floats.push({ x: 640, y: 260, text: "ФАЗА 2: РАССВИРЕПЕЛА!", color: "#ff4d6d", life: 1.5 });
-          sqTone(150, 0.25, "sawtooth", 0.07, 80);
-        }
-
-        if (sq.bossHp <= 0) {
-          // ЭПИЧНЫЙ И КОМИЧНЫЙ ФИНАЛ ПОРАЖЕНИЯ КОРОЛЁВОЙ (~4.2s)!
-          window.__korolevaDefeated = true;
-          state.gymDone.add("school_bell");
-          state.gymDone.add("koroleva_boss");
-          state.story.febLesson = true;
-          saveStory();
-          advanceChronologyHint(true);
-          renderTrailChaptersUI(true);
-          updateTrailNextButton();
-          state.celebrateTimer = 2.6;
-          state.camShake = 13;
-          state.hitstop = 0.075;
-          sq.damageFlash = 0.42;
-          sq.stage = "boss_defeated";
-          sq.defeatTimer = 0;
-          sq.defeatDur = 4.2;
-          sq.bossState = "hurt";
-          sq.hurtFlash = 1.35;
-          sq.enemyBullets = [];
-          sq.lasers = [];
-          sq.shockwaves = [
-            { x: sq.bossX, y: sq.bossY, r: 14, maxR: 440, hitDone: true, visualOnly: true, epic: true },
-          ];
-          sq.playerShots = [];
-          sq.quote = "ОЙ-ОЙ-ОЙ!! НЕЕЕТ!! Я ОБОСРАЛАСЬ!! СТАВЛЮ 5 АВТОМАТОМ!!";
-          const poopX = Math.round(sq.bossX / 2) * 2;
-          const poopY = Math.round((sq.bossY + 4) / 2) * 2;
-          sq.poopPile = { x: poopX, y: poopY };
-          sq.poopDrops = [];
-          sq.nextPoopDropT = 1.65;
-          window.__schoolPoopTrophy = {
-            x: poopX,
-            y: poopY,
-            drops: sq.poopDrops,
-            splatters: sq.bloodSplatters,
-          };
-          sq.floats.push({ x: poopX, y: poopY - 68, text: "ОЙ-ОЙ-ОЙ!! Я ОБОСРАЛАСЬ!!", color: "#ffe066", life: 2.5 });
-          setSpeech("ОЙ-ОЙ-ОЙ!! НЕЕЕТ!! Я ОБОСРАЛАСЬ!! СТАВЛЮ 5 АВТОМАТОМ!!", 4.4, "koroleva", "defeated");
-          sqTone(523, 0.14, "square", 0.06);
-          setTimeout(() => sqTone(659, 0.14, "square", 0.06), 90);
-          setTimeout(() => sqTone(784, 0.16, "square", 0.06), 180);
-          setTimeout(() => sqTone(1046, 0.25, "square", 0.06), 270);
-          for (let k = 0; k < 24; k++) {
-            const ang = (Math.PI * 2 * k) / 24;
-            state.mapSparks.push({
-              x: poopX,
-              y: poopY - 12,
-              vx: Math.cos(ang) * (95 + (k % 3) * 24),
-              vy: Math.sin(ang) * 75 - 48,
-              col: ["#7d4e24", "#5c3818", "#ffe066", "#8ce84b"][k % 4],
-              life: 0.95,
-            });
-          }
-          syncSchoolScenarioHud();
-          return;
-        }
-        syncSchoolScenarioHud();
-        continue;
-      }
-      if (s.y < 120 || s.x < 360 || s.x > 940) sq.playerShots.splice(i, 1);
-    }
-
-    // Вражеские снаряды Королёвой
-    for (let i = sq.enemyBullets.length - 1; i >= 0; i--) {
-      const b = sq.enemyBullets[i];
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      if (b.bounces > 0 && (b.x < 385 || b.x > 915)) {
-        b.vx = -b.vx;
-        b.bounces -= 1;
-      }
-      if (Math.hypot(b.x - state.player.x, b.y - (state.player.y - 16)) < b.r + 16) {
-        hitPlayer();
-        sq.enemyBullets.splice(i, 1);
-        continue;
-      }
-      if (b.y > 530 || b.x < 355 || b.x > 945) sq.enemyBullets.splice(i, 1);
-    }
-
-    // Удары указкой
-    for (let i = sq.lasers.length - 1; i >= 0; i--) {
-      const ls = sq.lasers[i];
-      ls.timer -= dt;
-      if (!ls.active && ls.timer <= 0) {
-        ls.active = true;
-        ls.timer = 0.28;
-        sqTone(190, 0.1, "triangle", 0.06, 90);
-      } else if (ls.active) {
-        if (!ls.hitDone && Math.abs(state.player.x - ls.x) < ls.w * 0.5 + 14) {
-          ls.hitDone = true;
-          hitPlayer();
-        }
-        if (ls.timer <= 0) sq.lasers.splice(i, 1);
-      }
-    }
-
-    // Звуковые волны звонка (более честная скорость, чтобы успевать нажать рывок!)
-    for (let i = sq.shockwaves.length - 1; i >= 0; i--) {
-      const sw = sq.shockwaves[i];
-      sw.r += (sw.epic ? 245 : (sq.phase2 ? 210 : 175)) * dt;
-      if (!sw.visualOnly) {
-        const dist = Math.hypot(state.player.x - sw.x, state.player.y - sw.y);
-        if (!sw.hitDone && Math.abs(dist - sw.r) < 14) {
-          sw.hitDone = true;
-          hitPlayer();
-        }
-      }
-      if (sw.r > sw.maxR) sq.shockwaves.splice(i, 1);
     }
   }
 
-  function drawSchoolScenarioWorld(ctx, t) {
-    const sq = state.schoolQuest;
+  function drawBoardTeacher(ctx,x,y,dir,t) {
+    // Keep the authored portrait and red class journal in the peaceful lesson.
+    window.PixelSprites.drawKorolevaBoss(ctx,x,y,2,{
+      state:"idle",pose:"idle_book",noAura:true,planted:true,facingLeft:dir==="left",t
+    });
+    reportActor("koroleva",x,y,84,true);
+  }
+  function drawSchoolScenarioWorld(ctx,t) {
+    const sq=state.schoolQuest;
     if (!sq) return;
-
-    // Красный оттенок ярости в Фазе 2!
-    if (sq.phase2 && sq.stage !== "boss_defeated") {
-      ctx.fillStyle = "rgba(180, 18, 42, 0.17)";
-      ctx.fillRect(362, 136, 578, 384);
-    }
-
-    // Стойкие алые кляксы крови на деревянном паркете класса + комичная кучка и капельки Королёвой!
-    if (window.PixelSprites && window.PixelSprites.drawSchoolVictoryTrophy) {
-      window.PixelSprites.drawSchoolVictoryTrophy(ctx, {
-        x: sq.poopPile ? sq.poopPile.x : null,
-        y: sq.poopPile ? sq.poopPile.y : null,
-        drops: sq.poopDrops,
-        splatters: sq.bloodSplatters,
-      }, t);
-    }
-
-    // АКТ 1: Обычный учитель у доски + восклицательный знак + летящая записка!
-    if (sq.stage === "lesson_notes") {
-      const tx = 604;
-      const ty = 152;
-      window.PixelInteriors?.drawSchoolTeacher?.(ctx, t, sq.teacherState);
-      if (sq.teacherState !== "write") {
-        const warning = sq.teacherState === "warn";
-        ctx.fillStyle = warning ? "#f2c54b" : "#e63946";
-        ctx.fillRect(tx + 18, ty - 18, 16, 22);
-        ctx.fillStyle = warning ? "#14161e" : "#ffffff";
-        ctx.fillRect(tx + 24, ty - 14, 4, 10);
-        ctx.fillRect(tx + 24, ty - 2, 4, 4);
-      }
-      if (sq.noteFly > 0.05) {
-        const nx = Math.round(730 - (1 - sq.noteFly) * 44);
-        const ny = Math.round(434 - Math.sin(sq.noteFly * Math.PI) * 26);
-        ctx.fillStyle = "#14161e"; ctx.fillRect(nx - 2, ny - 2, 20, 14);
-        ctx.fillStyle = "#fff8eb"; ctx.fillRect(nx, ny, 16, 10);
-        ctx.fillStyle = "#ff4d6d"; ctx.fillRect(nx + 6, ny + 3, 4, 4);
+    if (sq.stage==="lesson_notes") {
+      window.PixelInteriors?.drawSchoolTeacher?.(ctx,t,sq.teacherState);
+      if (sq.noteFly>0) {
+        const x=Math.round(686+sq.noteFly*44),y=Math.round(434-Math.sin(sq.noteFly*Math.PI)*24);
+        ctx.fillStyle="#302e31"; ctx.fillRect(x-2,y-2,20,14); ctx.fillStyle="#fff6d8"; ctx.fillRect(x,y,16,10);
       }
       return;
     }
-
-    // АКТ 2: Лазеры-указки + волны + бонусы + шлейф рывка + БОСС КОРОЛЁВА!
-    sq.lasers.forEach((ls) => {
-      const lx = Math.round(ls.x - ls.w / 2);
-      if (!ls.active) {
-        const blink = Math.floor(t * 16) % 2 === 0;
-        ctx.fillStyle = blink ? "rgba(255, 42, 75, 0.34)" : "rgba(255, 224, 102, 0.24)";
-        ctx.fillRect(lx, 180, ls.w, 330);
-        ctx.fillStyle = "#ffe066";
-        ctx.fillRect(Math.round(ls.x - 2), 260, 4, 24);
-        ctx.fillRect(Math.round(ls.x - 2), 292, 4, 6);
-      } else {
-        ctx.fillStyle = "#ff2a4b"; ctx.fillRect(lx - 4, 170, ls.w + 8, 340);
-        ctx.fillStyle = "#fff5cc"; ctx.fillRect(lx + 4, 170, ls.w - 8, 340);
-        ctx.fillStyle = "#d99b52"; ctx.fillRect(Math.round(ls.x - 4), 170, 8, 340);
-      }
-    });
-
-    sq.shockwaves.forEach((sw) => {
-      const fade = Math.max(0.18, 1 - sw.r / Math.max(1, sw.maxR));
-      const rx = Math.round(sw.x);
-      const ry = Math.round(sw.y);
-      const rr = Math.round(sw.r);
-      ctx.save();
-      ctx.globalAlpha = fade;
-      ctx.strokeStyle = (sq.phase2 || sw.epic) ? "rgba(255, 24, 68, 0.55)" : "rgba(255, 180, 40, 0.48)";
-      ctx.lineWidth = sw.epic ? 12 : 9;
-      ctx.beginPath();
-      ctx.arc(rx, ry, rr, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = (sq.phase2 || sw.epic) ? "#ff2a4b" : "#ffe066";
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.arc(rx, ry, rr, 0, Math.PI * 2);
-      ctx.stroke();
-      if (rr > 8) {
-        ctx.strokeStyle = "#fff8d6";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(rx, ry, rr - 3, 0, Math.PI * 2);
-        ctx.stroke();
+    drawBoardTeacher(ctx,sq.bossX,sq.bossY,"down",t);
+    // Nine chalk tiles form three groups on the classroom board itself.
+    for(let i=0;i<9;i++) {
+      const x=551+i*14+Math.floor(i/3)*7;
+      ctx.fillStyle="#142f32"; ctx.fillRect(x-2,117,14,12);
+      ctx.fillStyle=i<sq.solved?SCHOOL_ROUNDS[Math.floor(i/3)].color:"#506863";
+      ctx.fillRect(x,119,10,8);
+      if(i<sq.solved){ ctx.fillStyle="#f1ffe2"; ctx.fillRect(x+2,121,4,2); }
+    }
+    if (sq.ring>0 && !shotMotion.matches) {
+      const extent=Math.round((.55-sq.ring)*80/2)*2;
+      ctx.save(); ctx.globalAlpha=Math.min(1,sq.ring*3); ctx.fillStyle=SCHOOL_ROUNDS[schoolPhase(sq)].color;
+      for(let i=0;i<20;i++) {
+        const a=i*Math.PI/10;
+        ctx.fillRect(616+2*Math.round(Math.cos(a)*(10+extent)/2),120+2*Math.round(Math.sin(a)*(6+extent*.45)/2),4,4);
       }
       ctx.restore();
-    });
-
-    sq.pickups.forEach((pk) => {
-      const bob = Math.round(Math.sin(t * 7) * 4);
-      if (pk.kind === "coffee") {
-        ctx.fillStyle = "#14161e"; ctx.fillRect(pk.x - 10, pk.y - 12 + bob, 20, 22);
-        ctx.fillStyle = "#f5f2ea"; ctx.fillRect(pk.x - 8, pk.y - 10 + bob, 16, 18);
-        ctx.fillStyle = "#c47d3b"; ctx.fillRect(pk.x - 8, pk.y - 4 + bob, 16, 8);
-        ctx.fillStyle = "#ff4d6d"; ctx.fillRect(pk.x - 10, pk.y - 14 + bob, 20, 4);
-      } else {
-        ctx.fillStyle = "#14161e"; ctx.fillRect(pk.x - 12, pk.y - 10 + bob, 24, 18);
-        ctx.fillStyle = "#ffe066"; ctx.fillRect(pk.x - 10, pk.y - 8 + bob, 20, 14);
-        ctx.fillStyle = "#222633"; ctx.fillRect(pk.x - 6, pk.y - 4 + bob, 12, 2); ctx.fillRect(pk.x - 6, pk.y + bob, 10, 2);
-      }
-    });
-
-    sq.trails.forEach((tr) => {
-      ctx.fillStyle = `rgba(114, 239, 221, ${(tr.life * 2.4).toFixed(2)})`;
-      ctx.fillRect(Math.round(tr.x - 18), Math.round(tr.y - 36), 36, 40);
-    });
-
-    if (sq.stage === "boss_fight" && sq.bossState === "windup") {
-      ctx.save();
-      ctx.fillStyle = "rgba(255, 90, 100, .25)";
-      if (sq.pendingAttack === "pointer_laser") ctx.fillRect(Math.round(sq.aimX)-23,140,46,370);
-      if (sq.pendingAttack === "aimed_twos") {
-        const angle = Math.atan2(sq.aimY-sq.bossY,sq.aimX-sq.bossX);
-        const count = sq.phase2 ? 4 : 3;
-        ctx.fillStyle = "#ffae85";
-        for(let i=0;i<count;i++) {
-          const a=angle+(i-(count-1)/2)*.34;
-          for(let d=24;d<340;d+=14)
-            ctx.fillRect(Math.round(sq.bossX+Math.cos(a)*d),Math.round(sq.bossY+Math.sin(a)*d),4,4);
-        }
-      }
-      ctx.restore();
-    }
-    if (!sq.bossFled && window.PixelSprites && window.PixelSprites.drawKorolevaBoss) {
-      const isPanic = sq.stage === "boss_defeated";
-      const isRunning = isPanic && sq.defeatTimer >= 1.35;
-      reportActor("koroleva", Math.round(sq.bossX), Math.round(sq.bossY), 88, true);
-      window.PixelSprites.drawKorolevaBoss(ctx, Math.round(sq.bossX), Math.round(sq.bossY), 2, {
-        t,
-        state: isPanic ? "hurt" : (sq.bossState === "vulnerable" ? "hurt" : sq.bossState),
-        phase2: sq.phase2 && !isPanic,
-        hurtFlash: sq.hurtFlash > 0,
-        panic: isPanic,
-        panicRun: isRunning,
-        facingLeft: isRunning,
-      });
-    }
-  }
-
-  function drawSchoolScenarioFront(ctx, t) {
-    const sq = state.schoolQuest;
-    if (!sq || sq.stage === "lesson_notes") return;
-
-    // 1. ПИКСЕЛЬНЫЕ ПИСТОЛЕТЫ В РУКАХ МИШИ И ДАШИ (нацелены автонаводкой на Королёву!)
-    if (sq.stage === "boss_fight") {
-      const ang = sq.gunAngle || -Math.PI / 2;
-      const rec = sq.gunRecoil || 0;
-      [-14, 14].forEach((side) => {
-        ctx.save();
-        ctx.translate(Math.round(state.player.x + side), Math.round(state.player.y - 22));
-        ctx.rotate(ang);
-        const rx = -Math.round(rec);
-        // Пиксельный пистолет (затвор + ствол + рукоять)
-        ctx.fillStyle = "#0e1018"; ctx.fillRect(rx - 2, -5, 16, 8);
-        ctx.fillStyle = "#5c667a"; ctx.fillRect(rx, -3, 12, 4);
-        ctx.fillStyle = "#aeb8cc"; ctx.fillRect(rx + 2, -3, 8, 2); // блеск металла затвора
-        ctx.fillStyle = "#2b221e"; ctx.fillRect(rx - 2, 1, 5, 5); // рукоять
-        ctx.restore();
-      });
-
-      // ЯРКАЯ ВСПЫШКА ВЫСТРЕЛА (Muzzle Flash) на конце ствола!
-      if (sq.muzzleFlash > 0) {
-        const mx = Math.round(sq.muzzleX);
-        const my = Math.round(sq.muzzleY);
-        ctx.fillStyle = "#ff8533";
-        ctx.fillRect(mx - 10, my - 4, 20, 8);
-        ctx.fillRect(mx - 4, my - 10, 8, 20);
-        ctx.fillStyle = "#ffe066";
-        ctx.fillRect(mx - 6, my - 6, 12, 12);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(mx - 3, my - 3, 6, 6);
-      }
-
-      // Вылетающие латунные гильзы и пороховой дымок!
-      sq.shells.forEach((sh) => {
-        ctx.fillStyle = "#f2c54b";
-        ctx.fillRect(Math.round(sh.x), Math.round(sh.y), 4, 2);
-        ctx.fillStyle = "#fff4bd";
-        ctx.fillRect(Math.round(sh.x), Math.round(sh.y), 2, 2);
-      });
-      sq.smokes.forEach((sm) => {
-        ctx.fillStyle = `rgba(220, 230, 245, ${(sm.life * 1.8).toFixed(2)})`;
-        ctx.fillRect(Math.round(sm.x - 4), Math.round(sm.y - 4), 8, 8);
-      });
-    }
-
-    // 2. ТРАССИРУЮЩИЕ ПУЛИ С АВТОНАВОДКОЙ!
-    sq.playerShots.forEach((s) => {
-      const sx = Math.round(s.x);
-      const sy = Math.round(s.y);
-      // Огненный трассер-шлейф
-      ctx.fillStyle = s.isUlt ? "rgba(255, 77, 109, 0.65)" : "rgba(255, 180, 60, 0.55)";
-      ctx.fillRect(Math.round(sx - s.vx * 0.025) - 2, Math.round(sy - s.vy * 0.025) - 2, 4, 4);
-      if (s.isUlt && window.PixelSprites) {
-        window.PixelSprites.drawPixelHeart(ctx, sx - 8, sy - 8, 2, "#ff4d6d", "#ffe066");
-      } else {
-        ctx.fillStyle = "#14161e"; ctx.fillRect(sx - 4, sy - 4, 8, 8);
-        ctx.fillStyle = "#ff9933"; ctx.fillRect(sx - 3, sy - 3, 6, 6);
-        ctx.fillStyle = "#fff9d6"; ctx.fillRect(sx - 2, sy - 2, 4, 4);
-      }
-    });
-
-    // Снаряды Королёвой (красные ДВОЙКИ, листки контрольной, мел)
-    sq.enemyBullets.forEach((b) => {
-      const bx = Math.round(b.x);
-      const by = Math.round(b.y);
-      if (b.kind === "two") {
-        ctx.fillStyle = "#140c10"; ctx.fillRect(bx - 10, by - 12, 20, 24);
-        ctx.fillStyle = "#ff2e4c";
-        ctx.fillRect(bx - 8, by - 10, 16, 4);
-        ctx.fillRect(bx + 4, by - 6, 4, 6);
-        ctx.fillRect(bx - 8, by - 2, 16, 4);
-        ctx.fillRect(bx - 8, by + 2, 4, 6);
-        ctx.fillRect(bx - 8, by + 6, 16, 4);
-      } else if (b.kind === "paper") {
-        ctx.fillStyle = "#14161e"; ctx.fillRect(bx - 10, by - 12, 20, 24);
-        ctx.fillStyle = "#f7f5f0"; ctx.fillRect(bx - 8, by - 10, 16, 20);
-        ctx.fillStyle = "#e62e3d"; ctx.fillRect(bx - 2, by - 6, 4, 10); ctx.fillRect(bx - 2, by + 6, 4, 3);
-      } else {
-        ctx.fillStyle = "#14161e"; ctx.fillRect(bx - 8, by - 4, 16, 8);
-        ctx.fillStyle = "#ffffff"; ctx.fillRect(bx - 6, by - 2, 12, 4);
-      }
-    });
-
-    // Летящие пиксельные капли крови и искры попадания!
-    sq.bloodDrops.forEach((bd) => {
-      const bx = Math.round(bd.x / 2) * 2;
-      const by = Math.round(bd.y / 2) * 2;
-      const sz = bd.big ? 4 : 2;
-      ctx.fillStyle = "#4f0815";
-      ctx.fillRect(bx - 1, by - 1, sz + 2, sz + 2);
-      ctx.fillStyle = bd.col || "#e01e37";
-      ctx.fillRect(bx, by, sz, sz);
-    });
-    sq.hitSparks.forEach((hs) => {
-      const hx = Math.round(hs.x / 2) * 2;
-      const hy = Math.round(hs.y / 2) * 2;
-      ctx.fillStyle = hs.col;
-      ctx.fillRect(hx - 2, hy - 2, 4, 4);
-    });
-
-    if (sq.damageFlash > 0) {
-      ctx.fillStyle = `rgba(235, 22, 54, ${Math.min(0.38, sq.damageFlash * 0.65).toFixed(3)})`;
-      ctx.fillRect(362, 136, 578, 384);
-    }
-    if (sq.phase2Flash > 0) {
-      ctx.fillStyle = `rgba(255, 68, 92, ${Math.min(0.42, sq.phase2Flash * 0.55).toFixed(3)})`;
-      ctx.fillRect(362, 136, 578, 384);
-    }
-    if (sq.ultFlash > 0) {
-      ctx.fillStyle = `rgba(255, 224, 102, ${(sq.ultFlash * 0.45).toFixed(2)})`;
-      ctx.fillRect(362, 136, 578, 384);
     }
   }
 
@@ -13093,7 +12357,7 @@
 
   function drawInteriorScene(ctx, vw, vh, t) {
     resetDrawnActors();
-    const room = state.interior.room;
+    const room = state.dialogueSeq?.focus?.roomView || state.interior.room;
     const z = Math.max(1, state.camZoom.cur || 1);
     const viewW = z > 1.001 ? Math.max(240, Math.min(room.w, vw / z)) : vw;
     const viewH = z > 1.001 ? Math.max(150, Math.min(room.h, vh / z)) : vh;
@@ -13213,10 +12477,7 @@
     }
 
     // Честная Y-сортировка мебели, тренажёров, перегородок, NPC, упражнений и пары!
-    const blinkSkip = (state.schoolQuest && state.schoolQuest.stage === "boss_fight"
-      && state.schoolQuest.invuln > 0 && state.schoolQuest.dashTimer <= 0
-      && Math.floor(t * 20) % 2 === 0)
-      || (state.yardQuest && state.yardQuest.stage === "fight"
+    const blinkSkip = (state.yardQuest && state.yardQuest.stage === "fight"
       && state.yardQuest.invuln > 0 && state.yardQuest.dashTimer <= 0
       && Math.floor(t * 20) % 2 === 0);
     if (state.interior.landmark === "dasha_house") {
@@ -13239,6 +12500,13 @@
         worldPose: state.worldPose,
         hideNpcs: hideRoomNpcs,
       });
+      const teacher=state.dialogueSeq?.focus?.npc;
+      if (teacher?.id==="school-board-teacher") {
+        // The last actor at the desk depth is the teacher, not the desk itself.
+        let index=objs.length-1;
+        while(index>=0 && objs[index].y!==teacher.y) index--;
+        if (index>=0) objs[index]={y:teacher.y,draw:c=>drawBoardTeacher(c,teacher.x,teacher.y,teacher.dir,t)};
+      }
       for (let i = 0; i < objs.length; i++) depthList.push(objs[i]);
     }
     if (window.PixelInteriors && window.PixelInteriors.getRoomNpcDepthObjects) {
@@ -13309,10 +12577,6 @@
       depthList[i].draw(pctx);
     }
 
-    // Пиксельные снаряды и эффекты поверх пары в бою с Королёвой / гопниками
-    if (state.schoolQuest) {
-      drawSchoolScenarioFront(pctx, t);
-    }
     if (state.yardQuest) {
       drawYardScenarioFront(pctx, t);
     }
@@ -13734,7 +12998,7 @@
       let lastDashTouchAt = 0;
       const fireBossDash = () => {
         if (state.yardQuest) yardScenarioDash();
-        else schoolScenarioDash();
+        else if (state.schoolQuest) exitInterior();
       };
       bossDashBtn.addEventListener("touchstart", (e) => {
         e.preventDefault();
@@ -15915,6 +15179,19 @@
     if (state.seasonActive) return;
     const ac = actionCode(e), mc = movementCode(e);
     const mapInput = state.screen === "map" && !isAnyModalOpen();
+    if (mapInput && state.schoolQuest?.stage==="boss_fight" && !state.dialogue.active && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const sq=state.schoolQuest;
+      if (/^[123]$/.test(e.key)) { e.preventDefault(); if (!e.repeat) answerSchoolBoard(Number(e.key)-1); return; }
+      if (mc) {
+        heldMoveKeys.add(mc); movementNeedsUp.add(mc); e.preventDefault();
+        if (!e.repeat) {
+          const previous=["ArrowLeft","ArrowUp","KeyA","KeyW"].includes(mc);
+          sq.selected=(sq.selected+(previous?2:1))%3;
+          syncSchoolScenarioHud();
+        }
+        return;
+      }
+    }
     const exitKey = mapInput && ac === "KeyE" && state.trailCar.driving && !state.dialogueSeq;
     if (mapInput && mc) {
       heldMoveKeys.add(mc);
@@ -15969,10 +15246,8 @@
       else if (e.key === "ArrowDown" || k === "s" || k === "ы") { state.input.down = true; e.preventDefault(); }
       else if (e.key === "ArrowLeft" || k === "a" || k === "ф") { state.input.left = true; e.preventDefault(); }
       else if (e.key === "ArrowRight" || k === "d" || k === "в") { state.input.right = true; e.preventDefault(); }
-      else if (e.key === "Shift" && ((state.schoolQuest && state.schoolQuest.stage === "boss_fight") || (state.yardQuest && state.yardQuest.stage === "fight"))) {
-        e.preventDefault();
-        if (state.yardQuest) yardScenarioDash();
-        else schoolScenarioDash();
+      else if (e.key === "Shift" && state.yardQuest?.stage === "fight") {
+        e.preventDefault(); yardScenarioDash();
       }
       else if ((k === "q" || k === "й") && !e.repeat) { e.preventDefault(); startEmote(); }
       else if ((k === "r" || k === "к") && !e.repeat && !state.interior && !state.trailCar.driving) { e.preventDefault(); toggleLawnPose(); }

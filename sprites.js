@@ -1290,7 +1290,7 @@
     const key = who === "dasha" ? "dasha" : "misha";
     if (elderSheetImgs32.has(key)) return elderSheetImgs32.get(key);
     const img = new Image();
-    img.src = `media/sprites/characters/${key}_elder_32.png?v=130`;
+    img.src = key === "dasha" ? "media/sprites/characters/dasha_elder_32.png?v=elder2" : "media/sprites/characters/misha_elder_32.png?v=130";
     elderSheetImgs32.set(key, img);
     return img;
   }
@@ -1340,7 +1340,23 @@
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, col * 32, row * 32, 32, 32, dx, dy + bobY, drawW, drawH);
+    if (opts?.closedEyes && row !== 3) col = 2;
+    const crouch = Math.round(Math.max(0, Math.min(1, opts?.kneel || 0)) * 5);
+    const top = dy + bobY, sx = col * 32;
+    if (opts?.eightWay && d.includes("_") && !crouch) {
+      // The four source rows are immutable. Turn the head towards the diagonal
+      // while keeping the side-facing stride, with a one-pixel neck overlap.
+      const towards = d.startsWith("up") ? 3 : 0;
+      ctx.drawImage(img, sx, row * 32 + 15, 32, 17, dx, top + 15 * unit32, drawW, 17 * unit32);
+      ctx.drawImage(img, sx, towards * 32, 32, 16, dx + (row === 1 ? -unit32 : unit32), top, drawW, 16 * unit32);
+    } else if (crouch) {
+      // Keep the head, shoulders and boots at native size as the knees bend.
+      ctx.drawImage(img, sx, row * 32, 32, 21, dx, top + crouch * unit32, drawW, 21 * unit32);
+      ctx.drawImage(img, sx, row * 32 + 21, 32, 6, dx, top + (21 + crouch) * unit32, drawW, (6 - crouch) * unit32);
+      ctx.drawImage(img, sx, row * 32 + 27, 32, 5, dx, top + 27 * unit32, drawW, 5 * unit32);
+    } else {
+      ctx.drawImage(img, sx, row * 32, 32, 32, dx, top, drawW, drawH);
+    }
     ctx.restore();
     return true;
   }
@@ -8014,7 +8030,15 @@
 
     const pRect = (x, y, w, h, col) => { pctx.fillStyle = col; pctx.fillRect(x, y, w, h); };
 
-    if (who === "dasha" || who === "misha") {
+    const elder = (season === "elder" || info.elder === true) && (who === "dasha" || who === "misha");
+    if (elder) {
+      const sheet = getElderSheetImg(who);
+      // The third source column already contains the correct closed lids and glasses.
+      // No young face flashes between this frame and asynchronous decode.
+      if (sheet.complete && sheet.naturalWidth >= 128 && sheet.naturalHeight >= 128) {
+        pctx.drawImage(sheet, (isBlinking ? 64 : 0) + 6, who === "dasha" ? 1 : 0, 20, 20, 0, 0, 20, 20);
+      }
+    } else if (who === "dasha" || who === "misha") {
       const sheetKey = resolveSeasonalSheetKey(who, season, info);
       const sheet = getMcpSheetCanvas(sheetKey);
       // Каноничная ячейка (0,0), кадрируем от макушки до пояса (x=6..26, y=2..22)
@@ -8108,8 +8132,8 @@
 
     // Целочисленное масштабирование в рамку портрета (без мыла и обрезки головы!)
     const scale = Math.max(1, Math.floor(Math.min(cw, ch) / 20));
-    const dw = 20 * scale;
-    const dh = 20 * scale;
+    const dw = elder ? Math.min(cw, ch, 20 * scale) : 20 * scale;
+    const dh = dw;
     const ox = Math.floor((cw - dw) * 0.5);
     const oy = Math.floor(ch - dh);
     ctx.drawImage(portraitScratch, 0, 0, 20, 20, ox, oy, dw, dh);

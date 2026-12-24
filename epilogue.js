@@ -794,6 +794,291 @@
   /* ------------------------------------------------------------------ *
    * SCENE 4: Sunny Ocean & Nano Banana Luxury Yacht · Leap & Swim
    * ------------------------------------------------------------------ */
+  // Scene 4 uses the original heads and swimwear, but not the sheet's two
+  // near-identical pairs of feet. Each pose has a near AND a far chain.
+  // Local coordinates start at the hip; negative Y points towards the head.
+  var YACHT = { bow: 234, entry: 298, rest: 382, water: 209, launch: 2.74,
+    flight: 1.06, contact: 0.82, surface: 4.52, settle: 8.86, float: 9.65 };
+  var RUN_LEG = [
+    [6,5, 9,10, 12,10], [4,7, 5,12, 8,12], [0,7, -1,13, 2,13], [-3,6, -7,10, -5,12],
+    [-5,4, -11,5, -12,3], [-2,3, -7,-1, -9,-2], [4,2, -2,2, -4,1], [7,3, 5,7, 8,7]
+  ];
+  var RUN_ARM = [
+    [-5,-6, -8,-10], [-4,-5, -5,-9], [-1,-5, 2,-8], [3,-6, 8,-9],
+    [5,-9, 9,-14], [4,-10, 7,-15], [1,-8, 5,-12], [-3,-7, -2,-11]
+  ];
+  var KICK = [
+    [1,6, 0,13, -1,16], [-1,6, -3,13, -4,16], [-3,5, -6,10, -8,12], [-2,5, -4,12, -5,15],
+    [1,6, 3,13, 3,16], [3,6, 5,11, 6,14], [2,6, 3,13, 4,16], [0,6, -1,13, -2,16]
+  ];
+  var STROKE = [
+    [0,-19, -1,-31], [3,-18, 5,-27], [6,-13, 9,-18], [7,-8, 9,-6],
+    [3,-3, 4,4], [-4,-3, -3,3], [-9,-8, -6,-13], [-7,-15, -3,-25]
+  ];
+  var DIVE_TILT = [18, 38, 59, 78, 96, 114, 132, 147];
+  var DIVE_ARM = [
+    [-7,-8, -8,-15], [-7,-15, -7,-24], [-5,-19, -5,-29], [-4,-20, -4,-32],
+    [-4,-21, -3,-33], [-3,-21, -2,-33], [-2,-21, -2,-33], [-2,-21, -2,-33]
+  ];
+  var DIVE_LEG = [
+    [4,6, -2,11, -4,10], [6,5, -1,8, -4,7], [5,6, -1,10, -4,10], [3,7, -2,13, -4,14],
+    [1,7, -2,14, -3,16], [0,7, -1,14, -2,17], [0,7, 0,14, -1,17], [0,7, 0,14, 0,17]
+  ];
+  var TREAD_ARM = [[5,-8, 11,-10], [6,-7, 12,-7], [5,-5, 9,-4], [3,-5, 6,-6]];
+  var suitParts = [], yachtFrames = [], PIVOT = 39, TILE = 78;
+
+  function yachtPart(d) {
+    var im = IMG.coupleSwim;
+    if (!imgReady(im)) return null;
+    if (suitParts[d]) return suitParts[d];
+    var row = d * 48, head = makeCanvas(34, 48), body = makeCanvas(34, 48);
+    var h = head.getContext("2d"), b = body.getContext("2d"), front = null;
+    // Narrow strips isolate the authored torso from the old static arms.
+    var bands = d ? [[12,24,12,4],[13,28,12,2],[14,30,10,3],[13,33,11,3]]
+                  : [[11,22,10,2],[11,24,11,3],[11,27,11,5],[11,32,10,4],[11,36,10,4]];
+    h.drawImage(im, 0,row,34,d ? 24 : 23, 0,0,34,d ? 24 : 23);
+    if (d) h.drawImage(im, 2,row+24,9,4, 2,24,9,4); // the loose end of Dasha's hair
+    if (d) {
+      front = makeCanvas(34,48);
+      var fg = front.getContext("2d");
+      [[7,2,21,9],[9,11,16,5],[12,16,13,4],[15,20,7,2]].forEach(function(q) {
+        fg.drawImage(im,68+q[0],48+q[1],q[2],q[3],q[0],q[1],q[2],q[3]);
+      });
+    }
+    for (var i = 0; i < bands.length; i++) {
+      var s = bands[i];
+      b.drawImage(im, s[0],row+s[1],s[2],s[3], s[0],s[1],s[2],s[3]);
+    }
+    return suitParts[d] = { head: head, front: front, body: body, hx: d ? 18 : 16, hy: d ? 35 : 36,
+      neck: d ? 24 : 22 };
+  }
+
+  // Integer brush with clipped corners. No antialiased vector strokes,
+  // pixel readback, or fractional world placement, even on a rotating limb.
+  function pixelBone(g, a, b, w, col) {
+    var n = Math.max(1, Math.abs(b[0]-a[0]), Math.abs(b[1]-a[1]));
+    var r = w >> 1;
+    g.fillStyle = col;
+    for (var i = 0; i <= n; i++) {
+      var x = Math.round(lerp(a[0],b[0],i/n))-r, y = Math.round(lerp(a[1],b[1],i/n))-r;
+      if (w >= 4) {
+        g.fillRect(x+1,y,w-2,w);
+        g.fillRect(x,y+1,w,w-2);
+      } else g.fillRect(x,y,w,w);
+    }
+  }
+
+  function yachtFrame(d, mode, f) {
+    var parts = yachtPart(d);
+    if (!parts) return null;
+    var cache = yachtFrames[d] || (yachtFrames[d] = {});
+    var key = mode + f;
+    if (cache[key]) return cache[key];
+    var tilt, pitch, nearLeg, farLeg, nearArm, farArm, farX = -2, nearX = 1;
+    var opp = (f + 4) & 7, headFront = false;
+    if (mode === "run") {
+      tilt = 6; pitch = 2;
+      nearLeg = RUN_LEG[f]; farLeg = RUN_LEG[opp];
+      nearArm = RUN_ARM[f]; farArm = RUN_ARM[opp];
+    } else if (mode === "gather") {
+      tilt = 15; pitch = 6;
+      nearLeg = [6,4, 1,9, 5,9]; farLeg = [1,4, -6,8, -3,9];
+      nearArm = [-6,-6, -11,-9]; farArm = [1,-6, 4,-6];
+    } else if (mode === "dive") {
+      tilt = DIVE_TILT[f]; pitch = Math.max(5, tilt - 37);
+      nearLeg = DIVE_LEG[f]; farLeg = DIVE_LEG[Math.min(7, f+2)];
+      nearArm = DIVE_ARM[f]; farArm = DIVE_ARM[Math.min(7, f+1)];
+    } else if (mode === "swim") {
+      tilt = 85 + [0,-2,-4,-2,0,2,3,1][f];
+      pitch = [17,19,17,10,3,-3,2,11][f];
+      nearLeg = KICK[(f*2)&7]; farLeg = KICK[(f*2+4)&7];
+      nearArm = STROKE[f]; farArm = STROKE[opp];
+    } else {
+      var turn = mode === "settle" ? f/7 : 1;
+      tilt = Math.round(lerp(80, 5, turn));
+      pitch = Math.round(lerp(14, 0, turn));
+      nearLeg = KICK[f]; farLeg = KICK[opp];
+      nearArm = TREAD_ARM[f&3];
+      var farHand = TREAD_ARM[(f+2)&3];
+      farArm = [-farHand[0],farHand[1],-farHand[2],farHand[3]];
+      farX = -3; nearX = 1;
+      // The outside swimmer turns through a front view to face her partner.
+      headFront = d && mode === "settle" && f >= 4 && f <= 5;
+    }
+    var dry = makeCanvas(TILE,TILE), g = dry.getContext("2d");
+    var ang = tilt*Math.PI/180, cs = Math.cos(ang), sn = Math.sin(ang);
+    function point(x,y) { return [PIVOT+Math.round(cs*x-sn*y), PIVOT+Math.round(sn*x+cs*y)]; }
+    function limb(data, leg, near) {
+      var x0 = near ? nearX : farX, p = [point(x0,leg ? 0 : -11)];
+      for (var k = 0; k < data.length; k += 2) {
+        var reach = leg && mode === "swim" ? 1.16 : 1;
+        p.push(point(data[k]+x0,data[k+1]*reach));
+      }
+      var w = leg ? [6,5,4] : [5,4], base = near ? (d ? "#ffcab0" : "#fbb183") : (d ? "#d6908e" : "#db8b74");
+      var edge = near ? (d ? "#804752" : "#784047") : "#774b55";
+      for (k = 0; k < w.length; k++) pixelBone(g,p[k],p[k+1],w[k],edge);
+      for (k = 0; k < w.length; k++) pixelBone(g,p[k],p[k+1],w[k]-2,base);
+      if (near) {
+        var tip = p[p.length-1];
+        g.fillStyle = d ? "#ffe0c9" : "#ffd0a1"; g.fillRect(tip[0]-1,tip[1]-1,2,1);
+      }
+      if (leg && !d) { // short charcoal swim trunks follow the raised thigh
+        var mid = [Math.round(lerp(p[0][0],p[1][0],0.44)),Math.round(lerp(p[0][1],p[1][1],0.44))];
+        pixelBone(g,p[0],mid,6,near ? "#343239" : "#29282f");
+        pixelBone(g,p[0],mid,3,near ? "#504d54" : "#3c3942");
+      }
+      return Math.max.apply(null,p.slice(1).map(function(v){ return v[1]-PIVOT+2; }));
+    }
+    var farSole = limb(farLeg,true,false);
+    limb(farArm,false,false);
+    var sole = Math.max(farSole,limb(nearLeg,true,true));
+    g.save(); g.translate(PIVOT,PIVOT); g.rotate(ang);
+    g.drawImage(parts.body,-parts.hx,-parts.hy); g.restore();
+    limb(nearArm,false,true);
+    var neck = point(0, parts.neck-parts.hy);
+    g.save(); g.translate(neck[0],neck[1]); g.rotate(pitch*Math.PI/180);
+    var faceScale = mode === "swim" ? 0.86 : mode === "dive" ? lerp(1,0.86,f/7) :
+      mode === "settle" ? lerp(0.86,0.95,f/7) : mode === "tread" ? 0.95 : 1;
+    g.scale(faceScale,faceScale);
+    if (headFront) g.drawImage(parts.front,-18,-22);
+    else g.drawImage(parts.head,-parts.hx,-parts.neck);
+    g.restore();
+    // The recovering forearm passes in front of the cheek, not behind the hair.
+    if ((mode === "dive" && f >= 2) || (mode === "swim" && f >= 6)) {
+      var elbow = point(nearArm[0]+nearX,nearArm[1]), wrist = point(nearArm[2]+nearX,nearArm[3]);
+      pixelBone(g,elbow,wrist,4,d ? "#804752" : "#784047");
+      pixelBone(g,elbow,wrist,2,d ? "#ffcab0" : "#fbb183");
+    }
+    // A cached wet copy is used only BELOW the surface, and becomes more
+    // transparent with depth. Transparent areas never tint the backdrop.
+    var wet = makeCanvas(TILE,TILE), wg = wet.getContext("2d");
+    wg.drawImage(dry,0,0); wg.globalCompositeOperation = "source-atop";
+    wg.fillStyle = "rgba(25,140,159,0.55)"; wg.fillRect(0,0,TILE,TILE);
+    return cache[key] = { dry: dry, wet: wet, sole: sole };
+  }
+
+  function blitYachtActor(g, fr, hipX, hipY, water, flip) {
+    if (!fr) return;
+    g.save();
+    g.translate(Math.round(hipX),Math.round(hipY));
+    if (flip) g.scale(-1,1);
+    var line = water == null ? TILE : Math.round(water)-Math.round(hipY)+PIVOT;
+    var cut = clamp(line,0,TILE);
+    if (cut) g.drawImage(fr.dry,0,0,TILE,cut,-PIVOT,-PIVOT,TILE,cut);
+    var mid = clamp(line+5,0,TILE), end = clamp(line+12,0,TILE);
+    if (mid > cut) {
+      g.globalAlpha = 0.82;
+      g.drawImage(fr.wet,0,cut,TILE,mid-cut,-PIVOT,cut-PIVOT,TILE,mid-cut);
+    }
+    if (end > mid) {
+      g.globalAlpha = 0.40;
+      g.drawImage(fr.wet,0,mid,TILE,end-mid,-PIVOT,mid-PIVOT,TILE,end-mid);
+    }
+    g.restore();
+  }
+
+  function yachtSwimX(t) { return lerp(YACHT.entry,YACHT.rest,smoothstep(YACHT.surface,YACHT.float,t)); }
+  function launchTime(d) { return YACHT.launch + (d ? 0 : 0.10); }
+  function entryTime(d) { return launchTime(d) + YACHT.flight*YACHT.contact; }
+  function entryX(d) { return YACHT.entry + (d ? 12 : -12); }
+  function laneY(d) { return YACHT.water + (d ? 6 : -5); }
+
+  function waterRing(g,x,y,r,front,alpha) {
+    g.save(); g.globalAlpha = alpha; g.fillStyle = "#d5fbef";
+    for (var k = 0; k < 13; k++) {
+      var a = Math.PI*k/12*(front ? 1 : -1);
+      g.fillRect(Math.round(x+r*Math.cos(a)),Math.round(y+r*0.19*Math.sin(a)),k%3 ? 2 : 3,1);
+    }
+    g.restore();
+  }
+
+  function yachtWake(g,x,y,t,d,speed) {
+    g.save();
+    var cycle = t*2.7 + d*0.51;
+    for (var k=0; k<5; k++) {
+      var age = (cycle*0.48+k/5)%1, xx = Math.round(x-12-age*23), yy = Math.round(y+Math.sin(age*7+d)*2);
+      g.globalAlpha = (1-age)*speed;
+      g.fillStyle = k&1 ? "#b3f7ef" : "#f1ffff";
+      g.fillRect(xx,yy,2+Math.round(age*3),1);
+      if (!(k&1)) {
+        g.fillRect(xx-2,yy-1,2,1);
+        g.fillStyle = "#8ae0df"; g.fillRect(xx+1,yy+2+Math.round((1-age)*4),2,1);
+      }
+    }
+    g.restore();
+  }
+
+  function renderYachtPair(g,t) {
+    for (var d=0; d<2; d++) {
+      var launch = launchTime(d), offset = d ? 11 : -12, y = laneY(d), at = entryTime(d);
+      var runStart = 151+offset, runEnd = YACHT.bow+offset;
+      var p, x, fr, hipY, deck, f;
+      if (t < launch) {
+        p = clamp(t/(launch-0.09),0,1);
+        x = lerp(runStart,runEnd,0.82*p+0.18*p*p);
+        deck = 121 + Math.round(Math.sin(t*2.1)*1.5) + Math.round(lerp(46,48,p)) + (d ? 1 : -1);
+        f = (Math.floor((x-runStart)/3.35)+(d ? 3 : 0))&7;
+        var gather = t >= launch-0.12;
+        fr = yachtFrame(d,gather ? "gather" : "run",gather ? 0 : f);
+        var lift = !gather && (f&3) === 3 ? 2 : 0;
+        drawContactShadow(g,x,deck,7-lift,2,0.24);
+        if (fr) blitYachtActor(g,fr,x,deck-fr.sole-lift,null,false);
+      } else if (t < launch+YACHT.flight) {
+        p = (t-launch)/YACHT.flight;
+        f = Math.min(7,Math.floor(p*8));
+        fr = yachtFrame(d,"dive",f);
+        var gathered = yachtFrame(d,"gather",0);
+        deck = 121+Math.round(Math.sin(launch*2.1)*1.5)+48+(d ? 1 : -1);
+        var startY = deck-(gathered ? gathered.sole : 10), c = YACHT.contact;
+        // The finger tips of the entry pose meet the surface at p=c.
+        x = runEnd+(entryX(d)-25-runEnd)*p/c;
+        hipY = startY-118*p+(y-23-startY+118*c)*p*p/(c*c);
+        blitYachtActor(g,fr,x,hipY,y,false);
+      } else if (t >= YACHT.surface) {
+        var b = t*1.22+d*0.44, settle = smoothstep(YACHT.settle,YACHT.float,t);
+        var wave = y+Math.round(Math.sin(t*3.1+d*1.8));
+        var emerge = smoothstep(YACHT.surface,YACHT.surface+0.56,t);
+        x = yachtSwimX(t)+offset+(d ? 4 : -4)*emerge*(1-settle);
+        var floating = t >= YACHT.float, turning = !floating && t >= YACHT.settle;
+        f = turning ? Math.min(7,Math.floor(settle*8)) : Math.floor(b*8)&7;
+        fr = yachtFrame(d,floating ? "tread" : turning ? "settle" : "swim",f);
+        hipY = wave+Math.round(lerp(-1,12,settle)+(1-emerge)*31+Math.sin(b*Math.PI*2)*(1+settle));
+        if (settle) {
+          var rad = 8+((t*0.78+d*0.47)%1)*13;
+          waterRing(g,x,wave,rad,false,settle*0.57);
+        }
+        yachtWake(g,x,wave,t,d,(1-settle)*emerge);
+        blitYachtActor(g,fr,x,hipY,wave,!!d && (floating || (turning && f>=6)));
+        if (emerge>0.38) {
+          g.fillStyle = "#bdf3e7";
+          g.fillRect(Math.round(x-5),wave+1,5,1);
+          g.fillRect(Math.round(x+(settle>0.5 ? 7 : 15)),wave,3,1);
+        }
+        if (settle) waterRing(g,x,wave,rad,true,settle*0.78);
+      }
+      // A low fan at first contact, then separate flared jets for each lane.
+      var age = (t-at)/0.82;
+      if (age >= 0 && age < 1) {
+        var h = Math.round(21*Math.sin(Math.PI*Math.sqrt(age))*(1-age*0.3));
+        var w = Math.round(6+14*Math.sqrt(age)), ex = entryX(d);
+        g.fillStyle = "#62cbd4"; g.fillRect(ex-w,y,w*2+1,2);
+        // Foamy bowl at the base, thin arcing sheets and detached beads at the rim.
+        for (var row=0; row<h*0.39; row++) {
+          var half = Math.max(2,w-Math.round(row*1.35));
+          g.fillStyle = row<2 ? "#b3f6ea" : "#80dfe0"; g.fillRect(ex-half,y-row,2*half+1,1);
+        }
+        for (var k=-2; k<=2 && h>0; k++) {
+          var jet = Math.round(h*[0.78,0.54,1.08,0.64,0.87][k+2]);
+          var foot = [ex+k*2,y], bend = [ex+k*4,y-Math.round(jet*0.54)];
+          var tip = [Math.round(ex+k*w/2)+(d ? 1 : -1),y-jet];
+          pixelBone(g,foot,bend,5,"#86e4e6"); pixelBone(g,bend,tip,3,"#b2f6ec");
+          pixelBone(g,[bend[0],bend[1]-1],tip,2,"#e3ffff");
+          g.fillStyle = "#ffffff"; g.fillRect(tip[0],tip[1]-2,2,2);
+        }
+      }
+    }
+  }
+
   function renderScene4(g, st, t) {
     var i;
     if (imgReady(IMG.bgOcean)) {
@@ -839,78 +1124,8 @@
     g.fillStyle = "rgba(130, 244, 242, 0.50)";
     g.fillRect(yachtX + 12 - foamShift, waterY + 2, 242, 1);
 
-    // 3-BEAT ANIMATED YACHT & OCEAN CUTSCENE (100% Nano Banana Swimwear Sprites!)
-    var bowLaunchX = yachtX + 262; // x = 240 right at the sunny bow tip!
-    var splashX = 298;
-    var swimWaterY = waterY + 7;
-
-    if (t < 2.75) {
-      // BEAT 1 (0..2.75s): Joyful barefoot run side-by-side along the yacht's open foredeck!
-      var runU = smoothstep(0.05, 2.55, t);
-      var runX = lerp(yachtX + 174, bowLaunchX - 6, runU);
-      var deckY = yachtTop + Math.round(lerp(39, 45, runU));
-      var stride = t < 2.56 ? (Math.floor(t * 8.5) & 1) : 0;
-      var crouch = t >= 2.56 ? Math.round(smoothstep(2.56, 2.75, t) * 2) : 0;
-      drawNanoSwimChar(g, false, stride, runX - 9, deckY + crouch, { bob: crouch });
-      drawNanoSwimChar(g, true, (stride + 1) & 1, runX + 9, deckY + 1 + crouch, { bob: crouch });
-    } else if (t < 3.68) {
-      // BEAT 2A (2.75..3.68s): Synchronized high parabolic leap off the yacht bow!
-      var lp = clamp((t - 2.75) / 0.93, 0, 1);
-      var mx = lerp(bowLaunchX - 10, splashX - 10, lp);
-      var dx = lerp(bowLaunchX + 6, splashX + 10, lp);
-      var arcH = 4 * lp * (1 - lp) * 30;
-      var startDeckY = yachtTop + 45;
-      var baseY = lerp(startDeckY, swimWaterY + 10, lp * lp);
-      drawNanoSwimChar(g, false, 2, mx, baseY - arcH, { noShadow: true });
-      drawNanoSwimChar(g, true, 2, dx, baseY - arcH - 2, { noShadow: true });
-    } else if (t < 4.72) {
-      // BEAT 2B (3.68..4.72s): Big sparkling pixel water splash crown erupting at entry point!
-      var spP = clamp((t - 3.68) / 1.04, 0, 1);
-      var crownH = Math.round(Math.sin(spP * Math.PI) * 22);
-      var crownW = Math.round(16 + spP * 18);
-      if (crownH > 0) {
-        g.fillStyle = "rgba(128, 246, 244, 0.80)";
-        g.fillRect(splashX - Math.floor(crownW * 0.5), swimWaterY - Math.floor(crownH * 0.55), crownW, Math.floor(crownH * 0.6) + 2);
-        g.fillStyle = "#ffffff";
-        g.fillRect(splashX - Math.floor(crownW * 0.42), swimWaterY - crownH, 3, crownH);
-        g.fillRect(splashX - 2, swimWaterY - Math.round(crownH * 1.18), 5, Math.round(crownH * 1.18));
-        g.fillRect(splashX + Math.floor(crownW * 0.42) - 3, swimWaterY - crownH, 3, crownH);
-        g.fillStyle = "#e2fdff";
-        g.fillRect(splashX - Math.floor(crownW * 0.6), swimWaterY, Math.round(crownW * 1.2), 2);
-      }
-    } else {
-      // BEAT 3 (4.72..11.4s): Surface happily & swim side-by-side in crystal-turquoise ocean!
-      var surfIn = smoothstep(4.72, 5.25, t);
-      var swimProg = clamp((t - 5.05) / 6.2, 0, 1);
-      var curX = lerp(splashX, 394, swimProg);
-      var riseOff = Math.round((1 - surfIn) * 8);
-
-      var mBob = Math.round(Math.sin(t * 3.4 + 0.2) * 1.2);
-      var dBob = Math.round(Math.sin(t * 3.4 + 1.5) * 1.2);
-      var mY = swimWaterY - 3 + riseOff + mBob;
-      var dY = swimWaterY + 8 + riseOff + dBob;
-      var kick = Math.floor(t * 8.5) & 1;
-
-      // Submerged turquoise body shadow + kicking white sea-foam behind both Nano Banana swimmers
-      var lanes = [[curX - 12, mY, kick], [curX + 12, dY, 1 - kick]];
-      for (i = 0; i < 2; i++) {
-        var sx = Math.round(lanes[i][0]), sy = Math.round(lanes[i][1]), kk = lanes[i][2];
-        g.fillStyle = "rgba(10, 108, 134, 0.44)";
-        g.fillRect(sx - 20, sy + 1, 20, 4);
-        g.fillStyle = "#e8fdff";
-        g.fillRect(sx - 22 - kk * 2, sy, 5, 1);
-        g.fillRect(sx - 16 + kk, sy - 1, 3, 1);
-      }
-
-      drawNanoSwimChar(g, false, 3, curX - 12, mY, { noShadow: true });
-      g.fillStyle = "#e8fdff";
-      g.fillRect(Math.round(curX - 12) - 12, mY, 26, 1);
-
-      drawNanoSwimChar(g, true, 3, curX + 12, dY, { noShadow: true });
-      g.fillStyle = "#e8fdff";
-      g.fillRect(Math.round(curX + 12) - 12, dY, 26, 1);
-
-      // Rising pink & gold pixel hearts from happy swimmers
+    renderYachtPair(g, t);
+    if (t >= YACHT.settle) {
       for (i = 0; i < st.hearts.length; i++) {
         var h = st.hearts[i];
         var ha = h.life < 0.25 ? h.life / 0.25 : Math.max(0, 1 - (h.life - h.max * 0.55) / (h.max * 0.45));
@@ -968,8 +1183,6 @@
       lineAcc: 0,
       stepTimer: 0.25,
       flashPlayed: false,
-      jumpPlayed: false,
-      splashed: false,
       drops: [],
       ripples: []
     };
@@ -1067,43 +1280,28 @@
         playFoley("clink", 0.08);
       }
     } else if (S.scene === 3) {
-      var splashX = 298;
-      var swimWaterY = 209;
-
-      if (t < 2.55) {
+      if (t < YACHT.launch-0.12) {
         st.stepTimer -= dt;
         if (st.stepTimer <= 0) {
           st.stepTimer = 0.28;
           playFoley("step_wood", 0.06);
         }
       }
-      if (t >= 2.75 && !st.jumpPlayed) {
-        st.jumpPlayed = true;
-        playFoley("whoosh", 0.09);
-      }
-      if (t >= 3.66 && !st.splashed) {
-        st.splashed = true;
-        playFoley("whoosh", 0.12);
-        var cols = ["#ffffff", "#e2fdff", "#8ef5f2", "#3cd9d6"];
-        for (var k = 0; k < 38; k++) {
-          var ang = -Math.PI * (0.14 + Math.random() * 0.72);
-          var spd = 28 + Math.random() * 60;
-          st.drops.push({
-            x: splashX + (Math.random() - 0.5) * 22,
-            y: swimWaterY,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd,
-            life: 0,
-            max: 0.75 + Math.random() * 0.55,
-            sz: Math.random() < 0.40 ? 2 : 1,
-            col: cols[k % cols.length]
-          });
+      if (t-dt < YACHT.launch && t >= YACHT.launch) playFoley("whoosh", 0.09);
+      for (var d = 0; d < 2; d++) {
+        var at = entryTime(d), ex = entryX(d), sy = laneY(d);
+        if (t-dt < at && t >= at) {
+          if (d) playFoley("whoosh", 0.10);
+          var cols = ["#ffffff", "#e2fdff", "#8ef5f2", "#3cd9d6"];
+          for (var k = 0; k < 18; k++) {
+            var ang = -Math.PI * (0.14 + Math.random()*0.72), spd = 28+Math.random()*58;
+            st.drops.push({ x: ex+(Math.random()-0.5)*7, y: sy, vx: Math.cos(ang)*spd,
+              vy: Math.sin(ang)*spd, life: 0, max: 0.65+Math.random()*0.48,
+              sz: k%3 ? 1 : 2, col: cols[k%4] });
+          }
+          st.ripples.push({ x: ex, y: sy+1, r: 3, vr: 22, age: 0, max: 1.15 },
+            { x: ex, y: sy+2, r: 3, vr: 17, age: -0.18, max: 1.25 });
         }
-        st.ripples.push(
-          { x: splashX, y: swimWaterY + 2, r: 4, vr: 28, age: 0, max: 1.5 },
-          { x: splashX - 7, y: swimWaterY + 3, r: 2, vr: 22, age: -0.18, max: 1.4 },
-          { x: splashX + 8, y: swimWaterY + 2, r: 2, vr: 24, age: -0.34, max: 1.3 }
-        );
       }
       for (i = st.drops.length - 1; i >= 0; i--) {
         var dr = st.drops[i];
@@ -1111,7 +1309,7 @@
         dr.x += dr.vx * dt;
         dr.y += dr.vy * dt;
         dr.vy += 118 * dt;
-        if (dr.life > dr.max || dr.y > swimWaterY + 12) st.drops.splice(i, 1);
+        if (dr.life > dr.max || dr.y > YACHT.water + 18) st.drops.splice(i, 1);
       }
       for (i = st.ripples.length - 1; i >= 0; i--) {
         var rp = st.ripples[i];
@@ -1119,15 +1317,14 @@
         if (rp.age > 0) rp.r += rp.vr * dt;
         if (rp.age > rp.max) st.ripples.splice(i, 1);
       }
-      if (t >= 5.05) {
+      if (t >= YACHT.settle) {
         st.heartTimer -= dt;
         if (st.heartTimer <= 0) {
           st.heartTimer = 0.55 + Math.random() * 0.45;
-          var swimProg = clamp((t - 5.05) / 6.2, 0, 1);
-          var curX = lerp(splashX, 394, swimProg);
+          var curX = yachtSwimX(t);
           st.hearts.push({
             x: curX + (Math.random() - 0.5) * 26,
-            y: swimWaterY - 14,
+            y: YACHT.water - 16,
             vy: -11 - Math.random() * 6,
             life: 0,
             max: 2.2 + Math.random() * 0.5,
@@ -1388,7 +1585,7 @@
 
   function goScene(nextIdx, dir, playSound) {
     if (!S) return;
-    if (nextIdx === SCENES.length) return exit(true);
+    if (nextIdx === SCENES.length) return exit(true, playSound ? "browse" : null);
     var target = ((nextIdx % SCENES.length) + SCENES.length) % SCENES.length;
     if (S.worldBuf && S.transBuf) {
       var tg = S.transBuf.getContext("2d");
@@ -1397,7 +1594,7 @@
       S.trans = { t: 0, dur: 0.72, dir: dir || 1 };
     }
     resetSceneState(target);
-    if (playSound) window.__playUiCue?.("page");
+    if (playSound) window.__playUiCue?.("browse");
   }
 
   /* ------------------------------------------------------------------ *
@@ -1457,8 +1654,8 @@
     // Leaving a bottom margin also protects the walk past the corner navigation on small screens.
     var actorFeet = S.scene === 1 ? 227 : S.scene === 2 ? 232 : S.scene === 3 ? 226 : 0;
     var actorMargin = Math.ceil(9 * S.dpr / s);
-    if (S.scene === 3 && S.sceneT > 5.05) {
-      var swimmersRight = lerp(298, 394, clamp((S.sceneT - 5.05) / 6.2, 0, 1)) + 37;
+    if (S.scene === 3 && S.sceneT >= YACHT.surface) {
+      var swimmersRight = yachtSwimX(S.sceneT) + 47;
       camX = clamp(Math.max(camX, Math.ceil(swimmersRight - L.VW)), 0, maxCamX);
     }
     var keepActorsY = actorFeet ? actorFeet + actorMargin - L.VH : 0;
@@ -1580,9 +1777,9 @@
   function onResize() { resize(); }
   function prevent(e) { if (e.cancelable) e.preventDefault(); }
 
-  function exit(garden) {
+  function exit(garden, cue) {
     if (!S) return;
-    window.__playUiCue?.("back");
+    if (cue !== null) window.__playUiCue?.(cue || "back");
     var cb = S.onExit;
     var farmCb = S.onContinueToFarm;
     var goFarm = garden === true;
@@ -1768,7 +1965,7 @@
         db.addEventListener("click", function (e) {
           e.preventDefault(); e.stopPropagation();
           if (idx !== S.scene) goScene(idx, idx > S.scene ? 1 : -1, true);
-          else { window.__playUiCue?.("confirm"); S.sceneT = 0; resetSceneState(idx); }
+          else { window.__playUiCue?.("browse"); resetSceneState(idx); }
         });
         dotsWrap.appendChild(db);
         dots.push({ btn: db, fill: fill });

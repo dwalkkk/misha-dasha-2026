@@ -991,6 +991,18 @@
     }
   }
 
+  // Keep the view in world units, but quantize translations on the visible
+  // backing pixel, not a 2-world-unit sprite texel. For a moving subject,
+  // subtract the unsnapped camera before rounding: rounding the two motions
+  // separately produces a sawtooth even at identical velocities.
+  function mapFrame(canvas,cx,cy,w,h) {
+    const sx=canvas.width/w, sy=canvas.height/h;
+    const x=Math.round(cx*sx)/sx, y=Math.round(cy*sy)/sy;
+    return {x,y,sx,sy,point(wx,wy) {
+      return {x:x+Math.round((wx-cx)*sx)/sx, y:y+Math.round((wy-cy)*sy)/sy};
+    }};
+  }
+
   /* ==================== ЧЁТКИЙ ТЕКСТОВЫЙ СЛОЙ (CrispText, 1:1 device pixels) ==================== */
   const CrispText = (function createCrispText() {
     let canvas = null;
@@ -1000,6 +1012,11 @@
     let kx = 1;
     let ky = 1;
     let k = 1;
+    let rasterX=1, rasterY=1;
+    // Snap on the world canvas first; only then upscale the anchor to the
+    // text canvas. Glyphs themselves still use its native device resolution.
+    const screenX=wx=>Math.round(Math.round((wx-camX)*rasterX)*(kx/rasterX));
+    const screenY=wy=>Math.round(Math.round((wy-camY)*rasterY)*(ky/rasterY));
 
     function ensure() {
       if (!canvas) {
@@ -1025,10 +1042,11 @@
       tctx.clearRect(0, 0, canvas.width, canvas.height);
     }
 
-    function begin(cx, cy, vw, vh) {
+    function begin(frame, vw, vh) {
       if (!ensure()) return;
-      camX = cx;
-      camY = cy;
+      camX = frame.x;
+      camY = frame.y;
+      rasterX=frame.sx; rasterY=frame.sy;
       kx = canvas.width / Math.max(1, vw);
       ky = canvas.height / Math.max(1, vh);
       k = (kx + ky) * 0.5;
@@ -1059,8 +1077,8 @@
       if (!ensure() || !text) return;
       const o = opts || {};
       const fontPx = snapFontPx(o.size || 12);
-      const sx = Math.round((wx - camX) * kx);
-      const sy = Math.round((wy - camY) * ky);
+      const sx = screenX(wx);
+      const sy = screenY(wy);
       const op = Math.max(1, Math.round(fontPx / 8));
       tctx.save();
       if (typeof o.alpha === "number") tctx.globalAlpha = Math.max(0, Math.min(1, o.alpha));
@@ -1090,8 +1108,8 @@
       const ch = (canvas && canvas.clientHeight) || window.innerHeight || 720;
       const padK = ch <= 500 ? Math.min(k, op * 0.72) : k;
       const bdr = op * 2;
-      const sx = Math.round((wx - camX) * kx);
-      const sy = Math.round((wy - camY) * ky);
+      const sx = screenX(wx);
+      const sy = screenY(wy);
       tctx.save();
       tctx.font = `${fontPx}px "MinecraftPixel", monospace`;
       tctx.textAlign = "center";
@@ -1111,14 +1129,13 @@
       tctx.restore();
     }
 
-    function focus(wx, wy, text, t) {
+    function focus(wx, wy, text) {
       if (!ensure() || !text) return;
       const dpr=Math.min(window.devicePixelRatio || 1,3), small=(canvas.clientHeight||390)<=500;
       const u=Math.max(1,Math.round(dpr*(small?1:1.55)));
       const font=Math.max(8,8*Math.round((small?12:16)*dpr/8));
-      const ax=Math.round((wx-camX)*kx), ay=Math.round((wy-camY)*ky);
+      const ax=screenX(wx), ay=screenY(wy);
       if (ax<0 || ax>canvas.width || ay>canvas.height+6*u) return;
-      const bob=shotMotion.matches?0:Math.round((1+Math.sin(t*5))*1.5)*u;
       tctx.save(); tctx.font=font+'px "MinecraftPixel", monospace';
       const maxW=Math.max(40,canvas.width-12*u), pad=4*u, lines=[];
       for (const word of text.split(/\s+/)) {
@@ -1127,7 +1144,7 @@
       }
       const w=Math.min(maxW,Math.ceil(Math.max(...lines.map(s=>tctx.measureText(s).width)))+2*pad);
       const h=lines.length*font+4*u, arrowH=8*u;
-      const tip=Math.max(h+arrowH+5*u,ay-2*u-bob), top=tip-h-arrowH-u;
+      const tip=Math.max(h+arrowH+5*u,ay-2*u), top=tip-h-arrowH-u;
       const left=Math.round(Math.max(2*u,Math.min(canvas.width-w-2*u,ax-w/2)));
       tctx.fillStyle="#302018"; tctx.fillRect(left,top,w,h);
       drawPixelBorder(left,top,w,h,u,"#ffd36b");
@@ -1140,6 +1157,7 @@
         tctx.fillRect(ax+(i-4)*u,tip-arrowH+j*u,u,u);
       }});
       tctx.restore();
+      return {left:left/canvas.width, top:top/canvas.height, width:w/canvas.width, height:(h+arrowH+u)/canvas.height};
     }
 
     function box(wx, topWy, line1, line2, isNear) {
@@ -1149,8 +1167,8 @@
       const ch = (canvas && canvas.clientHeight) || window.innerHeight || 720;
       const padK = ch <= 500 ? Math.min(k, op * 0.72) : k;
       const bdr = op * 2;
-      const sx = Math.round((wx - camX) * kx);
-      const topSy = Math.round((topWy - camY) * ky);
+      const sx = screenX(wx);
+      const topSy = screenY(topWy);
       tctx.save();
       tctx.font = `${fontPx}px "MinecraftPixel", monospace`;
       tctx.textAlign = "center";
@@ -3505,7 +3523,7 @@
     state.emote = null;
     setDiaryMobileOpen(false);
     state.nearSpot = null;
-    if ($("map-prompt")) $("map-prompt").classList.add("hidden");
+    hideFocusButton();
 
     state.dialogueSeq = {
       lines,
@@ -3721,7 +3739,7 @@
       capEl.textContent = authoredText(kind === "july_bench" ? "Газява, хрумки и тёплый закат на нашей лавочке" : "");
     }
     document.body.classList.add("cinematic-open");
-    $("map-prompt").classList.add("hidden");
+    hideFocusButton();
     playSfx("ach");
   }
 
@@ -3844,10 +3862,6 @@
   function touchControls() {
     return document.documentElement.classList.contains("force-touch")
       || Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
-  }
-
-  function actionHint(label) {
-    return touchControls() ? label : `[E] ${label}`;
   }
 
   function yardControlsHint() {
@@ -4158,7 +4172,7 @@
     const capEl = $("cine-caption");
     if (capEl) capEl.textContent = state.cinematic.caption;
     document.body.classList.add("cinematic-open");
-    $("map-prompt").classList.add("hidden");
+    hideFocusButton();
   }
 
   function finishCinematic() {
@@ -6089,13 +6103,13 @@
     if (!lbl) return;
     const isWin = window.TrailWorld && window.TrailWorld.seasonAt(state.player.x, state.player.y) === "winter";
     if (!state.worldPose) {
-      lbl.textContent = isWin ? "Ангелы" : "На травку";
+      setActionLabel(lbl,isWin ? "Ангелы" : "На травку");
     } else if (state.worldPose.kind === "snow_angels") {
-      lbl.textContent = "Встать";
+      setActionLabel(lbl,"Встать");
     } else if (state.worldPose.kind === "lawn_sit") {
-      lbl.textContent = isWin ? "Ангелы" : "Поваляться";
+      setActionLabel(lbl,isWin ? "Ангелы" : "Поваляться");
     } else {
-      lbl.textContent = "Встать";
+      setActionLabel(lbl,"Встать");
     }
   }
 
@@ -8056,8 +8070,8 @@
     state.lastViewH = viewH;
     const rawCamX = viewW < TW.W ? Math.max(0, Math.min(TW.W - viewW, state.camera.x)) : state.camera.x;
     const rawCamY = viewH < TW.H ? Math.max(0, Math.min(TW.H - viewH, state.camera.y)) : state.camera.y;
-    const camX = Math.floor(rawCamX / 2) * 2;
-    const camY = Math.floor(rawCamY / 2) * 2;
+    const frame=mapFrame(ctx.canvas,rawCamX,rawCamY,viewW,viewH);
+    const {x:camX,y:camY}=frame;
     const nxt = getNextTrailTarget();
     const nextChestIdx = nxt.kind === "chest" ? nxt.monthIdx : -1;
     const cs = state.storyCutscene;
@@ -8664,11 +8678,11 @@
         },
       });
     } else {
-      const drawCoupleFn = (c) => drawCoupleOnMap(c, t, false);
+      const pose=walkingPose(frame,false,t);
+      const drawCoupleFn = (c,part=null) => drawPairInFrame(c,t,false,pose,part);
       if (isHdChars) hiResDrawList.push(drawCoupleFn);
       const p = state.player;
-      const ax = Math.round((p.x + getCoupleBankShift(p.x, p.y)) / 2) * 2;
-      const ay = Math.round(p.y / 2) * 2;
+      const ax = pose.x, ay = pose.y;
       const anchors = getCoupleWalkingAnchors(ax, ay, false);
       const revealAnchors=!state.cinematic && !state.dialogueSeq
         ? [{x:anchors.dX,y:anchors.dY},{x:anchors.mX,y:anchors.mY}] : null;
@@ -8679,10 +8693,10 @@
       const base=nativePlane ? board.postFootY : board ? 2*Math.round(board.y/2)+4 : 0;
       const sortFoot=fy=>!board || nativePlane ? fy : fy<base ? Math.min(fy,board.y-.01) : Math.max(fy,board.y+.01);
       if (board && !state.emote && !state.cinematic && !state.dialogueSeq && anchors.mY<base && anchors.dY>=base) {
-        actors.push({x:anchors.mX,y:sortFoot(anchors.mY),hiRes:isHdChars,revealAnchors,draw:c=>drawCoupleOnMap(c,t,false,"misha")});
-        actors.push({x:anchors.dX,y:sortFoot(anchors.dY),hiRes:isHdChars,draw:c=>drawCoupleOnMap(c,t,false,"dasha")});
+        actors.push({x:anchors.mX,y:sortFoot(anchors.mY),hiRes:isHdChars,revealAnchors,pixelOffset:pose.offset,draw:c=>drawCoupleFn(c,"misha")});
+        actors.push({x:anchors.dX,y:sortFoot(anchors.dY),hiRes:isHdChars,pixelOffset:pose.offset,draw:c=>drawCoupleFn(c,"dasha")});
       } else {
-        actors.push({x:p.x,y:board ? sortFoot(ay) : p.y+1,hiRes:isHdChars,revealAnchors,draw:drawCoupleFn});
+        actors.push({x:p.x,y:board ? sortFoot(ay) : p.y+1,hiRes:isHdChars,revealAnchors,pixelOffset:pose.offset,draw:drawCoupleFn});
       }
       if (state.story.bonya && S && S.drawPuppy) {
         const bf = state.bonyaFollow;
@@ -8733,8 +8747,8 @@
       openDoor: openDoorInfo,
       busBoard,
       hideNpcs: Boolean(state.cinematic && state.cinematic.hideNpcs),
-      scaleX: zx,
-      scaleY: zy,
+      frame, scaleX: zx, scaleY: zy,
+      weatherStep: gameSettings.weather === "low" ? 4 : (gameSettings.weather === "medium" ? 2 : 1),
     });
 
     if ((cs && cs.kind === "july_bench") || state.debugCollisions) {
@@ -8751,7 +8765,7 @@
       ctx.restore();
     }
 
-    CrispText.begin(camX, camY, viewW, viewH);
+    CrispText.begin(frame, viewW, viewH);
     drawSlapEmotePopText();
     if (state.debugCollisions) {
       const spdNow = Math.round(Math.hypot(tcar.vx || 0, tcar.vy || 0));
@@ -8769,6 +8783,12 @@
     ctx.save();
     ctx.setTransform(zx, 0, 0, zy, 0, 0);
     ctx.imageSmoothingEnabled = false;
+    const pin=state.trail.waypoint, near=state.nearSpot;
+    // The route still exists in the diary/minimap. At the destination its
+    // navigation arrow yields to the single, actionable focus arrow.
+    const pinAtFocus=pin && near && (pin.id===near.id ||
+      Math.hypot(pin.x-(near.doorX ?? near.x),pin.y-(near.doorY ?? near.y))<8 ||
+      Math.hypot(pin.x-near.x,pin.y-near.y)<8);
     TW.drawOverlay(ctx, camX, camY, viewW, viewH, t, {
       nearSpotId: state.nearSpot ? state.nearSpot.id : null,
       nextChest: nextChestIdx,
@@ -8777,7 +8797,7 @@
       collectedSideQuestItems: getSideQuestCollectedSet(),
       nearSideQuestItemId: state.nearSpot && state.nearSpot.kind === "side_quest_item" && state.nearSpot.item ? state.nearSpot.item.id : null,
       isChestLocked: () => false,
-      waypoint: (state.cinematic || !gameSettings.showHints) ? null : state.trail.waypoint,
+      waypoint: (state.cinematic || !gameSettings.showHints || pinAtFocus) ? null : pin,
       skipCrispText: Boolean(state.cinematic),
       weatherStep: gameSettings.weather === "low" ? 4 : (gameSettings.weather === "medium" ? 2 : 1),
     });
@@ -8813,27 +8833,14 @@
 
     if (!cs && !state.cinematic && !tcar.driving && !isCarCutscene && !busBoard && !state.worldPose?.restBlend && gameSettings.showNames) {
       // Белые пиксельные имена «Миша» и «Даша» над парой через CrispText!
-      const p = state.player;
-      const wp = state.worldPose;
-      const nameDepth = wp && !state.interior ? playerSortY : p.y + 1;
+      const p = state.player, wp = state.worldPose;
+      const nameDepth = wp ? playerSortY : p.y + 1;
       const nameLabel = (x, y, text) => {
         if (!TW.isNameOccluded || !TW.isNameOccluded(x, y, nameDepth)) {
           CrispText.label(x, y, text, { color: "#ffffff", size: 12 });
         }
       };
-      if (wp && !state.interior) {
-        const wx = Math.round(wp.x / 2) * 2;
-        const wy = Math.round(wp.y / 2) * 2 - (wp.kind === "lawn_lie" || wp.kind === "snow_angels" ? 42 : 54);
-        if (wp.kind === "snow_angels" && S && S.getSnowAngelOffsets) {
-          const saOff = S.getSnowAngelOffsets(wp.imprint || wp);
-          nameLabel(wx + saOff.dOx * 2, wy + saOff.dOy * 2, DATA.meta.girlName || "Даша");
-          nameLabel(wx + saOff.mOx * 2, wy + saOff.mOy * 2, DATA.meta.boyName || "Миша");
-        } else {
-          const dxLbl = wp.kind === "snow_angels" ? 34 : 20;
-          nameLabel(wx - dxLbl, wy, DATA.meta.girlName || "Даша");
-          nameLabel(wx + dxLbl, wy, DATA.meta.boyName || "Миша");
-        }
-      } else if (state.emote && S && S.getEmoteCoupleLayout) {
+      if (state.emote && S && S.getEmoteCoupleLayout) {
         const bShift = getCoupleBankShift(p.x, p.y);
         const wx = Math.round((p.x + bShift) / 2) * 2;
         const py = Math.round(p.y / 2) * 2;
@@ -8849,14 +8856,12 @@
         nameLabel(Math.round(dLx), Math.round(lay.dFootY) - 56, DATA.meta.girlName || "Даша");
         nameLabel(Math.round(mLx), Math.round(lay.mFootY) - 56, DATA.meta.boyName || "Миша");
       } else {
-        const wx = Math.round((p.x + getCoupleBankShift(p.x, p.y)) / 2) * 2;
-        const wy = Math.round(p.y / 2) * 2;
-        const a = getCoupleWalkingAnchors(wx, wy, false);
-        nameLabel(a.dX - 5, a.dY - 59, DATA.meta.girlName || "Даша");
-        nameLabel(a.mX + 5, a.mY - 63, DATA.meta.boyName || "Миша");
+        const d=drawnActors.dasha, m=drawnActors.misha;
+        if(d) nameLabel(d.x-5,d.y-(wp ? d.height+5 : 59),DATA.meta.girlName || "Даша");
+        if(m) nameLabel(m.x+5,m.y-(wp ? m.height+5 : 63),DATA.meta.boyName || "Миша");
       }
     }
-    drawFocusedTarget(t);
+    drawFocusedTarget();
   }
 
   function bindTrailHud() {
@@ -9168,8 +9173,9 @@
         lastIsInt = true;
         const vw = Math.min(ww, Math.max(320, Math.round(cw / kInt / 2) * 2));
         const vh = Math.min(wh, Math.max(180, Math.round(ch / kInt / 2) * 2));
-        canvas.width = vw;
-        canvas.height = vh;
+        const raster=Math.max(1,Math.min(3,Math.round(cw/vw)));
+        canvas.width = vw*raster;
+        canvas.height = vh*raster;
         state.mapBaseVW = vw;
         state.mapBaseVH = vh;
       } else {
@@ -9183,8 +9189,11 @@
         lastIsInt = false;
         const artW = Math.max(180, Math.round((cw * effDpr) / k));
         const artH = Math.min(maxArtH, Math.max(120, Math.round((ch * effDpr) / k)));
-        canvas.width = artW;
-        canvas.height = artH;
+        // Preserve the FOV and nearest-neighbour art. Only translation needs
+        // finer resolution; don't allocate a full 3x-DPR phone framebuffer.
+        const raster=Math.max(1,Math.min(4,Math.round(cw/artW)));
+        canvas.width = artW*raster;
+        canvas.height = artH*raster;
         state.mapBaseVW = artW * 2;
         state.mapBaseVH = artH * 2;
       }
@@ -9551,10 +9560,15 @@
     else state.camera.y = -(viewH - worldH) / 2;
   }
 
+  // Height from the authored fixture base to the part that accepts the action.
+  // Buildings use their door (not the roof of a multi-storey house).
+  const fixtureLift={bench:40,log:22,gazebo:126,pergola:62,playground:64,
+    fountain:62,snowman:54,flower_bed:27,notice_board:72};
   const focusDate = new Intl.DateTimeFormat("ru", {day:"numeric",month:"long",timeZone:"UTC"});
   function focusedName(sp) {
     if (!sp) return "";
-    if (sp.kind === "chest") return "Сундук: "+sp.label;
+    if (sp.kind === "chest") return (window.Seasons?.has(sp.monthIdx) && !state.trail.opened.has(sp.monthIdx) ? "Испытание: " : "Сундук: ")+sp.label;
+    if (state.worldPose?.kind==="bench_sit" && (sp.interactKind==="bench" || sp.interactKind==="log")) return "Поговорить";
     if (sp.interactKind === "doorbell") return "Домофон: "+sp.label;
     if (sp.kind === "memory") {
       const date=sp.mem?.day && Number.isInteger(sp.monthIdx)
@@ -9562,37 +9576,75 @@
       return (sp.mem?.type==="video"?"Видео: ":"Фото: ")+date;
     }
     if (sp.kind === "npc_chat") return "Поговорить: "+(sp.npc.name || "Житель");
-    if (sp.kind === "side_quest_item") return sp.item.label || "Находка";
+    if (sp.kind === "side_quest_item") return "Взять: "+(sp.item.label || "Находка");
+    if (sp.kind === "exit") return "Выйти";
+    if (sp.kind === "shop_item" || sp.kind === "shop_pay") return (sp.title || sp.actionText).trim();
+    if (sp.isPavilion) return ({coffee_shop:"Зайти за кофе",bakery_shop:"Зайти в пекарню",flower_shop:"Зайти за цветами"})[sp.landmark] || sp.label;
     if (sp.kind === "yard_scenario") return "Дворовое испытание";
-    return (sp.label || sp.badge || sp.shortLabel || sp.title || sp.actionText || "Действие").trim();
+    if (sp.kind === "world_pose_stand") return "Встать";
+    if (sp.kind === "trail_car") return state.trailCar.driving ? "Выйти из Audi RS" : "Сесть в Audi RS";
+    if (sp.kind === "yard_car") return state.car ? "Выйти из машины" : "Сесть в машину";
+    return (sp.label || sp.shortLabel || sp.badge || sp.title || sp.actionText || "Действие").trim();
   }
-  function drawFocusedTarget(t) {
+  let focusButton=null, focusGeometry="";
+  function hideFocusButton() {
+    if(focusButton && !focusButton.hidden) focusButton.hidden=true;
+  }
+  function drawFocusedTarget() {
     const sp=state.nearSpot;
-    if (!sp || state.dialogue.active || state.dialogueSeq || state.cinematic || state.storyCutscene || state.gymLive || isDiaryReading() || isAnyModalOpen()) return;
-    let x=sp.x ?? sp.doorX, y=sp.y ?? sp.doorY, dy=32;
+    if (!sp || state.dialogue.active || state.dialogueSeq || state.cinematic || state.storyCutscene || state.porchScene ||
+        state.schoolQuest || state.yardQuest || state.gymLive || isDiaryReading() || isAnyModalOpen()) {
+      hideFocusButton(); return;
+    }
+    let x=sp.x ?? sp.doorX, y=sp.y ?? sp.doorY, dy=fixtureLift[sp.interactKind] || 32;
     if (sp.kind==="memory") {y=sp.postFootY ?? sp.y;dy=Number.isFinite(sp.postFootY)?76:64;}
-    else if (sp.kind==="npc_chat") { const p=npcPoint(sp.npc); x=p.x; y=p.y; dy=62; }
+    else if (sp.kind==="npc_chat") {
+      const drawn=drawnActors[`npc:${sp.npc.id}`], p=npcPoint(sp.npc);
+      // Room sprites are planted on a two-world-unit grid; outdoor NPCs
+      // report the camera-relative pixel actually used for their sprite.
+      x=drawn?.x ?? 2*Math.round(p.x/2); y=drawn?.y ?? 2*Math.round(p.y/2); dy=62;
+    }
     else if (sp.kind==="building") {const door=resolveBuildingDoorThreshold(sp); x=door.x;y=door.y;dy=54;}
     else if (sp.interactKind==="doorbell") {x=sp.doorX; y=sp.y;dy=58;}
     else if (sp.interactKind==="bus30") {x=sp.boardX ?? sp.doorX;y=sp.boardY ?? sp.doorY;dy=68;}
+    else if (sp.kind==="chest") dy=window.Seasons?.has(sp.monthIdx) ? 68 : 48;
+    else if (sp.kind==="finale") dy=124;
+    else if (sp.kind==="trail_car") dy=54;
+    else if (sp.kind==="yard_car") {y=yardCar().y;dy=54;}
+    else if (sp.kind==="swing") dy=66;
     else if (sp.kind==="quest_lamp") dy=88;
     else if (sp.kind==="quest_flower" || sp.kind==="side_quest_item") dy=25;
     else if (sp.kind==="minigame" || sp.kind==="yard_scenario") dy=58;
-    if (Number.isFinite(x) && Number.isFinite(y)) CrispText.focus(x,y-dy,(touchControls()?"":"[E] ")+focusedName(sp),t);
+    else if (sp.kind==="world_pose_stand" && state.worldPose) {
+      x=state.worldPose.x ?? x; y=state.worldPose.y ?? y; dy=62;
+    }
+    const label=focusedName(sp), touch=touchControls();
+    const box=Number.isFinite(x) && Number.isFinite(y) && CrispText.focus(x,y-dy,(touch?"":"[E] ")+label);
+    if (!box || touch || !focusButton) { hideFocusButton(); return; }
+    // The existing keyboard/mouse button is just the hit area of the painted
+    // label. No second piece of visible UI and no off-screen tab stop.
+    const geom=`left:${100*box.left}%;top:${100*box.top}%;width:${100*box.width}%;height:${100*box.height}%`;
+    if(focusGeometry!==geom){
+      focusButton.style.cssText=geom; focusGeometry=geom;
+    }
+    const desc=label+" · "+(sp.actionText || "Действие");
+    if(focusButton.getAttribute("aria-label")!==desc) focusButton.setAttribute("aria-label",desc);
+    focusButton.hidden=false;
+  }
+
+  function setActionLabel(el,txt) {
+    if(el && el.textContent!==txt) el.textContent=txt;
   }
 
   function updateProximitySpot() {
-    const prompt = $("map-prompt");
     const actionBtn = $("btn-map-action");
     const actionLabel = $("action-label");
     const hasTouch = touchControls();
     $("app").classList.toggle("is-touch-hud", hasTouch);
-    if (prompt && prompt.tabIndex !== (hasTouch ? -1 : 0)) prompt.tabIndex = hasTouch ? -1 : 0;
 
     if (state.dialogue.active || state.dialogueSeq || state.overlayActive || state.transitioning || isDiaryReading() || isAnyModalOpen() || isSoundSettingsPanelOpen()) {
       state.nearSpot = null;
-      prompt.classList.add("hidden");
-      if (actionLabel && state.dialogue.active) actionLabel.textContent="Далее";
+      if (actionLabel && state.dialogue.active) setActionLabel(actionLabel,"Далее");
       actionBtn?.classList.remove("is-ready");
       return;
     }
@@ -9600,7 +9652,6 @@
     if (state.interior) {
       if (state.cinematic || state.schoolQuest || state.yardQuest) {
         state.nearSpot = null;
-        prompt.classList.add("hidden");
         $("gamepad-hint").classList.add("hidden");
         return;
       }
@@ -9699,32 +9750,12 @@
       if (maybeStartQuestNpc(best)) return;
       state.nearSpot = best;
       if (best) {
-        // Во время живого упражнения, позы отдыха, кат-сцены, диалога или приветствия у входа скрываем #map-prompt,
-        // чтобы карточка НИКОГДА не перекрывала реплики или виджет упражнения!
-        const suppressPrompt = Boolean(
-          state.gymLive
-          || state.worldPose
-          || state.dialogueSeq
-          || state.cinematic
-          || state.porchScene
-          || (state.dialogue && state.dialogue.active && (best.kind === "exit" || best.kind === "npc_chat"))
-        );
-        if (suppressPrompt) {
-          prompt.classList.add("hidden");
-        } else {
-          prompt.classList.remove("hidden");
-          $("prompt-month").textContent = focusedName(best);
-          $("prompt-place").textContent = best.title || "";
-          const cta = prompt.querySelector(".prompt-cta");
-          if (cta) cta.textContent = actionHint(best.actionText || "Открыть");
-        }
         actionBtn.classList.add("is-ready");
-        actionLabel.textContent = best.actionText || "ДЕЙСТВИЕ";
+        setActionLabel(actionLabel,best.actionText || "ДЕЙСТВИЕ");
         $("gamepad-hint").classList.add("hidden");
       } else {
-        prompt.classList.add("hidden");
         actionBtn.classList.remove("is-ready");
-        actionLabel.textContent = "ОСМОТРИСЬ";
+        setActionLabel(actionLabel,"ОСМОТРИСЬ");
         $("gamepad-hint").classList.remove("hidden");
       }
       return;
@@ -9732,16 +9763,14 @@
 
     if (state.bus.active) {
       state.nearSpot = null;
-      prompt.classList.add("hidden");
       actionBtn.classList.remove("is-ready");
-      actionLabel.textContent = "ЕДЕМ №30";
+      setActionLabel(actionLabel,"ЕДЕМ №30");
       return;
     }
 
     if (window.TrailWorld) {
       if (state.trail.bannerActive || state.overlayActive || state.storyCutscene || state.actionCutscene || state.dialogueSeq || state.cinematic) {
         state.nearSpot = null;
-        prompt.classList.add("hidden");
         if (actionBtn) actionBtn.classList.remove("is-ready");
         return;
       }
@@ -9782,23 +9811,17 @@
       // The contextual touch action already covers the same lawn/snow pose when no other target is near.
       $("trail-quick-poses").classList.toggle("is-same-action", !best);
       if (best) {
-        prompt.classList.remove("hidden");
-        $("prompt-month").textContent = focusedName(best);
         const seated = state.worldPose?.kind === "bench_sit" && (best.interactKind === "bench" || best.interactKind === "log");
         const verb = seated ? "Поговорить" : (best.actionText || "Открыть");
-        $("prompt-place").textContent = seated ? "Посидеть вдвоём · движение — встать" : (best.place || "");
-        const cta = prompt.querySelector(".prompt-cta");
-        if (cta) cta.textContent = actionHint(verb);
         if (actionBtn) actionBtn.classList.add("is-ready");
-        if (actionLabel) actionLabel.textContent = verb;
+        if (actionLabel) setActionLabel(actionLabel,verb);
       } else {
-        prompt.classList.add("hidden");
         const isWin = window.TrailWorld.seasonAt(state.player.x, state.player.y) === "winter";
         if (actionBtn) actionBtn.classList.add("is-ready");
         if (actionLabel) {
-          actionLabel.textContent = !state.worldPose
+          setActionLabel(actionLabel,!state.worldPose
             ? (isWin ? "Ангелы" : "На травку")
-            : (state.worldPose.kind === "lawn_sit" ? (isWin ? "Ангелы" : "Поваляться") : "Встать");
+            : (state.worldPose.kind === "lawn_sit" ? (isWin ? "Ангелы" : "Поваляться") : "Встать"));
         }
       }
       return;
@@ -9817,18 +9840,12 @@
     state.nearSpot = best;
 
     if (best) {
-      prompt.classList.remove("hidden");
-      $("prompt-month").textContent = focusedName(best);
-      $("prompt-place").textContent = best.place;
-      const cta = prompt.querySelector(".prompt-cta");
-      if (cta) cta.textContent = actionHint(best.actionText || "Войти");
       actionBtn.classList.add("is-ready");
-      actionLabel.textContent = best.actionText || "ВОЙТИ";
+      setActionLabel(actionLabel,best.actionText || "ВОЙТИ");
       $("gamepad-hint").classList.add("hidden");
     } else {
-      prompt.classList.add("hidden");
       actionBtn.classList.remove("is-ready");
-      actionLabel.textContent = "ИДИ К МЕТКЕ";
+      setActionLabel(actionLabel,"ИДИ К МЕТКЕ");
       $("gamepad-hint").classList.remove("hidden");
     }
   }
@@ -10747,7 +10764,36 @@
     }
   }
 
-  function drawCoupleOnMap(ctx, t, forceIndoor, part = null) {
+  let bankPose=null;
+  function walkingPose(frame,indoor,t) {
+    const p=state.player;
+    let bank=indoor ? 0 : getCoupleBankShift(p.x,p.y);
+    // The pair is one actor, not a spring-following second character. Only
+    // its river-bank clearance changes lanes; don't pop both people by 18.
+    if(!indoor && bankPose && t>=bankPose.t && t-bankPose.t<.15 && Math.hypot(p.x-bankPose.x,p.y-bankPose.y)<64){
+      bank=bankPose.bank+(bank-bankPose.bank)*(-Math.expm1(-12*(t-bankPose.t)));
+    }
+    bankPose=indoor ? null : {x:p.x,y:p.y,t,bank};
+    const wx=p.x+bank, wy=p.y, bx=2*Math.round(wx/2), by=2*Math.round(wy/2);
+    const point=frame.point(wx,wy);
+    // Special choreography already owns its world-space pose/foot anchors.
+    if(state.worldPose || state.emote || state.cinematic || state.dialogueSeq || state.yardQuest)
+      return {x:bx,y:by,bx,by,offset:{x:0,y:0}};
+    return {...point,bx,by,offset:{x:point.x-bx,y:point.y-by}};
+  }
+
+  function drawPairInFrame(ctx,t,indoors,pose,part=null) {
+    ctx.save(); ctx.translate(pose.offset.x,pose.offset.y);
+    drawCoupleOnMap(ctx,t,indoors,part,pose); ctx.restore();
+    // Nameplates and speaker cues consume the feet that were actually painted,
+    // including the foreground/rear split on opposite sides of a photo easel.
+    for(const key of (part ? [part] : ["misha","dasha"])){
+      const a=drawnActors[key];
+      if(a){a.x+=pose.offset.x; a.y+=pose.offset.y;}
+    }
+  }
+
+  function drawCoupleOnMap(ctx, t, forceIndoor, part = null, pose = null) {
     const p = state.player;
     const sc = forceIndoor ? 2.4 : 2;
     const dir = p.dir || "down";
@@ -10762,9 +10808,8 @@
     const celebrateHop = state.celebrateTimer > 0 ? Math.round(Math.abs(Math.sin(t * 14)) * 5) * 2 : 0;
     const bob = celebrateHop;
     const bouquetShot = !forceIndoor && state.cinematic?.id === "story_spring_bouquet";
-    const bankShift = forceIndoor ? 0 : getCoupleBankShift(p.x, p.y);
-    const px = Math.round((p.x + bankShift) / 2) * 2;
-    const py = Math.round(p.y / 2) * 2;
+    const px = pose ? pose.bx : 2*Math.round((p.x+(forceIndoor ? 0 : getCoupleBankShift(p.x,p.y)))/2);
+    const py = pose ? pose.by : 2*Math.round(p.y/2);
 
     // Во время драки с гопниками во дворе Даша стоит в безопасности у подъезда, а Миша дерётся спереди!
     const speakerNow = getActiveSpeakerKey();
@@ -12089,7 +12134,7 @@
       const capEl = $("cine-caption");
       if (capEl) capEl.textContent = "Подъезд №2 · Наш тёплый уголок у окна между лестницами";
       document.body.classList.add("cinematic-open");
-      $("map-prompt").classList.add("hidden");
+      hideFocusButton();
       playSfx("ach");
     }, { focus: { x: nookX, y: nookY - 22, z: 1.40, zTouch: 1.30 } });
   }
@@ -12381,10 +12426,8 @@
     const shY = state.camShake > 0.3 ? Math.round(((Math.random() - 0.5) * state.camShake) / 2) * 2 : 0;
     const rawCamX = viewW < room.w ? Math.max(0, Math.min(room.w - viewW, state.camera.x)) : -(viewW - room.w) / 2;
     const rawCamY = viewH < room.h ? Math.max(0, Math.min(room.h - viewH, state.camera.y)) : -(viewH - room.h) / 2;
-    const camX = Math.floor(rawCamX / 2) * 2 + shX;
-    const camY = Math.floor(rawCamY / 2) * 2 + shY;
-    const zx = z > 1.001 ? (vw / Math.max(1, viewW)) : 1;
-    const zy = z > 1.001 ? (vh / Math.max(1, viewH)) : 1;
+    const frame=mapFrame(ctx.canvas,rawCamX+shX,rawCamY+shY,viewW,viewH);
+    const {x:camX,y:camY,sx:zx,sy:zy}=frame;
     const pctx = ctx;
 
     // Прямой чёткий 1:1 рендер интерьера в видимый #map-canvas (без промежуточного mapPixCanvas!)
@@ -12571,9 +12614,10 @@
         draw: (c) => drawSwingScene(c, t),
       });
     } else if (!blinkSkip && !state.car && !state.swing) {
+      const pose=walkingPose(frame,true,t);
       depthList.push({
         y: Math.round(state.player.y),
-        draw: (c) => drawCoupleOnMap(c, t, true),
+        draw: (c) => drawPairInFrame(c,t,true,pose),
       });
     }
 
@@ -12626,7 +12670,7 @@
       ctx.restore();
     }
 
-    CrispText.begin(camX, camY, viewW, viewH);
+    CrispText.begin(frame, viewW, viewH);
     drawSlapEmotePopText();
     if (state.gymLive) {
       const g = state.gymLive;
@@ -12656,12 +12700,12 @@
 
     if (!state.schoolQuest && !state.yardQuest && !state.cinematic && !state.porchScene && !state.gymLive && !state.worldPose) {
       (room.interactables || []).forEach((it) => {
-        const isNear = state.nearSpot && state.nearSpot.id === it.id;
+        if (state.nearSpot?.id === it.id) return; // replaced by the one focused callout
         const bobY = Math.round(Math.sin(t * 4.2 + it.x * 0.02) * 2.5);
         if ((it.kind === "calendar" || it.kind === "dasha_apt" || it.kind === "podiezd_window") && it.shortLabel) {
-          CrispText.tag(it.x, it.y - 25 + bobY, it.shortLabel, isNear ? "#ffe07d" : "#ff4d6d", "#fff8ea");
+          CrispText.tag(it.x, it.y - 25 + bobY, it.shortLabel, "#ff4d6d", "#fff8ea");
         } else if (it.kind === "swing" && it.shortLabel && !state.swing) {
-          CrispText.tag(it.x, it.y - 25 + bobY, it.shortLabel, isNear ? "#ffe07d" : "#3b8ce0", "#ffffff");
+          CrispText.tag(it.x, it.y - 25 + bobY, it.shortLabel, "#3b8ce0", "#ffffff");
         } else if (it.kind === "minigame" || it.kind === "school_scenario" || it.kind === "yard_scenario") {
           const completed = it.kind === "school_scenario"
             ? state.gymDone.has("koroleva_boss")
@@ -12678,12 +12722,12 @@
               it.x,
               it.y - 24 + bobY,
               completed ? `${it.shortLabel} ` : it.shortLabel,
-              completed ? "#3fb555" : (isNear ? "#ffe07d" : "#ff7b39"),
+              completed ? "#3fb555" : "#ff7b39",
               "#ffffff"
             );
           }
         } else if ((it.kind === "gym_lounge" || it.kind === "gym_studio") && it.shortLabel && !state.worldPose) {
-          CrispText.tag(it.x, it.y - 24 + bobY, it.shortLabel, isNear ? "#ffe07d" : "#56d6c4", "#ffffff");
+          CrispText.tag(it.x, it.y - 24 + bobY, it.shortLabel, "#56d6c4", "#ffffff");
         } else if (it.kind === "shop_item") {
           const picked = state.story.bag.includes(it.item) || state.story.july >= 2;
           CrispText.label(it.x, it.y + 5, picked ? "" : "▶", {
@@ -12696,7 +12740,7 @@
               it.x,
               it.y - 24 + bobY,
               picked ? `${it.shortLabel} ` : it.shortLabel,
-              picked ? "#3fb555" : (isNear ? "#ffe07d" : "#ff7b39"),
+              picked ? "#3fb555" : "#ff7b39",
               "#ffffff"
             );
           }
@@ -12713,12 +12757,11 @@
               it.x,
               it.y - 24 + bobY,
               paid ? `${it.shortLabel} ` : it.shortLabel,
-              paid ? "#3fb555" : (ready || isNear ? "#ffe07d" : "#ff7b39"),
+              paid ? "#3fb555" : (ready ? "#ffe07d" : "#ff7b39"),
               "#ffffff"
             );
           }
         }
-        // В павильонах подпись действия показывается в HUD, не поверх лица и мебели.
       });
     }
 
@@ -12736,7 +12779,7 @@
         });
       });
     }
-    drawFocusedTarget(t);
+    drawFocusedTarget();
 
     if (state.damageVignette > 0.02) {
       ctx.save();
@@ -12967,7 +13010,12 @@
       mapActionBtn.addEventListener("contextmenu", (e) => e.preventDefault());
       mapActionBtn.addEventListener("selectstart", (e) => e.preventDefault());
     }
-    $("map-prompt").addEventListener("click", triggerMapAction);
+    focusButton=$("map-prompt");
+    focusButton.hidden=true;
+    focusButton.id="map-focus-action";
+    focusButton.className="";
+    focusButton.replaceChildren();
+    focusButton.addEventListener("click", triggerMapAction);
     if ($("story-overlay")) {
       $("story-overlay").addEventListener("pointerdown", (e) => {
         if (state.overlayActive && typeof state.overlaySkipFn === "function") {
@@ -15216,7 +15264,7 @@
     if (mapInput && ac) {
       const nativeControl=e.target?.closest?.("button,a,input,select,textarea,[contenteditable]");
       if (!state.dialogue.active && !state.dialogueSeq && !state.overlayActive && !state.cinematic && !state.storyCutscene && !state.porchScene &&
-        (ac === "Space" || ac.includes("Enter")) && nativeControl && !nativeControl.matches("#map-prompt,#btn-map-action,#rpg-dialogue") && !needsActionRelease) return;
+        (ac === "Space" || ac.includes("Enter")) && nativeControl && !nativeControl.matches("#map-focus-action,#btn-map-action,#rpg-dialogue") && !needsActionRelease) return;
       const held = heldActionKeys.has(ac);
       heldActionKeys.add(ac);
       e.preventDefault();

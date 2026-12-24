@@ -275,3 +275,13 @@ html.force-touch #app.on-trail .map-prompt,
 @media (min-width: 900px) and (prefers-reduced-motion: reduce) {
   #app #screen-map #map-prompt, #screen-map #btn-map-action { animation: none; }
 }
+
+/* Transparent native hit target for the one CrispText world callout. The
+   canvas provides the ink; keyboard users retain focus and mouse activation.
+   Touch players use the separate right-hand action control. */
+#map-focus-action {
+  position:absolute; z-index:3; margin:0; padding:0; border:0;
+  background:transparent; box-shadow:none; appearance:none; cursor:pointer;
+}
+#map-focus-action[hidden] { display:none; }
+#map-focus-action:focus-visible { outline:2px solid #fff4ba; outline-offset:2px; }

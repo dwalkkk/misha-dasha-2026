@@ -12,7 +12,7 @@
   let passing=null;
   function getSway(x,y,t) {
     // Nearby crowns share the same travelling front; no per-tree jitter.
-    const phase=t*1.17-x*.0044-y*.0019;
+    const phase=t*.84-x*.0044-y*.0019;
     const strength=.71+.29*Math.sin(t*.43-x*.0017);
     const base=strength*(.79*Math.sin(phase)+.21*Math.sin(phase*1.83+.58));
     if(!passing)return base;

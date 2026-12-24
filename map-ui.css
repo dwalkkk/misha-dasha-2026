@@ -99,8 +99,8 @@ html body #app.is-diary-reading .trail-chapters-panel.is-diary-open {
 #app.is-touch-hud :is(.trail-top-right .trail-sq-btn, .trail-quick-poses .emote-btn):active::before { box-shadow: 0 1px #17141a; }
 #app.is-touch-hud.on-trail .quest-pill {
   top: calc(env(safe-area-inset-top, 0px) + 9px);
-  left: calc(50% - 55px);
-  max-width: calc(100vw - 356px);
+  left: calc(50% - 72px);
+  max-width: calc(100vw - 392px);
 }
 #app.is-touch-hud.on-trail #minimap-wrap { top: calc(env(safe-area-inset-top, 0px) + 53px); }
 #app.is-touch-hud.on-trail .map-prompt { bottom: calc(env(safe-area-inset-bottom, 0px) + 55px); }

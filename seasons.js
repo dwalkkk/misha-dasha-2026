@@ -462,7 +462,28 @@ window.Seasons = (() => {
   }
 
   /* Month indices (3/6/11) are the public map contract. Ordinals work for previews. */
+  // A merged index preloads the engine. A standalone worktree (or a cached older
+  // index) can enter through the same map button; resolve beside THIS copy of seasons.js.
+  const sourceScript = document.currentScript?.src;
+  const arenaURL = new URL("boss-arena.js", sourceScript || document.baseURI);
+  if (sourceScript) arenaURL.search = new URL(sourceScript).search;
+  const arenaArt = Object.freeze({createDialog, arenaLayer, ambient, spirit, loot, lantern,
+    couple:drawCoupleMini, drawHeart:drawHeartBmp});
+  let pendingArena = false;
   function boss(idx, done) {
+    idx=({0:3,1:6,2:11})[idx] ?? idx;
+    if(!Object.prototype.hasOwnProperty.call(ENCOUNTERS,idx)){if(typeof done==="function")done(false);return;}
+    if(document.getElementById("season-scene")?.open||pendingArena)return;
+    if(window.BossArena?.open)return window.BossArena.open(idx,done,arenaArt);
+    pendingArena=true;
+    const script=document.createElement("script");script.src=arenaURL.href;
+    const finish=()=>{pendingArena=false;script.onload=script.onerror=null;
+      if(document.getElementById("season-scene")?.open){if(typeof done==="function")done(false);return;}
+      if(window.BossArena?.open)window.BossArena.open(idx,done,arenaArt);else legacyBoss(idx,done);
+    };
+    script.onload=script.onerror=finish;document.head.append(script);
+  }
+  function legacyBoss(idx, done) {
     idx=({0:3,1:6,2:11})[idx] ?? idx;
     const cfg=ENCOUNTERS[idx], art=BOSSES[idx];if(!cfg||!art){if(typeof done==="function")done(false);return;}
     const current=document.getElementById("season-scene");if(current?.open)return;
@@ -520,7 +541,7 @@ window.Seasons = (() => {
       setPhase(kind);panel.hidden=false;panel.replaceChildren();foot.replaceChildren();
       const last=kind==="victory",retry=kind==="retry",intro=kind==="intro";const label=last?"Открыть главу":retry?"Повторить раунд":intro?"Начать":"Раунд "+round;
       panel.append(node("div","seasons-dialog-place",last?"ПОСЛЕ ВСТРЕЧИ":intro?art.place.toUpperCase():retry?"ПЕРЕДЫШКА":"НА МГНОВЕНИЕ ТИШЕ"));
-      const lines=last?[art.win]:intro?art.intro:retry?[["Даша",art.retry]]:[["Миша",["Пошли, вон ещё несколько цветов.","В тени хорошо. Ещё по глотку?","Дальше тоже темно. Давай зажжём остальные."][n]]];
+      const lines=last?[art.win]:intro?art.intro:retry?[["Даша",art.retry]]:[["Миша",[["У клумбы ещё кружатся цветы.","Верхушки пригнулись. Последний порыв!"],["Перенесём лёд к фонтану.","Плитка раскалилась, держись тени!"],["Первый огонь виден издалека.","Там последний фонарь, за поворотом!"]][n][round-2]]];
       for(const [who,message] of lines){const row=node("p","seasons-dialog-line"),name=node("b","seasons-dialog-speaker "+(who==="Даша"?"seasons-dialog-dasha":"seasons-dialog-misha"),who);row.append(name,document.createTextNode(message));panel.append(row);}
       railHint(last?"РАССВЕЛО":retry?"ВМЕСТЕ":intro?"ВСТРЕЧА 0"+(n+1):"СЛЕДУЮЩИЙ ШАГ",last?"До новой встречи":intro?["Сад в цвету","Полдень в парке","Огни на снегу"][n]:retry?"Попробуем ещё":"Раунд "+round+" из 3");
       const b=button(label,()=>{if(last){leave();return;}startRound();},foot,"seasons-boss-action primary");b.setAttribute("aria-describedby",panel.id);b.focus({preventScroll:true});

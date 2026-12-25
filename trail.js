@@ -1058,18 +1058,48 @@
   function treeLean(it,t,calm) {
     return calm ? 0 : (window.WorldWind?.getSway(it.x,it.y,t) || 0)*.038;
   }
+  // Curve only the crown. Store fractional pixel *coverage* at the source
+  // resolution; nearest-neighbour scaling of the finished pixels stays on.
+  // A rounding-only shear makes each scanline jump a full display pixel.
+  const crownCache=new Map();
+  let artId=0;
+  function crownPose(art,q) {
+    const key=(art.windId || (art.windId=++artId))*128+q;
+    let c=crownCache.get(key);
+    if(c){crownCache.delete(key);crownCache.set(key,c);return c;}
+    const w=art.canvas.width,h=art.oy-forkHeight,src=art.rgba;
+    c=document.createElement("canvas");c.width=w;c.height=h;
+    const g=c.getContext("2d");g.imageSmoothingEnabled=false;
+    const pixels=g.createImageData(w,h),dst=pixels.data;
+    for(let y=0;y<h;y++){
+      const drift=(h-y-.5)*q/512, shift=Math.floor(drift), f=drift-shift;
+      for(let x=1;x<w-1;x++){
+        const sx=x-shift;
+        if(sx<1||sx>=w)continue;
+        const k=(y*w+sx)*4, d=(y*w+x)*4;
+        const a=src[k+3]*(1-f), b=src[k-1]*f, coverage=a+b;
+        if(!coverage)continue;
+        dst[d+3]=coverage;
+        for(let j=0;j<3;j++)dst[d+j]=(src[k+j]*a+src[k-4+j]*b)/coverage;
+      }
+    }
+    g.putImageData(pixels,0,0);
+    if(crownCache.size>=320)crownCache.delete(crownCache.keys().next().value);
+    crownCache.set(key,c);return c;
+  }
   function drawForestTree(ctx,item,t=0,calm=false) {
     const art=getTreeArt(item);
     if(!art) return;
     const sc=Math.max(1,Math.round(item.s)), img=art.canvas, w=img.width, h=img.height;
     const x=Math.round(item.x/sc)*sc-art.ox*sc, y=Math.round(item.y/sc)*sc-art.oy*sc;
     const lean=treeLean(item,t,calm), fork=art.oy-forkHeight;
-    if(!lean){ctx.drawImage(img,x,y,w*sc,h*sc);return;}
-    const pivot=y+fork*sc;
-    ctx.drawImage(img,0,fork,w,h-fork,x,pivot,w*sc,(h-fork)*sc);
-    ctx.save(); ctx.translate(x,pivot); ctx.transform(1,0,-lean,1,0,0);
-    ctx.drawImage(img,0,0,w,fork,0,-fork*sc,w*sc,fork*sc);
-    ctx.restore();
+    const q=Math.round(lean*512);
+    if(!q) ctx.drawImage(img,x,y,w*sc,h*sc);
+    else {
+      ctx.drawImage(img,0,fork,w,h-fork,x,y+fork*sc,w*sc,(h-fork)*sc);
+      ctx.drawImage(crownPose(art,q),x,y,w*sc,fork*sc);
+    }
+    window.WorldWind?.fallingLeaves(ctx,item,t,seasonAt,calm);
   }
   function treeCovers(it,art,x,y,t,calm) {
     const sc=Math.max(1,Math.round(it.s)),sy=Math.round(it.y/sc)*sc,sx=Math.round(it.x/sc)*sc;
@@ -1079,7 +1109,6 @@
     return coversPoint(art,Math.floor((x-sx)/sc-dx)+art.ox,Math.floor(row)+art.oy);
   }
   let sceneWindTime=0, sceneWindCalm=false;
-  const weatherByCanvas=new WeakMap();
 
   function coversPoint(art, x, y) {
     return x >= 0 && y >= 0 && x < art.canvas.width && y < art.canvas.height
@@ -1328,7 +1357,7 @@
   const STRUCTURE_ART = {
     school:[-54,-71,62,1], dasha_house:[-60,-89,71,1], gym:[-58,-69,76,1], kb_shop:[-45,-217,59,1],
     house:[-24,-47,33,1], townhouse2:[-27,-67,37,1], midrise5:[-35,-99,49,1], kiosk:[-23,-38,33,1],
-    gazebo:[-23,-42,24,1], yasnaya_tower:[-33,-132,47,3], bus_stop:[-26,-35,31,1], pergola:[-26,-28,26,1],
+    gazebo:[-23,-42,24,1], yasnaya_tower:[-33,-132,47,3], bus_stop:[-26,-35,31,1], pergola:[-26,-30,26,1],
   };
   const PROP_ART = {
     bench:[-18,-26,20,2], boulevard_bench:[-18,-12,18,2], lamp:[-9,-32,12,2], l_lamp:[-5,-30,12,2],
@@ -1704,11 +1733,11 @@
     reservedZones.push({ x: fountX, y: fountY, r: 115 });
 
     // 2 деревянные перголы и детская площадка в зелёной зоне бульвара
-    decorItems.push({ kind: "pergola", x: 2560, y: 2115, s: 2.1 });
+    decorItems.push({ kind: "pergola", x: 2560, y: 2115, s: 3 });
     reservedZones.push({ x: 2560, y: 2115, r: 95 });
-    decorItems.push({ kind: "pergola", x: 3180, y: 2120, s: 2.1 });
+    decorItems.push({ kind: "pergola", x: 3180, y: 2120, s: 3 });
     reservedZones.push({ x: 3180, y: 2120, r: 95 });
-    decorItems.push({ kind: "playground", x: 3480, y: 2220, s: 2.1 });
+    decorItems.push({ kind: "playground", x: 3480, y: 2220, s: 3 });
     reservedZones.push({ x: 3480, y: 2220, r: 115 });
 
     // Наша сюжетная закатная лавочка на южной кромке бульвара (для квеста «Газява и хрумки»!)
@@ -2024,6 +2053,8 @@
     // 9. Твёрдые AABB-коллайдеры по основанию для ВСЕХ зданий (включая правую 3D-стену!), деревьев (только ствол!), табличек, сундуков, лавочек, фонарей и декора!
     // Append bins after the established props so existing interaction IDs stay stable.
     decorItems.push({kind:"trash_bin",x:1288,y:580,s:2},{kind:"trash_bin",x:2800,y:2144,s:2});
+    // Set the native pixel step before plot clearance, bounds and collisions.
+    for(const it of decorItems)if(it.kind==="log")it.s=3;
     clearStructureClips(structures,walkways);
     clearMapAccents(structures,walkways);
     const addObs = (x0, y0, x1, y1, kind) => {
@@ -2127,7 +2158,7 @@
       } else if (it.kind === "stump") {
         addObs(it.x - 11, it.y - 7, it.x + 11, it.y + 1, "stump");
       } else if (it.kind === "log") {
-        addObs(it.x - 21, it.y - 8, it.x + 21, it.y + 1, "log");
+        addObs(it.x - 11*sc, it.y - 4*sc, it.x + 11*sc, it.y + sc, "log");
       }
     });
 
@@ -2242,9 +2273,10 @@
           x: it.x,
           y: it.y,
           doorX: it.x,
-          doorY: it.y + 22,
-          seatX: it.x,
-          seatY: it.y + 1,
+          doorY: it.y + 30,
+          seatX: Math.round(it.x/it.s)*it.s,
+          seatY: Math.round(it.y/it.s)*it.s - 9*it.s + 13,
+          seatScale: it.s, sortY: it.y + 3,
           actionText: "Покачаться",
           radius: 68,
         });
@@ -2255,12 +2287,13 @@
           interactKind: "playground",
           label: "Парковые качели",
           place: "Покачаться на детской площадке",
-          x: it.x + 34,
+          x: it.x + 17*it.s,
           y: it.y,
-          doorX: it.x + 34,
-          doorY: it.y + 24,
-          seatX: it.x + 34,
-          seatY: it.y + 2,
+          doorX: it.x + 17*it.s,
+          doorY: it.y + 32,
+          seatX: Math.round(it.x/it.s)*it.s + 17*it.s,
+          seatY: Math.round(it.y/it.s)*it.s - 8*it.s + 13,
+          seatScale: it.s, sortY: it.y + 7*it.s,
           actionText: "Кататься",
           radius: 72,
         });
@@ -2322,9 +2355,10 @@
           x: it.x,
           y: it.y,
           doorX: it.x,
-          doorY: it.y + 16,
-          seatX: it.x,
-          seatY: it.y + 3,
+          doorY: it.y + 23,
+          seatX: Math.round(it.x/it.s)*it.s,
+          seatY: Math.round(it.y/it.s)*it.s - 5*it.s + 13,
+          sortY: it.y + it.s + 2,
           actionText: "Присесть",
           radius: 54,
         });
@@ -2637,10 +2671,10 @@
       // A slack string of five shaded amber bulbs fixed to the swing beam.
       for (let i=0; i<10; i++) {
         const sag = Math.round(3*Math.sin((i+0.5)*Math.PI/10));
-        px(-20+4*i,-24+sag,4,1,"#493c32");
+        px(-20+4*i,-26+sag,4,1,"#493c32");
         if ((i & 1) === 0) {
-          px(-19+4*i,-23+sag,2,2,"#af7247");
-          px(-19+4*i,-23+sag,1,1,"#fff0ad");
+          px(-19+4*i,-25+sag,2,2,"#af7247");
+          px(-19+4*i,-25+sag,1,1,"#fff0ad");
         }
       }
     }
@@ -2803,7 +2837,7 @@
 
   function drawGardenBed(ctx,it) {
     const season=it.season || seasonAt(it.x,it.y);
-    window.PixelSprites.drawUnifiedShadowWorld(ctx,it.x,it.y,it.s,{kind:"box",xLeft:-12,xRight:12,yBase:0,height:8,scale:.28});
+    window.PixelSprites.drawUnifiedShadowWorld(ctx,it.x,it.y,it.s,{kind:"box",xLeft:-13,xRight:12,yBase:3,height:12,scale:.45});
     plate(ctx,it,"flowerbed:"+season,px=>{
       timber(px,-13,-5,26,8);px(-11,-6,22,3,"#493c32");px(-11,-5,20,1,"#73533b");
       for(const x of [-12,9]){px(x,-4,3,6,fixtureWood.iron);tack(px,x,-4);}
@@ -3016,7 +3050,9 @@
     const renderList = [];
     const story = o.story || null;
     const couple = Array.isArray(o.actors) ? o.actors.find(a => a.revealAnchors) : null;
-    sceneWindTime=t; sceneWindCalm=Boolean(quietWeather?.matches || (o.weatherStep ?? weatherByCanvas.get(pctx.canvas))===4);
+    sceneWindTime=t; sceneWindCalm=Boolean(quietWeather?.matches);
+    const rainLevel=o.rainLevel || 0;
+    window.WorldWind?.puddles(pctx,snapCamX,snapCamY,vw,vh,t,rainLevel,seasonAt,isWaterAt,sceneWindCalm);
     let pairWarmth = 0;
     for (const tree of forestEdge) {
       if (tree.x < snapCamX - 100 || tree.x > snapCamX + vw + 100
@@ -3252,7 +3288,8 @@
         const nx = n.cx + n.dodgeX;
         const ny = n.cy + n.dodgeY;
         if (nx < nMinX || nx > nMaxX || ny < nMinY || ny > nMaxY) continue;
-        const mode = n.mode || seasonAt(nx, ny);
+        // Clothing belongs to the walker, not to the pixel currently under a shoe.
+        const mode = n.mode || n.homeSeason;
         const point=o.frame ? o.frame.point(nx,ny) : {x:nx,y:ny};
         const bx=2*Math.round(nx/2), by=2*Math.round(ny/2);
         renderList.push({
@@ -3282,7 +3319,9 @@
       else if (entry === couple && pairWarmth > .02) drawLitPair(pctx, entry, pairWarmth);
       else entry.draw(pctx);
     }
-    window.WorldWind?.draw?.(pctx,snapCamX,snapCamY,vw,vh,t,seasonAt,sceneWindCalm);
+    window.WorldWind?.draw?.(pctx,snapCamX,snapCamY,vw,vh,t,seasonAt,sceneWindCalm || o.weatherStep===4);
+    window.WorldWind?.birds(pctx,snapCamX,snapCamY,vw,vh,t,seasonAt,sceneWindCalm);
+    window.WorldWind?.drops(pctx,snapCamX,snapCamY,vw,vh,t,rainLevel,seasonAt,o.weatherStep || 1,sceneWindCalm);
 
     pctx.restore();
   }
@@ -3409,7 +3448,6 @@
   function drawOverlay(ctx, camX, camY, vw, vh, t, opts) {
     if (!initialized) buildSpotsAndDecor(window.LOVE_DATA);
     const o = opts || {};
-    weatherByCanvas.set(ctx.canvas,o.weatherStep || 1);
     const CT = (!o.skipCrispText && window.CrispText) ? window.CrispText : null;
     const story = o.story || null;
     const snapCamX = camX, snapCamY = camY;
@@ -3526,6 +3564,7 @@
     // intact, but spare a reduced-motion player the full-screen particle drift.
     if (quietWeather?.matches) return;
     const curSeason = seasonAt(snapCamX + vw / 2, snapCamY + vh / 2);
+    if(curSeason==="autumn")return;
     const camPar = 0.00024;
     const weatherStep = Math.max(1, (o && o.weatherStep) || 1);
     WEATHER.forEach((p, wIdx) => {
@@ -3586,14 +3625,7 @@
           ctx.fillStyle = `rgba(255, 246, 196, ${moteA.toFixed(2)})`;
           ctx.fillRect(sx, sy, 2, 2);
         }
-      } else {
-        const cDark = p.variant === 1 ? "rgba(212, 114, 26, 0.90)" : "rgba(204, 68, 30, 0.90)";
-        const cLight = p.variant >= 2 ? "rgba(255, 224, 88, 0.92)" : "rgba(245, 132, 48, 0.92)";
-        ctx.fillStyle = cDark;
-        ctx.fillRect(sx, sy, 4, 2);
-        ctx.fillStyle = cLight;
-        ctx.fillRect(sx + 1, sy - 1, 2, 2);
-      }
+      } // Autumn leaves belong to individual trees, including near district borders.
     });
   }
 
@@ -4182,6 +4214,7 @@
     ];
     worldNpcs = specs.map((sp, i) => ({
       ...sp,
+      homeSeason:seasonAt(sp.pts ? sp.pts[0][0] : sp.x,sp.pts ? sp.pts[0][1] : sp.y),
       quote: sp.quote || (sp.quotes && sp.quotes[0]) || "",
       cx: sp.pts ? sp.pts[0][0] : sp.x,
       cy: sp.pts ? sp.pts[0][1] : sp.y,
@@ -4221,7 +4254,11 @@
             const mv = Math.min(d, (n.speed || 32) * stepDt);
             n.cx += (dx / d) * mv;
             n.cy += (dy / d) * mv;
-            n.dir = Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? "down" : "up") : (dx > 0 ? "right" : "left");
+            // Decide facing from the full route segment, not a shrinking
+            // floating-point remainder that can swap axes on a diagonal.
+            const prev=n.pts[(n.wp+n.pts.length-1)%n.pts.length];
+            const sx=target[0]-prev[0], sy=target[1]-prev[1];
+            n.dir=Math.abs(sy)>Math.abs(sx)?(sy>0?"down":"up"):(sx>0?"right":"left");
             n.walkDistance = ((n.walkDistance || 0) + mv) % 44;
             const stride = Math.floor(n.walkDistance / 11);
             n.frame = stride === 0 ? 1 : (stride === 2 ? 2 : 0);

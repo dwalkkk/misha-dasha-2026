@@ -877,8 +877,9 @@
         const TW = window.TrailWorld;
         const heroX = (TW.START_POS && TW.START_POS.x) || 1160;
         const heroY = (TW.START_POS && TW.START_POS.y) || 640;
-        const drift = Math.sin(elapsed * 0.45) * 18;
-        const baseCamX = Math.max(0, Math.min(TW.W - vw, heroX - vw * 0.25 + drift));
+        // A locked portrait camera keeps trunks and ground on the same raster;
+        // the crown, wind and characters supply the motion, not a stepped pan.
+        const baseCamX = 2*Math.round(Math.max(0,Math.min(TW.W-vw,heroX-vw*.25))/2);
         const baseCamY = Math.max(0, Math.min(Math.max(0, TW.H - vh), heroY - vh * 0.56));
         const idleBob = Math.sin(elapsed * 2.8) > 0.35 ? 2 : 0;
 
@@ -2369,6 +2370,13 @@
     return "stone";
   }
 
+  const trailRain={inside:false,clock:0,next:0,showers:0,raining:false,level:0,open:0};
+  function advanceTrailRain(dt) {
+    const outside=state.screen==="map" && !state.interior && !state.seasonActive;
+    const autumn=outside && window.TrailWorld?.seasonAt(state.player.x,state.player.y)==="autumn";
+    const onFoot=outside && !state.trailCar.driving && !state.actionCutscene;
+    window.WorldWind?.stepRain(trailRain,autumn,onFoot,dt,shotMotion.matches);
+  }
   function updateMapNatureAmbience() {
     if (state.screen !== "map") {
       Sfx.updateNature("none", 0, 0, 0);
@@ -2389,7 +2397,7 @@
     }
     const season = TW.seasonAt(state.player.x, state.player.y);
     const mode = season === "winter" ? "winter" : season === "autumn" ? "autumn" : "summer";
-    Sfx.updateNature(mode, 0.34, 0, 1.0);
+    Sfx.updateNature(mode, mode==="autumn" ? .34*trailRain.level : .34, 0, 1.0);
   }
 
   function pxHeartsHtml(hp, maxHp) {
@@ -6437,7 +6445,7 @@
         setSpeech(ln[1], 3.4, ln[0], "love");
         return;
       }
-      state.worldPose = { kind: "bench_sit", x: spot.seatX, y: spot.seatY, subKind: ik, stage: 0, t: 0 };
+      state.worldPose = { kind: "bench_sit", x: spot.seatX, y: spot.seatY, subKind: ik, sortY:spot.sortY, stage: 0, t: 0 };
       Sfx.foley("whoosh", 0.11);
       setSpeech(
         ik === "log"
@@ -6448,7 +6456,7 @@
       );
       updateLawnButtonLabel();
     } else if (ik === "pergola" || ik === "playground") {
-      state.worldPose = { kind: "swing_sit", x: spot.seatX, y: spot.seatY, subKind: ik, t: 0 };
+      state.worldPose = { kind: "swing_sit", x: spot.seatX, y: spot.seatY, subKind: ik, seatScale: spot.seatScale, sortY: spot.sortY, t: 0 };
       Sfx.foley("whoosh", 0.13);
       setSpeech("Качаемся вдвоём! Выше-выше!", 3.8, "dasha", "love");
       updateLawnButtonLabel();
@@ -8775,7 +8783,7 @@
       const bx = Math.round(wp.x / 2) * 2;
       const by = Math.round(wp.y / 2) * 2;
       const season = TW.seasonAt(bx, by);
-      const poseSortY = (wp.kind === "swing_sit" && wp.subKind === "playground") ? (by + 14) : (by + 6);
+      const poseSortY=wp.sortY ?? (by+6);
       playerSortX = bx;
       playerSortY = poseSortY;
       actors.push({
@@ -8803,21 +8811,22 @@
             }
             S.drawPixelHeart(c, bx - 6, by - (isLie ? 52 : 58) + Math.round(Math.sin(t * 4.2) * 2), 2, "#ff4d6d", "#ffd0d9");
           } else if (wp.kind === "bench_sit") {
-            drawQuietBenchCouple(c,bx,by,season,t,wp);
-            const boff = wp.stage === 1 ? 10 : 12;
-            reportActor("dasha", bx - boff, by - 4, 52, true);
-            reportActor("misha", bx + boff, by - 4, 52, true);
+            const seatY=wp.subKind==="log" ? by+4 : by;
+            drawQuietBenchCouple(c,bx,seatY,season,t,wp);
+            const boff = wp.stage === 1 ? 10 : wp.subKind==="log" ? 14 : 12;
+            reportActor("dasha", bx - boff, seatY - 4, 52, true);
+            reportActor("misha", bx + boff, seatY - 4, 52, true);
             if (state.carryingTreat && S.drawHeldTreat) {
               S.drawHeldTreat(c, bx - 24, by - 14, 2, state.carryingTreat, t);
             }
             if (!(wp.restBlend > 0)) S.drawPixelHeart(c, bx - 6, by - 62 + Math.round(Math.sin(t * 4.8) * 2), 2, "#ff4d6d", "#ffe07d");
           } else if (wp.kind === "swing_sit") {
-            const sw = Math.round(Math.sin(t * 2.8) * 2) * 2;
-            const lift = -Math.round(Math.abs(Math.sin(t * 2.8)) * 1) * 2;
-            S.drawSitLieCharacter(c, "dasha", "sit", bx - 9 + sw, by - 4 + lift, 2, season, t, "right");
-            S.drawSitLieCharacter(c, "misha", "sit", bx + 9 + sw, by - 4 + lift, 2, season, t, "left");
-            reportActor("dasha", bx - 9 + sw, by - 4 + lift, 52, false);
-            reportActor("misha", bx + 9 + sw, by - 4 + lift, 52, false);
+            const seatScale=wp.seatScale || 3, motion=S.swingOffset(t);
+            const sw=seatScale*motion.x, lift=seatScale*motion.y, off=wp.subKind==="playground"?11:15;
+            S.drawSitLieCharacter(c, "dasha", "sit", bx-off+sw, by+lift, 2, season, t, "right");
+            S.drawSitLieCharacter(c, "misha", "sit", bx+off+sw, by+lift, 2, season, t, "left");
+            reportActor("dasha", bx-off+sw, by+lift, 52, false);
+            reportActor("misha", bx+off+sw, by+lift, 52, false);
             S.drawPixelHeart(c, bx - 6 + sw, by - 64 + lift, 2, "#ff4d6d", "#ffd0d9");
           } else if (wp.kind === "gazebo_dance") {
             const sway = Math.round(Math.sin(t * 2.6) * 4);
@@ -8827,6 +8836,7 @@
             reportActor("misha", bx + 10 + sway, by, 56, true);
             S.drawPixelHeart(c, bx - 6 + sway, by - 62 + Math.round(Math.cos(t * 4) * 2), 2, "#ff4d6d", "#ffe07d");
           }
+          if(trailRain.open && wp.kind!=="snow_angels") drawPairUmbrella(c,trailRain.open);
         },
       });
     } else if (tcar.driving) {
@@ -8921,7 +8931,7 @@
       openDoor: openDoorInfo,
       busBoard,
       hideNpcs: Boolean(state.cinematic && state.cinematic.hideNpcs),
-      frame, scaleX: zx, scaleY: zy,
+      frame, scaleX: zx, scaleY: zy, rainLevel:trailRain.level,
       weatherStep: gameSettings.weather === "low" ? 4 : (gameSettings.weather === "medium" ? 2 : 1),
     });
 
@@ -9010,6 +9020,7 @@
       const p = state.player, wp = state.worldPose;
       const nameDepth = wp ? playerSortY : p.y + 1;
       const nameLabel = (x, y, text) => {
+        y-=20*smoothCover(trailRain.open);
         if (!TW.isNameOccluded || !TW.isNameOccluded(x, y, nameDepth)) {
           CrispText.label(x, y, text, { color: "#ffffff", size: 12 });
         }
@@ -9445,6 +9456,7 @@
         updateTrailWalker(dt);
         advancePatrols(dt);
       }
+      advanceTrailRain(dt);
       updateMapNatureAmbience();
       syncBenchRest(ts);
       updateCamera(vw, vh, dt);
@@ -9736,7 +9748,7 @@
 
   // Height from the authored fixture base to the part that accepts the action.
   // Buildings use their door (not the roof of a multi-storey house).
-  const fixtureLift={bench:40,log:22,gazebo:126,pergola:62,playground:64,
+  const fixtureLift={bench:40,log:28,gazebo:126,pergola:91,playground:86,
     fountain:62,snowman:54,flower_bed:27,notice_board:72};
   const focusDate = new Intl.DateTimeFormat("ru", {day:"numeric",month:"long",timeZone:"UTC"});
   function focusedName(sp) {
@@ -10899,9 +10911,52 @@
     return d === "down" || d === "down_left" || d === "down_right";
   }
 
+  const smoothCover=v=>v*v*(3-2*v);
+  // A short, non-blocking opening shot. Misha raises his inside hand first;
+  // the ribs then fan out over both heads as Dasha steps into his shoulder.
+  function drawPairUmbrella(g,open) {
+    const m=drawnActors.misha,d=drawnActors.dasha;
+    if(!m || !d || open<=.005 || Math.hypot(m.x-d.x,m.y-d.y)>74)return;
+    const rise=smoothCover(Math.min(1,open/.72));
+    const spread=smoothCover(Math.max(0,Math.min(1,(open-.20)/.80)));
+    const grid=v=>2*Math.round(v/2), toward=d.x<m.x?-1:1;
+    const hx=grid(m.x+toward*(5+4*rise)), hy=grid(m.y-18-9*rise);
+    const cx=grid(hx+((m.x+d.x)*.5-hx)*spread);
+    const high=Math.min(m.y-m.height,d.y-d.height)-20;
+    const top=grid(hy-10+(high-hy+10)*rise);
+    const half=2+Math.round((Math.max(17,Math.abs(m.x-d.x)/4+10)-2)*spread);
+    const depth=8+Math.round(2*(1-spread));
+    const px=(x,y,w,h,ink)=>{g.fillStyle=ink;g.fillRect(cx+x*2,top+y*2,w*2,h*2);};
+    // The shaft always terminates in Misha's palm, not the pair midpoint.
+    for(let y=top+4;y<=hy+2;y+=2){
+      const u=(y-top)/Math.max(2,hy-top),x=grid(cx+(hx-cx)*u);
+      g.fillStyle="#554536";g.fillRect(x,y,2,2);
+    }
+    g.fillStyle="#493b39";g.fillRect(hx-2,hy+2,4,4);
+    g.fillStyle="#ba844e";g.fillRect(hx-2,hy+4,3,2);
+    g.fillStyle="#59424a";g.fillRect(hx+(toward<0?2:-5),hy+1,4,4);
+    g.fillStyle="#e0a182";g.fillRect(hx-2,hy-2,5,4);
+    g.fillStyle="#ffcfaa";g.fillRect(hx-2,hy-2,3,2);
+    // Hand-plotted canvas ribs. Each cloth panel has a dipped scalloped hem.
+    for(let x=-half;x<=half;x++) {
+      const n=x/half, a=Math.abs(n);
+      const roof=Math.round(depth*(1-Math.sqrt(Math.max(0,1-a*a))));
+      const edge=depth+Math.round((1-Math.abs(Math.cos((n+1)*Math.PI*2)))*2*spread);
+      px(x,roof,1,edge-roof+1,"#243e45");
+      const fill=n<-.47?"#528985":n<.04?"#629c94":n<.56?"#417c79":"#356265";
+      if(edge>roof+1)px(x,roof+1,1,edge-roof-1,fill);
+      if(a<.88 && n<.57)px(x,roof+1,1,1,n<.06?"#99b8a5":"#77a393");
+      if(a<.98)px(x,edge,1,1,"#d4ad79");
+    }
+    for(const direction of [-1,1])for(let y=2;y<depth;y++){
+      const x=Math.round(direction*half*.51*Math.sqrt(y/depth));
+      px(x,y,1,1,direction<0?"#507e75":"#396c6a");
+    }
+    px(0,-1,1,2,"#594e41");
+  }
   function getCoupleWalkingAnchors(x, y, indoor) {
     // Walking direction rotates the sprites, not who occupies each lane.
-    const spacing = indoor ? 14 : 16;
+    const spacing = indoor ? 14 : 16-5*smoothCover(trailRain.open);
     return { dX: x - spacing, dY: y + 2, mX: x + spacing, mY: y - 2 };
   }
 
@@ -10918,24 +10973,18 @@
 
   // Tilt only Dasha's upper body. Integer scan bands keep her authored face,
   // seasonal clothing and blinking intact; boots remain on the same seat pixels.
-  let benchSeatInk;
   function drawQuietBenchCouple(c, bx, by, season, t, wp) {
-    const S=window.PixelSprites, rest=wp.restBlend || 0, off=wp.stage===1 ? 10 : 12;
+    const S=window.PixelSprites, rest=wp.restBlend || 0, off=wp.stage===1 ? 10 : wp.subKind==="log" ? 14 : 12;
     S.drawSitLieCharacter(c,"misha","sit",bx+off,by-4,2,season,t,"left");
-    if (!rest) { S.drawSitLieCharacter(c,"dasha","sit",bx-off,by-4,2,season,t,"right"); return; }
-    if (!benchSeatInk) {
-      const canvas=document.createElement("canvas"); canvas.width=canvas.height=64;
-      benchSeatInk=canvas.getContext("2d"); benchSeatInk.imageSmoothingEnabled=false;
+    // A single rigid lean about the seated hip. Never stretch or redraw
+    // individual strips: at fractional camera zoom those strips leave seams.
+    c.save();
+    if(rest){
+      const hipX=bx-off,hipY=by-16;
+      c.translate(hipX,hipY);c.rotate(.115*rest);c.translate(-hipX,-hipY);
     }
-    benchSeatInk.clearRect(0,0,64,64);
-    S.drawSitLieCharacter(benchSeatInk,"dasha","sit",32,56,2,season,t,"right");
-    const bend=y=>Math.max(0,Math.min(1,(48-y)/28))*rest;
-    const down=y=>y+2*Math.round(3*bend(y));
-    const left=bx-off-32, top=by-60;
-    for (let y=0;y<64;y+=4) {
-      const dy=down(y), h=down(y+4)-dy;
-      if (h>0) c.drawImage(benchSeatInk.canvas,0,y,64,4,left+2*Math.round(5*bend(y)),top+dy,64,h);
-    }
+    S.drawSitLieCharacter(c,"dasha","sit",bx-off,by-4,2,season,t,"right");
+    c.restore();
   }
 
   let bankPose=null;
@@ -10958,7 +11007,9 @@
 
   function drawPairInFrame(ctx,t,indoors,pose,part=null) {
     ctx.save(); ctx.translate(pose.offset.x,pose.offset.y);
-    drawCoupleOnMap(ctx,t,indoors,part,pose); ctx.restore();
+    drawCoupleOnMap(ctx,t,indoors,part,pose);
+    if(!indoors && part!=="misha" && trailRain.open) drawPairUmbrella(ctx,trailRain.open);
+    ctx.restore();
     // Nameplates and speaker cues consume the feet that were actually painted,
     // including the foreground/rear split on opposite sides of a photo easel.
     for(const key of (part ? [part] : ["misha","dasha"])){
@@ -11043,8 +11094,9 @@
 
     if (state.dialogueSeq || bouquetShot) {
       const is32 = !window.PixelSprites || !window.PixelSprites.getCharRes || window.PixelSprites.getCharRes() === "32";
-      const dOff = forceIndoor ? 14 * sc : (is32 ? 32 : 28);
-      const mOff = forceIndoor ? 2 * sc : (is32 ? 0 : 4);
+      const shelter=forceIndoor?0:4*smoothCover(trailRain.open);
+      const dOff = forceIndoor ? 14 * sc : (is32 ? 32 : 28)-shelter;
+      const mOff = forceIndoor ? 2 * sc : (is32 ? 0 : 4)+shelter;
       const dashaX = Math.round((px - dOff) / 2) * 2;
       const mishaX = Math.round((px - mOff) / 2) * 2;
       const typing = state.dialogue && state.dialogue.active && state.dialogue.shownLen < state.dialogue.fullText.length;
@@ -11088,7 +11140,7 @@
       }
     }
     if (part === "misha") return; // the rear pass must not duplicate shared effects
-    window.PixelSprites.drawPixelHeart(ctx, px - 6, dy - 10 + Math.round(Math.sin(t * 4)) * 2, forceIndoor ? 1.5 : 2, "#ff4d6d", "#ffd0d9");
+    if(forceIndoor || !trailRain.open) window.PixelSprites.drawPixelHeart(ctx, px - 6, dy - 10 + Math.round(Math.sin(t * 4)) * 2, forceIndoor ? 1.5 : 2, "#ff4d6d", "#ffd0d9");
 
     // Пиксельный пар изо рта на морозе!
     if (winter && !isUpDir(dir)) {

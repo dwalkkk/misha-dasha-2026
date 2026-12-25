@@ -280,6 +280,8 @@
       sideItems: [],
       sideMet: [],
       sideDone: [],
+      talkedHouses: [],
+      talkedNpcs: [],
     };
   }
   function loadStory() {
@@ -328,6 +330,12 @@
         }
         if (Array.isArray(raw.sideDone)) {
           base.sideDone = [...new Set(raw.sideDone.filter((x) => typeof x === "string"))];
+        }
+        if (Array.isArray(raw.talkedHouses)) {
+          base.talkedHouses = [...new Set(raw.talkedHouses.filter((x) => typeof x === "string"))];
+        }
+        if (Array.isArray(raw.talkedNpcs)) {
+          base.talkedNpcs = [...new Set(raw.talkedNpcs.filter((x) => typeof x === "string"))];
         }
         // Обратная совместимость со старыми сохранениями: если уже были открыты задания — дневник уже найден!
         const hasLegacyProgress = base.febLesson || base.flowers.length > 0 || base.bonya || base.july > 0 || base.aug || base.sep || base.octLamps.length > 0 || base.nov || (base.completed && base.completed.length > 0);
@@ -467,6 +475,7 @@
     }
     state.trail.opened = new Set();
     deliveryPins.clear();
+    npcQuoteIdx.clear();
     state.trail.beforeDelivery = null;
     state.trail.waypoint = null;
     state.trail.x = null;
@@ -691,6 +700,7 @@
   else if (narrowPortrait.addListener) narrowPortrait.addListener(syncRotationPause);
 
   const heldActionKeys = new Set(), heldShiftKeys = new Set(), heldMoveKeys = new Set(), movementNeedsUp = new Set();
+  const calHeldDirs = [];
   function actionCode(e) {
     if (["KeyE", "Space", "Enter", "NumpadEnter"].includes(e.code)) return e.code;
     return ({e:"KeyE", "у":"KeyE", " ":"Space", enter:"Enter"})[e.key?.toLowerCase()] || "";
@@ -701,6 +711,8 @@
   }
   function resetPhysicalKeys() {
     heldShiftKeys.clear(); heldMoveKeys.clear(); movementNeedsUp.clear();
+    calHeldDirs.length = 0;
+    if (typeof calWalker !== "undefined") calWalker.queuedDir = null;
     // Losing focus stops motion, but is not a physical release of E/Space/Enter.
     if (heldActionKeys.size) needsActionRelease = true;
     clearInputs();
@@ -2091,15 +2103,15 @@
       silenceSpeech,
       dialogueTurn(final) {
         silenceSpeech();
-        if (rotationPaused || document.hidden || !enabled() || !audioSettings.typingOn || audioSettings.typing <= 0.001) return;
-        const file = pickNoRepeat(final ? "dialog_close" : "dialog_popup");
-        if (file) dispatchCue(final ? "dialog_end" : "dialog_next","typing",file,final ? .22 : .17,1);
+        if (final || rotationPaused || document.hidden || !enabled() || !audioSettings.typingOn || audioSettings.typing <= 0.001) return;
+        const file = pickNoRepeat("ui_dialogue");
+        if (file) dispatchCue("dialog_next", "typing", file, 0.08, 0.98 + Math.random() * 0.04);
       },
       planDialogue,
       dialogueVoice(who, text = "", voiceSync = null, plan = planDialogue(who,text)) {
         if (rotationPaused || document.hidden || !enabled() || !audioSettings.typingOn || audioSettings.typing <= 0.001) return false;
         silenceSpeech();
-        if (!plan || !dispatchCue("dialogue_voice","typing",plan.file,.15,plan.rate,null,0,voiceSync)) return false;
+        if (!plan || !dispatchCue("dialogue_voice","typing",plan.file,.11,plan.rate,null,0,voiceSync)) return false;
         typeTickCount++;
         return true;
       },
@@ -3454,7 +3466,7 @@
     if (d.fullText.trim()) {
       if (audioSettings.enabled && audioSettings.typingOn && audioSettings.typing > .001) {
         if (!o.afterTurn) Sfx.dialogueTurn(false);
-        pendingVoicePlan = { speaker: d.who, utterance: d.fullText, remaining: 230, due: 0 };
+        pendingVoicePlan = { speaker: d.who, utterance: d.fullText, remaining: 55, due: 0 };
         resumePendingDialogueVoice();
       } else {
         openDialogueReveal(d);
@@ -3471,6 +3483,7 @@
     if (state.dialogue.active) {
       afterDialogueCooldown = performance.now() + 550;
       needsActionRelease = heldActionKeys.size > 0;
+      setInteractCooldown(550);
     }
     clearPendingDialogueVoice();
     if (!keepClosingSound) Sfx.silenceSpeech();
@@ -3843,7 +3856,10 @@
     else { Sfx.dialogueTurn(true); hideDialogue(true); }
     return true;
   }
-  $("rpg-dialogue")?.addEventListener("click", advanceActiveDialogue);
+  $("rpg-dialogue")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    advanceActiveDialogue();
+  });
 
   function unlockAchievement(id, title, { silent = false } = {}) {
     if (!id || state.achievements.has(id)) return;
@@ -6262,8 +6278,129 @@
     updateLawnButtonLabel();
   }
 
+  const HOUSE_NEIGHBOR_DIALOGUES = {
+    "306,465": {
+      speaker: "Тётя Люда с 3-го этажа",
+      npcPreset: "mama",
+      firstLine: "Ой, ребята, из нашей гимназии идёте? Заходите греться, у меня пироги с капустой только из духовки!",
+      secondLine: "Из окошка третьего этажа тётя Люда снова приветливо помахала нам рукой.",
+    },
+    "1520,485": {
+      speaker: "Дядя Вася",
+      npcPreset: "ded",
+      firstLine: "Морозец в Медведево сегодня крепкий! Я с утра крыльцо расчистил, а снег всё равно сыплет.",
+      secondLine: "Дядя Вася коротко кивнул нам с крыльца и пошёл заваривать иван-чай.",
+    },
+    "1390,925": {
+      speaker: "Соседка Оксана",
+      npcPreset: "olya",
+      firstLine: "Смотрите, как у нас под окнами снегири на рябине расселись! Весь двор оживили.",
+      secondLine: "За морозным стеклом мелькнула улыбка, и рыжий кот зевнул на подоконнике.",
+    },
+    "1710,1050": {
+      speaker: "Дедушка Геннадий",
+      npcPreset: "ded_nikolay",
+      firstLine: "До остановки 30-й маршрутки отсюда рукой подать — берегите щёки от ветра, молодёжь!",
+      secondLine: "В домофоне тихо пожелали счастливой прогулки и попрощались.",
+    },
+    "2600,470": {
+      speaker: "Бабушка Тамара",
+      npcPreset: "babushka",
+      firstLine: "Окна распахнула с самого утра — с луга так яблонями и свежей травой тянет!",
+      secondLine: "Бабушка Тамара улыбнулась с подоконника и вернулась поливать герань.",
+    },
+    "3480,480": {
+      speaker: "Сосед Андрей",
+      npcPreset: "max",
+      firstLine: "У нас с пятого этажа весь весенний ручей и мостик как на ладони — красота невероятная!",
+      secondLine: "Андрей махнул нам с балкона — сегодня в парке особенно солнечно.",
+    },
+    "2320,975": {
+      speaker: "Хозяйка домика Ирина",
+      npcPreset: "marina_blvd",
+      firstLine: "Каждый май у нас перед калиткой расцветают тюльпаны. Если по пути — любуйтесь на здоровье!",
+      secondLine: "У калитки тихо шелестят тюльпаны, а из окна слышен звон чайных чашек.",
+    },
+    "3540,1085": {
+      speaker: "Сосед Сергей",
+      npcPreset: "ilya",
+      firstLine: "По вечерам из беседки рядом слышно, как поют соловьи — лучший уголок Йошкар-Олы!",
+      secondLine: "В доме спокойно играет тихое радио — не будем отвлекать соседей.",
+    },
+    "2070,2225": {
+      speaker: "Тётя Надя с Бульвара",
+      npcPreset: "babushka_galina",
+      firstLine: "Ох, как летом на нашем Бульваре 75-летия Победы шумно и весело! Из пекарни прямо к нам ванилью пахнет.",
+      secondLine: "Тётя Надя приветливо кивнула нам из тенистого окошка.",
+    },
+    "3050,2375": {
+      speaker: "Сосед Роман",
+      npcPreset: "artem",
+      firstLine: "После тренировки в «Астроне» люблю пройтись по вечерней аллее — летом тут самый тёплый ветер.",
+      secondLine: "Роман показал нам большой палец из-за занавески и пожелал доброго вечера.",
+    },
+    "1355,1655": {
+      speaker: "Соседка Лена",
+      npcPreset: "ksyusha_coffee",
+      firstLine: "Осенью у нас во дворе золотой ковёр из кленовых листьев. Заглядывайте в кофейню напротив за рафом!",
+      secondLine: "В окне на втором этаже уютно горит настольная лампа — всё спокойно.",
+    },
+    "470,2245": {
+      speaker: "Дядя Митя",
+      npcPreset: "ded_petr",
+      firstLine: "К вечеру в октябре холодает, зато фонари вдоль аллеи зажигаются так красиво, что уходить не хочется.",
+      secondLine: "Дядя Митя тепло помахал нам в окошко и поправил занавеску.",
+    },
+    "1560,2255": {
+      speaker: "Соседка Светлана",
+      npcPreset: "sonya",
+      firstLine: "Я сегодня шарлотку с антоновкой испекла — на весь переулок яблоками и корицей пахнет!",
+      secondLine: "Из приоткрытой форточки всё ещё тянет тёплым запахом яблочного пирога.",
+    },
+    "1755,2245": {
+      speaker: "Сосед Паша",
+      npcPreset: "pavel_coffee",
+      firstLine: "Хорошо здесь жить: шаг на запад — осенние фонари, шаг на восток — уже летний бульвар!",
+      secondLine: "На крыльце красного домика спокойно — Паша уже пожелал нам хорошей дороги.",
+    },
+    "370,1655": {
+      speaker: "Бабушка Зина с Кирова",
+      npcPreset: "babushka_nina",
+      firstLine: "На улице Кирова осенью так тихо и душевно… Приятно видеть вас вдвоём, гуляйте подольше!",
+      secondLine: "Бабушка Зина улыбнулась нам из окна первого этажа и кивнула на прощание.",
+    },
+  };
+  const HOUSE_NEIGHBOR_FALLBACK = [
+    {
+      speaker: "Соседка Марина",
+      npcPreset: "babushka_nina",
+      firstLine: "В нашем квартале сегодня удивительно уютно — хорошей вам прогулки, ребята!",
+      secondLine: "Из окна дома нам ещё раз тепло кивнули на прощание.",
+    },
+    {
+      speaker: "Сосед Виктор",
+      npcPreset: "ded_petr",
+      firstLine: "Хорошая погода для прогулки по Йошкар-Оле! Заглядывайте ещё.",
+      secondLine: "У подъезда тихо — соседи уже вернулись к домашним делам.",
+    },
+  ];
+  function getHouseNeighborEntry(spot) {
+    const key = `${Math.round(spot.x)},${Math.round(spot.y)}`;
+    if (HOUSE_NEIGHBOR_DIALOGUES[key]) return { key, ...HOUSE_NEIGHBOR_DIALOGUES[key] };
+    const idx = Math.abs(Math.round(spot.x * 3 + spot.y * 7)) % HOUSE_NEIGHBOR_FALLBACK.length;
+    return { key, ...HOUSE_NEIGHBOR_FALLBACK[idx] };
+  }
+  function getTalkedHouseSet() {
+    if (!Array.isArray(state.story.talkedHouses)) state.story.talkedHouses = [];
+    return new Set(state.story.talkedHouses);
+  }
+  function getTalkedNpcSet() {
+    if (!Array.isArray(state.story.talkedNpcs)) state.story.talkedNpcs = [];
+    return new Set(state.story.talkedNpcs);
+  }
+
   function activateWorldInteract(spot) {
-    if (!spot) return;
+    if (!spot || state.dialogueSeq || state.dialogue.active || isInteractOnCooldown()) return;
     const p = state.player;
     const dist = Math.hypot(p.x - spot.doorX, p.y - spot.doorY);
     if (dist > 34) {
@@ -6393,16 +6530,23 @@
       const targetStop = stops[state.busDestIdx];
       startTrailBusBoarding(spot, targetStop);
     } else if (ik === "doorbell") {
-      Sfx.play("action_bell", 0.19);
-      const replies = [
-        "Голос из домофона: «С наступающим 2026-м, ребятки! Какая вы красивая пара!»",
-        "Из-за двери слышно уютное мурчание кота и запах мандаринов!",
-        "Соседка из окошка: «Совет да любовь вам, молодёжь!»",
-      ];
-      const i=Math.round(spot.x+spot.y)%replies.length;
-      const voice=i===0 ? {speaker:"Голос из домофона",npcPreset:"ded_nikolay"} : {speaker:"Соседка",npcPreset:"babushka_nina"};
-      if (i===1) setSpeech(replies[i],3.8,"misha","happy");
-      else playDialogueSeq([{...voice,who:"npc",text:replies[i],expr:"happy",timer:3.8}],null,conversationShot(spot));
+      const entry = getHouseNeighborEntry(spot);
+      const talked = getTalkedHouseSet();
+      if (!talked.has(entry.key)) {
+        talked.add(entry.key);
+        state.story.talkedHouses = [...talked];
+        saveStory();
+        Sfx.play("step_wood", 0.12);
+        playDialogueSeq(
+          [{ speaker: entry.speaker, npcPreset: entry.npcPreset, who: "npc", text: entry.firstLine, expr: "happy", timer: 4.4 }],
+          null,
+          conversationShot(spot)
+        );
+      } else {
+        playSfx("click");
+        setSpeech(entry.secondLine, 2.6, "misha", "happy");
+      }
+      setInteractCooldown(480);
     }
   }
 
@@ -7157,15 +7301,21 @@
     handleNpcConversation(npc); return true;
   }
   function handleNpcConversation(npc) {
-    if (!npc || state.dialogueSeq) return;
+    if (!npc || state.dialogueSeq || state.dialogue.active || isInteractOnCooldown()) return;
     playSfx("click");
     const q = npc.sideQuestId ? findSideQuestById(npc.sideQuestId) : null;
-    const say = (text,timer,expr) => {
-      const o={actor:npc, speaker:npc.name || "Житель города", npcPreset:npc.preset || npc.look || npc.sprite};
-      playDialogueSeq([{...o, who:"npc",text,timer,expr}],null,conversationShot(npcPoint(npc),npc));
+    const npcKey = npc.id || npc.name || "npc";
+    const npcMeta = { actor: npc, speaker: npc.name || "Житель города", npcPreset: npc.preset || npc.look || npc.sprite };
+    const say = (text, timer, expr) => {
+      playDialogueSeq([{ ...npcMeta, who: "npc", text, timer, expr }], null, conversationShot(npcPoint(npc), npc));
     };
+    const sayBrief = (text, timer = 2.8, expr = "happy") => {
+      setSpeech(text, timer, "npc", expr, npcMeta);
+    };
+    const talkedNpcs = getTalkedNpcSet();
+    const wasQuestMet = Boolean(q && state.story.sideMet?.includes(q.id));
     const questWasOpen = q && !getSideQuestDoneSet().has(q.id);
-    if (questWasOpen && !state.story.sideMet?.includes(q.id)) {
+    if (questWasOpen && !wasQuestMet) {
       (state.story.sideMet ||= []).push(q.id);
       saveStory();
     }
@@ -7176,9 +7326,16 @@
       const need = q.need || (q.itemIds ? q.itemIds.length : 1);
       const lines = npc.sideQuestLines || {};
       if (done.has(q.id)) {
-        const line = lines.done || nextNpcQuote(npc);
-        say(line, 4.2, "happy");
-        setInteractCooldown(360);
+        const doneKey = `${npcKey}:done`;
+        if (!talkedNpcs.has(doneKey)) {
+          talkedNpcs.add(doneKey);
+          state.story.talkedNpcs = [...talkedNpcs];
+          saveStory();
+          say(lines.done || nextNpcQuote(npc), 4.2, "happy");
+        } else {
+          sayBrief("Удачи вам на прогулке, ребята!", 2.4, "happy");
+        }
+        setInteractCooldown(480);
         return;
       }
       if (have >= need) {
@@ -7202,23 +7359,40 @@
         }
         const thank = lines.ready || q.thanksLine || "Спасибо вам огромное, ребятки!";
         say(thank, 4.6, "love");
-        setInteractCooldown(380);
+        setInteractCooldown(480);
         return;
       }
-      if (have > 0) {
+      if (have > 0 || wasQuestMet) {
         const waitLine = lines.waiting || `${q.hint || q.title} (${have}/${need})`;
-        say(waitLine, 4.4, "happy");
-        setInteractCooldown(360);
+        sayBrief(waitLine, 3.2, "happy");
+        setInteractCooldown(480);
         return;
       }
       if (lines.ask) {
         say(lines.ask, 4.6, "happy");
-        setInteractCooldown(360);
+        setInteractCooldown(480);
         return;
       }
     }
-    say(nextNpcQuote(npc), 4.2, "happy");
-    setInteractCooldown(360);
+    const quotes = Array.isArray(npc.quotes) && npc.quotes.length
+      ? npc.quotes
+      : (npc.quote ? [npc.quote] : ["Хорошего вам дня, ребята!"]);
+    if (!talkedNpcs.has(npcKey)) {
+      talkedNpcs.add(npcKey);
+      state.story.talkedNpcs = [...talkedNpcs];
+      saveStory();
+      npcQuoteIdx.set(npcKey, 1);
+      say(quotes[0], 4.2, "happy");
+    } else {
+      const seenIdx = npcQuoteIdx.get(npcKey) ?? 1;
+      if (seenIdx < quotes.length) {
+        npcQuoteIdx.set(npcKey, seenIdx + 1);
+        sayBrief(quotes[seenIdx], 3.0, "happy");
+      } else {
+        sayBrief("Ещё увидимся в городе, хорошей прогулки!", 2.4, "happy");
+      }
+    }
+    setInteractCooldown(480);
   }
   function manualQuestObjects(TW, activeId) {
     const st=state.story;
@@ -7319,7 +7493,7 @@
       const idx = spot.monthIdx;
       if (!state.trail.opened.has(idx)) {
         if (Seasons.has(idx)) return challengeChest(spot);
-        Sfx.play("action_latch", 0.15);
+        Sfx.play("step_wood", 0.10);
         state.trail.opened.add(idx);
         saveTrailState();
         renderTrailChaptersUI(true);
@@ -13243,18 +13417,77 @@
     onArrive: null,
     pendingDay: null,
     pendingOpen: false,
+    queuedDir: null,
     animId: null,
     lastTs: 0,
     offset: 0,
     daysInMonth: 31,
   };
 
+  function calKeyToDir(e) {
+    const mc = movementCode(e);
+    if (mc === "ArrowLeft" || mc === "KeyA") return "left";
+    if (mc === "ArrowRight" || mc === "KeyD") return "right";
+    if (mc === "ArrowUp" || mc === "KeyW") return "up";
+    if (mc === "ArrowDown" || mc === "KeyS") return "down";
+    return "";
+  }
+
+  function getHeldCalDir() {
+    return calHeldDirs.length ? calHeldDirs[calHeldDirs.length - 1] : "";
+  }
+
+  function stepCalDayInDir(fromDay, dir) {
+    const rc = dayToRC(fromDay);
+    let r = rc.r;
+    let c = rc.c;
+    if (dir === "left") c -= 1;
+    else if (dir === "right") c += 1;
+    else if (dir === "up") r -= 1;
+    else if (dir === "down") r += 1;
+    else return null;
+    if (c < 0 || c > 6 || r < 0) return null;
+    const cellIdx = r * 7 + c;
+    const nextDay = cellIdx - calWalker.offset + 1;
+    if (nextDay < 1 || nextDay > calWalker.daysInMonth) return null;
+    return nextDay;
+  }
+
+  function walkCalStepInDir(dir, continuous = false) {
+    const fromDay = calWalker.day || state.cursorDay || 1;
+    const nextDay = stepCalDayInDir(fromDay, dir);
+    calWalker.pendingDay = null;
+    calWalker.pendingOpen = false;
+    calWalker.onArrive = null;
+    if (nextDay == null) {
+      calWalker.dir = dir;
+      if (!continuous) drawCalWalkerSprite(performance.now());
+      return false;
+    }
+    const a = dayToRC(fromDay);
+    const b = dayToRC(nextDay);
+    calWalker.path = [{ r: a.r, c: a.c }, { r: b.r, c: b.c }];
+    calWalker.stepIdx = 0;
+    calWalker.stepDur = 135;
+    calWalker.stepStart = performance.now();
+    calWalker.dir = dir;
+    if (!continuous) {
+      calWalker.frameAcc = 0;
+      calWalker.frame = 1;
+    }
+    calWalker.walking = true;
+    ensureCalWalkerLoop();
+    return true;
+  }
+
   function stopCalWalker() {
+    calHeldDirs.length = 0;
     calWalker.walking = false;
     calWalker.path = [];
     calWalker.onArrive = null;
     calWalker.pendingDay = null;
     calWalker.pendingOpen = false;
+    calWalker.queuedDir = null;
     calWalker.hopTimer = 0;
     calWalker.frame = 0;
     calWalker.dir = "down";
@@ -13422,25 +13655,34 @@
             updateCalendarCursorClass(midDay);
           }
           if (calWalker.stepIdx >= calWalker.path.length - 1) {
-            calWalker.walking = false;
-            calWalker.dir = "down";
-            calWalker.frame = 0;
             calWalker.x = p1.x;
             calWalker.y = p1.y;
-            calWalker.hopTimer = 0.14;
             const arriveCb = calWalker.onArrive;
             calWalker.onArrive = null;
 
             if (calWalker.pendingDay != null) {
+              calWalker.walking = false;
               const nextTarget = calWalker.pendingDay;
               const nextOpen = calWalker.pendingOpen;
               calWalker.pendingDay = null;
               calWalker.pendingOpen = false;
               walkCalToDay(nextTarget, nextOpen);
-            } else if (arriveCb) {
-              setTimeout(() => {
-                if (state.screen === "calendar" && !calWalker.walking) arriveCb();
-              }, 120);
+            } else {
+              const nextDir = calWalker.queuedDir || getHeldCalDir();
+              calWalker.queuedDir = null;
+              if (nextDir && !arriveCb && walkCalStepInDir(nextDir, true)) {
+                // Keep stepping smoothly along the held axis without dropping to idle.
+              } else {
+                calWalker.walking = false;
+                calWalker.dir = "down";
+                calWalker.frame = 0;
+                calWalker.hopTimer = 0.14;
+                if (arriveCb) {
+                  setTimeout(() => {
+                    if (state.screen === "calendar" && !calWalker.walking) arriveCb();
+                  }, 120);
+                }
+              }
             }
           }
         }
@@ -13491,6 +13733,8 @@
     const monthIdx = state.currentMonthIdx;
     const month = DATA.months[monthIdx];
     const dayMems = (month.memories || []).filter((m) => m.day === targetDay);
+    calHeldDirs.length = 0;
+    calWalker.queuedDir = null;
 
     if (calWalker.walking) {
       calWalker.pendingDay = targetDay;
@@ -15344,21 +15588,19 @@
     }
     if (state.screen === "calendar") {
       if (isAnyModalOpen()) return;
-      const daysInMonth = new Date(DATA.meta.year || 2026, state.currentMonthIdx + 1, 0).getDate();
-      let delta = 0;
-      const k = e.key.toLowerCase();
-      if (e.key === "ArrowLeft" || k === "a" || k === "ф") delta = -1;
-      else if (e.key === "ArrowRight" || k === "d" || k === "в") delta = 1;
-      else if (e.key === "ArrowUp" || k === "w" || k === "ц") delta = -7;
-      else if (e.key === "ArrowDown" || k === "s" || k === "ы") delta = 7;
-
-      if (delta !== 0) {
+      const calDir = calKeyToDir(e);
+      if (calDir) {
         e.preventDefault();
-        const baseDay = calWalker.walking && calWalker.pendingDay != null
-          ? calWalker.pendingDay
-          : (calWalker.day || state.cursorDay);
-        const nextDay = Math.max(1, Math.min(daysInMonth, baseDay + delta));
-        walkCalToDay(nextDay, false);
+        const prevIdx = calHeldDirs.indexOf(calDir);
+        if (prevIdx !== -1) calHeldDirs.splice(prevIdx, 1);
+        calHeldDirs.push(calDir);
+        calWalker.pendingDay = null;
+        calWalker.pendingOpen = false;
+        calWalker.onArrive = null;
+        if (!e.repeat) {
+          if (!calWalker.walking) walkCalStepInDir(calDir, false);
+          else calWalker.queuedDir = calDir;
+        }
       } else if (e.key === "Enter" || e.key === " ") {
         if (e.target?.closest?.("button,input,select,textarea,a,[role=button],[role=slider]")) return;
         const m = DATA.months[state.currentMonthIdx];
@@ -15370,6 +15612,11 @@
 
   window.addEventListener("keyup", (e) => {
     const ac = actionCode(e), mc = movementCode(e);
+    const calDir = calKeyToDir(e);
+    if (calDir) {
+      const idx = calHeldDirs.indexOf(calDir);
+      if (idx !== -1) calHeldDirs.splice(idx, 1);
+    }
     if (ac && heldActionKeys.delete(ac)) {
       e.preventDefault();
       if (!heldActionKeys.size) needsActionRelease = false;
@@ -16186,6 +16433,21 @@
       },
       stepTrail: (dt) => updateTrailWalker(dt),
       dialogueOpen: () => Boolean(state.dialogueSeq),
+      dialogueActive: () => Boolean(state.dialogue.active),
+      dialogueText: () => (state.dialogue.active ? state.dialogue.fullText : ""),
+      dialogueSpeaker: () => (state.dialogue.active ? state.dialogue.displayName : ""),
+      talkedHouses: () => [...(state.story.talkedHouses || [])],
+      talkedNpcs: () => [...(state.story.talkedNpcs || [])],
+      calWalker: () => ({
+        day: calWalker.day,
+        ...dayToRC(calWalker.day),
+        x: Math.round(calWalker.x),
+        y: Math.round(calWalker.y),
+        dir: calWalker.dir,
+        walking: calWalker.walking,
+        offset: calWalker.offset,
+        daysInMonth: calWalker.daysInMonth,
+      }),
       startTestDialogue: () => {
         playDialogueSeq([
           { who: "misha", text: "Тестовая реплика 1", expr: "happy" },

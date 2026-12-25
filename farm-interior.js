@@ -84,14 +84,36 @@
   const hearthMemory=new WeakMap();
   const atlasURL={house:"media/sprites/farm-house-interior.png",barn:"media/sprites/farm-barn-interior.png"};
   const atlases=Object.create(null);
-  let scene=null,faceBuffer=null;
+  const atlasState=Object.create(null);
+  let scene=null,faceBuffer=null,actorBuffer=null;
   function roomAtlas(id=roomId){
     if(!atlases[id] && typeof host.Image==="function"){
-      const im=new host.Image(); atlases[id]=im;
-      im.onload=()=>{if(active&&roomId===id)baked=null;};im.src=atlasURL[id];
+      const im=new host.Image(); atlases[id]=im; atlasState[id]="loading";
+      const finish=()=>{
+        if(atlases[id]!==im)return;
+        atlasState[id]=im.naturalWidth>0?"ready":"error";
+        if(active&&roomId===id)baked=null;
+      };
+      im.onload=()=>{
+        if(typeof im.decode==="function")im.decode().then(finish,finish);
+        else finish();
+      };
+      im.onerror=()=>{if(atlases[id]===im){atlasState[id]="error";if(active&&roomId===id)baked=null;}};
+      im.src=atlasURL[id];
     }
-    const im=atlases[id];return im?.complete&&im.naturalWidth>0?im:null;
+    const im=atlases[id];
+    if(im?.complete&&im.naturalWidth>0){atlasState[id]="ready";return im;}
+    return null;
   }
+  function preload(id){
+    if(id){if(atlasURL[id])roomAtlas(id);return;}
+    for(const key of Object.keys(atlasURL))roomAtlas(key);
+  }
+  function isAtlasReady(id=roomId){
+    roomAtlas(id);
+    return atlasState[id]==="ready"||atlasState[id]==="error";
+  }
+  preload();
   function slice(c,sx,sy,w,h,x,y){
     const im=roomAtlas();if(!im)return false;
     c.drawImage(im,sx,sy,w,h,Math.round(x),Math.round(y),w,h);return true;
@@ -281,9 +303,8 @@
     if(action==="close"){closePanel();return;}
     if(action==="pet"||action==="milk"){
       if(m.id!=="cow")return;
-      const key=action==="pet"?"pet:cow":"milk";
-      if(state.day!=null && state.daily?.[key]===state.day){
-        toast(action==="pet"?"Сегодня вы уже поздоровались.":"Молоко уже собрано. Приходи завтра.");closePanel();return;
+      if(action==="milk" && state.day!=null && state.daily?.milk===state.day){
+        toast("Молоко уже собрано. Приходи завтра.");closePanel();return;
       }
       beginScene(action);return;
     }
@@ -899,10 +920,51 @@
     if(isActor){px(c,x-4,y,9,1,col);px(c,x-3,y+1,10,1,col);px(c,x-1,y+2,8,1,col);}
     else for(let j=0;j<3;j++)px(c,x+j,y+j,w,1,col);
   }
+  function maskInteriorArms(g,who,dir,mask){
+    const dasha=who==="dasha",out=dasha?"#4a1f2b":"#3d3228";
+    if(dir==="up"||dir==="down"){
+      if(mask==="left"||mask==="both"){
+        g.clearRect(6,17,5,7);
+        px(g,11,17,1,5,out);
+      }
+      if(mask==="right"||mask==="both"){
+        g.clearRect(dasha?20:21,17,5,7);
+        px(g,dasha?19:20,17,1,5,out);
+      }
+    }else if(dir.includes("left")){
+      if(dasha){
+        // Replace near hanging sleeve+hand on cardigan side with clean torso shading
+        px(g,14,17,5,5,"#8f3649");px(g,15,18,3,4,"#7b2b3d");px(g,18,17,1,5,out);
+        px(g,14,22,4,1,"#7b2b3d");
+      }else{
+        g.clearRect(17,16,5,8);g.clearRect(8,19,3,5);
+        px(g,17,17,1,5,"#2f5b34");px(g,18,17,1,5,out);
+      }
+    }else if(dir.includes("right")){
+      if(dasha){
+        px(g,13,17,5,5,"#8f3649");px(g,14,18,3,4,"#7b2b3d");px(g,13,17,1,5,out);
+        px(g,14,22,4,1,"#7b2b3d");
+      }else{
+        g.clearRect(9,16,5,8);g.clearRect(20,19,3,5);
+        px(g,14,17,1,5,"#2f5b34");px(g,13,17,1,5,out);
+      }
+    }
+  }
   function drawPerson(c,who,x,y,dir,frame,t,pose){
     const sprites=host.PixelSprites,X=Math.round(x)-8,Y=Math.round(y)-23,sc=1;
     const opts={t,staticFrame:reduced,noShadow:true,shadow:false,...pose};
-    if(typeof sprites?.drawElderCharacter==="function"){sprites.drawElderCharacter(c,who,X,Y,sc,frame,dir,opts);return;}
+    if(typeof sprites?.drawElderCharacter==="function"){
+      if(pose?.maskArm){
+        const buf=actorBuffer||(actorBuffer=surface(32,32));
+        if(buf){
+          buf.c.clearRect(0,0,32,32);buf.c.imageSmoothingEnabled=false;
+          sprites.drawElderCharacter(buf.c,who,8,6,1,frame,dir,opts);
+          maskInteriorArms(buf.c,who,dir,pose.maskArm);
+          c.drawImage(buf.el,Math.round(x)-16,Math.round(y)-29);return;
+        }
+      }
+      sprites.drawElderCharacter(c,who,X,Y,sc,frame,dir,opts);return;
+    }
     if(typeof sprites?.drawCharacter==="function"){sprites.drawCharacter(c,who,X,Y,sc,frame,"summer",false,dir,opts);return;}
     const ink=P.ink,away=dir.startsWith("up"),side=dir.includes("left")?-1:dir.includes("right")?1:0;
     const shift=frame%2,coat=who==="misha"?"#879b85":"#b77a78";
@@ -925,7 +987,9 @@
       a.pose={closedEyes:s.t>.48&&s.t<2.57};a.inBed=v>.01;
       if(a.inBed)a.z=93;
     }else if(s.kind==="pet"||s.kind==="milk"){
-      a.pose={kneel:ease(s.t/.31)*(1-ease((s.t-choreography[s.kind].end+.27)/.27))};
+      a.pose={kneel:ease(s.t/.31)*(1-ease((s.t-choreography[s.kind].end+.27)/.27)),maskArm:"near"};
+    }else if(s.kind==="cook"||s.kind==="hearth"){
+      a.pose={maskArm:"left"};
     }
     return a;
   }
@@ -937,9 +1001,10 @@
       const e=2*err;if(e>=dy){err+=dy;x0+=sx;}if(e<=dx){err+=dx;y0+=sy;}}
   }
   function hand(c,x,y,xx,yy){
-    const sleeve=player.who==="dasha"?"#a44760":"#748572";
-    pixelLine(c,x,y+1,xx,yy+1,"#593941");pixelLine(c,x,y,xx,yy,sleeve);
-    px(c,xx-1,yy-1,3,2,"#f1ba97");px(c,xx,yy-1,1,1,"#ffe0b9");
+    const dasha=player.who==="dasha";
+    const sleeve=dasha?"#8f3649":"#dfd1ad",out=dasha?"#4a1f2b":"#4d2b24";
+    pixelLine(c,x,y+1,xx,yy+1,out);pixelLine(c,x,y,xx,yy,sleeve);
+    px(c,xx-1,yy-1,3,2,"#f5c19b");px(c,xx,yy-1,1,1,"#ffe0c2");
   }
   function steamWisps(c,x,y,t){
     for(let i=0;i<3;i++){
@@ -996,6 +1061,8 @@
     }
   }
   function world(c,t){
+    // Never flash the legacy procedural interior while the archive interior PNG is still decoding.
+    if(!roomAtlas()&&atlasState[roomId]==="loading"){px(c,0,0,W,H,"#241c1d");return;}
     if(!baked){const s=surface(W,H);if(s){backdrop(s.c);baked=s.el;}}
     if(baked)c.drawImage(baked,0,0);else backdrop(c);
     const mode=sky();for(const x of room.windows)windowTile(c,x,11,mode,t);lightOnFloor(c,mode);
@@ -1064,7 +1131,13 @@
     wrap(c,str,w,font).forEach((a,i)=>text(c,a,x,y+i*step,font,col));
   }
 
-  const touchMode=()=>typeof cb.touchMode==="function"?cb.touchMode():!!(host.navigator?.maxTouchPoints||host.matchMedia?.("(any-pointer:coarse), (max-width:900px)").matches);
+  const touchMode=()=>typeof cb.touchMode==="function"?cb.touchMode():Boolean(
+    /[?&]touch=1\b/.test(host.location?.search||"") ||
+    (!/[?&]touch=0\b/.test(host.location?.search||"") && (
+      host.matchMedia?.("(pointer: coarse)").matches ||
+      ((host.navigator?.maxTouchPoints||0)>0 && host.matchMedia?.("(max-width: 960px), (max-height: 520px)").matches)
+    ))
+  );
   function floatingPrompt(c,v){
     promptHit=null;const s=nearestStation();if(!s||modal)return;
     const ux=Math.round((v.ox+s.pin.x*v.zoom)/v.u),uy=Math.round((v.oy+s.pin.y*v.zoom)/v.u);
@@ -1203,7 +1276,7 @@
     }else if(m.id==="bench"){
       if(cb.onOpenUpgrades||host.FarmHUD?.openShop){pAction="shop";sAction="closeTV";}
       const u=state.upgrades||{},cap=u.watering_can_plus?24:12;
-      lines(c,"Мотыга, семена, лейка, корзина, удочка.",inner+2,y+51,iw-4,15,18,P.ink);
+      lines(c,"Мотыга, кирка, топор, коса, семена, лейка, удочка.",inner+2,y+51,iw-4,15,18,P.ink);
       lines(c,(u.watering_can_plus?"Большая лейка: ":"Обычная лейка: ")+count(state.water)+"/"+cap+".",inner+2,y+92,iw-4,15,18,"#435d51");
       lines(c,u.lucky_boots?"Удобные сапоги надеты: ходить легче.":"Обычные сапоги. Удобные можно купить в лавке.",inner+2,y+119,iw-4,14,17,"#67523e");
     }else if(m.id==="bed"){
@@ -1250,6 +1323,6 @@
     if(promptHit&&inside(p,promptHit.r)&&nearestStation()?.id===promptHit.id){interact(promptHit.id);return true;}
     return worldClick(at((sx-v.ox)/v.zoom,(sy-v.oy)/v.zoom));
   }
-  host.FarmInterior=Object.freeze({enterRoom,enter,exit,requestExit,isActive:()=>active,update,render,handlePointerDown,getPrompt,
+  host.FarmInterior=Object.freeze({enterRoom,enter,exit,requestExit,preload,isAtlasReady,isActive:()=>active,update,render,handlePointerDown,getPrompt,
     isModalOpen:()=>Boolean(active&&(modal||scene)),keyDown});
 })(typeof window!=="undefined"?window:globalThis);

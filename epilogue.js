@@ -661,116 +661,299 @@
     g.globalAlpha = 1;
   }
 
-  // The atlas's two barefoot strides have almost the same silhouette. Keep its
-  // faces, hair and swimwear; articulate the four legs and both free arms instead.
-  var BEACH_START = 5.1, BEACH_X = 102, BEACH_Y = 222, BEACH_SPEED = 25;
-  var STRIDE = 24, RUN_W = 80, RUN_H = 60, RUN_CX = 40, RUN_FOOT = 53;
+  // Natural hand-in-hand barefoot beach jog: keep the atlas's crisp Nano Banana
+  // heads, hair, torsos and swimwear; articulate legs & arms with constant-length
+  // 2-bone kinematics and 1px-outlined tapered pixel limbs (0 getImageData).
+  var BEACH_START = 5.1, BEACH_X = 78, BEACH_Y = 222, BEACH_SPEED = 34;
+  var STRIDE = 24, BEACH_STANCE = 0.44, BEACH_HALF_SPAN = 0.5 * BEACH_STANCE * STRIDE;
+  var RUN_W = 86, RUN_H = 60, RUN_CX = 43, RUN_FOOT = 53;
+  var LEG_L1 = 5.8, LEG_L2 = 5.7, ARM_L1 = 4.6, ARM_L2 = 4.3;
+  var CLASP_L1 = 5.1, CLASP_L2 = 4.9;
   var runners = [
-    { x: -10, y: -1, phase: 0, hx: 16, hy: 36, skin: "#fbb183", shade: "#db8b74", edge: "#784047" },
-    { x:  10, y:  1, phase: 6, hx: 18, hy: 35, skin: "#ffcab0", shade: "#d6908e", edge: "#804752" }
+    {
+      x: -11, y: -1, phase: 0, hx: 16, hy: 35, shOffY: -10.0,
+      hi: "#ffc599", skin: "#feb281", shade: "#dc846d", edge: "#5c2434",
+      farSkin: "#e59673", farShade: "#be6d5d", farEdge: "#4a1e2c",
+      shortsHi: "#56565a", shorts: "#424246", shortsShade: "#2e2e34", shortsEdge: "#1b1824",
+      farShorts: "#34343a", farShortsShade: "#25252c", farShortsEdge: "#171520"
+    },
+    {
+      x: 12, y: 1, phase: 3, hx: 18, hy: 35, shOffY: -9.6,
+      hi: "#ffe0cc", skin: "#fecab2", shade: "#e0958a", edge: "#5a2038",
+      farSkin: "#e6aba0", farShade: "#c47d7a", farEdge: "#4a1b30"
+    }
   ];
-  // Knee, ankle and toes: (x from hip, height above sand). During stance
-  // the toe recedes one pixel per pixel travelled, staying planted in the world.
-  var beachLeg = [
-    [4,7, 6,1, 9,0], [3,6, 3,1, 6,0], [1,6, 0,1, 3,0], [-1,6, -3,2, 0,0],
-    [-3,7, -6,5, -8,4], [-1,8, -5,9, -8,10], [4,9, -2,5, -4,6], [6,8, 3,4, 5,4]
-  ];
-  var beachArm = [
-    [-5,-6, -8,-9], [-4,-5, -5,-8], [-2,-4, 1,-7], [2,-5, 6,-8],
-    [5,-7, 9,-12], [4,-8, 7,-13], [1,-7, 4,-11], [-3,-7, -3,-10]
-  ];
-  var beachBob = [0,1,0,-1,0,1,0,-1];
   var beachFrames = [];
-  function gait(keys, phase, component) {
-    var f = Math.floor(phase / 3), mix = phase % 3 / 3;
-    return Math.round(lerp(keys[f][component], keys[(f + 1) & 7][component], mix));
-  }
+  var limbMask = new Uint8Array(RUN_W * RUN_H);
 
   function beachUpper(d) {
     var a = runners[d], im = IMG.coupleSwim;
     if (a.upper || !imgReady(im)) return a.upper;
     var c = makeCanvas(34, 48), g = c.getContext("2d"), row = d * 48;
-    var bands = d ? [[0,0,34,24],[2,24,9,4],[12,24,12,4],[13,28,12,2],[14,30,10,3],[13,33,11,3]]
-                  : [[0,0,34,23],[11,23,10,1],[11,24,11,3],[11,27,11,5],[11,32,10,4],[11,36,10,4]];
+    // Exact arm-free & leg-free crop regions from couple_swim.png col 0.
+    var bands = d
+      ? [[0,0,34,24], [5,24,8,1], [6,25,6,1], [7,26,4,1], [8,27,3,1],
+         [16,24,9,4], [15,28,9,5], [13,33,11,2], [18,35,5,1]]
+      : [[0,0,34,23], [11,23,11,3], [12,26,10,6], [11,32,11,4]];
     for (var i = 0; i < bands.length; i++) {
       var b = bands[i];
-      g.drawImage(im, b[0], row+b[1], b[2], b[3], b[0], b[1], b[2], b[3]);
+      g.drawImage(im, b[0], row + b[1], b[2], b[3], b[0], b[1], b[2], b[3]);
     }
     return a.upper = c;
   }
 
-  // Square integer brush: no sub-pixel strokes, no reading or recolouring the atlas.
-  function pixelBone(g, a, b, w, col) {
-    var n = Math.max(1, Math.abs(b[0]-a[0]), Math.abs(b[1]-a[1])), r = w >> 1;
-    g.fillStyle = col;
-    for (var i = 0; i <= n; i++) {
-      var x = Math.round(lerp(a[0],b[0],i/n))-r, y = Math.round(lerp(a[1],b[1],i/n))-r;
-      if (w >= 4) {
-        g.fillRect(x+1,y,w-2,w);
-        g.fillRect(x,y+1,w,w-2);
-      } else g.fillRect(x,y,w,w);
-    }
+  function runnerBob(u) {
+    // Lowest (+0.6px down) at mid-stance absorption (u=0.22, 0.72);
+    // Highest (-0.9px up) during light flight after push-off (u=0.47, 0.97).
+    return -0.15 + 0.75 * Math.cos(4 * Math.PI * (u - 0.22));
   }
-  function beachLimb(g, points, widths, a, near) {
-    for (var k = 0; k < widths.length; k++) pixelBone(g,points[k],points[k+1],widths[k],near ? a.edge : "#774b55");
-    for (var j = 0; j < widths.length; j++) pixelBone(g,points[j],points[j+1],widths[j]-2,near ? a.skin : a.shade);
+
+  function hermite(p0, m0, p1, m1, t) {
+    var t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * m1;
+  }
+
+  // Exact zero-slide barefoot jog trajectory for a single leg at cycle u in [0, 1).
+  function beachFootPose(u) {
+    var ankleX, ankleY, toeX, toeY, planted = false;
+    if (u < BEACH_STANCE) {
+      planted = true;
+      var ballX = BEACH_HALF_SPAN - u * STRIDE; // recedes 1px per 1px world travel -> zero sliding
+      var roll = smoothstep(0.28, BEACH_STANCE, u);
+      ankleX = ballX - 0.7 - 0.2 * roll;
+      ankleY = 1.2 + 1.8 * roll;
+      toeX = ballX + 2.0;
+      toeY = 0.4;
+    } else {
+      var w = (u - BEACH_STANCE) / (1 - BEACH_STANCE);
+      ankleX = hermite(-BEACH_HALF_SPAN - 0.9, -3.0, BEACH_HALF_SPAN - 0.7, -3.0, w);
+      ankleY = lerp(3.0, 1.2, w) + 2.1 * Math.sin(Math.PI * w) * (1.12 - 0.30 * w);
+      var lift = smoothstep(0, 0.72, w);
+      toeX = ankleX + lerp(1.9, 2.5, lift);
+      toeY = Math.max(0.4, ankleY - lerp(2.1, 0.8, lift));
+    }
+    return { ax: ankleX, ay: ankleY, tx: toeX, ty: toeY, planted: planted };
+  }
+
+  // Analytic 2-bone IK in screen coords (+x right, +y down). bendDir: +1 forward (knee), -1 back/down (elbow).
+  function solve2BoneIK(x0, y0, x1, y1, L1, L2, bendDir) {
+    var dx = x1 - x0, dy = y1 - y0;
+    var d = Math.hypot(dx, dy);
+    var minD = Math.abs(L1 - L2) + 0.4;
+    var maxD = (L1 + L2) * 0.992;
+    if (d < 1e-4) { dx = 0; dy = 1; d = 1; }
+    var ux = dx / d, uy = dy / d;
+    var cd = clamp(d, minD, maxD);
+    var a = (L1 * L1 - L2 * L2 + cd * cd) / (2 * cd);
+    var h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+    var jx = x0 + ux * a + bendDir * uy * h;
+    var jy = y0 + uy * a - bendDir * ux * h;
+    var ex = d > maxD ? x0 + ux * maxD : x1;
+    var ey = d > maxD ? y0 + uy * maxD : y1;
+    return [jx, jy, ex, ey];
+  }
+
+  // Stamp a tapered capsule into limbMask and flush crisp 1px-outlined shaded pixels onto g.
+  function renderPixelLimb(g, segs, a, near, clampY, skipTopY) {
+    var minX = RUN_W, maxX = -1, minY = RUN_H, maxY = -1;
+    var i, x, y;
+    for (i = 0; i < segs.length; i++) {
+      var s = segs[i];
+      var pad = Math.ceil(Math.max(s.r0, s.r1) + 2);
+      var bx0 = Math.max(1, Math.floor(Math.min(s.x0, s.x1) - pad));
+      var bx1 = Math.min(RUN_W - 2, Math.ceil(Math.max(s.x0, s.x1) + pad));
+      var by0 = Math.max(1, Math.floor(Math.min(s.y0, s.y1) - pad));
+      var by1 = Math.min(RUN_H - 2, Math.ceil(Math.max(s.y0, s.y1) + pad));
+      if (clampY != null && by1 > clampY) by1 = clampY;
+      if (bx0 < minX) minX = bx0;
+      if (bx1 > maxX) maxX = bx1;
+      if (by0 < minY) minY = by0;
+      if (by1 > maxY) maxY = by1;
+      var vx = s.x1 - s.x0, vy = s.y1 - s.y0;
+      var len2 = vx * vx + vy * vy || 1e-6;
+      for (y = by0; y <= by1; y++) {
+        for (x = bx0; x <= bx1; x++) {
+          var t = clamp(((x - s.x0) * vx + (y - s.y0) * vy) / len2, 0, 1);
+          var px = s.x0 + vx * t, py = s.y0 + vy * t;
+          var dist = Math.hypot(x - px, y - py);
+          var r = lerp(s.r0, s.r1, t);
+          if (s.shortsT && t <= s.shortsT && dist <= r + 0.35) {
+            limbMask[y * RUN_W + x] = 2;
+          } else if (dist <= r && limbMask[y * RUN_W + x] !== 2) {
+            limbMask[y * RUN_W + x] = 1;
+          }
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return;
+
+    var ox0 = Math.max(0, minX - 1), ox1 = Math.min(RUN_W - 1, maxX + 1);
+    var oy0 = Math.max(0, minY - 1), oy1 = Math.min(RUN_H - 1, maxY + 1);
+    var skinEdge = near ? a.edge : a.farEdge;
+    var skinMid = near ? a.skin : a.farSkin;
+    var skinHi = near ? a.hi : a.farSkin;
+    var skinSh = near ? a.shade : a.farShade;
+    var shEdge = near ? a.shortsEdge : a.farShortsEdge;
+    var shMid = near ? a.shorts : a.farShorts;
+    var shHi = near ? a.shortsHi : a.farShorts;
+    var shSh = near ? a.shortsShade : a.farShortsShade;
+
+    for (y = oy0; y <= oy1; y++) {
+      var rowOff = y * RUN_W;
+      for (x = ox0; x <= ox1; x++) {
+        var v = limbMask[rowOff + x];
+        if (v === 0) {
+          if (skipTopY != null && y <= skipTopY) continue;
+          var nU = y > 0 ? limbMask[rowOff - RUN_W + x] : 0;
+          var nD = y < RUN_H - 1 ? limbMask[rowOff + RUN_W + x] : 0;
+          var nL = x > 0 ? limbMask[rowOff + x - 1] : 0;
+          var nR = x < RUN_W - 1 ? limbMask[rowOff + x + 1] : 0;
+          var adj = Math.max(nU, nD, nL, nR);
+          if (adj > 0) {
+            g.fillStyle = adj === 2 ? shEdge : skinEdge;
+            g.fillRect(x, y, 1, 1);
+          }
+        } else {
+          var up0 = y > 0 ? limbMask[rowOff - RUN_W + x] === 0 : true;
+          var dn0 = y < RUN_H - 1 ? limbMask[rowOff + RUN_W + x] === 0 : true;
+          var lt0 = x > 0 ? limbMask[rowOff + x - 1] === 0 : true;
+          var rt0 = x < RUN_W - 1 ? limbMask[rowOff + x + 1] === 0 : true;
+          if (v === 2) {
+            g.fillStyle = (up0 || rt0) && !dn0 ? shHi : (lt0 || dn0) ? shSh : shMid;
+          } else {
+            g.fillStyle = (up0 || rt0) && !dn0 ? skinHi : (lt0 || dn0) ? skinSh : skinMid;
+          }
+          g.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    for (y = minY; y <= maxY; y++) {
+      var rOff = y * RUN_W;
+      for (x = minX; x <= maxX; x++) limbMask[rOff + x] = 0;
+    }
   }
 
   function beachPairFrame(phase) {
     if (beachFrames[phase]) return beachFrames[phase];
     if (!beachUpper(0) || !beachUpper(1)) return null;
     var c = makeCanvas(RUN_W, RUN_H), g = c.getContext("2d");
-    // A single shared wrist position joins the two inner arms throughout the stride.
-    var clasp = [RUN_CX, RUN_FOOT - 17 + beachBob[Math.floor(phase / 3)]];
-    function runner(d) {
-      var a = runners[d], p = (phase + a.phase) % STRIDE, x = RUN_CX + a.x, ground = RUN_FOOT + a.y;
-      var hip = ground - 13 + beachBob[Math.floor(p / 3)];
-      function leg(near) {
-        var q = (p + (near ? 0 : STRIDE / 2)) % STRIDE, lx = x + (near ? 1 : -2);
-        var pts = [[lx,hip]];
-        for (var k=0; k<6; k+=2) pts.push([lx + gait(beachLeg,q,k), ground - 1 - gait(beachLeg,q,k+1)]);
-        beachLimb(g,pts,[6,4,3],a,near);
-        if (!d) {
-          var hem = [Math.round(lerp(lx,pts[1][0],0.46)), Math.round(lerp(hip,pts[1][1],0.46))];
-          pixelBone(g,pts[0],hem,6,near ? "#343239" : "#29282f");
-          pixelBone(g,pts[0],hem,3,near ? "#504d54" : "#3c3942");
-        }
-      }
-      function arm(near) {
-        var sx = x + (near ? 1 : -2), pts = [[sx, hip - 11]];
-        if (near === !d) {
-          pts.push([Math.round((sx + clasp[0]) / 2), hip - 7], clasp);
-        } else {
-          var q = (p + (near ? 0 : STRIDE / 2)) % STRIDE;
-          pts.push([sx+gait(beachArm,q,0),hip+gait(beachArm,q,1)], [sx+gait(beachArm,q,2),hip+gait(beachArm,q,3)]);
-        }
-        beachLimb(g,pts,[5,4],a,near);
-      }
-      leg(false); arm(false); leg(true);
-      g.drawImage(a.upper, x-a.hx, hip-a.hy);
-      arm(true);
+
+    var u0 = ((phase + runners[0].phase) % STRIDE) / STRIDE;
+    var u1 = ((phase + runners[1].phase) % STRIDE) / STRIDE;
+    var bob0 = runnerBob(u0), bob1 = runnerBob(u1);
+    var ground0 = RUN_FOOT + runners[0].y, ground1 = RUN_FOOT + runners[1].y;
+    var hip0 = ground0 - 11.9 + bob0, hip1 = ground1 - 11.9 + bob1;
+    var sh0Y = hip0 + runners[0].shOffY, sh1Y = hip1 + runners[1].shOffY;
+
+    // Smoothly synchronized clasped hands hanging naturally at waist height between them.
+    var uMid = ((phase + 1.5) % STRIDE) / STRIDE;
+    var claspX = RUN_CX + 0.5 + Math.sin(2 * Math.PI * uMid) * 1.4;
+    var claspY = 0.5 * (sh0Y + sh1Y) + 5.8 + Math.cos(4 * Math.PI * uMid) * 0.4;
+
+    function drawRunnerLeg(d, near) {
+      var a = runners[d];
+      var u = d === 0 ? u0 : u1;
+      var q = (u + (near ? 0 : 0.5)) % 1;
+      var x = RUN_CX + a.x + (d === 0 ? (near ? -0.6 : 1.0) : (near ? 0.2 : 1.5));
+      var ground = d === 0 ? ground0 : ground1;
+      var hipY = (d === 0 ? hip0 : hip1) - 0.8;
+      var fp = beachFootPose(q);
+      var ik = solve2BoneIK(x, hipY, x + fp.ax, ground - fp.ay, LEG_L1, LEG_L2, 1);
+      var tx = ik[2] + (fp.tx - fp.ax), ty = ik[3] + (fp.ay - fp.ty);
+      var segs = [
+        { x0: x, y0: hipY, x1: ik[0], y1: ik[1], r0: 1.72, r1: 1.22, shortsT: d === 0 ? 0.55 : 0 },
+        { x0: ik[0], y0: ik[1], x1: ik[2], y1: ik[3], r0: 1.20, r1: 0.92 },
+        { x0: ik[2], y0: ik[3], x1: tx, y1: ty, r0: 0.92, r1: 0.78 }
+      ];
+      renderPixelLimb(g, segs, a, near, ground - 1, null);
     }
-    runner(0); runner(1);
-    g.fillStyle = "#ffceb2"; g.fillRect(clasp[0]-1,clasp[1]-1,2,2);
+
+    // True 3/4 RPG shoulder orientation (facing right):
+    //   Screen-LEFT shoulder = NEAR side (drawn IN FRONT of torso)
+    //   Screen-RIGHT shoulder = FAR side (drawn BEHIND torso)
+    // Therefore:
+    //   Misha (left):  screen-left (NEAR) = free swinging arm;  screen-right (FAR) = clasped arm
+    //   Dasha (right): screen-left (NEAR) = clasped arm;        screen-right (FAR) = free swinging arm
+    function drawFreeArm(d) {
+      var a = runners[d];
+      var near = d === 0; // Misha's free arm is his screen-left (near) arm; Dasha's is her screen-right (far) arm
+      var u = d === 0 ? u0 : u1;
+      var legQ = (u + (near ? 0 : 0.5)) % 1;
+      var swing = Math.sin(2 * Math.PI * (legQ - 0.22)); // -1 back .. +1 forward
+      var s01 = (swing + 1) * 0.5;
+      var sx = RUN_CX + a.x + (near ? -3.6 : 3.2);
+      var sy = (d === 0 ? sh0Y : sh1Y);
+      // Keep Misha's near arm cleanly along his left side/waist without crossing his chest into the clasped arm.
+      var th1 = near ? lerp(-0.62, 0.18, s01) : lerp(-0.50, 0.44, s01);
+      var bend = near ? lerp(0.42, 0.98, s01) : lerp(0.75, 1.38, s01);
+      var th2 = th1 + bend;
+      var ex = sx + Math.sin(th1) * ARM_L1, ey = sy + Math.cos(th1) * ARM_L1;
+      var hx = ex + Math.sin(th2) * ARM_L2, hy = ey + Math.cos(th2) * ARM_L2;
+      var segs = [
+        { x0: sx, y0: sy, x1: ex, y1: ey, r0: 0.95, r1: 0.82 },
+        { x0: ex, y0: ey, x1: hx, y1: hy, r0: 0.82, r1: 0.90 }
+      ];
+      renderPixelLimb(g, segs, a, near, null, near ? Math.floor(sy) : null);
+    }
+
+    function drawClaspedArm(d) {
+      var a = runners[d];
+      var near = d === 1; // Dasha's clasped arm is screen-left (near); Misha's is screen-right (far)
+      var sx = RUN_CX + a.x + (d === 0 ? 3.2 : -2.8);
+      var sy = (d === 0 ? sh0Y : sh1Y);
+      var ik = solve2BoneIK(sx, sy, claspX, claspY, CLASP_L1, CLASP_L2, d === 0 ? -1 : 1);
+      var segs = [
+        { x0: sx, y0: sy, x1: ik[0], y1: ik[1], r0: 0.92, r1: 0.80 },
+        { x0: ik[0], y0: ik[1], x1: ik[2], y1: ik[3], r0: 0.80, r1: 0.86 }
+      ];
+      renderPixelLimb(g, segs, a, near, null, near ? Math.floor(sy) : null);
+    }
+
+    // Painter's order: Misha (far -> upper -> near), then Dasha (far -> upper -> near).
+    drawRunnerLeg(0, false);
+    drawClaspedArm(0);
+    drawRunnerLeg(0, true);
+    g.drawImage(runners[0].upper, Math.round(RUN_CX + runners[0].x - runners[0].hx), Math.round(hip0 - runners[0].hy));
+    drawFreeArm(0);
+
+    drawRunnerLeg(1, false);
+    drawFreeArm(1);
+    drawRunnerLeg(1, true);
+    g.drawImage(runners[1].upper, Math.round(RUN_CX + runners[1].x - runners[1].hx), Math.round(hip1 - runners[1].hy));
+    drawClaspedArm(1);
+
+    // Warm interlocked-hands highlight right at the clasp.
+    g.fillStyle = "#ffe0cc";
+    g.fillRect(Math.round(claspX), Math.round(claspY), 1, 1);
+
     return beachFrames[phase] = c;
   }
 
   function beachSand(g, distance) {
     g.save();
+    var pushPhase = Math.round(BEACH_STANCE * STRIDE);
     for (var d = 0; d < runners.length; d++) {
-      var a = runners[d], last = Math.floor((distance + a.phase - 9) / (STRIDE / 2));
-      for (var k = last; k >= Math.max(0, last-3); k--) {
-        var push = k * STRIDE / 2 + 9 - a.phase; // the instant the supporting toe leaves this spot
-        var age = (distance-push) / BEACH_SPEED;
-        var x = BEACH_X + push + a.x + (k & 1 ? -2 : 1), y = BEACH_Y + a.y;
-        g.globalAlpha = Math.max(0, 0.34 - age * 0.19);
-        g.fillStyle = "#906039"; g.fillRect(x-2,y,3,1);
-        if (age < 0.32) {
-          var t = age / 0.32;
-          g.globalAlpha = (1-t) * 0.85;
+      var a = runners[d], last = Math.floor((distance + a.phase - pushPhase) / (STRIDE / 2));
+      for (var k = last; k >= Math.max(0, last - 4); k--) {
+        var push = k * (STRIDE / 2) + pushPhase - a.phase; // exact toe-off instant
+        if (push < 0) continue;
+        var age = (distance - push) / BEACH_SPEED;
+        var x = Math.round(BEACH_X + push + a.x - BEACH_HALF_SPAN + (k & 1 ? -1 : 1));
+        var y = BEACH_Y + a.y;
+        g.globalAlpha = Math.max(0, 0.30 - age * 0.16);
+        g.fillStyle = "#94643c";
+        g.fillRect(x - 1, y, 3, 1);
+        if (age >= 0 && age < 0.34) {
+          var p = age / 0.34;
+          g.globalAlpha = (1 - p) * 0.85;
           for (var grain = 0; grain < 3; grain++) {
-            g.fillStyle = grain === 1 ? "#be935d" : "#ffdfa0";
-            g.fillRect(Math.round(x-2-t*(4+grain*2)), Math.round(y-1-4*t*(1-t)*(2+grain)), grain === 0 ? 2 : 1, 1);
+            g.fillStyle = grain === 1 ? "#c79a63" : "#ffe3a6";
+            g.fillRect(
+              Math.round(x - 1 - p * (4 + grain * 2)),
+              Math.round(y - 1 - 4 * p * (1 - p) * (2.2 + grain * 0.9)),
+              grain === 0 ? 2 : 1,
+              1
+            );
           }
         }
       }
@@ -784,9 +967,12 @@
     if (pair) {
       beachSand(g, distance);
       for (var d = 0; d < runners.length; d++) {
-        drawContactShadow(g, x+runners[d].x, BEACH_Y+runners[d].y, 7, 2, 0.22);
+        var a = runners[d];
+        var u = ((distance + a.phase) % STRIDE) / STRIDE;
+        var air = Math.max(0, -runnerBob(u));
+        drawContactShadow(g, x + a.x, BEACH_Y + a.y, Math.round(7 - air), 2, 0.24 - air * 0.04);
       }
-      g.drawImage(pair, x-RUN_CX, BEACH_Y-RUN_FOOT);
+      g.drawImage(pair, x - RUN_CX, BEACH_Y - RUN_FOOT);
     }
     return x;
   }

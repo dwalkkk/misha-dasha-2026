@@ -1117,8 +1117,10 @@
 
   function structureArt(item, landmark) {
     const tall = landmark === "kb_shop";
+    // A shelter can first be sampled while its PNG is still decoding.
+    const source=item.kind==="bus_stop" ? window.PixelSprites.nanoWorld.image("stop") : null;
     let art = buildingSilhouettes.get(item);
-    if (!art) {
+    if (!art || art.source !== source) {
       const canvas = document.createElement("canvas");
       canvas.width = 516;
       canvas.height = tall ? 696 : 456;
@@ -1131,7 +1133,7 @@
       const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       const alpha = new Uint8Array(canvas.width * canvas.height);
       for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];
-      art = { ox, oy, w: canvas.width, h: canvas.height, alpha };
+      art = { ox, oy, w: canvas.width, h: canvas.height, alpha, source };
       buildingSilhouettes.set(item, art);
     }
     return art;
@@ -2227,7 +2229,10 @@
           doorX: it.x,
           doorY: it.y + 18,
           seatX: it.x,
-          seatY: it.y + 2,
+          // The seat slats are 7â€“10 native pixels above the feet; keep the
+          // couple on that board but sort them in front of the bench legs.
+          seatY: it.y - 2,
+          sortY: it.y + 6,
           actionText: "Присесть",
           radius: 58,
         });
@@ -2390,6 +2395,9 @@
           y: it.y,
           doorX: g.boardX,
           doorY: g.standY,
+          // A relocated east-edge stop may place its painted door beyond the
+          // walking margin. The cutscene can cross it; a navigation path cannot.
+          approachX: clamp(g.boardX,110,W-110),
           boardX: g.boardX,
           boardY: g.boardY,
           actionText: "Сесть в 30-ю",
@@ -2596,16 +2604,17 @@
   }
 
   function drawStreetLightAir(ctx, it, t, calm) {
-    if (it.variant === "l_lamp") return;
-    const step = Math.max(1, Math.round(it.s));
+    const native=Boolean(window.PixelSprites.nanoWorld.image("lamp"));
+    if (!native && it.variant === "l_lamp") return;
+    const step = native ? 2 : Math.max(1, Math.round(it.s));
     const x = Math.round(it.x / step) * step, y = Math.round(it.y / step) * step;
-    const short = it.variant === "bollard", h = short ? 7 : 22;
+    const short = !native && it.variant === "bollard", h = native ? 28 : short ? 7 : 22;
     const count = short ? 3 : 6, row = short ? 2 : 4;
     ctx.save();
     const baseAlpha = ctx.globalAlpha;
     ctx.fillStyle = "#ffcf74";
     for (let j = 0; j < count; j++) {
-      const half = (it.variant === "double" ? 7 : short ? 2 : 3) + j;
+      const half = (!native && it.variant === "double" ? 7 : short ? 2 : 3) + j;
       ctx.globalAlpha = baseAlpha * (0.095 - j * 0.011);
       ctx.fillRect(x - half * step, y + (row * j - h) * step, 2 * half * step, row * step);
     }
@@ -2781,8 +2790,37 @@
       shingleRoof(px,16,-31,season);
       px(-3,-32,6,2,"#444048");px(-2,-31,4,1,"#f3d7a1");
   }
+  // Actual alpha is clear at x 6..21, y 17..26; row 27 is the wooden sill.
+  // The matte sits UNDER the frame. Contain (rather than crop) even portraits.
+  const photoWindow={x:6,y:17,w:16,h:10};
+  function insetPhoto(c,img){
+    const {x,y,w,h}=photoWindow;
+    c.fillStyle="#46382e"; c.fillRect(x,y,w,h);
+    if(img?.complete && img.naturalWidth){
+      const k=Math.min(w/img.naturalWidth,h/img.naturalHeight);
+      const dw=Math.max(1,Math.round(img.naturalWidth*k)), dh=Math.max(1,Math.round(img.naturalHeight*k));
+      c.drawImage(img,x+Math.floor((w-dw)/2),y+Math.floor((h-dh)/2),dw,dh);
+    } else {
+      c.fillStyle="#81989a";c.fillRect(x,y,w,h);
+      c.fillStyle="#596d60";c.fillRect(x,y+6,w,4);
+      c.fillStyle="#edc98e";c.fillRect(x+3,y+2,2,2);
+    }
+  }
   const easelMasks=new Map();
   function easelArt(sp){
+    const native=window.PixelSprites.nanoWorld.image("easel");
+    if(native){
+      if(!easelMasks.has("nano")){
+        const canvas=document.createElement("canvas");
+        canvas.width=native.naturalWidth;canvas.height=native.naturalHeight;
+        const g=canvas.getContext("2d",{willReadFrequently:true});g.imageSmoothingEnabled=false;
+        // The entire window is backed by a photo or matte. Do not copy personal pixels into a mask.
+        insetPhoto(g,null);g.drawImage(native,0,0);
+        const rgba=g.getImageData(0,0,canvas.width,canvas.height).data;
+        easelMasks.set("nano",{canvas,ox:canvas.width/2,oy:canvas.height,rgba});
+      }
+      return easelMasks.get("nano");
+    }
     const season=seasonAt(sp.x,sp.postFootY);
     let art=easelMasks.get(season);
     if(!art){
@@ -2800,6 +2838,7 @@
   }
   function drawPhotoEasel(ctx,sp,img) {
     const s=2,x=sp.x,y=sp.postFootY,season=seasonAt(x,y);
+    if(window.PixelSprites.nanoWorld.draw(ctx,"easel",x,y,c=>insetPhoto(c,img))) return;
     window.PixelSprites.drawUnifiedShadowWorld(ctx,x,y,s,{kind:"box",xLeft:-8,xRight:8,yBase:0,height:31,scale:.25});
     plate(ctx,{x,y,s},"easel:"+season,px=>paintEasel(px,season));
     const ix=x-21,iy=y-55,iw=42,ih=32;
@@ -2836,6 +2875,7 @@
   }
 
   function drawGardenBed(ctx,it) {
+    if(window.PixelSprites.nanoWorld.draw(ctx,"bed",it.x,it.y)) return;
     const season=it.season || seasonAt(it.x,it.y);
     window.PixelSprites.drawUnifiedShadowWorld(ctx,it.x,it.y,it.s,{kind:"box",xLeft:-13,xRight:12,yBase:3,height:12,scale:.45});
     plate(ctx,it,"flowerbed:"+season,px=>{
@@ -2851,6 +2891,10 @@
     });
   }
 
+  function carvedBenchHeart(c) {
+    c.fillStyle="#c17d65";
+    c.fillRect(25,3,1,1);c.fillRect(27,3,1,1);c.fillRect(25,4,3,1);c.fillRect(26,5,1,1);
+  }
   function finishBench(ctx,it) {
     // Preserve each original bench shape, cast-iron sides and any heart.
     const px=propBrush(ctx,it),v=it.variant||"classic",s=seasonAt(it.x,it.y);
@@ -2884,11 +2928,11 @@
   // (not March), July and December. Different silhouettes as well as colours
   // make the three seals distinguishable without relying on colour vision.
   const TRIAL_CHESTS={
-    3:{id:"wind",ink:"#253e3c",side:"#344f46",base:"#467a66",lid:"#5fa487",rim:"#b3bc79",hi:"#e0dc9d",gem:"#71d9b8",light:"#ceffe3",
+    3:{family:"spring",id:"wind",ink:"#253e3c",side:"#344f46",base:"#467a66",lid:"#5fa487",rim:"#b3bc79",hi:"#e0dc9d",gem:"#71d9b8",light:"#ceffe3",
       seal:["..###..",".#...#.","...##..","####...","...###.",".##..#.","..###.."]},
-    6:{id:"sun",ink:"#482d38",side:"#663144",base:"#9d4850",lid:"#ce6a56",rim:"#df9945",hi:"#ffe098",gem:"#ffb54d",light:"#fff0aa",
+    6:{family:"autumn",id:"sun",ink:"#482d38",side:"#663144",base:"#9d4850",lid:"#ce6a56",rim:"#df9945",hi:"#ffe098",gem:"#ffb54d",light:"#fff0aa",
       seal:["...#...",".#...#.","..###..","#.###.#","..###..",".#...#.","...#..."]},
-    11:{id:"ice",ink:"#283751",side:"#344973",base:"#496d9b",lid:"#6c92b6",rim:"#acc8d6",hi:"#e4f2f4",gem:"#80d9ee",light:"#ecffff",
+    11:{family:"winter",id:"ice",ink:"#283751",side:"#344973",base:"#496d9b",lid:"#6c92b6",rim:"#acc8d6",hi:"#e4f2f4",gem:"#80d9ee",light:"#ecffff",
       seal:["#..#..#","##.#.##",".#####.",".#####.","..###..",".#####.","......."]},
   };
   function chestTheme(idx) {
@@ -2955,12 +2999,15 @@
       case "park_fountain": S.drawParkFountain(pctx, it.x, it.y, it.s, t); break;
       case "pergola": S.drawPergola(pctx, it.x, it.y, it.s, t); drawPorchDetail(pctx, it, t); break;
       case "yasnaya_tower": S.drawYasnayaTower(pctx, it.x, it.y, it.s, it.variant || 0); break;
-      case "boulevard_bench": S.drawBoulevardBench(pctx, it.x, it.y, it.s); finishBench(pctx,it); break;
-      case "l_lamp": S.drawLLamp(pctx, it.x, it.y, it.s, true); finishLamp(pctx,it,true); break;
+      case "l_lamp":
+        if(!S.nanoWorld.lamp(pctx,it.x,it.y,true)){S.drawLLamp(pctx,it.x,it.y,it.s,true);finishLamp(pctx,it,true);}
+        break;
       case "playground": S.drawPlayground(pctx, it.x, it.y, it.s, t); break;
       case "snowman": S.drawSnowman(pctx, it.x, it.y, it.s); break;
-      case "bench":
-        if (S.drawBenchVariant) S.drawBenchVariant(pctx, it.x, it.y, it.s, it.variant || "classic", it.withHeart, t);
+      case "boulevard_bench": case "bench":
+        if(S.nanoWorld.draw(pctx,"bench",it.x,it.y,null,it.withHeart?carvedBenchHeart:null)) break;
+        if(it.kind==="boulevard_bench") S.drawBoulevardBench(pctx,it.x,it.y,it.s);
+        else if (S.drawBenchVariant) S.drawBenchVariant(pctx, it.x, it.y, it.s, it.variant || "classic", it.withHeart, t);
         else S.drawBench(pctx, it.x, it.y, it.s, it.withHeart, t);
         finishBench(pctx,it); break;
       case "house": S.drawHouseSmall(pctx, it.x, it.y, it.s, it.roof, it.winter); drawPorchDetail(pctx, it, t); break;
@@ -2990,6 +3037,7 @@
         const on = streetLightOn(it, story);
         const fl = on ? (quietWeather?.matches ? 0.65 : Math.sin(t * 2.2 + it.x * 0.05) * 0.25 + 0.65) : false;
         if (on) drawStreetLightAir(pctx, it, t, calm);
+        if(S.nanoWorld.lamp(pctx,it.x,it.y,on)) break;
         if (S.drawLampVariant) S.drawLampVariant(pctx, it.x, it.y, it.s, it.variant || "vintage", fl);
         else S.drawStreetlamp(pctx, it.x, it.y, it.s, fl);
         finishLamp(pctx,it,on); break;
@@ -3163,7 +3211,12 @@
         renderList.push({
           x: sp.x,
           y: sp.y,
-          draw: (c) => theme ? drawTrialChest(c,sp,theme,isOpen,t,o.weatherStep===4) : S.drawChest(c, sp.x, sp.y, 3, { open: isOpen, glow: isNext || !isOpen, locked: false, t }),
+          draw: (c) => {
+            const calm=o.weatherStep===4 || quietWeather?.matches;
+            if(S.nanoWorld.chest(c,sp.x,sp.y,theme,isOpen,isNext||!isOpen,t,calm)) return;
+            if(theme) drawTrialChest(c,sp,theme,isOpen,t,calm);
+            else S.drawChest(c,sp.x,sp.y,3,{open:isOpen,glow:isNext||!isOpen,locked:false,t});
+          },
         });
       } else if (sp.kind === "building") {
         const bSeason = seasonAt(sp.x, sp.y);

@@ -4,6 +4,8 @@
 (async function () {
   "use strict";
   if (window.__mdVersionBlocked) return;
+  // Non-blocking, idempotent. Trail fixtures are redrawn in Y order every frame.
+  window.PixelSprites?.nanoWorld?.preload();
   // Wait for this deployment's data before the engine snapshots LOVE_DATA.
   // file:// and offline/malformed overrides still start with the authored defaults.
   if (window.MDContent) {
@@ -6409,10 +6411,10 @@
 
   function activateWorldInteract(spot) {
     if (!spot || state.dialogueSeq || state.dialogue.active || isInteractOnCooldown()) return;
-    const p = state.player;
-    const dist = Math.hypot(p.x - spot.doorX, p.y - spot.doorY);
+    const p = state.player, approachX = spot.approachX ?? spot.doorX;
+    const dist = Math.hypot(p.x - approachX, p.y - spot.doorY);
     if (dist > 34) {
-      walkOpenWorldTo(spot.doorX, spot.doorY);
+      walkOpenWorldTo(approachX, spot.doorY);
       // This approach was explicitly requested on the focused action, not via a waypoint.
       if (state.trail.targetX != null) state.trail.pendingSpot = spot;
       return;
@@ -8079,7 +8081,7 @@
           saveTrailState();
           if (sit && Math.hypot(p.x - sit.x, p.y - sit.y) < 52) {
             sit.onSit();
-          } else if (arriveSpot && Math.hypot(p.x - arriveSpot.doorX, p.y - arriveSpot.doorY) < 34) {
+          } else if (arriveSpot && Math.hypot(p.x - (arriveSpot.approachX ?? arriveSpot.doorX), p.y - arriveSpot.doorY) < 34) {
             openTrailSpot(arriveSpot);
           }
         }
@@ -8755,7 +8757,7 @@
       playerSortY = cs.y + 6;
       const drawBenchScene = (c) => {
         const bx = Math.round(cs.x / 2) * 2;
-        const by = Math.round(cs.y / 2) * 2;
+        const by = Math.round(cs.y / 2) * 2 - 2;
         if (S.drawSitLieCharacter) {
           S.drawSitLieCharacter(c, "dasha", "sit", bx - 11, by - 4, 2, "summer", t, "right");
           S.drawSitLieCharacter(c, "misha", "sit", bx + 11, by - 4, 2, "summer", t, "left");
@@ -9976,7 +9978,7 @@
               sp.storyId==="diary" && st.diaryFound ||
               sp.storyId==="bonya" && (st.bonya || activeId!=="q-bonya") ||
               sp.storyId==="july_bench" && (st.july!==2 || activeId!=="q-kb"))) continue;
-          consider(sp,Math.hypot(p.x-sp.doorX,p.y-sp.doorY),sp.radius || 76);
+          consider(sp,Math.hypot(p.x-(sp.approachX ?? sp.doorX),p.y-sp.doorY),sp.radius || 76);
         }
         for (const sp of manualQuestObjects(TW,activeId)) consider(sp,Math.hypot(p.x-sp.x,p.y-sp.y),sp.radius);
         if (!state.worldPose) {
@@ -10423,7 +10425,8 @@
           window.PixelSprites.drawPineTree(pctx, item.tr.x, item.tr.y, 3, "winter");
         }
       } else if (item.kind === "lamp") {
-        window.PixelSprites.drawStreetlamp(pctx, item.lx, item.ly, 2, flicker);
+        if (!window.PixelSprites.nanoWorld.lamp(pctx,item.lx,item.ly,true))
+          window.PixelSprites.drawStreetlamp(pctx, item.lx, item.ly, 2, flicker);
       } else if (item.kind === "brick") {
         window.PixelSprites.drawBrickNeighbor(pctx, item.x, item.yPos, 3);
       } else if (item.kind === "snowman") {

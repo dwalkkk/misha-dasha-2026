@@ -1087,7 +1087,7 @@
     const st = Math.max(1, Math.round(pixStep || 2));
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(astronLogoCanvas, Math.round(dx), Math.round(dy), astronLogoCanvas.width * st, astronLogoCanvas.height * st);
+    ctx.drawImage(astronLogoCanvas, st*Math.round(dx/st), st*Math.round(dy/st), astronLogoCanvas.width * st, astronLogoCanvas.height * st);
     ctx.restore();
   }
 
@@ -2284,6 +2284,18 @@
     };
   }
 
+  // Astron's footprint and its moving doors were authored at scale 3. Snap
+  // both edges (not each width separately) to the same 2wu lattice as the
+  // route art, crest and people without shrinking rooms or moving colliders.
+  function astronPixels(ctx,x,y,s) {
+    const k=Math.max(1,Math.round(s)), bx=2*Math.round(x/2), by=2*Math.round(y/2);
+    const edge=n=>2*Math.round(n*k/2);
+    return (dx,dy,w,h,col)=>{
+      const l=edge(dx),t=edge(dy);
+      ctx.fillStyle=col; ctx.fillRect(bx+l,by+t,edge(dx+w)-l,edge(dy+h)-t);
+    };
+  }
+
   function drawPixelOval(px, cx, cy, rx, ry, col) {
     for (let dy = -ry; dy <= ry; dy++) {
       const span = Math.floor(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry + 0.25))));
@@ -2985,7 +2997,189 @@
     px(5, -2, 20, 2, "#eef6ff");
   }
 
-  function drawBusStop(ctx, x, y, s, label, t, opts) {
+  // Stage 2 world art. Fixed native raster: one art pixel is two world units,
+  // independent of a legacy fixture's scale (which still owns its collider).
+  const nanoPaths = {
+    bus: "media/sprites/nano/bus30_unified.png",
+    stop: "media/sprites/nano/bus_stop_unified.png",
+    bench: "media/sprites/nano/bench_unified.png",
+    easel: "media/sprites/nano/photo_stand_unified.png",
+    lamp: "media/sprites/nano/lamp_unified.png",
+    bed: "media/sprites/nano/flower_bed_unified.png",
+    normal_closed: "media/sprites/nano/chest_normal_closed.png",
+    normal_open: "media/sprites/nano/chest_normal_open.png",
+    spring_closed: "media/sprites/nano/chest_boss_spring_closed.png",
+    spring_open: "media/sprites/nano/chest_boss_spring_open.png",
+    autumn_closed: "media/sprites/nano/chest_boss_autumn_closed.png",
+    autumn_open: "media/sprites/nano/chest_boss_autumn_open.png",
+    winter_closed: "media/sprites/nano/chest_boss_winter_closed.png",
+    winter_open: "media/sprites/nano/chest_boss_winter_open.png",
+  };
+  const nanoImages = new Map(), nanoShadows = new Map();
+  let nanoLoading;
+  function preloadNano() {
+    // Publish each decoded sprite independently. A failed asset never blocks
+    // startup or other fixtures; their old procedural renderers remain usable.
+    return nanoLoading ||= Promise.all(Object.entries(nanoPaths).map(async ([key, path]) => {
+      const img = new Image();
+      const loaded = new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; });
+      img.decoding = "async";
+      img.src = path;
+      try {
+        await loaded;
+        if (typeof img.decode === "function") {
+          try { await img.decode(); }
+          catch (err) { if (!img.complete || !img.naturalWidth) throw err; }
+        }
+        nanoImages.set(key, img);
+      } catch (_) { /* Missing/offline image: keep the original drawing. */ }
+    }));
+  }
+
+  // Shadows are tiny native-resolution stamps, generated once per used pose.
+  // Never mirror a painted SE shadow: it still falls SE on the return trip.
+  function nanoShadow(key, img, flip) {
+    const id = key + (flip ? "-left" : "");
+    if (nanoShadows.has(id)) return nanoShadows.get(id);
+    const w=img.naturalWidth, h=img.naturalHeight, stamp=document.createElement("canvas");
+    stamp.width=w+16; stamp.height=h+12;
+    const g=stamp.getContext("2d", {willReadFrequently:true});
+    g.imageSmoothingEnabled=false;
+    const box=(xLeft,xRight,yBase,height,scale)=>({kind:"box",xLeft,xRight,yBase,height,scale});
+    let spec;
+    switch(key) {
+      case "stop":  spec=box(3,54,38,34,.18); break;
+      case "bench": spec=box(3,32,19,19,.23); break;
+      case "easel": spec=box(2,25,35,28,.25); break;
+      case "lamp":  spec={kind:"oval",xOff:8,yBase:35,rx:3,ry:1,castY:7,topRx:5,topRy:2}; break;
+      // Same v150 cast (-13..12, base +3), touching the front board.
+      case "bed":   spec=box(3,28,20,12,.45); break;
+      case "normal_closed": case "normal_open": spec=box(4,27,27,18,.30); break;
+      default: {
+        // Wheels, isometric chest feet and broken chains do not lie on one
+        // horizontal row. Project their actual lower contour, not a floating box.
+        g.drawImage(img,0,0);
+        try {
+          const rgba=g.getImageData(0,0,w,h).data, contour=[];
+          for (let x=0;x<w;x++) {
+            for(let y=h-1;y>=Math.floor(h*.55);y--) {
+              if(rgba[(y*w+x)*4+3]>214){contour.push([flip?w-1-x:x,y,1]);break;}
+            }
+          }
+          spec={kind:"car",contour,castSteps:key==="bus"?5:4};
+        } catch (_) { spec=box(4,w-5,h-1,24,.2); } // file:// without pixel readback
+        g.clearRect(0,0,stamp.width,stamp.height);
+      }
+    }
+    drawUnifiedShadow((x,y,rw,rh,color)=>{g.fillStyle=color;g.fillRect(x,y,rw,rh);},spec);
+    nanoShadows.set(id,stamp);
+    return stamp;
+  }
+
+  // under/over callbacks paint in SOURCE pixels; masks, thumbnails, the bus
+  // doors and passengers therefore use the same snap as the image itself.
+  function nanoSprite(ctx,key,x,y,under=null,over=null,flip=false) {
+    const img=nanoImages.get(key);
+    if(!img) return false;
+    const w=img.naturalWidth, h=img.naturalHeight;
+    const ox=key==="bus"?53:w/2, oy=key==="bus"?43:key==="stop"?39:key==="bed"?17:h;
+    ctx.save();
+    ctx.imageSmoothingEnabled=false;
+    ctx.translate(2*Math.round(x/2),2*Math.round(y/2));
+    ctx.scale(2,2);
+    ctx.drawImage(nanoShadow(key,img,flip),flip?ox-w:-ox,-oy);
+    if(flip) ctx.scale(-1,1);
+    ctx.translate(-ox,-oy);
+    if(under) under(ctx,img);
+    ctx.drawImage(img,0,0);
+    if(over) over(ctx,img);
+    ctx.restore();
+    return true;
+  }
+
+  function nanoLamp(ctx,x,y,lit) {
+    return nanoSprite(ctx,"lamp",x,y,null,lit ? null : c=>{
+      // October's unlit quest lamps must not glow before the player lights them.
+      c.fillStyle="#615c59";c.fillRect(5,6,1,1);c.fillRect(7,6,2,1);
+      c.fillStyle="#74767a";c.fillRect(6,7,3,2);
+      c.fillStyle="#888d8b";c.fillRect(7,7,2,1);
+      c.fillStyle="#514f52";c.fillRect(9,8,1,1);
+    });
+  }
+
+  function nanoChest(ctx,x,y,theme,open,ready,t,calm) {
+    const family=theme ? theme.family : "normal", key=family+(open?"_open":"_closed");
+    if(!nanoImages.has(key)) return false;
+    const phase=calm ? .5 : .5+.5*Math.sin(t*2.7+x*.012);
+    const halo=theme ? c=>{
+      // A low, sparse, two-tone corona. The seal remains readable even with
+      // reduced motion, and the glowing interior stays visible after the win.
+      c.save(); c.globalAlpha *= (open ? .09 : .12)+.07*phase; c.fillStyle=theme.gem;
+      for(let row=-13;row<=13;row++){
+        const span=Math.round(20*Math.sqrt(Math.max(0,1-row*row/180)));
+        c.fillRect(18-span,16+row,2*span+1,1);
+      }
+      c.restore();
+    } : null;
+    return nanoSprite(ctx,key,x,y,halo,c=>{
+      if(!theme && !ready) return;
+      const glint=(xx,yy,col)=>{c.fillStyle=col;c.fillRect(xx,yy,1,1);};
+      if(theme) {
+        const rise=calm?1:Math.round(phase*3);
+        glint(-1,15-rise,theme.light);glint(33,8+rise,theme.gem);
+        glint(7,2-rise,theme.light);
+        if(open && phase>.55) glint(18,13,theme.light);
+      } else if(phase>.58) {
+        const yy=open?3:7;
+        glint(8,yy,"#fff0b5");
+        if(phase>.9){glint(7,yy,"#e6c678");glint(8,yy-1,"#e6c678");}
+      }
+    });
+  }
+
+  function nanoBus(ctx,x,y,left,t,o) {
+    return nanoSprite(ctx,"bus",x,y,null,(c,img)=>{
+      const rect=(xx,yy,w,h,col)=>{c.fillStyle=col;c.fillRect(xx,yy,w,h);};
+      if(left){
+        // Keep the destination and side route displays readable both ways.
+        for(const [sx,sy,w,h] of [[87,9,9,5],[66,19,9,5]]){
+          c.save();c.translate(2*sx+w,0);c.scale(-1,1);
+          c.drawImage(img,sx,sy,w,h,sx,sy,w,h);c.restore();
+        }
+      }
+      const gap=Math.round(Math.max(0,Math.min(1,o.doorOpen||0))*4);
+      if(gap){
+        rect(77,14,9,16,"#25303a");rect(79,20,1,8,"#a29170");
+        rect(77,29,7,1,"#857b65");rect(77,30,6,1,"#d4c394");
+        const leaf=4-gap;
+        if(leaf){c.drawImage(img,77,14,4,16,77,14,leaf,16);c.drawImage(img,82,14,4,16,86-leaf,14,leaf,16);}
+      }
+      const passenger=(xx,hair,skin)=>{
+        rect(xx,15,4,2,hair);rect(xx-1,17,5,3,hair);
+        rect(xx,17,3,3,skin);rect(xx-1,20,5,2,"#505765");
+      };
+      if(o.hasMisha) passenger(51,"#50382f","#eac19c");
+      if(o.hasDasha) passenger(33,"#332b39","#f2c8a9");
+      if(o.moving){
+        for(const wx of [31,86]){
+          const vertical=(Math.floor(t*13)&1)!==0;
+          rect(wx-(vertical?0:2),37-(vertical?2:0),vertical?1:5,vertical?5:1,"#81919e");
+          rect(wx,37,1,1,"#e5e9e9");
+        }
+      }
+      if(o.headlights){
+        rect(98,31,5,2,"rgba(255,235,153,.30)");
+        rect(102,32,5,2,"rgba(255,235,153,.16)");
+      }
+      if(!o.skipLabel) bus30Glyphs(rect,47,-2,"30","#fff2a6",left);
+    },left);
+  }
+
+  const nanoWorld=Object.freeze({
+    preload:preloadNano, image:key=>nanoImages.get(key), draw:nanoSprite, lamp:nanoLamp, chest:nanoChest,
+  });
+
+  function drawBusStopFallback(ctx, x, y, s, t, opts) {
     const isWinter = !(opts && opts.winter === false);
     const px = pxHelper(ctx, x, y, s);
     drawBuildingGroundShadow(px, -24, 14, 7, 24);
@@ -3042,7 +3236,10 @@
     px(25, -30, 2, 3, "#141824"); px(26, -29, 1, 1, "#ffe066");
     px(20, -34, 9, 1, "#ffffff");
     if (Math.sin((t || 0) * 4) > 0) px(24, -35, 1, 1, "#fff6c2");
+  }
 
+  function drawBusStop(ctx, x, y, s, label, t, opts) {
+    if (!nanoSprite(ctx,"stop",x,y)) drawBusStopFallback(ctx,x,y,s,t,opts);
     if (label) {
       ctx.save();
       ctx.font = '16px "MinecraftPixel", monospace';
@@ -3244,6 +3441,7 @@
 
   function drawMarshrutka30(ctx, x, y, s, facingLeft, t, opts) {
     const o = opts || {};
+    if (nanoBus(ctx,x,y,Boolean(facingLeft),t||0,o)) return;
     const time = t || 0;
     const k = Math.max(1, Math.round(s));
     const native = k / 2;
@@ -4445,7 +4643,7 @@
     const k = Math.max(0, Math.min(1, openProgress || 0));
     if (k <= 0.02) return;
     const step = Math.max(1, Math.round(s || 3));
-    const px = pxHelper(ctx, x, y, step);
+    const px = landmark==="gym" ? astronPixels(ctx,x,y,step) : pxHelper(ctx,x,y,step);
 
     // Координаты входного проёма в локальных арт-пикселях каждого здания!
     let dx = -12, dy = -19, dw = 16, dh = 16, doubleDoor = true;
@@ -4519,7 +4717,7 @@
   /* ==================== РЕАЛЬНЫЕ ЗДАНИЯ (STARDEW VALLEY 3/4 ПИКСЕЛЬ-АРТ) ==================== */
   function drawLandmark(ctx, type, x, y, s, t, seasonOverride) {
     const PK = window.PixelKit;
-    const px = pxHelper(ctx, x, y, s);
+    const px = type==="gym" ? astronPixels(ctx,x,y,s) : pxHelper(ctx,x,y,s);
     const curSeason = seasonOverride
       || ((window.TrailWorld && typeof window.TrailWorld.seasonAt === "function")
         ? window.TrailWorld.seasonAt(x)
@@ -8151,6 +8349,7 @@
   }
 
   window.PixelSprites = {
+    nanoWorld,
     drawCharacter,
     drawElderCharacter,
     drawNpcCharacter,

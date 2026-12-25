@@ -2,11 +2,12 @@
 (() => {
   "use strict";
   if (window.FarmHUD) return;
-  const touchQuery=window.matchMedia("(any-pointer:coarse), (max-width:900px)");
+  const coarseQuery=window.matchMedia("(pointer: coarse)");
+  const compactTouchQuery=window.matchMedia("(max-width: 960px), (max-height: 520px)");
   const LESSON_KEY = "md2026_dacha_tutorial_v2", QUEST_KEY = "md2026_dacha_quests_v1";
   const assetBase = new URL("media/sprites/ui/", document.currentScript?.src || document.baseURI);
   const crops = {carrot:"Морковь",strawberry:"Клубника",sunflower:"Подсолнух",pumpkin:"Тыква",blueberry:"Черника",melon:"Дыня"};
-  const tools = {hoe:"Мотыга",seed:"Семена",water:"Лейка",hand:"Рука",rod:"Удочка"};
+  const tools = {hoe:"Мотыга",seed:"Семена",water:"Лейка",hand:"Рука",rod:"Удочка",pickaxe:"Кирка",axe:"Топор",scythe:"Коса"};
   const names = {
     ...crops, wood:"Дерево", stone:"Камень", eggs:"Яйца", milk:"Молоко", fish:"Рыба",
     goldfish:"Золотая рыбка", perch:"Окунь", carp:"Карп", pike:"Щука", trout:"Форель", crucian:"Карась",
@@ -16,7 +17,7 @@
     ...Object.fromEntries(Object.keys(crops).map(id=>[id,"вырастить на огороде (семена в Магазине)"])),
     egg:"собрать в курятнике / у куриц", eggs:"собрать в курятнике / у куриц",
     milk:"подоить корову в ангаре", fish:"поймать удочкой в пруду (юго-восток)",
-    wood:"расчистить ветки и камни во дворе", stone:"расчистить ветки и камни во дворе"
+    wood:"разрубить ветки топором во дворе", stone:"разбить камни киркой во дворе"
   };
   const places = {house:"Дом",barn:"Ангар",field:"Огород",coop:"Курятник",pond:"Пруд",bench:"Скамейка"};
   // Intro, five real world actions, then a short epilogue. Never mutate the farm save.
@@ -82,6 +83,9 @@
     l:"#9bd275",g:"#51895e",a:"#71bbcd",c:"#437b98"};
   const stamps = {
     hoe: [".........k.....","........ksk....",".......ksssk...","......kktsk....",".....kmkkk.....","....kmhk.......","...kmhk........","..kmhk.........",".kmhk..........",".kbk...........","..k............"],
+    pickaxe: ["....kkkkkk.....","...kssssstk....","..kstkkktssk...","..kk..kmk.ksk..",".....kmhk..kk..","....kmhk.......","...kmhk........","..kmhk.........",".kmhk..........",".kbk...........","..k............"],
+    axe: ["......kkkk.....",".....kssstk....","....kssssttk...","....kssstkkk...","....kmkkk......","...kmhk........","..kmhk.........",".kmhk..........",".kbk...........","..k............"],
+    scythe: ["...kkkkkkkk....","..kssssssskk...",".kstkkkkksssk..",".kk.....kmksk..",".......kmhk.k..","......kmhk.....",".....kmhk......","....kmhk.......","...kmhk........","..kbk..........","...k..........."],
     water:["......kkkk.....",".....ktsssk....",".kk..ktk.ksk...",".kak.kkkkksk...","..kakcttttkk...","...kacaaaack...",".kkkcawwaack...","kttkcaaaaack...","kstkcaaaacck...",".kk.kccccck....",".....kkkkk....."],
     hand:["......kk.kk....","...kk.khkhhk...","..khhkhhkhhk...","..khhkhhkhhkk..","..khhkhhkhhkhk.",".kkhhhhhhhhkhk.","khhkhhhhhhhhhk.","khhhhhhhhhhhhk.",".khhhhhhhhhbk..","..khhhhhhhbk...","...kbbbbbbk....","....kkkkkk....."],
     rod: [".........kkkk..","........kmkkwk.",".......kmk..wk.","......kmk...wk.",".....kmk....wk.","....kmk.....wk.","...kmkkk....wk.","..khktstk...wk.",".khkkttk..k.wk.",".kbk.kk...kssk.","..k........kk.."],
@@ -125,7 +129,7 @@
       sheet=new Image();elderSheets.set(who,sheet);
       sheet.onload=()=>{if(u)paintFaces(performance.now());};
       const url=new URL("../characters/"+who+"_elder_32.png",assetBase);
-      url.searchParams.set("v",who==="dasha"?"farm-gait1":"farm-eyes1");sheet.src=url.href;
+      url.searchParams.set("v",who==="dasha"?"farm-gait1":"farm-eyes2");sheet.src=url.href;
     }
     if(!sheet.complete || !sheet.naturalWidth)return;
     const blink=!u.motion?.matches && (now/1000+(who==="dasha"?.4:1.9))%3.9>=3.72;
@@ -191,7 +195,11 @@
       picker:false,mode:"",tab:"",quantity:1,dialogSig:"",questOpen:false,questSig:"",snapReady:false,
       lesson:null,book:null,lastSeal:"",writer:0,fullLine:"",lineDone:false,
       saveWarned:false,lessonAnim:null,timer:0,joyId:null,holdId:null,heldClick:false,returnTo:null,returnMode:null};
-    u.lesson=loadLesson();if(touchQuery.addEventListener)on(touchQuery,"change",()=>{renderHud();if(u.mode)renderPanel(true);}); u.motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    u.lesson=loadLesson();
+    const onTouchMedia=()=>{renderHud();if(u.mode)renderPanel(true);};
+    if(coarseQuery.addEventListener)on(coarseQuery,"change",onTouchMedia);
+    if(compactTouchQuery.addEventListener)on(compactTouchQuery,"change",onTouchMedia);
+    u.motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
     const top=create("div","fh-top"), left=create("div","fh-left"), status=create("div","fh-status fh-panel");
     const day=create("div","fh-day"); u.weatherArt=icon("sun"); u.dayText=create("span");
     day.append(u.weatherArt,u.dayText);
@@ -643,8 +651,43 @@
     }));
   }
   function supportsTouch(){
-    return navigator.maxTouchPoints>0 || touchQuery.matches ||
-      /[?&]touch=1\b/.test(location.search);
+    if(/[?&]touch=1\b/.test(location.search))return true;
+    if(/[?&]touch=0\b/.test(location.search))return false;
+    if(coarseQuery.matches)return true;
+    return navigator.maxTouchPoints>0 && compactTouchQuery.matches;
+  }
+  function contextActionLabel(s,pr){
+    if(s.fishingPhase==="catch")return "Держать";
+    if(s.fishingPhase==="bite")return "Подсечь";
+    if(s.fishingPhase==="wait")return "Ждать клёв";
+    const raw=String(pr?.text||"").trim();
+    if(raw){
+      if(raw==="Вскопать землю")return "Вскопать";
+      if(raw==="Отправить урожай и рыбу")return "Продать урожай";
+      if(raw==="Почтовый ящик и дневник")return "Открыть почту";
+      if(raw==="Позаботиться о корове")return "Погладить корову";
+      if(/^Погладить курочку\s+\d+$/i.test(raw))return "Погладить курочку";
+      if(/^Погладить цыплёнка\s+\d+$/i.test(raw))return "Погладить цыплёнка";
+      if(/^Урожай созрел/i.test(raw))return "Нужна рука";
+      if(/^Камень · /i.test(raw))return "Нужна кирка";
+      if(/^Ветка · /i.test(raw))return "Нужен топор";
+      if(/^Сорняк · /i.test(raw))return "Нужна коса";
+      return raw;
+    }
+    if(s.inHouse)return "Осмотреть";
+    return ({hoe:"Вскопать",seed:"Посадить",water:"Полить",hand:"Осмотреть",rod:"Удочка",pickaxe:"Кирка",axe:"Топор",scythe:"Коса"})[s.tool]||"Осмотреть";
+  }
+  function contextActionIcon(s,pr,selected){
+    if(s.inHouse||!tools[s.tool])return "hand";
+    const txt=String(pr?.text||"");
+    if(pr?.available){
+      if(/набра.*вод/i.test(txt))return "water";
+      if(/поглад|коров|курочк|цыпл|кота|гнезд|войти|лавоч|верхом|почт|отправ|продать|поговор|угост|собрать/i.test(txt))return "hand";
+      if(/камень|разровн/i.test(txt))return "pickaxe";
+      if(/ветк|росток/i.test(txt))return "axe";
+      if(/сорняк|трав/i.test(txt))return "scythe";
+    }
+    return s.tool==="seed"?selected:s.tool;
   }
   function renderHud() {
     if(!u) return;
@@ -687,12 +730,10 @@
     }}
     const pr=s.prompt || {};
     u.action.hidden=!touch||u.picker;
-    // The control stays under the thumb. The only contextual text in the world
-    // is the label anchored to the target, not a second lower-right prompt.
-    const hold=s.fishingPhase==="catch",actName=hold?"Держать":"Действие";
-    words(u.actionText,actName);draw(u.actionIcon,s.inHouse||!tools[s.tool]?"hand":s.tool==="seed"?selected:s.tool);
-    const description=pr.text||"Нет цели рядом";
-    attr(u.action,"aria-label",actName+": "+description);attr(u.action,"title",description);
+    const actName=contextActionLabel(s,pr);
+    words(u.actionText,actName);draw(u.actionIcon,contextActionIcon(s,pr,selected));
+    const description=pr.text||actName;
+    attr(u.action,"aria-label",description);attr(u.action,"title",description);
     attr(u.action,"aria-disabled",!pr.available);
     if(u.holdId!==null && s.fishingPhase!=="catch") endHold();
     const joyVisible=!!s.joystickEnabled && touch;
@@ -974,7 +1015,7 @@
       });
     }else if(u.tab==="controls"){
       if(!supportsTouch())block.append(row("ПК · движение","WASD или стрелки. Можно также щёлкнуть по земле, куда хочешь пойти."));
-      if(!supportsTouch())block.append(row("ПК · действие","E рядом с предметом или животным. Клавиши 1–5 выбирают: мотыгу, семена, лейку, руку, удочку."));
+      if(!supportsTouch())block.append(row("ПК · действие","E рядом с предметом или животным. Клавиши 1–8 выбирают: мотыгу, семена, лейку, руку, удочку, кирку, топор, косу."));
       block.append(row("Телефон · движение","Веди джойстик слева или коснись места на земле. В меню джойстик можно скрыть."));
       block.append(row("Телефон · действие","Коснись нужного слота, затем клетки рядом с героем или кнопки действия. Повторное касание семян открывает выбор культуры."));
       block.append(row("Вместе на даче","Нажми имя вверху, чтобы сменить героя. Корзина открывает запасы, рецепты и готовые блюда."));
@@ -986,8 +1027,11 @@
     for(const [key,name] of Object.entries(places))grid.append(textButton("place",name,key));
     block.append(grid,create("h3","fh-section","На даче"));
     const opts=create("div","fh-options");
-    const j=textButton("joystick","Джойстик: "+(u.s.joystickEnabled?"вкл.":"выкл."));attr(j,"aria-pressed",!!u.s.joystickEnabled);
-    opts.append(j,textButton("sleep","Лечь спать"),textButton("exit","Выйти к финалу"));block.append(opts);
+    if(supportsTouch()){
+      const j=textButton("joystick","Джойстик: "+(u.s.joystickEnabled?"вкл.":"выкл."));attr(j,"aria-pressed",!!u.s.joystickEnabled);
+      opts.append(j);
+    }
+    opts.append(textButton("sleep","Лечь спать"),textButton("exit","Выйти к финалу"));block.append(opts);
     block.append(caption("Сегодня: "+weatherName(u.s.weather)+". Завтра: "+weatherName(u.s.tomorrowWeather)+"."));
   }
   function sleepPanel(block){
@@ -1061,7 +1105,7 @@
       if(u.mode==="lesson" && e.code==="KeyE"){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat){if(u.lineDone)nextLine();else revealLine();}return;}
       // Isolate recorded gameplay shortcuts. The browser still handles button
       // activation (Enter/Space), focus traversal and native list scrolling.
-      if(/^(Digit[1-5]|Numpad[1-5]|Key[EWASD]|Arrow|Space|Enter)/.test(e.code))e.stopImmediatePropagation();
+      if(/^(Digit[1-8]|Numpad[1-8]|Key[EWASD]|Arrow|Space|Enter)/.test(e.code))e.stopImmediatePropagation();
       return;
     }
     if(e.key==="Escape" && u.questOpen){e.preventDefault();e.stopImmediatePropagation();setQuestOpen(false);u.questPill.focus({preventScroll:true});return;}
@@ -1077,7 +1121,7 @@
     if(e.key==="Escape" && u.picker){
       e.preventDefault();e.stopImmediatePropagation();u.picker=false;renderHud();u.slots.seed.b.focus({preventScroll:true});return;
     }
-    const digit=/^(?:Digit|Numpad)([1-5])$/.exec(e.code);
+    const digit=/^(?:Digit|Numpad)([1-8])$/.exec(e.code);
     if(digit){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat) chooseTool(Object.keys(tools)[+digit[1]-1],false);}
     // E/Space and movement, including held fishing input, belong to the host.
   }

@@ -1636,10 +1636,16 @@ window.Seasons = (() => {
     {id:"fish_soup",name:"Уха из пруда",ingredients:{fish:1,carrot:1}}
   ];
   const FISH = {carp:{name:"Карп",price:21},perch:{name:"Окунь",price:16},goldfish:{name:"Золотая рыбка",price:45},trout:{name:"Форель",price:32}};
-  const TOOLS = ["hoe","seed","water","hand","rod"];
-  const TOOL_NAMES = ["Мотыга","Семена","Лейка","Руки","Удочка"];
-  const touchQuery=window.matchMedia?.("(any-pointer:coarse), (max-width:900px)");
-  const touchFarm=()=>navigator.maxTouchPoints>0 || touchQuery?.matches || /[?&]touch=1\b/.test(location.search);
+  const TOOLS = ["hoe","seed","water","hand","rod","pickaxe","axe","scythe"];
+  const TOOL_NAMES = ["Мотыга","Семена","Лейка","Руки","Удочка","Кирка","Топор","Коса"];
+  const coarsePrimary=window.matchMedia?.("(pointer: coarse)");
+  const compactTouch=window.matchMedia?.("(max-width: 960px), (max-height: 520px)");
+  const touchFarm=()=>{
+    if(/[?&]touch=1\b/.test(location.search))return true;
+    if(/[?&]touch=0\b/.test(location.search))return false;
+    if(coarsePrimary?.matches)return true;
+    return navigator.maxTouchPoints>0 && Boolean(compactTouch?.matches);
+  };
   const WALKS = [0,1,0,3], PROGRESS=["walked","hoed","planted","watered","animalOrFish","enteredHouse","slept"];
   const known=(obj,key)=>typeof key==="string"&&Object.hasOwn(obj,key);
   const count=(val,def=0)=>Number.isSafeInteger(val)&&val>=0?Math.min(val,99999999):def;
@@ -1891,6 +1897,11 @@ window.Seasons = (() => {
       const k=chunkKey(tx,ty);if(!plotChunks.has(k))plotChunks.set(k,[]);
       plotChunks.get(k).push({x:tx*TILE,y:ty*TILE,p});
     }
+    function untrackPlot(tx,ty){
+      const k=chunkKey(tx,ty),list=plotChunks.get(k);
+      if(list){const i=list.findIndex(c=>c.x===tx*TILE&&c.y===ty*TILE);if(i>=0)list.splice(i,1);}
+      if(mapBase.tilled){const j=mapBase.tilled.findIndex(([x,y])=>x===tx&&y===ty);if(j>=0)mapBase.tilled.splice(j,1);}
+    }
     for(const [zone,native] of [[g.plots,false],[g.nativePlots,true]])for(const [k,p] of Object.entries(zone)){
       const [x,y]=k.split(",").map(Number);trackPlot(native?x:x+F.tx-19,native?y:y+F.ty-13,p);
     }
@@ -1945,9 +1956,12 @@ window.Seasons = (() => {
     }
     function swing(id,pos,extra={}){
       pl.dir=face(pos.x-pl.x,pos.y-pl.y,pl.dir);pl.frame=0;stop();
-      const duration=({hoe:.54,seed:.58,water:.7,hand:.7})[id]||.5;
+      const duration=({hoe:.52,pickaxe:.52,axe:.52,scythe:.44,seed:.56,water:.68,hand:.58})[id]||.5;
       work={id,facing:pl.dir,pos:{x:pos.x,y:pos.y},start:t,duration,until:t+duration,...extra};
       if(id==="hoe"){play("whoosh",.12);cueAfter(duration*.46,"farm_hoe",.19);}
+      else if(id==="pickaxe"){play("whoosh",.12);cueAfter(duration*.45,"clink",.22);}
+      else if(id==="axe"){play("whoosh",.13);cueAfter(duration*.45,"farm_hoe",.21);}
+      else if(id==="scythe"){play("whoosh",.15);}
     }
     function sprayAt(pos,p){
       const group=[p];
@@ -1968,6 +1982,10 @@ window.Seasons = (() => {
         if(!p && !g.water){toast("Лейка пуста. Набери воды у колодца или пруда.");return;}
         p=p||(cell.zone[cell.key]=newPlot());sprayAt(pos,p);B.forEach((_,n)=>syncBed(n));save();return;
       }
+      if(g.tool==="pickaxe"&&p&&!p.crop){
+        if(cell.zone===g.bedPlots)g.bedPlots[cell.key]=null;else delete cell.zone[cell.key];
+        swing("pickaxe",pos);burst(pos,"#a67c52");toast("Грядка разровнена");B.forEach((_,n)=>syncBed(n));save();return;
+      }
       if(p?.crop&&p.stage===RIPE&&g.tool==="hand")harvest(p,pos);
       else if((!p||!p.crop)&&(g.tool==="seed"||g.tool==="hand")){p=p||newPlot();if(!seed(p))return;cell.zone[cell.key]=p;swing("seed",pos);}
       else if(p?.crop&&p.stage!==RIPE&&g.tool==="hand"){
@@ -1976,18 +1994,54 @@ window.Seasons = (() => {
       else{toast(p?.stage===RIPE?"Собери урожай руками":"Выбери семена или лейку");return;}
       B.forEach((_,n)=>syncBed(n));save();
     }
-    function clearDebris(tx,ty,kind,spawned){
+    function clearDebris(tx,ty,kind,spawned,toolId=g.tool,silent=false){
       if(spawned)delete g.debris[plotAt(tx,ty).key];else{const idx=L.clear(tx,ty);if(idx===null)return false;g.cleared.push(idx);}
-      const k=kind==="stone"?"stone":"wood";g.resources[k]++;
-      let msg=k==="stone"?"Камень +1":"Древесина +1";
-      if(Math.random()<(kind==="weed" ? .38 : .18)){const id=Object.keys(FARM_CROPS)[Math.floor(Math.random()*6)];g.seeds[id]++;msg+=" · Семена: "+CROPS[id].name;}
-      if(g.tool!=="hoe")play("pickup");swing(g.tool,mid(tx,ty));burst(mid(tx,ty),"#ba9b69");toast(msg);save();return true;
+      const k=kind==="stone"?"stone":"wood",pos=mid(tx,ty);
+      if(kind!=="grass")g.resources[k]++;
+      let msg=kind==="grass"?"Трава скошена":k==="stone"?"Камень +1":"Древесина +1";
+      const seedChance=(kind==="weed"||kind==="grass") ? .42 : .18;
+      if(Math.random()<seedChance){const id=Object.keys(FARM_CROPS)[Math.floor(Math.random()*6)];g.seeds[id]++;msg+=" · Семена: "+CROPS[id].name;}
+      const burstCol=kind==="stone"?"#a8acb2":(kind==="weed"||kind==="grass")?"#74b857":"#b5804a";
+      if(!silent){
+        if(toolId==="hand")play("pickup");
+        swing(toolId,pos,{debris:kind});
+        toast(msg);
+      }
+      burst(pos,burstCol,false,kind==="stone"?6:5);
+      // Scythe sweeps nearby grass/weeds on the adjacent tile too, just like the original tool.
+      if(!silent&&toolId==="scythe"){
+        const horiz=pl.dir.includes("up")||pl.dir.includes("down");
+        for(const d of [-1,1]){
+          const nx=tx+(horiz?d:0),ny=ty+(horiz?0:d);
+          const nDeb=debrisAt(nx,ny),nWild=L.flora.get(ny*data.width+nx);
+          if(nDeb==="weed")clearDebris(nx,ny,"weed",true,"scythe",true);
+          else if(nWild&&(nWild.key==="weed"||nWild.key==="grass"))clearDebris(nx,ny,nWild.key,false,"scythe",true);
+        }
+      }
+      if(!silent)save();
+      return true;
     }
     function fieldAction(tx,ty){
       const pos=mid(tx,ty),cropbed=bedAt(pos.x,pos.y);if(cropbed>=0){bedTool(cropbed,pos);return;}
-      const wild=L.flora.get(ty*data.width+tx),debris=debrisAt(tx,ty);
-      if((g.tool==="hoe"||g.tool==="hand")&&(debris||wild))return clearDebris(tx,ty,debris||wild.key,!!debris);
+      const wild=L.flora.get(ty*data.width+tx),debris=debrisAt(tx,ty),kind=debris||wild?.key;
+      if(kind){
+        if(kind==="stone"){
+          if(g.tool==="pickaxe")return clearDebris(tx,ty,"stone",!!debris,"pickaxe");
+          toast("Камень разбивают киркой");return;
+        }
+        if(kind==="twig"||kind==="sapling"){
+          if(g.tool==="axe")return clearDebris(tx,ty,kind,!!debris,"axe");
+          toast("Ветки рубят топором");return;
+        }
+        if(kind==="weed"||kind==="grass"){
+          if(g.tool==="scythe")return clearDebris(tx,ty,kind,!!debris,"scythe");
+          toast("Сорняки и траву косят косой");return;
+        }
+      }
       const {zone,key,p}=plotAt(tx,ty);
+      if(g.tool==="pickaxe"&&p&&!p.crop){
+        delete zone[key];untrackPlot(tx,ty);swing("pickaxe",pos);burst(pos,"#a67c52");toast("Земля разровнена");save();return;
+      }
       if(!p&&!openSoil(tx,ty))return;
       if(g.tool==="hoe"&&!p){zone[key]=newPlot();trackPlot(tx,ty,zone[key]);mark("hoed");swing("hoe",pos);}
       else if(g.tool==="seed"){if(!p){toast("Сначала вскопай землю мотыгой");return;}if(p.crop){toast("Здесь уже что-то растёт");return;}if(!seed(p))return;swing("seed",pos);}
@@ -2034,19 +2088,30 @@ window.Seasons = (() => {
       fadeSub.textContent=g.freePlay?(g.weather==="rain"?"Дождь сам напоил грядки":"Утро. В лейке свежая вода."):DACHA_DAYS[g.storyDay-1].morning;fadeEl.classList.add("is-on");
       save();return ok("Доброе утро! День "+g.day);
     }
+    let petBeat=0;
     function care(a){
       const key="pet:"+a.id,first=g.daily[key]!==g.day,prod=a.kind==="cow"?"milk":a.kind==="hen"?"egg":null;
-      const replies={hen:"Курочка тихонько заквохтала.",chick:"Цыплёнок прижался к ладони.",cow:"Коровка ласково ткнулась носом.",cat:"Кот замурлыкал."};
-      let msg=first?replies[a.kind]:a.kind==="hen"?"Курочку "+(Number(a.id.slice(3))+1)+" сегодня уже гладили.":"Сегодня вы уже поздоровались.";
-      if(first){g.daily[key]=g.day;swing("hand",a,{pet:true});burst(a,"#e96889",true,3);play("farm_"+(a.kind==="chick"?"hen":a.kind));}
+      const replies={
+        hen:["Курочка тихонько заквохтала.","Курочка радостно распушила пёрышки."],
+        chick:["Цыплёнок прижался к ладони.","Цыплёнок весело запищал."],
+        cow:["Коровка ласково ткнулась носом.","Коровка довольно зажмурилась."],
+        cat:["Кот замурлыкал.","Кот сладко потянулся и замурлыкал."]
+      };
+      const lines=replies[a.kind]||["Зверёк доволен."];
+      let msg=lines[first?0:(++petBeat)%lines.length];
+      // Infinite affectionate petting: always animate, show hearts & sound; rewards stay once/day.
+      swing("hand",a,{pet:true});burst(a,"#e96889",true,3);play("farm_"+(a.kind==="chick"?"hen":a.kind));
+      if(first){g.daily[key]=g.day;mark("animalOrFish");}
       if(prod&&g.daily[prod]!==g.day){g.daily[prod]=g.day;storyStep("breakfast");cueAfter(.34,"pickup");g.resources[prod==="egg"?"eggs":"milk"]++;msg+=prod==="egg"?" В корзинке яйцо.":" В кувшине свежее молоко.";}
-      a.route=[];a.wait=2;if(first)mark("animalOrFish");toast(msg);save();
+      a.route=[];a.wait=2;toast(msg);save();
     }
     function barnAction(action){
       if(!inside||room!=="barn")return no("Сначала войди в ангар");
       if(action==="pet"){
-        if(g.daily["pet:cow"]===g.day)return no("Сегодня вы уже поздоровались.");
-        g.daily["pet:cow"]=g.day;play("farm_cow");mark("animalOrFish");return ok("Коровка ласково ткнулась носом.");
+        const first=g.daily["pet:cow"]!==g.day;
+        if(first){g.daily["pet:cow"]=g.day;mark("animalOrFish");}
+        play("farm_cow");
+        return ok(first?"Коровка ласково ткнулась носом.":"Коровка довольно зажмурилась.");
       }
       if(action==="milk"){
         if(g.daily.milk===g.day)return no("Молоко уже собрано. Приходи завтра.");
@@ -2068,7 +2133,14 @@ window.Seasons = (() => {
       for(const id of Object.keys(g.produce))g.produce[id]=0;for(const id of Object.keys(FISH))g.resources.fish[id]=0;
       burst(P.bin,"#e6c46e");play("farm_ship");toast("Отправлено: "+n+" · +"+earnings+" мон.");save();
     }
-    function refill(){if(g.water===maxWater()){toast("Лейка уже полная");return;}g.water=maxWater();swing("water",waterHere(pl)||P.well,{refill:true});play("farm_refill");burst(pl,"#86ddf7");toast("Лейка полная");save();}
+    const wellFix=L.fixtures.find(f=>f.key==="well");
+    const wellRect=wellFix?{x0:wellFix.left*TILE,y0:wellFix.top*TILE,x1:wellFix.right*TILE,y1:wellFix.bottom*TILE,
+      cx:(wellFix.left+wellFix.right)*TILE/2,cy:(wellFix.top+wellFix.bottom)*TILE/2}
+      :{x0:P.well.x-16,y0:P.well.y-32,x1:P.well.x+16,y1:P.well.y,cx:P.well.x,cy:P.well.y-16};
+    const wellDist=p=>Math.hypot(Math.max(wellRect.x0-p.x,0,p.x-wellRect.x1),Math.max(wellRect.y0-p.y,0,p.y-wellRect.y1));
+    const wellEdge=p=>({x:clamp(p.x,wellRect.x0,wellRect.x1),y:clamp(p.y,wellRect.y0,wellRect.y1)});
+    const nearWell=(p,radius=22)=>wellDist(p)<=radius;
+    function refill(){if(g.water===maxWater()){toast("Лейка уже полная");return;}g.water=maxWater();swing("water",nearWell(pl,30)?wellEdge(pl):(waterHere(pl)||P.well),{refill:true});play("farm_refill");burst(pl,"#86ddf7");toast("Лейка полная");save();}
     function walkTo(point,done=null,reach=25){
       if(inside||asleep||doorTransit)return;stop();const route=L.path(pl.x,pl.y,point.x,point.y);
       if(!route){toast("Здесь не пройти");return;}
@@ -2125,18 +2197,23 @@ window.Seasons = (() => {
     function enterRoom(id){
       if(inside||asleep||doorTransit||!["house","barn"].includes(id))return;
       if(typeof window.FarmInterior?.enterRoom!=="function"){toast("Помещение пока не загрузилось");return;}
+      window.FarmInterior?.preload?.(id);
       stand();if(!dismount())return;
       const q=roomDoor(id);
       // A context tap at the foot of the stairs approaches the same physical threshold as a walk.
       if(dist2(pl,q)>10){walkTo(q,()=>enterRoom(id),9);return;}
       resetInput();fish=null;work=null;actionCues.length=0;pl.dir="up";pl.frame=0;doorLatch=id;
-      doorTransit={id,age:0,opened:false};root.dataset.doorTransition="opening";play("room_door_open");nextHud=0;
+      doorTransit={id,age:0,waitAtlas:0,opened:false};root.dataset.doorTransition="opening";play("room_door_open");nextHud=0;
     }
     const enterHouse=()=>enterRoom("house");
     function tickDoor(dt){
       const tr=doorTransit;if(!tr)return;
       tr.age+=dt;
       if(!tr.opened&&tr.age>=.36){
+        // Hold at full black until the interior PNG atlas is decoded so the legacy fallback never flashes.
+        if(typeof window.FarmInterior?.isAtlasReady==="function" && !window.FarmInterior.isAtlasReady(tr.id) && tr.waitAtlas<1.8){
+          tr.waitAtlas+=dt;tr.age=.36;return;
+        }
         // Cross at full black. Clear held input so an E press can't immediately exit again.
         tr.opened=true;resetInput();inside=true;room=tr.id;root.dataset.inHouse="true";
         root.dataset.room=room;root.dataset.doorTransition="entering";resize();
@@ -2230,7 +2307,7 @@ window.Seasons = (() => {
         target("bin",P.bin,"Отправить урожай и рыбу",ship,pack?at(P.bin,8,-23):at(P.bin,0,-18)),
         target("mailbox",P.mailbox,g.letters.some(l=>!l.read)?"Прочитать новое письмо":"Почтовый ящик и дневник",openMailbox,at(P.mailbox,0,-24)),
         target("coop",P.coop,"Проверить гнездо",collectEgg,at(P.coop,0,-21),19,-1),
-        target("well",P.well,"Набрать воды",refill,at(P.well,0,-23),24),
+        target("well",wellEdge(pl),"Набрать воды",refill,{x:wellRect.cx,y:wellRect.y0+16},24),
         target("bench",P.bench,"Сесть на лавочку",toggleSeat,at(P.seat,0,-8),22),
         target("horse",horse,"Сесть верхом",mount,at(horse,0,-10),21),
         target("npc",npc,Object.values(g.dishes).some(n=>n>0)?"Угостить: "+partnerName():"Поговорить: "+partnerName(),talk,at(npc,0,-14),23)];
@@ -2252,6 +2329,7 @@ window.Seasons = (() => {
         }else if(bp?.stage===RIPE){text=g.tool==="hand"?"Собрать: "+CROPS[bp.crop].name:"Урожай созрел. Выбери руки";available=g.tool==="hand";}
         else if(!bp?.crop){
           if(g.tool==="hoe"){text=bp?"Грядка вскопана":"Вскопать грядку";available=!bp;}
+          else if(g.tool==="pickaxe"&&bp){text="Разровнять грядку";available=true;}
           else if(g.tool==="seed"||g.tool==="hand"){available=g.seeds[g.selectedSeed]>0;text=available?"Посадить: "+CROPS[g.selectedSeed].name:"Нужны семена";}
           else {text="Пустая грядка";available=false;}
         }else if(g.tool==="water"||g.tool==="hand"){
@@ -2259,7 +2337,20 @@ window.Seasons = (() => {
         }else {text="Здесь растёт "+CROPS[bp.crop].name.toLowerCase();available=false;}
         return {p:q,text,available,tile:true,run:()=>bedTool(b,q)};
       }
-      if(["hoe","hand"].includes(g.tool)&&(debrisAt(tx,ty)||(wild&&["grass","weed","twig","stone","sapling"].includes(wild.key))))return {p:q,text:"Расчистить землю",run:()=>fieldAction(tx,ty)};
+      const dKind=debrisAt(tx,ty)||(wild&&["grass","weed","twig","stone","sapling"].includes(wild.key)?wild.key:null);
+      if(dKind){
+        if(dKind==="stone"){
+          if(g.tool==="pickaxe")return {p:q,text:"Разбить камень",available:true,tile:true,run:()=>fieldAction(tx,ty)};
+          if(["hoe","hand","axe"].includes(g.tool))return {p:q,text:"Камень · выбери кирку",available:false,tile:true,run:()=>fieldAction(tx,ty)};
+        }else if(dKind==="twig"||dKind==="sapling"){
+          if(g.tool==="axe")return {p:q,text:dKind==="sapling"?"Срубить росток":"Разрубить ветку",available:true,tile:true,run:()=>fieldAction(tx,ty)};
+          if(["hoe","hand","pickaxe"].includes(g.tool))return {p:q,text:"Ветка · выбери топор",available:false,tile:true,run:()=>fieldAction(tx,ty)};
+        }else if(dKind==="weed"||dKind==="grass"){
+          if(g.tool==="scythe")return {p:q,text:dKind==="grass"?"Скосить траву":"Срезать сорняк",available:true,tile:true,run:()=>fieldAction(tx,ty)};
+          if(["hoe","hand"].includes(g.tool)&&dKind==="weed")return {p:q,text:"Сорняк · выбери косу",available:false,tile:true,run:()=>fieldAction(tx,ty)};
+        }
+      }
+      if(g.tool==="pickaxe"&&p&&!p.crop)return {p:q,text:"Разровнять землю",available:true,tile:true,run:()=>fieldAction(tx,ty)};
       if(!p&&!openSoil(tx,ty))return null;
       if(g.tool==="water"&&p)return {p:q,tile:true,text:p.watered?"Грядка полита":g.water?"Полить грядку":"Лейка пуста",
         available:!p.watered&&g.water>0,run:()=>fieldAction(tx,ty)};
@@ -2306,11 +2397,12 @@ window.Seasons = (() => {
     function selectNear(list,point,tap=false){
       const f=mid(...frontTile()),fx=f.x-pl.x,fy=f.y-pl.y,fm=Math.hypot(fx,fy)||1;
       const options=list.map(v=>{
-        const isDoor=v.kind==="door"||v.kind==="barnDoor",pos=tap?v.hit:v.p,d=dist2(pos,point);
-        if(d>(tap?(isDoor?18:13):v.r))return null;
-        const facing=((v.p.x-pl.x)*fx+(v.p.y-pl.y)*fy)/(fm*Math.max(1,dist2(pl,v.p)));
+        const isDoor=v.kind==="door"||v.kind==="barnDoor",isWell=v.kind==="well";
+        const pos=tap?v.hit:v.p,d=(isWell&&!tap)?wellDist(point):dist2(pos,point);
+        if(d>(tap?(isDoor?18:isWell?24:13):v.r))return null;
+        const facing=isWell?0:((v.p.x-pl.x)*fx+(v.p.y-pl.y)*fy)/(fm*Math.max(1,dist2(pl,v.p)));
         const visited=v.kind==="animal"&&g.daily["pet:"+v.p.id]===g.day;
-        return {v,score:d+(tap?0:v.priority-facing*4)+(visited?(tap?3:12):0)};
+        return {v,score:d+(tap?0:v.priority-facing*4)+(visited?2:0)};
       }).filter(Boolean);
       return options.sort((a,b)=>a.score-b.score)[0]?.v;
     }
@@ -2320,12 +2412,18 @@ window.Seasons = (() => {
       if(fish)return {text:fish.phase==="wait"?"Ждём поклёвку":fish.phase==="bite"?"Подсечь рыбу":"Удерживай, чтобы поднять шкалу",run:()=>{if(fish?.phase!=="wait"){fishDown();actionHeld=false;holdPulse=.24;}}};
       const all=targets(),door=all.find(v=>(v.kind==="door"||v.kind==="barnDoor")&&pl.y>=v.p.y-4&&Math.abs(pl.x-v.p.x)<14&&dist2(pl,v.p)<=v.r);
       if(door)return {...door,key:"E",available:true};
-      const nearWater=waterHere(pl);
+      const nearWater=waterHere(pl),atWell=nearWell(pl,22);
+      const wellPrompt={kind:"well",p:wellEdge(pl),hit:{x:wellRect.cx,y:wellRect.y0+10},text:"Набрать воды",available:true,run:refill};
       if(g.tool==="rod"&&nearWater)return {text:"Забросить удочку",run:()=>cast(nearWater)};
+      // Empty watering can near the well or pond always refills from any side/facing.
+      if(g.tool==="water"&&g.water===0&&(atWell||nearWater))return atWell?wellPrompt:{text:"Набрать воды",available:true,run:refill};
       const tile=aimedTile();
       if(g.tool!=="hand"&&tile&&tile.available!==false)return tile;
+      if(g.tool==="water"&&g.water<maxWater()&&atWell)return wellPrompt;
       const direct=selectNear(all,pl);
-      if(direct)return direct;if(g.tool==="water"&&nearWater)return {text:"Набрать воды",run:refill};return tile;
+      if(direct)return direct;
+      if(g.tool==="water"&&(atWell||nearWater))return atWell?wellPrompt:{text:"Набрать воды",available:true,run:refill};
+      return tile;
     }
     let interiorAction=false,interiorCancel=false;
     function triggerAction(){
@@ -2334,6 +2432,21 @@ window.Seasons = (() => {
     }
     function routeTarget(v){
       if(v.kind==="door"||v.kind==="barnDoor"){v.run();return;}
+      if(v.kind==="well"){
+        if(nearWell(pl,22)){stop();refill();return;}
+        const x0=Math.floor(wellRect.x0/TILE)-1,x1=Math.ceil(wellRect.x1/TILE);
+        const y0=Math.floor(wellRect.y0/TILE)-1,y1=Math.ceil(wellRect.y1/TILE);
+        const spots=[];
+        for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
+          const q=mid(i,j);if(L.canStand(q.x,q.y)&&nearWell(q,22))spots.push(q);
+        }
+        spots.sort((a,b)=>dist2(pl,a)-dist2(pl,b));
+        for(const q of spots){
+          if(!L.path(pl.x,pl.y,q.x,q.y,0))continue;
+          walkTo(q,()=>{if(nearWell(pl,24))refill();},6);return;
+        }
+        walkTo(P.well,refill,26);return;
+      }
       if(["animal","npc","horse"].includes(v.kind)){
         if(v.kind==="npc"){npc.route=[];npc.pause=Math.max(3,dist2(pl,npc)/72+1.5);}
         if(v.kind==="animal"){v.p.route=[];v.p.wait=Math.max(3,dist2(pl,v.p)/72+1.5);}
@@ -2526,7 +2639,7 @@ window.Seasons = (() => {
       const v=snapshot();if(HUD)HUD.update(v);else{
         if(!feedback||feedback.until<t)status.textContent="День "+g.day+" · "+g.coins+" мон. · "+CROPS[g.selectedSeed].name;
         if(waterFill)waterFill.style.width=(100*g.water/maxWater())+"%";
-        [...foot.querySelectorAll("button")].slice(0,5).forEach((el,i)=>el.setAttribute("aria-pressed",String(g.tool===TOOLS[i])));
+        [...foot.querySelectorAll("button")].slice(0,TOOLS.length).forEach((el,i)=>el.setAttribute("aria-pressed",String(g.tool===TOOLS[i])));
       }
     }
     const fadeEl=document.createElement("div");fadeEl.className="dacha-fade";fadeEl.innerHTML='<div class="dacha-fade-title"></div><div class="dacha-fade-sub"></div>';
@@ -2607,43 +2720,142 @@ window.Seasons = (() => {
       for(;;){ctx.fillRect(x,y,size,size);if(x===xx&&y===yy)break;
         const e=2*err;if(e>=dy){err+=dy;x+=sx;}if(e<=dx){err+=dx;y+=sy;}}
     }
-    function drawWork(x,y,w,u){
-      const q=w.pos,facing=w.facing,dir=facing.includes("left")?-1:facing.includes("right")?1:facing==="up"?1:-1;
-      const hx=x+dir*5,hy=y-12;
-      const reach=(ex,ey)=>{pixelLine(hx-dir*2,hy,ex,ey,"#5e3b32",3);
-        pixelLine(hx-dir*2,hy,ex,ey,"#d4a27a",2);fillBox(ctx,ex,ey,3,3,"#f4c299");};
-      if(w.id==="hoe"){
-        // A held overhead silhouette, swift downward stroke and short impact hold.
-        const k=clamp((u-.24)/.32,0,1),s=k*k*(3-2*k);
-        // Keep a north-facing stroke to one side of the silhouette, then hit the
-        // actual target tile rather than always swinging off to the actor's right.
-        const above=facing==="up";
-        const tipX=clamp(q.x,x-23,x+23)+(above?dir*6:0);
-        const tipY=clamp(q.y-2,y-22,y+12),arc=Math.sin(Math.PI*s);
-        const liftX=x+dir*(above?9:2),tx=liftX+(tipX-liftX)*s+dir*(above?6:13)*arc;
-        const ty=y-32+(tipY-y+32)*s-6*arc;
-        const gx=hx+dir*(1+3*s),gy=hy-5+7*s+(above?-4*s:0);
-        reach(gx,gy);pixelLine(gx,gy,tx,ty,"#49362c",3);pixelLine(gx,gy,tx,ty,"#d8a76a",1);
-        const dx=tx-gx,dy=ty-gy,len=Math.max(1,Math.hypot(dx,dy));
-        const bx=tx-dir*dy/len*5,by=ty+dir*dx/len*5;
-        pixelLine(tx,ty,bx,by,"#37464b",4);pixelLine(tx,ty,bx,by,"#d6e3db",2);
-        if(u>.46){const z=(u-.46)/.54;
-          if(z<.38){fillBox(ctx,q.x-7,q.y+2,14,2,"#f6cf79");fillBox(ctx,q.x-4,q.y,8,1,"#fff1c0");}
-          for(let i=0;i<6;i++){const dx=(i-2.5)*7,px=q.x+dx*z,py=q.y-3-Math.sin(z*Math.PI)*(7+(i%3)*3)+z*3;
-            fillBox(ctx,px,py,i%2?3:2,2,i%2?"#67402c":"#a96c3c");if(i%2)fillBox(ctx,px,py,1,1,"#cf965c");}}
+    const actorBuf=makeOffscreen(32,32);
+    function maskElderArms(g,who,dir,mask){
+      const dasha=who==="dasha",out=dasha?"#4a1f2b":"#3d3228";
+      const d4=dir4(dir);
+      if(d4==="down"||d4==="up"){
+        if(mask==="left"||mask==="both"){
+          g.clearRect(6,17,5,7);
+          fillBox(g,11,17,1,5,out);
+        }
+        if(mask==="right"||mask==="both"){
+          g.clearRect(dasha?20:21,17,5,7);
+          fillBox(g,dasha?19:20,17,1,5,out);
+        }
+      }else if(d4==="left"){
+        if(dasha){
+          fillBox(g,14,17,5,5,"#8f3649");fillBox(g,15,18,3,4,"#7b2b3d");
+          fillBox(g,18,17,1,5,out);fillBox(g,14,22,4,1,"#7b2b3d");
+        }else{
+          g.clearRect(17,16,5,8);g.clearRect(8,19,3,5);
+          fillBox(g,17,17,1,5,"#2f5b34");fillBox(g,18,17,1,5,out);
+        }
+      }else if(d4==="right"){
+        if(dasha){
+          fillBox(g,13,17,5,5,"#8f3649");fillBox(g,14,18,3,4,"#7b2b3d");
+          fillBox(g,13,17,1,5,out);fillBox(g,14,22,4,1,"#7b2b3d");
+        }else{
+          g.clearRect(9,16,5,8);g.clearRect(20,19,3,5);
+          fillBox(g,14,17,1,5,"#2f5b34");fillBox(g,13,17,1,5,out);
+        }
+      }
+    }
+    function armPalette(who){
+      return who==="dasha"
+        ?{out:"#4a1f2b",sleeve:"#9c3b4f",hi:"#b85266",skin:"#f5c19b",skinHi:"#ffe0c2"}
+        :{out:"#4d2b24",sleeve:"#dfd1ad",hi:"#f5ebd0",skin:"#f5c19b",skinHi:"#ffe0c2"};
+    }
+    function drawSleeveArm(who,sx,sy,gx,gy){
+      const p=armPalette(who);
+      pixelLine(sx,sy+1,gx,gy+1,p.out,2);
+      pixelLine(sx,sy-1,gx,gy-1,p.out,1);
+      pixelLine(sx,sy,gx,gy,p.sleeve,2);
+      pixelLine(sx,sy,Math.round((sx+gx)/2),Math.round((sy+gy)/2),p.hi,1);
+      fillBox(ctx,gx-1,gy-1,3,3,p.out);
+      fillBox(ctx,gx,gy,2,2,p.skin);
+      fillBox(ctx,gx,gy,1,1,p.skinHi);
+    }
+    function drawWork(who,x,y,w,u){
+      const q=w.pos,facing=w.facing,d4=dir4(facing);
+      const side=d4==="left"?-1:d4==="right"?1:(q.x<x?-1:1);
+      const isFrontBack=d4==="down"||d4==="up";
+      const shL={x:x-(d4==="up"?4:5),y:y-12},shR={x:x+(d4==="up"?3:4),y:y-12};
+      const shOne=isFrontBack?(side<0?shL:shR):{x:x+(d4==="left"?1:-1),y:y-12};
+      const twoHanded=["hoe","pickaxe","axe","scythe"].includes(w.id);
+      const gripArms=(gx,gy,gx2,gy2)=>{
+        if(twoHanded&&isFrontBack){
+          drawSleeveArm(who,shL.x,shL.y,gx,gy);
+          drawSleeveArm(who,shR.x,shR.y,gx2??gx+1,gy2??gy);
+        }else{
+          drawSleeveArm(who,shOne.x,shOne.y,gx,gy);
+        }
+      };
+      if(w.id==="hoe"||w.id==="pickaxe"||w.id==="axe"){
+        // Overhead windup, swift arc to target tile, short impact hold.
+        const k=clamp((u-.22)/.32,0,1),s=k*k*(3-2*k),arc=Math.sin(Math.PI*s);
+        const above=d4==="up",down=d4==="down";
+        const tipX=clamp(q.x,x-21,x+21)+(above?side*4:0);
+        const tipY=clamp(q.y-2,y-22,y+12);
+        const liftX=down?x+side*3:above?x+side*7:x-side*2;
+        const liftY=y-29;
+        const tx=liftX+(tipX-liftX)*s+(down?side*4:side*11)*arc;
+        const ty=liftY+(tipY-liftY)*s-5*arc;
+        const gx=isFrontBack?(x+side*(1+2*s)):(shOne.x+side*(4+4*s));
+        const gy=(y-13)-4*(1-s)+(down?4*s:above?-3*s:2*s);
+        // Handle
+        pixelLine(gx,gy,tx,ty,"#49362c",3);pixelLine(gx,gy,tx,ty,"#d8a76a",1);
+        const dx=tx-gx,dy=ty-gy,len=Math.max(1,Math.hypot(dx,dy)),nx=-dy/len,ny=dx/len;
+        if(w.id==="hoe"){
+          const bx=tx+side*nx*5,by=ty+side*ny*5;
+          pixelLine(tx,ty,bx,by,"#37464b",4);pixelLine(tx,ty,bx,by,"#d6e3db",2);
+        }else if(w.id==="pickaxe"){
+          // Curved twin-point steel pickaxe head
+          const ax1=tx-nx*5-dx/len*2,ay1=ty-ny*5-dy/len*2;
+          const ax2=tx+nx*5-dx/len*2,ay2=ty+ny*5-dy/len*2;
+          pixelLine(ax1,ay1,tx,ty,"#333d47",3);pixelLine(tx,ty,ax2,ay2,"#333d47",3);
+          pixelLine(ax1,ay1,tx,ty,"#c6d8e0",1);pixelLine(tx,ty,ax2,ay2,"#c6d8e0",1);
+          fillBox(ctx,tx-1,ty-1,3,3,"#788994");
+        }else{
+          // Gleaming woodcutter's axe head
+          const bx=tx+side*nx*5,by=ty+side*ny*5;
+          const ex=bx-dx/len*3,ey=by-dy/len*3;
+          pixelLine(tx,ty,bx,by,"#373e47",4);pixelLine(bx,by,ex,ey,"#e8f2f5",2);
+          pixelLine(tx,ty,bx,by,"#9bb0bc",2);
+        }
+        gripArms(gx-1,gy,gx+1,gy+1);
+        if(u>.46){
+          const z=(u-.46)/.54;
+          if(z<.36){
+            const flash=w.id==="pickaxe"?"#fff4c2":w.id==="axe"?"#f7d996":"#f6cf79";
+            fillBox(ctx,q.x-6,q.y+1,12,2,flash);fillBox(ctx,q.x-3,q.y-1,6,1,"#fff8da");
+          }
+          const c1=w.id==="pickaxe"?"#7b808a":w.id==="axe"?"#7a4c2a":"#67402c";
+          const c2=w.id==="pickaxe"?"#cfd4dc":w.id==="axe"?"#d9a568":"#a96c3c";
+          for(let i=0;i<6;i++){
+            const px=q.x+(i-2.5)*7*z,py=q.y-3-Math.sin(z*Math.PI)*(7+(i%3)*3)+z*3;
+            fillBox(ctx,px,py,i%2?3:2,2,i%2?c1:c2);
+          }
+        }
+      }else if(w.id==="scythe"){
+        // Sweeping horizontal crescent arc
+        const s=clamp(u/.72,0,1),e=s*s*(3-2*s),sweep=-1.35+2.7*e;
+        const baseAng=d4==="up"?-Math.PI/2:d4==="down"?Math.PI/2:d4==="left"?Math.PI:0;
+        const ang=baseAng+sweep*(d4==="left"?-1:1);
+        const gx=x+Math.round(Math.cos(ang)*5),gy=y-11+Math.round(Math.sin(ang)*4);
+        const tx=gx+Math.round(Math.cos(ang)*12),ty=gy+Math.round(Math.sin(ang)*10);
+        pixelLine(gx,gy,tx,ty,"#4a3428",2);pixelLine(gx,gy,tx,ty,"#cfa067",1);
+        const bAng=ang+(d4==="left"?-1.25:1.25);
+        const bx=tx+Math.round(Math.cos(bAng)*7),by=ty+Math.round(Math.sin(bAng)*6);
+        pixelLine(tx,ty,bx,by,"#3c4b52",3);pixelLine(tx,ty,bx,by,"#e4f2f2",1);
+        gripArms(gx-1,gy,gx+1,gy);
+        if(u>.18&&u<.82){
+          const trail=ang-(d4==="left"?-.45:.45);
+          const ax1=x+Math.round(Math.cos(trail)*16),ay1=y-10+Math.round(Math.sin(trail)*12);
+          pixelLine(ax1,ay1,bx,by,"rgba(232,248,214,.75)",1);
+        }
       }else if(w.id==="water"){
         const pour=clamp(Math.min((u-.04)/.24,(1-u)/.21),0,1),ease=pour*pour*(3-2*pour);
-        const gx=hx+dir*(2+3*ease),gy=hy+3-Math.round(2*ease);
-        // Rotate individual pixels about the top handle, not the can's centre.
-        const angle=(w.refill?-.18:.75)*ease-.10,cs=Math.cos(angle),sn=Math.sin(angle);
-        const dot=(a,b)=>({x:gx+dir*Math.round(a*cs-b*sn),y:gy+Math.round(a*sn+b*cs)});
+        const gx=shOne.x+side*(3+3*ease),gy=shOne.y+3-Math.round(2*ease);
+        const angle=(w.refill?-.18:.72)*ease-.10,cs=Math.cos(angle),sn=Math.sin(angle);
+        const dot=(a,b)=>({x:gx+side*Math.round(a*cs-b*sn),y:gy+Math.round(a*sn+b*cs)});
         const can=["..nnn.......",".n...n......",".n...n....nn","nHHhhhs..nh.","nHHhhhs.nh..","nHhhhssnh...","nHhSSssn....",".nssSsn.....","..nnnn......"];
         const ink={n:"#354a52",H:"#bde0dc",h:"#75a6b0",s:"#557984",S:"#415d69"};
         for(let j=0;j<can.length;j++)for(let i=0;i<can[j].length;i++){const col=ink[can[j][i]];if(col){const d=dot(i-3,j);fillBox(ctx,d.x,d.y,1,1,col);}}
-        reach(gx,gy);
+        drawSleeveArm(who,shOne.x,shOne.y,gx,gy);
         if(!w.refill&&u>.20&&u<.95){
           const spout=dot(8,2),head=clamp((u-.20)/.16,0,1),tail=clamp((u-.76)/.19,0,1);
-          const stream=z=>({x:(1-z)*(1-z)*spout.x+2*(1-z)*z*(spout.x+dir*4)+z*z*q.x,
+          const stream=z=>({x:(1-z)*(1-z)*spout.x+2*(1-z)*z*(spout.x+side*4)+z*z*q.x,
             y:(1-z)*(1-z)*spout.y+2*(1-z)*z*(spout.y+.5)+z*z*q.y});
           let prev=stream(tail);
           for(let j=1;j<=9;j++){const cur=stream(tail+(head-tail)*j/9);
@@ -2653,16 +2865,18 @@ window.Seasons = (() => {
           if(head===1){const spread=Math.floor(u*17)%3;fillBox(ctx,q.x-2-spread,q.y,2,1,"#b5e3e3");fillBox(ctx,q.x+2+spread,q.y-1,2,1,"#e2efe2");}
         }
       }else if(w.id==="seed"){
-        // A short underhand scoop, then each grain departs the wrist at its own release time.
         const palm=v=>{const z=Math.sin(Math.PI*clamp((v-.12)/.74,0,1));
-          return {x:hx+dir*(1+3*z),y:hy+5-3*z};};
-        const grip=palm(u);reach(grip.x,grip.y);if(u<.34)fillBox(ctx,grip.x+dir,grip.y,2,1,"#d4ad6d");
+          return {x:shOne.x+side*(2+4*z),y:shOne.y+4-3*z};};
+        const grip=palm(u);drawSleeveArm(who,shOne.x,shOne.y,grip.x,grip.y);
+        if(u<.34)fillBox(ctx,grip.x+side,grip.y,2,1,"#d4ad6d");
         for(let i=0;i<3;i++){const release=.28+i*.065,z=(u-release)/.50;if(z<0||z>=1)continue;
-          const wrist=palm(release),land=q.x+(i-1)*3,px=wrist.x+(land-wrist.x)*z+dir*2*Math.sin(Math.PI*z);
+          const wrist=palm(release),land=q.x+(i-1)*3,px=wrist.x+(land-wrist.x)*z+side*2*Math.sin(Math.PI*z);
           const py=wrist.y+(q.y-1-wrist.y)*z-7*(4*z*(1-z));
           fillBox(ctx,px,py,2,1,"#8c612e");fillBox(ctx,px,py,1,1,"#f3d89a");}
       }else if(w.id==="hand"){
-        const z=Math.sin(u*Math.PI);reach(hx+dir*(1+5*z),hy+6*z);
+        const z=Math.sin(u*Math.PI);
+        const reachX=shOne.x+side*(2+5*z),reachY=shOne.y+(d4==="up"?-2:3)+3*z;
+        drawSleeveArm(who,shOne.x,shOne.y,reachX,reachY);
         if(w.crop&&u>.2){const yy=y-29-Math.round(10*Math.sin((u-.2)/.8*Math.PI*.65));
           if(!drawBody("icon:"+w.crop,x,yy))drawCrop(w.crop,RIPE,x,yy,false);}
         if(w.egg||w.catch)stampTo(ctx,x-3,y-30-6*z,w.egg?["..ll..",".lHHl.",".lHwl.","..ll.."]:["..hh..h","hHhhHHh",".hhhh.h"],{l:"#ad8b59",H:"#fff0bc",w:"#e0c599",h:"#6cabb5"});
@@ -2672,20 +2886,36 @@ window.Seasons = (() => {
       const riding=mode==="ride",sitting=mode==="seat",x=Math.round(a.x),y=Math.round(a.y),sc=1;
       if(!riding&&!sitting)drawShadow(ctx,x,y,6,2); // Mounted/seated pairs use the horse/bench contact only.
       const act=a===pl&&mode==="walk"&&work&&t<work.until?work:null,u=act?clamp((t-act.start)/act.duration,0,1):0;
-      const bend=act?(act.id==="hand"?3:act.id==="hoe"?2:1)*Math.sin(u*Math.PI):0;
+      const fishingHere=a===pl&&mode==="walk"&&Boolean(fish);
+      const bend=act?(act.id==="hand"?2:["hoe","pickaxe","axe"].includes(act.id)?2:1)*Math.sin(u*Math.PI):0;
       const ps=window.PixelSprites;
       // Elders anchor their feet to the sheet baseline; only the legacy fallback needs a bounce.
       const feet=y+(riding?-7-(horse.frame===1?1:0):sitting?1:!ps?.drawElderCharacter&&(a.frame===1||a.frame===3)?-1:0)+Math.round(bend);
+      let armMask=null;
+      if(act){
+        const d4=dir4(act.facing),side=d4==="left"?-1:d4==="right"?1:(act.pos.x<x?-1:1);
+        if(d4==="left"||d4==="right")armMask="near";
+        else armMask=["hoe","pickaxe","axe","scythe"].includes(act.id)?"both":(side<0?"left":"right");
+      }else if(fishingHere){
+        const d4=dir4(a.dir),side=fish.aim.x<x?-1:1;
+        armMask=(d4==="left"||d4==="right")?"near":(side<0?"left":"right");
+      }
       ctx.save();
       if(riding||sitting){ctx.beginPath();ctx.rect(x-18,feet-32,36,riding?26:27);ctx.clip();}
-      const behind=act&&act.facing==="up"&&["hoe","seed","water"].includes(act.id);
-      if(behind)drawWork(x,feet,act,u); // North-facing props pass behind the opaque hair/body.
-      const frame=riding||sitting||act?0:a.frame,opts={t:t+(a===npc ? .7 : 0),noShadow:true};
+      const behind=act&&dir4(act.facing)==="up"&&["hoe","pickaxe","axe","scythe","seed","water"].includes(act.id);
+      if(behind)drawWork(a.id,x,feet,act,u); // North-facing props pass behind the opaque hair/body.
+      const frame=riding||sitting||act||fishingHere?0:a.frame,opts={t:t+(a===npc ? .7 : 0),noShadow:true};
       const drawX=x-8*sc, drawY=feet-23*sc;
-      if(ps?.drawElderCharacter)ps.drawElderCharacter(ctx,a.id,drawX,drawY,sc,frame,a.dir,opts);
-      else ps?.drawCharacter(ctx,a.id,drawX,drawY,sc,frame,["spring","summer","autumn","winter"][Math.floor((g.day-1)/28)%4],false,a.dir,opts);
+      if(ps?.drawElderCharacter){
+        if(armMask){
+          actorBuf.g.clearRect(0,0,32,32);actorBuf.g.imageSmoothingEnabled=false;
+          ps.drawElderCharacter(actorBuf.g,a.id,8,6,1,frame,a.dir,opts);
+          maskElderArms(actorBuf.g,a.id,a.dir,armMask);
+          ctx.drawImage(actorBuf.c,x-16,feet-29);
+        }else ps.drawElderCharacter(ctx,a.id,drawX,drawY,sc,frame,a.dir,opts);
+      }else ps?.drawCharacter(ctx,a.id,drawX,drawY,sc,frame,["spring","summer","autumn","winter"][Math.floor((g.day-1)/28)%4],false,a.dir,opts);
       ctx.restore();
-      if(act&&!behind)drawWork(x,feet,act,u);
+      if(act&&!behind)drawWork(a.id,x,feet,act,u);
     }
     const cleanFrames=new Map();
     function bodyFrame(key){
@@ -2827,10 +3057,11 @@ window.Seasons = (() => {
     }
     function drawFishing(){
       if(!fish)return;const f=fish,q=f.aim,dir=q.x<pl.x?-1:1,z=f.phase==="wait"?Math.min(1,f.age/.35):1;
+      const d4=dir4(pl.dir),sx=Math.round(pl.x)+(d4==="left"?1:d4==="right"?-1:(dir<0?-5:4)),sy=Math.round(pl.y)-12;
+      const hx=Math.round(pl.x+dir*6),hy=Math.round(pl.y-11);
       const rodX=Math.round(pl.x+dir*(9+8*z)),rodY=Math.round(pl.y-24-5*Math.sin(z*Math.PI));
-      const hx=pl.x+dir*4,hy=pl.y-12;
       pixelLine(hx,hy,rodX,rodY,"#513a2d",2);pixelLine(hx,hy-1,rodX,rodY,"#ceab69");
-      fillBox(ctx,hx-dir*2,hy,4,3,"#d6b187");
+      drawSleeveArm(pl.id,sx,sy,hx,hy);
       const bob=f.phase==="bite"?Math.round(Math.sin(t*23)*2):Math.round(Math.sin(t*4));
       const fx=rodX+(q.x-rodX)*z,fy=rodY+(q.y+bob-rodY)*z-Math.sin(z*Math.PI)*9;
       pixelLine(rodX,rodY,fx,fy,"#dad9ba");fillBox(ctx,fx-2,fy-3,4,4,"#f5f0d7");fillBox(ctx,fx-2,fy-4,4,2,"#d85541");
@@ -2866,9 +3097,10 @@ window.Seasons = (() => {
       });
       // The aiming corners belong on the ground, behind the pair. A white box
       // drawn over their head used to disguise the north-facing tool animations.
-      if(!fish&&!mounted&&!seated&&!(work&&work.until>t)&&["hoe","seed","water"].includes(g.tool)){
+      if(!fish&&!mounted&&!seated&&!(work&&work.until>t)&&["hoe","seed","water","pickaxe","axe","scythe"].includes(g.tool)){
         const [tx,ty]=g.tool==="water"&&yardFocus?.tile?grid(yardFocus.p):frontTile();
-        if(openSoil(tx,ty)||bedAt((tx+.5)*TILE,(ty+.5)*TILE)>=0||plotAt(tx,ty).p)for(const dx of [0,1])for(const dy of [0,1]){
+        const showTile=openSoil(tx,ty)||bedAt((tx+.5)*TILE,(ty+.5)*TILE)>=0||plotAt(tx,ty).p||debrisAt(tx,ty)||L.flora.has(ty*data.width+tx);
+        if(showTile)for(const dx of [0,1])for(const dy of [0,1]){
           const xx=tx*TILE+(dx?15:0),yy=ty*TILE+(dy?15:0);
           fillBox(ctx,xx-(dx?3:0),yy,4,1,"#f3d48b");fillBox(ctx,xx,yy-(dy?3:0),1,4,"#f3d48b");
         }
@@ -2937,7 +3169,7 @@ window.Seasons = (() => {
         if(fish){if(!e.repeat)fishDown();return;}if(!e.repeat)triggerAction();return;
       }
       if(asleep||inside)return;
-      if(/^Digit[1-5]$/.test(e.code)){e.preventDefault();selectTool(TOOLS[Number(e.code.slice(-1))-1]);return;}
+      if(/^(?:Digit|Numpad)[1-8]$/.test(e.code)){e.preventDefault();selectTool(TOOLS[Number(e.code.slice(-1))-1]);return;}
       if(e.code==="KeyC"&&!e.repeat)selectSeed(Object.keys(FARM_CROPS)[(Object.keys(FARM_CROPS).indexOf(g.selectedSeed)+1)%6]);
       if(e.code==="KeyQ"&&!e.repeat)switchHero();
     }
@@ -3042,6 +3274,7 @@ window.Seasons = (() => {
     if(HUD){try{head.style.display=foot.style.display=wakeBtn.style.display="none";HUD.mount(root,api);}catch{HUD?.destroy?.();HUD=null;}}
     if(!HUD)fallbackUI();
     if(opts.fromEpilogue&&g.introSeen){asleep=motion.matches ? .35 : 1.05;fadeTitle.textContent="Прошли годы...";fadeSub.textContent="Наша дача";fadeEl.classList.add("is-on");}
+    window.FarmInterior?.preload?.();
     resize();snapCamera();save();syncHud();
     if(!g.introSeen)openIntro();else if(!HUD?.isModalOpen?.())root.focus({preventScroll:true});
     raf=requestAnimationFrame(frame);

@@ -976,10 +976,11 @@
   position:absolute; left:var(--fh-l); right:var(--fh-r); bottom:var(--fh-b); display:flex;
   align-items:center; flex-direction:column; gap:6px;
 }
-#dacha-hud .fh-bar { display:flex; align-items:center; gap:2px; padding:2px; pointer-events:auto; }
+#dacha-hud .fh-bar { display:flex; align-items:center; gap:2px; padding:2px; max-width:100%; overflow-x:auto; scrollbar-width:none; pointer-events:auto; }
+#dacha-hud .fh-bar::-webkit-scrollbar { display:none; }
 #dacha-hud .fh-slot {
   position:relative; display:grid; place-items:center; align-content:center; gap:1px;
-  width:96px; height:62px; padding:0 2px; border-color:#77523e; box-shadow:inset 0 2px #49363a;
+  width:88px; height:62px; padding:0 2px; border-color:#77523e; box-shadow:inset 0 2px #49363a;
 }
 #dacha-hud .fh-slot[aria-pressed="true"],#dacha-hud .fh-seed[aria-pressed="true"],#dacha-hud .fh-tab[aria-pressed="true"],#dacha-hud .fh-small[aria-pressed="true"] {
   border-color:var(--fh-bright); color:var(--fh-gold); background:#493431; box-shadow:inset 0 -2px #9b6b34;
@@ -1446,15 +1447,27 @@
 #season-scene.is-dacha .dacha-world-hint[hidden] {display:none;}
 #season-scene.is-dacha.has-touch .dacha-key-action {display:none;}
 #season-scene.is-dacha:not(.farm-hud-mounted) .dacha-use-btn {border-radius:0;background:#59412e;border:2px solid #d5a666;font:12px MinecraftPixel;}
+#dacha-hud:not(.fh-touch) .fh-action,#dacha-hud:not(.fh-touch) .fh-joy {display:none !important;}
 #dacha-hud.fh-touch .fh-keycap {display:none;}
 #dacha-hud.fh-touch .fh-action,#dacha-hud.fh-touch.fh-in-house .fh-action {
-  position:absolute; inset:auto var(--fh-r) var(--fh-b) auto; display:grid; justify-items:center; align-content:center;
-  gap:1px; min-width:64px; width:68px; min-height:58px; padding:3px 4px; font-size:12px;
-  background:#493225; color:#ffedc3; border:2px solid #d5a666; box-shadow:inset 0 2px #745238,0 3px #33251f;
-  animation:none; text-align:center; touch-action:none;
+  position:absolute; inset:auto var(--fh-r) var(--fh-b) auto; display:inline-flex; align-items:center; justify-content:center;
+  gap:5px; width:auto; min-width:96px; max-width:min(204px,44vw); min-height:48px; padding:6px 10px;
+  font-size:13px; line-height:1.15; overflow:hidden; box-sizing:border-box;
+  background:linear-gradient(180deg,#75492c 0%,#502f1c 100%); color:#fff6de;
+  border:2px solid #2b170e; box-shadow:inset 0 0 0 2px #d9a05b,inset 0 4px 0 #f2c985,0 3px 0 #21120b;
+  text-shadow:1px 1px 0 #26140c; animation:none; text-align:left; touch-action:none;
 }
-#dacha-hud.fh-touch .fh-action[aria-disabled=true] {border-color:#9c8060; color:#e4d1ba; background:#43372f;}
-#dacha-hud.fh-touch .fh-action .fh-icon {width:24px;height:24px;}
+#dacha-hud.fh-touch .fh-action:active:not([aria-disabled=true]) {
+  transform:translateY(1px); box-shadow:inset 0 0 0 2px #ffe08a,0 2px 0 #21120b;
+}
+#dacha-hud.fh-touch .fh-action .fh-act-name {
+  display:block; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+#dacha-hud.fh-touch .fh-action[aria-disabled=true] {
+  border-color:#2b170e; color:#cab8a6; background:#3e2d24;
+  box-shadow:inset 0 0 0 2px #7a5c44,0 2px 0 #21120b; opacity:.88;
+}
+#dacha-hud.fh-touch .fh-action .fh-icon {width:24px;height:24px;flex:none;}
 #dacha-hud.fh-touch .fh-joy {width:clamp(64px,10vw,82px);height:clamp(64px,10vw,82px);bottom:var(--fh-b);}
 #dacha-hud.fh-touch .fh-belt.fh-indoors {left:calc(var(--fh-l) + 88px);bottom:var(--fh-b);}
 #dacha-hud .fh-map-panel {width:min(388px,84vw);padding:7px;background:#382c24;border-color:#bf975f;}

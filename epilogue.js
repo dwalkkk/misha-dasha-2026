@@ -263,6 +263,7 @@
    * ------------------------------------------------------------------ */
   var CAR_W = 162;
   var CAR_H = 51;
+  var CAR_GROUND_Y = 219;
 
   function renderScene1(g, st, t) {
     var world = st.world;
@@ -301,7 +302,7 @@
     var medianY = 195;
     var roadBot = 224;
     var deckBot = 233;
-    var groundY = 219;
+    var groundY = CAR_GROUND_Y;
 
     // 2. Bridge concrete piers & arches standing in foreground ocean water (y = 233..252)
     var PIER_SPAN = 116, PIER_W = 14;
@@ -1463,11 +1464,11 @@
     var wobX = maxCamX >= 4 ? Math.round(Math.sin(S.totalT * 0.65) * 1.2) : 0;
     var camX = clamp(Math.round(maxCamX * 0.5) + wobX, 0, maxCamX);
     var focusY = curSc.focusY || Math.round(WH * 0.62);
-    // Keep the walk and terrace actors' feet in frame even under a shallow landscape viewport.
+    // Keep the tires and the actors' feet above the controls on short screens.
     // Leaving a bottom margin also protects the walk past the corner navigation on small screens.
-    var actorFeet = S.scene === 1 ? 227 : S.scene === 2 ? 232 : 0;
+    var actorFeet = S.scene === 0 ? CAR_GROUND_Y + 3 : S.scene === 1 ? 227 : 232;
     var actorMargin = Math.ceil(9 * S.dpr / s);
-    var keepActorsY = actorFeet ? actorFeet + actorMargin - L.VH : 0;
+    var keepActorsY = actorFeet + actorMargin - L.VH;
     var camY = clamp(Math.max(keepActorsY, Math.round(focusY - L.VH * 0.58)), 0, maxCamY);
 
     // Center sub-art-pixel remainder cleanly so canvas is 100% covered edge-to-edge

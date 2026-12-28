@@ -100,7 +100,12 @@ for h in expected_profiles:
  chooser=p.locator(".finale-gallery-scroll"); before_y=chooser.evaluate("(e)=>e.scrollTop")
  swarm=box(p,".finale-gallery-scroll")
  swipe(sk,swarm["x"]+swarm["width"]*.42,swarm["y"]+swarm["height"]*.82,swarm["x"]+swarm["width"]*.42,swarm["y"]+swarm["height"]*.22)
- p.wait_for_timeout(390)
+ # A tap during inertial scrolling stops the scroll instead of opening a tile.
+ p.wait_for_function("""() => {
+  const y=document.querySelector('.finale-gallery-scroll').scrollTop;
+  if(window.lastY!==y){window.lastY=y;window.stillSince=performance.now()}
+  return performance.now()-window.stillSince>180;
+ }""")
  after_y=chooser.evaluate("(e)=>e.scrollTop");assert after_y>before_y,(h,before_y,after_y)
  details=p.evaluate("()=>Object.fromEntries(LOVE_DATA.months.flatMap(m=>m.memories).map(mem=>[mem.id,[mem.type,mem.src]]))")
  tiles=p.locator(".finale-gallery-tile")
@@ -135,7 +140,7 @@ for h in expected_profiles:
  touch(p,".epilogue-overlay button[aria-pressed]:nth-child(3)")
  p.wait_for_timeout(1150);shot(p,f"story-epilogue-{h}-after")
  dots=p.locator(".epilogue-overlay button[aria-pressed]")
- assert dots.count()==4 and all(k==[44,44] for k in dots.evaluate_all("(els)=>els.map(e=>[e.getBoundingClientRect().width,e.getBoundingClientRect().height])"))
+ assert dots.count()==3 and all(k==[44,44] for k in dots.evaluate_all("(els)=>els.map(e=>[e.getBoundingClientRect().width,e.getBoundingClientRect().height])"))
  p.set_viewport_size({"width":390,"height":844});p.wait_for_selector("#rotate-overlay:visible")
  pct=p.locator(".epilogue-overlay button[aria-pressed='true'] span:last-child").evaluate("(e)=>e.style.width")
  p.wait_for_timeout(1200)
@@ -151,7 +156,11 @@ for h in expected_profiles:
  cal=box(p,"#cal-grid-wrap");pre=p.locator("#cal-grid-wrap").evaluate("(e)=>e.scrollTop")
  swipe(sk,cal["x"]+cal["width"]*.55,cal["y"]+cal["height"]*.82,cal["x"]+cal["width"]*.55,cal["y"]+cal["height"]*.22)
  p.wait_for_timeout(280)
- post=p.locator("#cal-grid-wrap").evaluate("(e)=>e.scrollTop");assert post>pre,(h,pre,post)
+ post,travel=p.locator("#cal-grid-wrap").evaluate("e=>[e.scrollTop,e.scrollHeight-e.clientHeight]")
+ if travel>2:
+  assert post>pre,(h,pre,post,travel)
+ else:
+  assert p.locator('.cal-cell[data-day="31"]').evaluate("e=>e.getBoundingClientRect().bottom<=document.querySelector('#cal-grid-wrap').getBoundingClientRect().bottom+1")
  if h==300: shot(p,"story-calendar-300-after-swipe")
  touch(p,"#btn-next-month");p.wait_for_timeout(350); after=box(p,"#btn-next-month"); assert all(abs(after[k]-pos[k])<.05 for k in pos),(h,pos,after)
  print("CAL VIEW & NEXT",h,cal,after)

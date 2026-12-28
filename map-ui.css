@@ -285,3 +285,66 @@ html.force-touch #app.on-trail .map-prompt,
 }
 #map-focus-action[hidden] { display:none; }
 #map-focus-action:focus-visible { outline:2px solid #fff4ba; outline-offset:2px; }
+
+#save-warning {
+  z-index: 66;
+  width: min(620px, 85vw);
+  font: 400 16px/1.25 var(--font-pixel);
+  border-radius: 3px;
+}
+
+/* Keep the walking and indoor controls on the same touch grid. */
+#app.is-touch-hud.on-trail .trail-bottom-nav :is(.trail-prev-btn, .trail-next-btn),
+#app.is-touch-hud .map-hud-top .pixel-btn,
+#app.is-touch-hud.is-diary-reading .trail-tab-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+#app.is-touch-hud .map-hud-top { padding-block: calc(env(safe-area-inset-top) + 4px) 0; }
+#app.is-touch-hud:not(.on-trail) .quest-pill { top: calc(env(safe-area-inset-top) + 54px); }
+@media (max-height: 320px) {
+  #app.is-touch-hud.is-diary-reading .trail-chapters-head { padding-bottom: 0; }
+  #app.is-touch-hud.is-diary-reading .trail-chapters-panel.is-diary-open {
+    max-height: calc(100dvh - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);
+  }
+}
+
+/* Pin the preview, tabs and footer. Only the garment list needs to scroll. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #wardrobe-modal {
+    padding-block: calc(env(safe-area-inset-top) + 4px) calc(env(safe-area-inset-bottom) + 4px);
+  }
+  #wardrobe-modal .wardrobe-card { max-height: 100%; }
+  #wardrobe-modal .wardrobe-header { padding-block: 3px; }
+  #wardrobe-modal .wardrobe-body {
+    grid-template-columns: 208px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    padding: 5px 8px 7px;
+  }
+  #wardrobe-modal :is(.wardrobe-stage-col, .wardrobe-picker-col) { min-height: 0; gap: 4px; }
+  #wardrobe-modal .wardrobe-canvas-frame { min-height: 0; flex: 1; padding: 0; }
+  #wardrobe-preview-canvas { width: 100%; height: 100%; object-fit: contain; }
+  #wardrobe-modal .wardrobe-footer { padding-top: 2px; }
+  #wardrobe-items-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 4px;
+    padding: 2px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #76563f #efe2c8;
+  }
+  #wardrobe-items-grid .wd-item-card { padding: 3px 4px; gap: 4px; touch-action: pan-y; }
+}
+@media (pointer: coarse) {
+  #wardrobe-modal button { min-width: 44px; min-height: 44px; }
+  #wardrobe-modal .wd-ctrl-btn { padding-inline: 4px; }
+}
+@media (max-height: 340px) and (min-width: 620px) {
+  #wardrobe-items-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #wardrobe-modal .wardrobe-header { padding-block: 1px; }
+  #wardrobe-modal .wardrobe-picker-col { gap: 2px; }
+  #wardrobe-modal .wardrobe-footer { padding-top: 0; border-top: 0; }
+}

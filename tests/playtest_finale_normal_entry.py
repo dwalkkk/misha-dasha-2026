@@ -20,6 +20,10 @@ def tap_play(page):
   advance(page)
   page.locator("#btn-diary-toggle").tap()
   page.locator("#diary-guide-note").tap()
+  page.wait_for_function("__mdState().near==='story-diary' && !__mdState().hasWalkTarget")
+  assert not page.evaluate("__mdState().diaryFound")
+  page.wait_for_timeout(600)  # Release guard after the prologue.
+  page.locator("#btn-map-action").tap()
   page.wait_for_function("__mdState().diaryFound && __mdState().cinematicActive",timeout=20000)
   page.locator("#btn-cine-skip").tap()
   page.wait_for_function("!__mdState().cinematicActive && __mdState().dialogueOpen()")

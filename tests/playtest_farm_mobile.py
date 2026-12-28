@@ -17,58 +17,82 @@ def run(page, url, baseline, evidence):
     page.goto(url + '/__farm_regression__')
     start = {'day':7, 'harvest':0, 'beds':[5,1,0,0,0,0,0,0], 'bedCrops':['pumpkin']+['carrot']*7, 'water':0,'shipped':0,'coins':0}
     page.evaluate('(v)=>localStorage.setItem("md2026_garden_v1",JSON.stringify(v))', start)
+    page.evaluate("""() => {
+        localStorage.md2026_dacha_tutorial_v2=JSON.stringify({phase:'closed',unlocked:true,step:6});
+        window.cues=[];
+        window.__mdPlaySfx=k=>{if(['farm_harvest','farm_ship'].includes(k)) cues.push(k)};
+        // Read the actual world-to-screen transform without changing simulation state.
+        const draw=CanvasRenderingContext2D.prototype.drawImage;
+        CanvasRenderingContext2D.prototype.drawImage=function(src,...args){
+            if (this.canvas.matches('.dacha-canvas') && args.length===8 && src.width===1280 && src.height===1040) {
+                const m=this.getTransform();
+                window.farmView={x:-m.e,y:-m.f};
+            }
+            return draw.call(this,src,...args);
+        };
+    }""")
     def openfarm():
+        page.evaluate('window.farmView=null')
         page.evaluate('Seasons.openDacha({storage:localStorage}) && true')
-        page.locator('#season-scene[data-layout="archive"].native-farm-hud[data-people="archive"]').wait_for()
-    def walk_to(name, prompt):
-        page.get_by_role('button',name='Места',exact=True).tap()
-        page.locator('.dacha-places').get_by_role('button',name=name,exact=True).tap()
-        page.wait_for_function("(text)=>document.querySelector('.dacha-use-btn').getAttribute('aria-label').includes(text)",arg=prompt,timeout=14000)
-    saved = lambda: page.evaluate('JSON.parse(localStorage.getItem("md2026_garden_v1"))')
-    leave = lambda: page.locator('#season-scene [data-role="back"]').tap()
-    page.evaluate('() => {window.cues=[]; window.__playUiCue=k=>cues.push(k); window.__playFoley=k=>cues.push(k)}')
+        page.locator('#season-scene[data-layout="archive"][data-people="elder"] #dacha-hud').wait_for()
+        page.wait_for_function('window.farmView')
+    def menu(action):
+        page.locator('[data-fh="menu"]').tap()
+        page.locator(f'[data-fh="{action}"]').tap()
+    def tap_world(x,y):
+        point=page.locator('.dacha-canvas').evaluate("""(canvas,[x,y])=>{
+            const r=canvas.getBoundingClientRect();
+            const px=r.x+(x-farmView.x)*r.width/canvas.width, py=r.y+(y-farmView.y)*r.height/canvas.height;
+            return [px,py,document.elementFromPoint(px,py)===canvas];
+        }""",[x,y])
+        assert point[2],point
+        page.touchscreen.tap(*point[:2])
+    saved = lambda: page.evaluate('JSON.parse(localStorage.md2026_garden_v1)')
     openfarm()
-    beds = page.locator('#season-scene .bed')
-    page.wait_for_timeout(220)
-    def shot(name):
-        if evidence: page.screenshot(path=str(ROOT/'docs'/'evidence'/('farm-'+name+'.png')), scale='css')
-    # Both elders used to show both eyes walking north (no rear silhouette).
     page.keyboard.down('ArrowUp'); page.wait_for_timeout(190); page.keyboard.up('ArrowUp')
-    page.wait_for_timeout(200)
-    shot('hud-native-north-'+str(page.viewport_size['height']))
-    # Root is modal, with real touch events on moving world-space beds.
-    page.get_by_role('button',name='Места',exact=True).tap()
-    page.locator('.dacha-places').get_by_role('button',name='Грядки',exact=True).tap()
-    page.wait_for_timeout(2300)
-    beds.nth(1).tap(force=True)
-    page.wait_for_timeout(2000)
+    page.wait_for_timeout(400)
+    if evidence: page.screenshot(path=str(ROOT/'docs'/'evidence'/('farm-north-'+str(page.viewport_size['height'])+'.png')), scale='css')
+    # Bring the beds above the toolbar after walking north. The distance walked
+    # in 190 ms depends on how many frames the browser managed to render.
+    page.keyboard.down('ArrowDown')
+    try:
+        page.wait_for_function("""() => {
+            const canvas = document.querySelector('.dacha-canvas');
+            return (19.5*16 - farmView.y) / canvas.height < .60;
+        }""", timeout=3500)
+    finally:
+        page.keyboard.up('ArrowDown')
+    page.wait_for_timeout(500)
+    # Legacy beds map to the upper-left tile of each 2x2 plot.
+    page.locator('[data-fh="tool"][data-value="water"]').tap()
+    tap_world(59.5*16,19.5*16)
+    page.wait_for_timeout(1800)
     dry = saved()['beds'][1]
-    beds.first.tap(force=True)
-    page.wait_for_function('JSON.parse(localStorage.getItem("md2026_garden_v1")).harvest===1', timeout=6500)
-    leave(); openfarm(); page.wait_for_timeout(200)
+    page.locator('[data-fh="tool"][data-value="hand"]').tap()
+    tap_world(57.5*16,19.5*16)
+    page.wait_for_function('JSON.parse(localStorage.md2026_garden_v1).harvest===1', timeout=6500)
+    menu('exit'); openfarm()
     basket = saved().get('basket')
-    # Move next to shipping bin, approach by keyboard, then tap real context action.
-    walk_to('Ящик отправки','отправить')
-    page.locator('.dacha-use-btn').tap(force=True)
-    page.wait_for_timeout(100)
+    tap_world(72*16,15.5*16-23)
+    page.wait_for_function('JSON.parse(localStorage.md2026_garden_v1).shipped===1', timeout=6500)
     shipped = saved()['shipped']; coins = saved()['coins']
     cues = page.evaluate('window.cues')
-    # Launch next-day, leave immediately, reopen & save a newer action: previous session must not write over it.
-    page.get_by_role('button',name='Места',exact=True).tap()
-    page.locator('.dacha-places').get_by_role('button',name='Следующий день',exact=True).tap()
-    page.locator('.farm-sleep-confirm').get_by_role('button',name='Спать',exact=True).tap()
+    menu('sleep')
+    page.locator('[data-fh="confirm-sleep"]').tap()
+    page.wait_for_function('JSON.parse(localStorage.md2026_garden_v1).day===8')
     page.keyboard.press('Escape')
+    page.locator('#season-scene').wait_for(state='detached')
     openfarm()
-    page.evaluate('() => {let g=JSON.parse(localStorage.getItem("md2026_garden_v1")); g.coins=777; localStorage.setItem("md2026_garden_v1", JSON.stringify(g))}')
+    page.evaluate('() => {let g=JSON.parse(localStorage.md2026_garden_v1); g.coins=777; localStorage.md2026_garden_v1=JSON.stringify(g)}')
     page.wait_for_timeout(1500)
     stable = saved()['coins']==777
     result = dict(dry_bed=dry, basket_reopened=basket,shipped=shipped,coins=coins,cues=cues,old_timer_safe=stable, errors=errors,
                   viewport=page.viewport_size,dpr=page.evaluate('devicePixelRatio'))
     print(json.dumps(result,ensure_ascii=True), flush=True)
     if not baseline:
-        assert dry == 1 and basket == 1 and shipped == 1 and coins == 20 and stable and cues == ["farm_harvest", "farm_ship"] and not errors, result
-        assert page.locator('#season-scene header [role="status"]').inner_text().find('Урожай') >= 0
-    leave()
+        assert dry == 1 and basket == 1 and shipped == 1 and coins == 65 and stable and cues == ["farm_harvest", "farm_ship"] and not errors, result
+        assert '65' in page.locator('.fh-money').inner_text()
+    menu('exit')
 
 if __name__ == '__main__':
     a=argparse.ArgumentParser(); a.add_argument('--baseline',action='store_true'); a.add_argument('--evidence',action='store_true'); a.add_argument('--height',type=int,choices=[285,390],default=390); a.add_argument('--browser',choices=['chromium','webkit'],default='chromium'); args=a.parse_args()

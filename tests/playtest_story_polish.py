@@ -38,22 +38,34 @@ def expect_bounds(p, url, width, height, dpr):
  p.locator(".cal-cell.has-memory").last.click();p.wait_for_selector("#memory-modal:visible");p.keyboard.press("Escape");p.wait_for_selector("#memory-modal",state="hidden")
  ready(p, url, "?story=all&screen=finale")
  stage=p.locator("#heart-stage"); stage.wait_for(state="visible")
- p.wait_for_function("!!document.querySelector('#heart-stage').dataset.heartPageCount")
- tiles=p.locator(".story-heart-tile"); count=tiles.count()
- assert count>=9 and p.locator(".story-heart-feature,.story-heart-silhouette,.story-heart-tile:disabled").count()==0
- check=tiles.evaluate_all("""(tiles)=>tiles.map((el,i)=>{const a=el.getBoundingClientRect();return [a.width,a.height,document.elementFromPoint(a.x+a.width/2,a.y+a.height/2)===el,tiles.some((z,j)=>{if(j<=i)return false;const b=z.getBoundingClientRect();return a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom})]})""")
- minimum=44 if width>=844 else 31
- assert all(w>=minimum and h>=minimum and hit and not overlap for w,h,hit,overlap in check),check
+ p.wait_for_selector("#heart-stage.is-cycling")
+ p.locator("#btn-finale-motion").click()
+ p.wait_for_selector("#screen-finale[data-quiet-motion]")
+ tiles=p.locator("#heart-stage > .heart-card"); count=tiles.count()
+ assert count==59 and len(set(tiles.evaluate_all("(els)=>els.map(e=>e.dataset.memoryId)")))==59
+ # The animated heart stacks prints. Check each sample at its actual visible center.
  for i in [0,count//3,2*count//3,count-1]:
   el=tiles.nth(i); target=el.get_attribute("data-memory-id");meta=p.evaluate("(id)=>LOVE_DATA.months.flatMap(m=>m.memories).find(m=>m.id===id)",target)
-  r=el.bounding_box();p.mouse.click(r["x"]+r["width"]/2,r["y"]+r["height"]/2)
+  r=el.bounding_box();x,y=r["x"]+r["width"]/2,r["y"]+r["height"]/2
+  if el.evaluate("(el,[x,y])=>document.elementFromPoint(x,y)===el",[x,y]):
+   p.mouse.click(x,y)
+  else:
+   el.focus();p.keyboard.press("Enter")
   p.wait_for_selector("#memory-modal:visible")
   item=p.locator("#mem-img:not(.hidden),#mem-video:not(.hidden)");assert item.get_attribute("src")==meta["src"],meta["id"]
   assert item.evaluate("(e)=>getComputedStyle(e).objectFit")=="contain"
   p.keyboard.press("Escape");p.wait_for_selector("#memory-modal",state="hidden");assert el.evaluate("(e)=>document.activeElement===e")
  opener=p.locator("#btn-open-finale-gallery");opener.click()
  gallery=p.locator(".finale-gallery-tile"); assert len(set(gallery.evaluate_all("(tiles)=>tiles.map(t=>t.dataset.memoryId)")))==gallery.count()==59
- el=p.get_by_role("button",name=re.compile("^Видео")).first
+ # The gallery is the full-size, non-overlapping touch alternative to the prints.
+ assert gallery.evaluate_all("""els=>els.every((el,i)=>{
+  const a=el.getBoundingClientRect();
+  return a.width>=44 && a.height>=44 && els.slice(i+1).every(other=>{
+    const b=other.getBoundingClientRect();
+    return a.right<=b.left || b.right<=a.left || a.bottom<=b.top || b.bottom<=a.top;
+  });
+ })""")
+ el=p.locator("#finale-gallery-modal").get_by_role("button",name=re.compile("^Видео")).first
  # Real video uses a full rectangular source frame rather than circular crop and receives metadata.
  el.click();p.wait_for_function("document.querySelector('#mem-video').readyState>=1")
  assert p.locator("#mem-video").evaluate("(e)=>getComputedStyle(e).objectFit")=="contain"
@@ -74,14 +86,34 @@ def expect_bounds(p, url, width, height, dpr):
  assert opener.evaluate("(e)=>document.activeElement===e")
  p.set_viewport_size({"width":width,"height":height});p.wait_for_timeout(150)
  p.wait_for_function("()=>typeof window.Epilogue?.start==='function'")
- p.evaluate(r"""()=>{let draw=CanvasRenderingContext2D.prototype.drawImage;window.qq={};CanvasRenderingContext2D.prototype.drawImage=function(src,...a){if(src.tagName==='IMG'&&(/couple_(romance|walk_right|swim)\.png/).test(src.src)) qq.act=a.slice(4);if(this.canvas.matches('.epilogue-overlay canvas')&&src.tagName==='CANVAS'&&src.width===448)qq.cam=a.slice(0);return draw.call(this,src,...a)}}""")
- for scene,t0 in [(1,1),(2,1),(3,9)]:
-  p.evaluate("([s,t])=>Epilogue.start(null,{scene:s,t0:t,autoAdvance:false})",[scene,t0]);p.wait_for_timeout(320)
-  ep=p.evaluate("""()=>{let c=document.querySelector('.epilogue-overlay canvas'),d=document.querySelector('.epilogue-overlay button[aria-pressed]').parentElement.getBoundingClientRect();let s=qq.cam[2]/448;let k=c.clientWidth/c.width;let l=(qq.cam[0]+qq.act[0]*s)*k,t=(qq.cam[1]+qq.act[1]*s)*k,ww=qq.act[2]*s*k,hh=qq.act[3]*s*k;return [l,t,ww,hh,d.x,d.y,d.width,d.height]}""")
-  assert ep[0]+ep[2] <= width+.5 and ep[1]+ep[3]<=ep[5]-1,(width,height,scene,ep)
-  targets=p.locator(".epilogue-overlay button[aria-pressed]").evaluate_all("(els)=>els.map(e=>[e.getBoundingClientRect().width,e.getBoundingClientRect().height])"); assert targets==[[44,44]]*4,targets
+ # Track the actual frame drawn for the car, walking couple, terrace and beach run.
+ p.evaluate(r"""()=>{
+  const draw=CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage=function(src,...a){
+   if(this.canvas.width===448 && src.tagName==='IMG' && /(?:audi_rs_side|couple_romance|couple_walk_right)\.png/.test(src.src))
+    window.actor=a.slice(4);
+   if(this.canvas.width===448 && src.width===86 && src.height===60 && a.length===2)
+    window.actor=[...a,src.width,src.height];
+   if(this.canvas.matches('.epilogue-overlay canvas') && src.tagName==='CANVAS' && src.width===448)
+    window.camera=a;
+   return draw.call(this,src,...a);
+  };
+ }""")
+ for scene,t0 in [(0,3),(1,1),(2,1),(2,9)]:
+  p.evaluate("([s,t])=>{window.actor=window.camera=null;Epilogue.start(null,{scene:s,t0:t,autoAdvance:false})}",[scene,t0])
+  p.wait_for_function("window.camera && window.actor")
+  ep=p.evaluate("""()=>{
+   const c=document.querySelector('.epilogue-overlay canvas');
+   const dock=document.querySelector('.epilogue-overlay button[aria-pressed]').parentElement.getBoundingClientRect();
+   const [dx,dy,w]=window.camera,[x,y,aw,ah]=window.actor;
+   const scale=w/448,k=c.clientWidth/c.width;
+   return [(dx+x*scale)*k,(dy+y*scale)*k,aw*scale*k,ah*scale*k,dock.top];
+  }""")
+  x,y,w,h,top=ep
+  assert x>=-1 and y>=-1 and x+w<=width+1 and y+h<=top,(width,height,scene,ep)
+  targets=p.locator(".epilogue-overlay button[aria-pressed]").evaluate_all("(els)=>els.map(e=>[e.getBoundingClientRect().width,e.getBoundingClientRect().height])"); assert targets==[[44,44]]*3,targets
   p.keyboard.press("Escape");p.wait_for_selector(".epilogue-overlay",state="detached")
- print("PASS",width,height,dpr,f"{count} photos on page 1","fixed photo buttons; 59 gallery IDs; keyboard and protected epilogue")
+ print("PASS",width,height,dpr,f"{count} prints in the heart","fixed photo buttons; 59 gallery IDs; keyboard and protected epilogue")
 
 
 if __name__ == "__main__":

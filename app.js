@@ -208,6 +208,19 @@
   const memVideo = $("mem-video");
 
   /* ---------------------- Хранилище ---------------------- */
+  let saveWarningShown = false;
+  function writeProgress(key, value) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      if (saveWarningShown) return;
+      saveWarningShown = true;
+      const notice = $("save-warning");
+      notice.classList.remove("hidden");
+      setTimeout(() => notice.classList.add("hidden"), 6000);
+    }
+  }
   function loadViewedSet() {
     try {
       const arr = JSON.parse(localStorage.getItem(STORAGE_VIEWED) || "[]");
@@ -217,7 +230,7 @@
     }
   }
   function saveViewedSet() {
-    try { localStorage.setItem(STORAGE_VIEWED, JSON.stringify([...state.viewedIds])); } catch {}
+    writeProgress(STORAGE_VIEWED, [...state.viewedIds]);
   }
   function loadAchievements() {
     try {
@@ -228,7 +241,7 @@
     }
   }
   function saveAchievements() {
-    try { localStorage.setItem(STORAGE_ACH, JSON.stringify([...state.achievements])); } catch {}
+    writeProgress(STORAGE_ACH, [...state.achievements]);
   }
   function loadLastMonth() {
     try {
@@ -237,7 +250,7 @@
     } catch { return 0; }
   }
   function saveLastMonth(idx) {
-    try { localStorage.setItem(STORAGE_MONTH, String(idx)); } catch {}
+    writeProgress(STORAGE_MONTH, idx);
   }
   function loadTrailState() {
     try {
@@ -255,14 +268,12 @@
     } catch {}
   }
   function saveTrailState() {
-    try {
-      localStorage.setItem(STORAGE_TRAIL, JSON.stringify({
-        x: Math.round(state.trail.x ?? 1160),
-        y: Math.round(state.trail.y ?? 640),
-        s: Math.round(state.trail.s || 0),
-        opened: [...state.trail.opened],
-      }));
-    } catch {}
+    writeProgress(STORAGE_TRAIL, {
+      x: Math.round(state.trail.x ?? 1160),
+      y: Math.round(state.trail.y ?? 640),
+      s: Math.round(state.trail.s || 0),
+      opened: [...state.trail.opened],
+    });
   }
   function defaultStory() {
     return {
@@ -347,9 +358,7 @@
     return base;
   }
   function saveStory() {
-    try {
-      localStorage.setItem(STORAGE_STORY, JSON.stringify({ ...state.story, completed: [...state.gymDone] }));
-    } catch {}
+    writeProgress(STORAGE_STORY, { ...state.story, completed: [...state.gymDone] });
   }
   function loadDraftOrBase() {
     // The full old in-game draft is kept, but cannot mask an active published override.
@@ -463,14 +472,31 @@
   }
 
   function resetAllProgress(silent) {
+    clearInputs();
+    hideChapterBanner();
     if (state.schoolQuest) stopSchoolScenario();
-    try {
-      localStorage.removeItem(STORAGE_STORY);
-      localStorage.removeItem(STORAGE_TRAIL);
-      localStorage.removeItem(STORAGE_ACH);
-      localStorage.removeItem(STORAGE_VIEWED);
-      localStorage.removeItem(STORAGE_LAST_MONTH);
-    } catch {}
+    if (state.yardQuest) stopYardScenario();
+    if (state.gymLive) stopGymLive();
+    if (state.car) exitYardCar(true);
+    if (state.swing) stopSwing();
+    Sfx.stopEngine();
+    clearTimeout(state.achTimer);
+    $("achievement-toast").classList.add("hidden");
+    for (const key of [STORAGE_STORY, STORAGE_TRAIL, STORAGE_ACH, STORAGE_VIEWED, STORAGE_MONTH]) {
+      writeProgress(key, null);
+    }
+    state.currentMonthIdx = 0;
+    state.cursorDay = 1;
+    state.schoolQuestPlayed = false;
+    emoteCycle = 0;
+    updateEmoteLabel();
+    state.footprints = [];
+    state.idleTime = state.camShake = state.damageVignette = state.hitstop = 0;
+    state.actionCutscene = state.storyCutscene = state.porchScene = null;
+    state.nearSpot = state.emote = null;
+    window.__podiezdKissActive = false;
+    window.__schoolPoopTrophy = null;
+    Object.assign(state.player, { dir: "down", frame: 0, walkTimer: 0, vx: 0, vy: 0, facingLeft: false });
     state.story = defaultStory();
     if (window.TrailWorld && typeof window.TrailWorld.resetSideQuestItems === "function") {
       try { window.TrailWorld.resetSideQuestItems(); } catch {}
@@ -506,18 +532,22 @@
     state.trailCar.vy = 0;
     state.trailCar.drifting = false;
     state.trailCar.driftAmount = 0;
+    Object.assign(state.trailCar, { angle: 0, dir8: 0, facingLeft: false, driftHold: 0,
+      slipAngle: 0, lastRearL: null, lastRearR: null, brake: false });
     state.tireTracks = [];
     state.trailPrints = [];
     state.mapSparks = [];
     $("app").classList.remove("is-driving");
+    $("minimap-wrap").classList.remove("hidden");
     if ($("btn-car-drift")) $("btn-car-drift").classList.add("hidden");
     saveStory();
     syncPlayerToTrail();
+    updateLawnButtonLabel();
     saveTrailState();
-    renderTrailChaptersUI(true);
-    updateTrailNextButton();
+    setDiaryTab("quests");
     updateQuestPill();
-    applyMetaUI();
+    if (state.screen === "map") showScreen("title");
+    else applyMetaUI();
     if (!silent && $("title-progress")) {
       $("title-progress").textContent = "прогресс сброшен · найди «Дневник 2026» на тропинке";
     }
@@ -715,8 +745,9 @@
     heldShiftKeys.clear(); heldMoveKeys.clear(); movementNeedsUp.clear();
     calHeldDirs.length = 0;
     if (typeof calWalker !== "undefined") calWalker.queuedDir = null;
-    // Losing focus stops motion, but is not a physical release of E/Space/Enter.
-    if (heldActionKeys.size) needsActionRelease = true;
+    // Keyup may be delivered to another tab. Ignore repeats until a fresh press.
+    heldActionKeys.clear();
+    needsActionRelease = false;
     clearInputs();
   }
   window.addEventListener("blur", resetPhysicalKeys);
@@ -766,13 +797,12 @@
     }
   }
 
-  window.addEventListener("blur", clearInputs);
   window.addEventListener("pagehide", () => { if (state.screen === "finale") stopFinaleCanvas(); });
   window.addEventListener("pageshow", () => {
     resumeActiveScreenLoop();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) { clearInputs(); if (state.screen === "finale") stopFinaleCanvas(); }
+    if (document.hidden) { resetPhysicalKeys(); if (state.screen === "finale") stopFinaleCanvas(); }
     else resumeActiveScreenLoop();
   });
 
@@ -3387,7 +3417,7 @@
   }
   function resumeDialogueReveal() {
     const d = state.dialogue;
-    if (rotationPaused || document.hidden || !d.active || d.shownLen >= d.fullText.length) return;
+    if (rotationPaused || document.hidden || !d.active || d.shownLen >= d.fullText.length || mapMenuOpen()) return;
     if (pendingVoicePlan) {
       resumePendingDialogueVoice();
       return;
@@ -9051,28 +9081,28 @@
     drawFocusedTarget();
   }
 
+  function setDiaryTab(tab) {
+    state.trail.panelTab = tab;
+    for (const id of ["quests", "albums"]) {
+      const button = $("tab-btn-" + id);
+      button.classList.toggle("is-active", tab === id);
+      button.setAttribute("aria-selected", String(tab === id));
+    }
+    renderTrailChaptersUI(true);
+  }
+
   function bindTrailHud() {
     const btnNext = $("btn-trail-next");
     const btnPrev = $("btn-trail-prev");
     const btnFin = $("btn-trail-finale");
     const btnHome = $("btn-trail-home");
 
-    const tabQuests = $("tab-btn-quests");
-    const tabAlbums = $("tab-btn-albums");
-    const setTab = (tab) => {
-      state.trail.panelTab = tab;
-      if (tabQuests) {
-        tabQuests.classList.toggle("is-active", tab === "quests");
-        tabQuests.setAttribute("aria-selected", tab === "quests" ? "true" : "false");
-      }
-      if (tabAlbums) {
-        tabAlbums.classList.toggle("is-active", tab === "albums");
-        tabAlbums.setAttribute("aria-selected", tab === "albums" ? "true" : "false");
-      }
-      renderTrailChaptersUI(true);
-    };
-    if (tabQuests) tabQuests.addEventListener("click", () => { if (state.trail.panelTab !== "quests") playSfx("page"); setTab("quests"); });
-    if (tabAlbums) tabAlbums.addEventListener("click", () => { if (state.trail.panelTab !== "albums") playSfx("page"); setTab("albums"); });
+    for (const tab of ["quests", "albums"]) {
+      $("tab-btn-" + tab).addEventListener("click", () => {
+        if (state.trail.panelTab !== tab) playSfx("page");
+        setDiaryTab(tab);
+      });
+    }
 
     // Клик по мини-карте ставит золотую GPS-метку в любой точке города!
     const mini = $("minimap-canvas");
@@ -9309,13 +9339,17 @@
     ];
   }
 
-  // Прямой рендер в видимый #map-canvas (без промежуточного off-DOM буфера mapPixCanvas!)
+  function mapMenuOpen() {
+    return isDiaryReading() || isAnyModalOpen() || isSoundSettingsPanelOpen();
+  }
+
   function startMapLoop() {
     if (state.mapAnimId) return;
     const canvas = $("map-canvas");
     const ctx = canvas.getContext("2d");
     const mini = $("minimap-canvas");
     const mctx = mini.getContext("2d");
+    let menuPaused = false;
     let lastTs = performance.now();
     let elapsed = 0;
 
@@ -9415,17 +9449,26 @@
         state.mapAnimId = requestAnimationFrame(step);
         return;
       }
-      elapsed += dt;
+      const paused = mapMenuOpen();
+      if (paused !== menuPaused) {
+        menuPaused = paused;
+        if (paused) {
+          pauseDialogueReveal();
+          Sfx.silenceSpeech();
+          Sfx.stopEngine();
+        } else resumeDialogueReveal();
+      }
+      if (!paused) elapsed += dt;
 
       const vw = state.mapBaseVW || (isInt ? canvas.width : canvas.width * 2);
       const vh = state.mapBaseVH || (isInt ? canvas.height : canvas.height * 2);
 
-      updateDialogue(dt);
+      if (!paused) updateDialogue(dt);
       state.camShake = Math.max(0, state.camShake - dt * 28);
       state.damageVignette = Math.max(0, state.damageVignette - dt * 2.4);
 
-      if (isDiaryReading()) {
-        // Reading pauses movement and world interactions, but keeps painting the backdrop.
+      if (paused) {
+        // Keep painting for resize/rotation, without advancing driving, fights or dialogue.
       } else if (state.hitstop > 0) {
         state.hitstop -= dt;
       } else if (state.cinematic) {
@@ -13585,30 +13628,22 @@
     const pts = [{ r: a.r, c: a.c }];
     if (a.r === b.r && a.c === b.c) return pts;
 
-    // Избегаем пустых клеток первой строки при движении влево по 0-й строке
-    const horizFirstHitsEmpty = (a.r === 0 && b.c < calWalker.offset)
-      || (a.r * 7 + b.c >= calWalker.offset + calWalker.daysInMonth);
-
     let r = a.r;
     let c = a.c;
-    if (horizFirstHitsEmpty) {
-      while (r !== b.r) {
-        r += Math.sign(b.r - r);
-        pts.push({ r, c });
-      }
-      while (c !== b.c) {
-        c += Math.sign(b.c - c);
-        pts.push({ r, c });
-      }
-    } else {
-      while (c !== b.c) {
-        c += Math.sign(b.c - c);
-        pts.push({ r, c });
-      }
-      while (r !== b.r) {
-        r += Math.sign(b.r - r);
-        pts.push({ r, c });
-      }
+    // Both corner cells can be blank when the first and last weeks are short.
+    // In that case turn on the first full week along the route.
+    const turn = r * 7 + b.c;
+    if (turn < calWalker.offset || turn >= calWalker.offset + calWalker.daysInMonth) {
+      r += Math.sign(b.r - r);
+      pts.push({ r, c });
+    }
+    while (c !== b.c) {
+      c += Math.sign(b.c - c);
+      pts.push({ r, c });
+    }
+    while (r !== b.r) {
+      r += Math.sign(b.r - r);
+      pts.push({ r, c });
     }
     return pts;
   }
@@ -13758,6 +13793,9 @@
     const target = grid.querySelector(`.cal-cell[data-day="${day}"]`);
     if (target) {
       target.classList.add("is-cursor");
+      if (document.activeElement?.matches("#cal-grid .cal-cell") && !calWalker.onArrive) {
+        target.focus({ preventScroll: true });
+      }
       const viewport = $("cal-grid-wrap");
       if (viewport && viewport.scrollHeight > viewport.clientHeight) {
         const top = target.offsetTop;
@@ -13769,6 +13807,7 @@
   }
 
   function placeWalkerAtDay(day, monthIdx) {
+    if (state.screen !== "calendar" || monthIdx !== state.currentMonthIdx || calWalker.walking) return;
     const rc = dayToRC(day);
     const pos = getCalGridSlotPos(rc.r, rc.c);
     if (!pos) return;
@@ -13900,11 +13939,11 @@
       if (allViewed) cell.classList.add("is-viewed");
       if (isCursor) cell.classList.add("is-cursor");
       cell.dataset.day = String(day);
+      cell.tabIndex = hasMem ? 0 : -1;
 
       const firstBadgeMem = dayMems.find((m) => m.badge);
       if (firstBadgeMem) cell.classList.add("has-badge");
       if (hasMem) {
-        cell.tabIndex = 0;
         cell.setAttribute("role", "button");
         cell.setAttribute("aria-label", `${formatRuDate(monthIdx, day)}. ${dayMems.length} ${pluralMemories(dayMems.length)}${firstBadgeMem ? ". " + firstBadgeMem.badge : ""}${allViewed ? ". Просмотрено" : ""}`);
         if (firstBadgeMem) cell.title = firstBadgeMem.badge;
@@ -13970,6 +14009,7 @@
     applyMetaUI();
 
     if (!calWalker.walking) {
+      updateCalendarCursorClass(state.cursorDay);
       requestAnimationFrame(() => placeWalkerAtDay(state.cursorDay, monthIdx));
     }
   }
@@ -14020,7 +14060,12 @@
   }
 
   function updateVoiceVisual() {
-    $("btn-voice-play").innerHTML = state.voicePlaying ? "||" : pxIconHtml("arrow_right");
+    const playButton = $("btn-voice-play");
+    const label = state.voicePlaying ? "Приостановить голосовое" : "Воспроизвести голосовое";
+    if (playButton.getAttribute("aria-label") !== label) {
+      playButton.setAttribute("aria-label", label);
+      playButton.innerHTML = state.voicePlaying ? "||" : pxIconHtml("arrow_right");
+    }
     const dur = voiceAudio.duration || 0;
     const cur = voiceAudio.currentTime || 0;
     const pct = dur > 0 ? cur / dur : 0;
@@ -14040,7 +14085,7 @@
   function stopVoice() {
     voiceAudio.pause();
     state.voicePlaying = false;
-    $("btn-voice-play").innerHTML = pxIconHtml("arrow_right");
+    updateVoiceVisual();
   }
 
   $("btn-voice-play").addEventListener("click", () => {
@@ -14074,6 +14119,7 @@
   ["play", "playing", "pause", "ended"].forEach((type) => {
     voiceAudio.addEventListener(type, () => {
       state.voicePlaying = !voiceAudio.paused && !voiceAudio.ended;
+      updateVoiceVisual();
       Sfx.syncMediaDucking();
     });
   });
@@ -14083,6 +14129,19 @@
   voiceAudio.addEventListener("ended", () => {
     state.voicePlaying = false;
     voiceAudio.currentTime = 0;
+    updateVoiceVisual();
+  });
+
+  $("voice-wave").addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const steps = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
+    if (!Object.hasOwn(steps, e.key) && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    e.stopPropagation();
+    const length = voiceAudio.duration;
+    if (!Number.isFinite(length) || length <= 0) return;
+    const next = e.key === "Home" ? 0 : e.key === "End" ? length : voiceAudio.currentTime + steps[e.key];
+    voiceAudio.currentTime = Math.max(0, Math.min(length, next));
     updateVoiceVisual();
   });
 
@@ -14132,7 +14191,13 @@
       state.viewedIds.add(mem.id);
       saveViewedSet();
       window.FinaleGallery?.setViewed(mem.id);
-      if (state.screen === "calendar") renderCalendar(state.currentMonthIdx);
+      if (state.screen === "calendar") {
+        // Rebuilding the grid replaces the button that opened the viewer.
+        const openerDay = focusReturns.get(modal)?.dataset.day;
+        renderCalendar(state.currentMonthIdx);
+        const replacement = openerDay && $("cal-grid").querySelector('[data-day="' + openerDay + '"]');
+        if (replacement) focusReturns.set(modal, replacement);
+      }
       const { total, viewed } = getStats();
       if (total > 0 && viewed >= total) {
         unlockAchievement("memory_keeper", "Хранители 2026 ");
@@ -14162,7 +14227,9 @@
       vidCtrl.classList.remove("hidden");
       memVideo.loop = !!mem.isCircle;
       memVideo.src = src;
-      $("btn-vid-play").innerHTML = pxIconHtml("arrow_right");
+      syncVideoButton();
+      $("btn-vid-fs").classList.toggle("hidden", !(memVideo.webkitEnterFullscreen ||
+        (memVideo.requestFullscreen && document.fullscreenEnabled)));
       // The play button starts media only by an explicit gesture.
     } else {
       memVideo.classList.add("hidden");
@@ -14218,39 +14285,53 @@
     renderActiveMemory();
   });
 
-  let touchStartX = 0;
+  let memorySwipe = null;
   $("memory-card").addEventListener("touchstart", (e) => {
-    touchStartX = e.changedTouches[0].clientX;
+    memorySwipe = e.touches.length === 1 && !e.target.closest("button") ? e.touches[0] : null;
   }, { passive: true });
+  $("memory-card").addEventListener("touchcancel", () => { memorySwipe = null; }, { passive: true });
   $("memory-card").addEventListener("touchend", (e) => {
-    if (state.activeMemList.length < 2) return;
-    const dx = e.changedTouches[0].clientX - touchStartX;
-    if (Math.abs(dx) > 55) {
+    const start = memorySwipe, end = e.changedTouches[0];
+    memorySwipe = null;
+    if (!start || start.identifier !== end.identifier || e.touches.length || state.activeMemList.length < 2) return;
+    const dx = end.clientX - start.clientX, dy = end.clientY - start.clientY;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) {
       if (dx < 0) $("btn-mem-next").click();
       else $("btn-mem-prev").click();
     }
   }, { passive: true });
 
+  function syncVideoButton() {
+    const btn = $("btn-vid-play");
+    btn.setAttribute("aria-label", memVideo.paused ? "Воспроизвести видео" : "Пауза");
+    btn.innerHTML = memVideo.paused ? pxIconHtml("arrow_right") : "||";
+  }
+  memVideo.addEventListener("play", syncVideoButton);
+  memVideo.addEventListener("pause", syncVideoButton);
   $("btn-vid-play").addEventListener("click", () => {
     playSfx("blip");
     if (memVideo.paused) {
-      memVideo.play().then(() => { $("btn-vid-play").textContent = "||"; }).catch(() => {});
+      memVideo.play().catch(syncVideoButton);
     } else {
       memVideo.pause();
-      $("btn-vid-play").innerHTML = pxIconHtml("arrow_right");
     }
   });
   memVideo.addEventListener("click", () => $("btn-vid-play").click());
-  memVideo.addEventListener("ended", () => { $("btn-vid-play").innerHTML = pxIconHtml("arrow_right"); });
   $("btn-vid-mute").addEventListener("click", () => {
     memVideo.muted = !memVideo.muted;
+    $("btn-vid-mute").setAttribute("aria-label", memVideo.muted ? "Включить звук" : "Выключить звук");
     if (!memVideo.muted) playSfx("blip");
     $("btn-vid-mute").innerHTML = pxIconHtml(memVideo.muted ? "sound_off" : "sound_on");
   });
-  $("btn-vid-fs").addEventListener("click", () => {
+  $("btn-vid-fs").addEventListener("click", async () => {
     playSfx("click");
-    if (memVideo.requestFullscreen) memVideo.requestFullscreen();
-    else if (memVideo.webkitEnterFullscreen) memVideo.webkitEnterFullscreen();
+    try {
+      if (memVideo.requestFullscreen && document.fullscreenEnabled) await memVideo.requestFullscreen();
+      else memVideo.webkitEnterFullscreen?.();
+    } catch {
+      // The platform may reject fullscreen even during a tap. Inline playback stays usable.
+      $("btn-vid-fs").classList.add("hidden");
+    }
   });
 
   // One owner for this visit: its only animation loop, delayed cues, in-flight
@@ -14846,6 +14927,7 @@
         } else if (e.type === "pointerup") {
           // Быстрый клик / тап (< 8px): открываем фото или видео-воспоминание!
           st.suppressClickUntil = performance.now() + 360;
+          card.focus({ preventScroll: true });
           openMemoryList(st.mem.monthIndex, [st.mem], 0);
         }
         return;
@@ -15185,6 +15267,7 @@
   window.addEventListener("resize", () => {
     if (!isPortraitGameViewport() && !isCollapsibleDiaryMode()) setDiaryMobileOpen(false);
     if (state.screen === "calendar" && !calWalker.walking) {
+      updateCalendarCursorClass(state.cursorDay);
       placeWalkerAtDay(state.cursorDay, state.currentMonthIdx);
     }
   });
@@ -15529,6 +15612,7 @@
 
   window.addEventListener("keydown", (e) => {
     if (isIosInstallRequired() || rotationPaused) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     if (isSoundSettingsPanelOpen()) {
       if (e.key === "Escape") { e.preventDefault(); playSfx("back"); closeSoundSettingsPanel(); }
       return; // Give native range controls their arrow keys; no map hotkeys here.
@@ -15561,13 +15645,14 @@
     if (mapInput && (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.key === "Shift")) heldShiftKeys.add(e.code || "Shift");
     if (mapInput) state.input.sprint = !state.dialogueSeq && (heldShiftKeys.size > 0 || e.shiftKey);
     if (mapInput && ac) {
+      if (e.repeat) { e.preventDefault(); return; }
       const nativeControl=e.target?.closest?.("button,a,input,select,textarea,[contenteditable]");
-      if (!state.dialogue.active && !state.dialogueSeq && !state.overlayActive && !state.cinematic && !state.storyCutscene && !state.porchScene &&
+      if ((!state.dialogue.active || nativeControl?.matches(":focus-visible")) && !state.dialogueSeq && !state.overlayActive && !state.cinematic && !state.storyCutscene && !state.porchScene &&
         (ac === "Space" || ac.includes("Enter")) && nativeControl && !nativeControl.matches("#map-focus-action,#btn-map-action,#rpg-dialogue") && !needsActionRelease) return;
       const held = heldActionKeys.has(ac);
       heldActionKeys.add(ac);
       e.preventDefault();
-      if (e.repeat || held || needsActionRelease) return;
+      if (held || needsActionRelease) return;
       if (!exitKey && (advanceActiveDialogue() || dialogueReleaseGuard())) return;
     }
     if (state.overlayActive && typeof state.overlaySkipFn === "function") {
@@ -16396,7 +16481,7 @@
           if (found) {
             const dayList = list.filter((m) => m.day === found.day);
             const idx = Math.max(0, dayList.findIndex((m) => m.id === memId));
-            if (scr !== "calendar" || state.currentMonthIdx !== mi) {
+            if (scr !== "calendar" || state.currentMonthIdx !== mi || state.cursorDay !== found.day) {
               state.currentMonthIdx = mi;
               state.cursorDay = found.day;
               showScreen("calendar");

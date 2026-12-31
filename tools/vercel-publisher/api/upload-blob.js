@@ -1,11 +1,11 @@
 import {
   MAX_MEDIA_BYTES,
   getProject,
-  ghFetch,
   jsonResponse,
   optionsResponse,
+  uploadMediaBlob,
   validateMediaPath,
-} from "../lib/github.js";
+} from "../lib/store.js";
 
 export async function OPTIONS(request) {
   return optionsResponse(request);
@@ -16,8 +16,8 @@ export async function POST(request) {
   if (!ctx) {
     return jsonResponse(request, 404, { ok: false, error: "Unknown project" });
   }
-  const safePath = validateMediaPath(ctx.url.searchParams.get("path") || "");
-  if (!safePath) {
+  const validated = validateMediaPath(ctx.url.searchParams.get("path") || "");
+  if (!validated) {
     return jsonResponse(request, 400, { ok: false, error: "Invalid media path" });
   }
   try {
@@ -32,15 +32,17 @@ export async function POST(request) {
     if (buf.byteLength > MAX_MEDIA_BYTES) {
       return jsonResponse(request, 413, { ok: false, error: "Файл превышает 4 МБ" });
     }
-    const blob = await ghFetch(ctx.cfg, "/git/blobs", {
-      method: "POST",
-      body: { content: buf.toString("base64"), encoding: "base64" },
+    const blob = await uploadMediaBlob(ctx.key, validated.safePath, validated.mime, buf);
+    console.log(JSON.stringify({ event: "blob_uploaded", project: ctx.key, path: validated.safePath, url: blob.url, bytes: buf.byteLength }));
+    return jsonResponse(request, 200, {
+      ok: true,
+      path: validated.safePath,
+      url: blob.url,
+      sha: "0000000000000000000000000000000000000000",
+      bytes: buf.byteLength,
     });
-    console.log(JSON.stringify({ event: "blob_uploaded", project: ctx.key, path: safePath, bytes: buf.byteLength }));
-    return jsonResponse(request, 200, { ok: true, path: safePath, sha: blob.sha, bytes: buf.byteLength });
   } catch (err) {
-    const status = typeof err?.status === "number" && err.status >= 400 && err.status < 600 ? err.status : 500;
-    console.error(JSON.stringify({ event: "upload_error", project: ctx.key, path: safePath, status, message: String(err?.message || err) }));
-    return jsonResponse(request, status, { ok: false, error: String(err?.message || "Upload failed") });
+    console.error(JSON.stringify({ event: "upload_error", project: ctx.key, path: validated.safePath, message: String(err?.message || err) }));
+    return jsonResponse(request, 500, { ok: false, error: String(err?.message || "Upload failed") });
   }
 }

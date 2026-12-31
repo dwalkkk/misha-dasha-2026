@@ -12,9 +12,14 @@
   const text=(x,max=2400)=>typeof x==='string'&&x.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(x);
   function mediaPath(value,type='media',optional=false){
     if(value===''&&optional)return true;
-    if(typeof value!=='string'||value.length>360||!/^media\/(?:photos|thumbs|videos|audio)\//.test(value))return false;
-    if(/[\\%?#:<>"'\u0000-\u001f\u007f]/.test(value)||value.split('/').some(s=>!s||s==='.'||s==='..'||s.trim()!==s))return false;
-    return type==='media'?(extensions.image.test(value)||extensions.video.test(value)):extensions[type].test(value);
+    if(typeof value!=='string'||value.length>520)return false;
+    const isBlob=/^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\/[^\s"'<>\\]+$/i.test(value);
+    if(!isBlob){
+      if(!/^media\/(?:photos|thumbs|videos|audio)\//.test(value))return false;
+      if(/[\\%?#:<>"'\u0000-\u001f\u007f]/.test(value)||value.split('/').some(s=>!s||s==='.'||s==='..'||s.trim()!==s))return false;
+    }
+    const clean=value.split('?')[0];
+    return type==='media'?(extensions.image.test(clean)||extensions.video.test(clean)):extensions[type].test(clean);
   }
   function register(row,apply){
     if(byId.has(row.id))throw Error('Повторяющийся ключ каталога: '+row.id);

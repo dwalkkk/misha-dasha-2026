@@ -271,6 +271,7 @@
 
   function resolveMediaUrl(relPath) {
     if (!relPath) return "";
+    if (/^https:\/\//i.test(relPath)) return relPath;
     const pending = pendingBlobs.get(relPath);
     if (pending) return pending.url;
     return new URL(relPath, api.baseURL).href;
@@ -397,7 +398,7 @@
         if (!upRes.ok || !upJson.ok) {
           throw Error(upJson.error || `Не удалось загрузить файл ${u.name}`);
         }
-        uploadedBlobs.push({ path: upJson.path, sha: upJson.sha });
+        uploadedBlobs.push({ path: upJson.path, url: upJson.url, sha: upJson.sha });
       }
 
       $("state").textContent = "Сохраняю на сайт…";
@@ -415,6 +416,9 @@
       for (const u of uploads) {
         const e = pendingBlobs.get(u.path);
         if (e) e.file = null;
+      }
+      if (out.overrides && api.validate(out.overrides).ok) {
+        doc = api.normalize(out.overrides);
       }
       published = cp(doc);
       save();

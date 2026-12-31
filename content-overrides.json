@@ -53,6 +53,26 @@
     "memory.nov-22.caption": "Попочка",
     "memory.dec-03.caption": "В тубзике могаешь",
     "memory.dec-04-c.caption": "Красавица могает",
-    "memory.dec-06-c.caption": "Это я кушаю"
+    "memory.dec-06-c.caption": "Это я кушаю",
+    "month.february.additions": [
+      {
+        "id": "custom-mybs50doooad",
+        "day": 1,
+        "type": "photo",
+        "src": "media/photos/1111_s4vgm.jpg",
+        "thumb": "media/photos/1111_s4vgm.jpg",
+        "caption": "Ты просто секси"
+      }
+    ],
+    "month.january.additions": [
+      {
+        "id": "custom-mybs6q3uhylk",
+        "day": 11,
+        "type": "photo",
+        "src": "media/photos/ph1oto_2026-01-11_22-04-41_s6apo.jpg",
+        "thumb": "media/photos/ph1oto_2026-01-11_22-04-41_s6apo.jpg",
+        "caption": "Это мы в кино и ты села угарно"
+      }
+    ]
   }
 }

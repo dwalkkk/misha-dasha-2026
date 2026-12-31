@@ -521,6 +521,11 @@
     state.carryingTreat = null;
     state.interior = null;
     state.cinematic = null;
+    trailRain.clockStarted = false;
+    trailRain.cutsceneDone = false;
+    trailRain.cutsceneShowerId = 0;
+    trailRain.cutsceneDrivingOpen = false;
+    trailRain.open = 0;
     state.camZoom = { cur: 1, target: 1, focusX: null, focusY: null, speed: 5.5 };
     document.body.classList.remove("gym-live-open", "cinematic-open", "world-pose-open");
     state.dialogueSeq = null;
@@ -611,7 +616,10 @@
     }
     if (name !== "map") {
       wakeBench();
-      if (state.actionCutscene?.kind === "door_enter") state.actionCutscene = null;
+      if (state.actionCutscene?.kind === "door_enter" || state.actionCutscene?.kind === "umbrella_open") {
+        state.actionCutscene = null;
+        trailRain.cutsceneDrivingOpen = false;
+      }
       state.cinematic = null;
       state.storyCutscene = null;
       document.body.classList.remove("cinematic-open");
@@ -1315,11 +1323,11 @@
   const STORAGE_LOCAL_SFX = "md2026_local_sfx_v86";
   const DEFAULT_AUDIO_SETTINGS = {
     enabled: true,
-    steps: 0.85,
-    trees: 0.70,
-    nature: 0.75,
+    steps: 0.80,
+    trees: 0.22,
+    nature: 0.50,
     typingOn: true,
-    typing: 0.75,
+    typing: 0.93,
   };
 
   function isLocalhostHost() {
@@ -1421,11 +1429,11 @@
     try {
       localStorage.setItem(STORAGE_AUDIO_V86, JSON.stringify({
         enabled: Boolean(audioSettings.enabled),
-        steps: Math.round(clamp01(audioSettings.steps, 0.85) * 1000) / 1000,
-        trees: Math.round(clamp01(audioSettings.trees, 0.70) * 1000) / 1000,
-        nature: Math.round(clamp01(audioSettings.nature, 0.75) * 1000) / 1000,
+        steps: Math.round(clamp01(audioSettings.steps, DEFAULT_AUDIO_SETTINGS.steps) * 1000) / 1000,
+        trees: Math.round(clamp01(audioSettings.trees, DEFAULT_AUDIO_SETTINGS.trees) * 1000) / 1000,
+        nature: Math.round(clamp01(audioSettings.nature, DEFAULT_AUDIO_SETTINGS.nature) * 1000) / 1000,
         typingOn: Boolean(audioSettings.typingOn),
-        typing: Math.round(clamp01(audioSettings.typing, 0.75) * 1000) / 1000,
+        typing: Math.round(clamp01(audioSettings.typing, DEFAULT_AUDIO_SETTINGS.typing) * 1000) / 1000,
       }));
     } catch {}
     saveSoundOn(Boolean(audioSettings.enabled));
@@ -2402,12 +2410,48 @@
     return "stone";
   }
 
-  const trailRain={inside:false,clock:0,next:0,showers:0,raining:false,level:0,open:0};
+  const trailRain={inside:false,clockStarted:false,clock:0,next:0,showers:0,raining:false,level:0,open:0,cutsceneDone:false,cutsceneShowerId:0,cutsceneDrivingOpen:false};
   function advanceTrailRain(dt) {
+    const TW = window.TrailWorld;
     const outside=state.screen==="map" && !state.interior && !state.seasonActive;
-    const autumn=outside && window.TrailWorld?.seasonAt(state.player.x,state.player.y)==="autumn";
-    const onFoot=outside && !state.trailCar.driving && !state.actionCutscene;
-    window.WorldWind?.stepRain(trailRain,autumn,onFoot,dt,shotMotion.matches);
+    const playerAutumnW = outside && TW
+      ? (TW.seasonWeightAt ? TW.seasonWeightAt(state.player.x, state.player.y, "autumn", 160) : (TW.seasonAt(state.player.x, state.player.y) === "autumn" ? 1 : 0))
+      : 0;
+    const autumnNear = outside && TW
+      ? (TW.seasonWeightAt ? TW.seasonWeightAt(state.player.x, state.player.y, "autumn", 820) > 0.01 : (TW.seasonAt(state.player.x, state.player.y) === "autumn"))
+      : false;
+    const umbrellaScene=Boolean(state.actionCutscene && state.actionCutscene.kind==="umbrella_open");
+    const onFoot=outside && !state.trailCar.driving && (!state.actionCutscene || umbrellaScene);
+    trailRain.cutsceneDrivingOpen=umbrellaScene;
+    window.WorldWind?.stepRain(trailRain,autumnNear,onFoot,dt,shotMotion.matches,playerAutumnW);
+    if (!trailRain.raining && trailRain.level<0.05) {
+      trailRain.cutsceneDone=false;
+    }
+    // Короткая живая мини-катсцена: когда начинается новый осенний дождь, Миша достаёт сложенный зонт и раскрывает его над Дашей!
+    // (При переходе границы лето<->осень в рамках того же дождя зонт плавно раскрывается на ходу без повторной паузы.)
+    if (playerAutumnW>0.55 && onFoot && trailRain.raining && trailRain.level>0.14
+      && !trailRain.cutsceneDone && trailRain.cutsceneShowerId!==trailRain.showers && trailRain.open<0.15
+      && !state.nearSpot && !state.actionCutscene && !state.cinematic && !state.dialogueSeq && !state.storyCutscene
+      && !state.worldPose && !state.overlayActive && !state.emote && !state.schoolQuest && !state.yardQuest
+      && !shotMotion.matches) {
+      trailRain.cutsceneDone=true;
+      trailRain.cutsceneShowerId=trailRain.showers;
+      trailRain.open=0;
+      clearInputs();
+      state.player.vx=0;
+      state.player.vy=0;
+      state.player.frame=0;
+      state.actionCutscene={
+        kind:"umbrella_open",
+        t:0,
+        dur:1.95,
+        reachSfx:false,
+        openSfx:false,
+        heartSpawned:false,
+        dropTimer:0,
+      };
+      setSpeech("Ой, осенний дождик пошёл!", 1.4, "dasha", "happy");
+    }
   }
   function updateMapNatureAmbience() {
     if (state.screen !== "map") {
@@ -2429,7 +2473,15 @@
     }
     const season = TW.seasonAt(state.player.x, state.player.y);
     const mode = season === "winter" ? "winter" : season === "autumn" ? "autumn" : "summer";
-    Sfx.updateNature(mode, mode==="autumn" ? .34*trailRain.level : .34, 0, 1.0);
+    const autumnW = TW.seasonWeightAt ? TW.seasonWeightAt(state.player.x, state.player.y, "autumn", 240) : (mode === "autumn" ? 1 : 0);
+    if (mode === "autumn") {
+      Sfx.updateNature("autumn", 0.34 * trailRain.level * Math.max(0.2, autumnW), 0, 1.0);
+    } else if (mode === "summer" && autumnW > 0.08 && trailRain.level > 0.15) {
+      // Soft ambient summer attenuation near rainy autumn border so sound crossfades gently
+      Sfx.updateNature("summer", 0.34 * (1 - autumnW * 0.45 * trailRain.level), 0, 1.0);
+    } else {
+      Sfx.updateNature(mode, 0.34, 0, 1.0);
+    }
   }
 
   function pxHeartsHtml(hp, maxHp) {
@@ -4511,6 +4563,9 @@
     if (!state.interior && state.actionCutscene && (state.actionCutscene.kind === "car_board" || state.actionCutscene.kind === "car_exit")) {
       return { target: touchControls() ? 1.24 : 1.32, fx: state.actionCutscene.carX, fy: state.actionCutscene.carY, speed: 3.8 };
     }
+    if (!state.interior && state.actionCutscene && state.actionCutscene.kind === "umbrella_open") {
+      return { target: touchControls() ? 1.24 : 1.30, fx: state.player.x, fy: state.player.y - 18, speed: 4.4 };
+    }
     if (!state.interior && state.storyCutscene && state.storyCutscene.kind === "july_bench") {
       return { target: 1.48, fx: state.storyCutscene.x, fy: state.storyCutscene.y, speed: 3.8 };
     }
@@ -5270,9 +5325,46 @@
     }));
   }
 
+  // Exact visual ground-contact OBB for the parked Audi RS matching the rendered dir8 sprite
+  function getParkedCarFootObb(cx, cy, dir8) {
+    const d = ((Math.round(dir8 || 0) % 8) + 8) % 8;
+    const ang = (d * Math.PI) / 4;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    let hl = 66, hw = 28, yOff = -22;
+    if (d === 0 || d === 4) { hl = 70; hw = 28; yOff = -16; }
+    else if (d === 2 || d === 6) { hl = 58; hw = 36; yOff = -22; }
+    const oy = cy + yOff;
+    return [
+      [hl, -hw], [hl, hw], [-hl, hw], [-hl, -hw],
+    ].map(([u, v]) => ({
+      x: cx + (u * ca - v * sa),
+      y: oy + (u * sa + v * ca) * CAR_FORESHORTEN_Y,
+    }));
+  }
+
+  // Y coordinate of the car's ground-contact centerline at world X = px (handles all 8 orientations including diagonals)
+  function getCarDepthLineY(px, cx, cy, dir8) {
+    const d = ((Math.round(dir8 || 0) % 8) + 8) % 8;
+    const ang = (d * Math.PI) / 4;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const yOff = (d === 0 || d === 4) ? -16 : -22;
+    const midY = cy + yOff;
+    if (d === 2 || d === 6) return midY;
+    const xF = cx + 64 * ca;
+    const yF = midY + 64 * sa * CAR_FORESHORTEN_Y;
+    const xR = cx - 64 * ca;
+    const yR = midY - 64 * sa * CAR_FORESHORTEN_Y;
+    const denom = xF - xR;
+    if (Math.abs(denom) < 1e-4) return midY;
+    const t = Math.max(0, Math.min(1, (px - xR) / denom));
+    return yR + (yF - yR) * t;
+  }
+
   function getCarSortY(cy, angle) {
     const corners = getCarObbCorners(0, cy, angle);
-    return Math.max(cy + 1, corners[0].y, corners[1].y, corners[2].y, corners[3].y);
+    return Math.max(cy - 10, corners[0].y, corners[1].y, corners[2].y, corners[3].y);
   }
 
   function getCarRearWheels(cx, cy, angle) {
@@ -5358,11 +5450,11 @@
   }
 
   function kioskSideBumperClearance(angle) {
-    // At right-hand kiosk walls, the side-view bumper projects ahead of the
-    // wheel footprint: west 76 vs 62 px, east 78 vs 62 px. Fade into the
+    // At right-hand kiosk walls, the side-view front splitter projects ahead of the
+    // wheel footprint: west 78 vs 62 px, east 78 vs 62 px. Fade into the
     // diagonal to avoid a collider jump while turning. No change to the OBB.
     const facing = Math.cos(angle || 0);
-    return (facing < 0 ? 14 : 16) * Math.max(0, (Math.abs(facing) - 0.88) / 0.12);
+    return 16 * Math.max(0, (Math.abs(facing) - 0.88) / 0.12);
   }
 
   function carVsTrailObstacle(corners, obstacle, cx, cy, rightSideClearance) {
@@ -5461,10 +5553,18 @@
       if (x + hw > b.x0 && x - hw < b.x1 && y + hh > b.y0 && y - hh < b.y1) return true;
     }
     if (!ignoreParkedCar && state.trailCar && !state.trailCar.driving && !state.actionCutscene && typeof state.trailCar.x === "number") {
-      const carAng = typeof state.trailCar.angle === "number" ? state.trailCar.angle : ((state.trailCar.dir8 || 0) * Math.PI) / 4;
-      const carCorners = getCarObbCorners(state.trailCar.x, state.trailCar.y, carAng);
+      const carDir8 = state.trailCar.dir8 != null ? state.trailCar.dir8 : angleToDir8(state.trailCar.angle || 0);
+      const carCorners = getParkedCarFootObb(state.trailCar.x, state.trailCar.y, carDir8);
       const footBox = { x0: x - hw, y0: y - hh, x1: x + hw, y1: y + hh };
       if (obbVsAabbMtv(carCorners, footBox)) return true;
+      // For the walking couple (hw >= 12), check BOTH Dasha's and Misha's individual feet
+      // so neither partner can clip under the parked car's wheels/fenders!
+      if (hw >= 12 && typeof getCoupleWalkingAnchors === "function") {
+        const a = getCoupleWalkingAnchors(x, y, false);
+        const dBox = { x0: a.dX - 9, y0: a.dY - 6, x1: a.dX + 9, y1: a.dY + 6 };
+        const mBox = { x0: a.mX - 9, y0: a.mY - 6, x1: a.mX + 9, y1: a.mY + 6 };
+        if (obbVsAabbMtv(carCorners, dBox) || obbVsAabbMtv(carCorners, mBox)) return true;
+      }
     }
     return false;
   }
@@ -5499,6 +5599,13 @@
     const ignoreCar = Boolean(opts && opts.ignoreParkedCar);
     if (footHitsObstacle(oldX, oldY, hw, hh, ignoreCar)) {
       if (!footHitsObstacle(candX, candY, hw, hh, ignoreCar)) return { x: candX, y: candY };
+      // If somehow starting slightly overlapping the parked car (e.g. old save), allow walking away from it
+      if (!ignoreCar && !footHitsObstacle(candX, candY, hw, hh, true) && state.trailCar && typeof state.trailCar.x === "number") {
+        const carCy = state.trailCar.y + CAR_CENTER_Y_OFF;
+        const oldD = Math.hypot(oldX - state.trailCar.x, oldY - carCy);
+        const newD = Math.hypot(candX - state.trailCar.x, candY - carCy);
+        if (newD > oldD + 0.05) return { x: candX, y: candY };
+      }
     }
     const dist = Math.hypot(candX - oldX, candY - oldY);
     const steps = Math.max(1, Math.min(20, Math.ceil(dist / 3.5)));
@@ -5530,7 +5637,7 @@
     const project = (u, v) => ({
       x: x + c * u - s * v, y: y + CAR_CENTER_Y_OFF + CAR_FORESHORTEN_Y * (s * u + c * v),
     });
-    const corners = getCarObbCorners(x, y, angle);
+    const corners = getParkedCarFootObb(x, y, dir);
     const obs = TW.getObstacles().filter((o) => o.x1 >= x - 240 && o.x0 <= x + 240 && o.y1 >= y - 190 && o.y0 <= y + 190);
     // Check the *rendered* walking/door paths, not just the two final poses.
     // The animation may tuck into its own car, but never into a world obstacle.
@@ -5570,7 +5677,13 @@
     const pivots = [
       [-104, 0], [-96, -68], [-96, 68], [-47, -72], [-47, 72], [18, -72], [18, 72],
       [96, -68], [96, 68], [104, 0], [-120, -84], [-120, 84], [112, -84], [112, 84],
+      [-114, -56], [-114, 56], [114, -56], [114, 56],
     ].map(([u, v]) => project(u, v)).filter(safeFoot);
+    const localUV = (pt) => {
+      const dx0 = pt.x - snapX;
+      const dy0 = (pt.y - (snapY + CAR_CENTER_Y_OFF)) / CAR_FORESHORTEN_Y;
+      return { u: dx0 * c + dy0 * s, v: -dx0 * s + dy0 * c };
+    };
     const path = (from, to) => {
       if (!from || !to) return null;
       const pts = [from, to, ...pivots];
@@ -5596,12 +5709,19 @@
         for (let i = 1; i >= 0; i = previous[i]) result.unshift(pts[i]);
         return {points: result, length: cost[1]};
       }
-      // Graceful fallback: go around the closer bumper so boarding/exiting never fails in tight alleys
-      const hood = project(102, 0);
-      const trunk = project(-102, 0);
-      const mid = Math.hypot(from.x - hood.x, from.y - hood.y) <= Math.hypot(from.x - trunk.x, from.y - trunk.y) ? hood : trunk;
-      const ptsFb = [from, mid, to];
-      const lenFb = Math.hypot(mid.x - from.x, mid.y - from.y) + Math.hypot(to.x - mid.x, to.y - mid.y);
+      // Graceful OBB-safe fallback: walk cleanly around the two outer bumper corners, never cutting through the car body
+      const uvFrom = localUV(from), uvTo = localUV(to);
+      const vFrom = uvFrom.v >= 0 ? 58 : -58;
+      const vTo = uvTo.v >= 0 ? 58 : -58;
+      let ptsFb;
+      if (vFrom === vTo) {
+        ptsFb = [from, project((uvFrom.u + uvTo.u) * 0.5, vFrom), to];
+      } else {
+        const uEnd = (uvFrom.u + uvTo.u) >= 0 ? 102 : -102;
+        ptsFb = [from, project(uEnd, vFrom), project(uEnd, vTo), to];
+      }
+      let lenFb = 0;
+      for (let i = 1; i < ptsFb.length; i++) lenFb += Math.hypot(ptsFb[i].x - ptsFb[i - 1].x, ptsFb[i].y - ptsFb[i - 1].y);
       return {points: ptsFb, length: Math.max(1, lenFb)};
     };
     const doorway = (who) => {
@@ -7833,6 +7953,87 @@
         }
         return;
       }
+      if (ac.kind === "umbrella_open") {
+        // Короткая уютная мини-катсцена: Миша достаёт сложенный зонт (0.45..0.92), раскрывает его (0.92..1.38), Даша прижимается ближе!
+        p.vx = 0;
+        p.vy = 0;
+        p.frame = 0;
+        if (hasMoveInput && ac.t > 0.75) {
+          trailRain.open = 1;
+          trailRain.cutsceneDrivingOpen = false;
+          state.actionCutscene = null;
+          return;
+        }
+        if (ac.t < 0.45) {
+          trailRain.open = 0;
+          ac.dropTimer = (ac.dropTimer || 0) + dt;
+          if (ac.dropTimer >= 0.14) {
+            ac.dropTimer = 0;
+            state.mapSparks.push({
+              x: p.x + (Math.random() - 0.5) * 34,
+              y: p.y - 44 - Math.random() * 10,
+              vx: -14 + (Math.random() - 0.5) * 14,
+              vy: 28 + Math.random() * 18,
+              col: "#d8f0fa",
+              size: 2,
+              life: 0.35,
+              gravity: 80,
+            });
+          }
+        } else if (ac.t < 0.92) {
+          if (!ac.reachSfx) {
+            ac.reachSfx = true;
+            Sfx.foley("action_fabric", 0.14);
+            setSpeech("Секунду — иди под зонтик!", 2.0, "misha", "love");
+          }
+          const k = (ac.t - 0.45) / 0.47;
+          trailRain.open = 0.04 + 0.30 * k;
+        } else if (ac.t < 1.38) {
+          if (!ac.openSfx) {
+            ac.openSfx = true;
+            Sfx.foley("whoosh", 0.18);
+            Sfx.foley("action_latch", 0.14);
+            for (let s = 0; s < 6; s++) {
+              const ang = -Math.PI + (s / 5) * Math.PI;
+              state.mapSparks.push({
+                x: p.x + Math.cos(ang) * 18,
+                y: p.y - 62 + Math.sin(ang) * 6,
+                vx: Math.cos(ang) * 44,
+                vy: -24 + Math.sin(ang) * 20,
+                col: s % 2 ? "#e6f6ff" : "#98cde0",
+                size: 2,
+                life: 0.42,
+                gravity: 110,
+              });
+            }
+          }
+          const k = (ac.t - 0.92) / 0.46;
+          trailRain.open = 0.34 + 0.66 * k;
+        } else {
+          trailRain.open = 1;
+          if (!ac.heartSpawned) {
+            ac.heartSpawned = true;
+            state.mapSparks.push({
+              x: p.x - 4,
+              y: p.y - 72,
+              vx: 0,
+              vy: -18,
+              col: "#ff4d6d",
+              life: 0.85,
+              heart: true,
+              gravity: 8,
+            });
+          }
+        }
+        if (ac.t >= ac.dur) {
+          trailRain.open = 1;
+          trailRain.cutsceneDrivingOpen = false;
+          state.actionCutscene = null;
+          p.dir = "down";
+          p.frame = 0;
+        }
+        return;
+      }
     }
 
     // Никакого захвата управления на отдыхе: любое движение — и пара плавно встаёт с лавочки или с травки!
@@ -8334,19 +8535,23 @@
 
     const ac = state.actionCutscene;
     const isCarCutscene = Boolean(ac && (ac.kind === "car_board" || ac.kind === "car_exit"));
+    let parkedCarInfo = null;
     if (!tcar.driving && !isCarCutscene && tcar.s != null) {
       const cp = trailCarPos();
-      const parkedAng = typeof tcar.angle === "number" ? tcar.angle : ((tcar.dir8 || 0) * Math.PI) / 4;
-      actors.push({
+      const parkedDir8 = tcar.dir8 != null ? tcar.dir8 : angleToDir8(tcar.angle || 0);
+      const parkedAng = (parkedDir8 * Math.PI) / 4;
+      const parkedCarActor = {
         x: cp.x,
         y: getCarSortY(cp.y, parkedAng),
         draw: (c) => {
           const isWin = TW.seasonAt(cp.x, cp.y) === "winter";
-          S.drawCar8(c, Math.round(cp.x / 2) * 2, Math.round(cp.y / 2) * 2, 2.4, tcar.col, tcar.dir8 || 0, {
+          S.drawCar8(c, Math.round(cp.x / 2) * 2, Math.round(cp.y / 2) * 2, 2.4, tcar.col, parkedDir8, {
             snow: isWin, people: false, angle: tcar.angle, t,
           });
         },
-      });
+      };
+      actors.push(parkedCarActor);
+      parkedCarInfo = { x: cp.x, y: cp.y, dir8: parkedDir8, actor: parkedCarActor };
     }
     const isHdChars = Boolean(S && S.getCharRes && S.getCharRes() === "64");
     const hiResDrawList = [];
@@ -8382,7 +8587,10 @@
       const cx = Math.round(tcar.x / 2) * 2, cy = Math.round(tcar.y / 2) * 2;
       const view = getTrailCarTransferFrame(ac);
       const season = TW.seasonAt(cx, cy);
-      const sortY = getCarSortY(cy, tcar.angle);
+      const carAng = typeof tcar.angle === "number" ? tcar.angle : ((tcar.dir8 || 0) * Math.PI) / 4;
+      const ca = Math.cos(carAng), sa = Math.sin(carAng);
+      const carMidY = cy + CAR_CENTER_Y_OFF;
+      const sortY = getCarSortY(cy, carAng);
       const both = view.occupants.misha && view.occupants.dasha;
       actors.push({x: cx, y: sortY, draw: (c) => S.drawCar8(c, cx, cy, 2.4, tcar.col, tcar.dir8, {
         people: both, occupants: view.occupants, doors: view.doors, angle: tcar.angle,
@@ -8390,18 +8598,38 @@
         wheelPhase: tcar.wheelPhase || 0,
         t,
       })});
+      const isActorBehindCar = (p) => {
+        if (p.phase === "door" || p.phase === "wait") return Boolean(p.far);
+        // Walking around the car: compare against the car's exact ground-contact depth line at world X = p.x
+        return p.y < getCarDepthLineY(p.x, cx, cy, tcar.dir8 || 0) + 2;
+      };
       for (const who of ["misha", "dasha"]) {
         const p = view.poses[who];
         if (!p || !p.draw) continue;
         const wf = p.phase === "walk" || p.phase === "door" ? 1 + (Math.floor(ac.t * 11) % 4) : 0;
-        // Keep characters clearly visible during door open/step so neither vanishes behind the car roof!
-        const actorSortY = p.phase === "door" ? (sortY + 4) : (p.far && p.phase === "wait" ? (sortY + 3) : p.y);
+        const behind = isActorBehindCar(p);
+        // Far door actors sort cleanly BEHIND the car body (so legs tuck behind roof instead of standing on top of it);
+        // near/side door actors sort cleanly IN FRONT (so they never vanish underneath the car!).
+        const actorSortY = behind ? (sortY - 2) : (sortY + 2);
+        const doorInfo = who === "misha" ? ac.transfer.mDoor : ac.transfer.dDoor;
         actors.push({
           x: p.x, y: actorSortY,
           draw: (c) => {
             c.save();
-            // Gentle downward dip only at the moment of stepping into/out of the seat — NO harsh clipping slice!
-            const duckY = p.phase === "door" ? Math.round(6 * (p.tuck || 0)) : 0;
+            const tuck = p.phase === "door" ? (p.tuck || 0) : 0;
+            const duckY = p.phase === "door" ? Math.round((p.far ? 10 : 5) * tuck) : 0;
+            // Smooth fade only as the character finishes sliding into/out of the seat cabin
+            if (p.phase === "door" && tuck > 0.32) {
+              const fade = Math.max(0.18, 1 - ((tuck - 0.32) / 0.25) * 0.82);
+              c.globalAlpha *= fade;
+            }
+            // For near doors, clip cleanly below the lower door sill while stepping inside so boots enter the cabin
+            if (p.phase === "door" && !p.far && tuck > 0.14 && doorInfo && doorInfo.sill) {
+              const sillBottom = Math.round(doorInfo.sill.y + 8);
+              c.beginPath();
+              c.rect(p.x - 28, p.y - 72, 56, Math.max(24, sillBottom - (p.y - 72)));
+              c.clip();
+            }
             S.drawCharacter(c, who, p.x - 16, p.y - 46 + duckY, 2, wf, season, false, p.dir, {t});
             c.restore();
           },
@@ -8868,7 +9096,7 @@
             reportActor("misha", bx + 10 + sway, by, 56, true);
             S.drawPixelHeart(c, bx - 6 + sway, by - 62 + Math.round(Math.cos(t * 4) * 2), 2, "#ff4d6d", "#ffe07d");
           }
-          if(trailRain.open && wp.kind!=="snow_angels") drawPairUmbrella(c,trailRain.open);
+          if(trailRain.open && wp.kind!=="snow_angels") drawPairUmbrella(c,trailRain.open,t);
         },
       });
     } else if (tcar.driving) {
@@ -8908,9 +9136,31 @@
       const nativePlane=Number.isFinite(board?.postFootY);
       const base=nativePlane ? board.postFootY : board ? 2*Math.round(board.y/2)+4 : 0;
       const sortFoot=fy=>!board || nativePlane ? fy : fy<base ? Math.min(fy,board.y-.01) : Math.max(fy,board.y+.01);
+      const nearParkedCar = Boolean(
+        parkedCarInfo && Math.abs(ax - parkedCarInfo.x) < 126 && Math.abs(ay - (parkedCarInfo.y - 22)) < 104
+      );
+      let dBehindCar = false, mBehindCar = false, carMidDepthY = 0;
+      if (nearParkedCar) {
+        dBehindCar = anchors.dY < getCarDepthLineY(anchors.dX, parkedCarInfo.x, parkedCarInfo.y, parkedCarInfo.dir8);
+        mBehindCar = anchors.mY < getCarDepthLineY(anchors.mX, parkedCarInfo.x, parkedCarInfo.y, parkedCarInfo.dir8);
+        carMidDepthY = getCarDepthLineY(ax, parkedCarInfo.x, parkedCarInfo.y, parkedCarInfo.dir8);
+        if (!dBehindCar && !mBehindCar) {
+          parkedCarInfo.actor.y = Math.min(carMidDepthY, Math.min(ay, anchors.dY, anchors.mY) - 1);
+        } else if (dBehindCar && mBehindCar) {
+          parkedCarInfo.actor.y = Math.max(carMidDepthY, Math.max(ay, anchors.dY, anchors.mY) + 2);
+        } else {
+          parkedCarInfo.actor.y = carMidDepthY;
+        }
+      }
       if (board && !state.emote && !state.cinematic && !state.dialogueSeq && anchors.mY<base && anchors.dY>=base) {
         actors.push({x:anchors.mX,y:sortFoot(anchors.mY),hiRes:isHdChars,revealAnchors,pixelOffset:pose.offset,draw:c=>drawCoupleFn(c,"misha")});
         actors.push({x:anchors.dX,y:sortFoot(anchors.dY),hiRes:isHdChars,pixelOffset:pose.offset,draw:c=>drawCoupleFn(c,"dasha")});
+      } else if (nearParkedCar && !board && !state.emote && !state.cinematic && !state.dialogueSeq && dBehindCar !== mBehindCar) {
+        const cySplit = parkedCarInfo.actor.y;
+        const mY = mBehindCar ? Math.min(anchors.mY, cySplit - 1) : Math.max(anchors.mY, cySplit + 1);
+        const dY = dBehindCar ? Math.min(anchors.dY, cySplit - 1) : Math.max(anchors.dY, cySplit + 1);
+        actors.push({x:anchors.mX,y:mY,hiRes:isHdChars,revealAnchors,pixelOffset:pose.offset,draw:c=>drawCoupleFn(c,"misha")});
+        actors.push({x:anchors.dX,y:dY,hiRes:isHdChars,pixelOffset:pose.offset,draw:c=>drawCoupleFn(c,"dasha")});
       } else {
         actors.push({x:p.x,y:board ? sortFoot(ay) : p.y+1,hiRes:isHdChars,revealAnchors,pixelOffset:pose.offset,draw:drawCoupleFn});
       }
@@ -8918,10 +9168,15 @@
         const bf = state.bonyaFollow;
         const bx = Math.round((bf.x != null ? bf.x : state.player.x - 34) / 2) * 2;
         const by = Math.round((bf.y != null ? bf.y : state.player.y + 6) / 2) * 2;
+        let bonyaSortY = by;
+        if (parkedCarInfo && Math.abs(bx - parkedCarInfo.x) < 110 && Math.abs(by - (parkedCarInfo.y - 22)) < 90) {
+          const bonyaBehind = by < getCarDepthLineY(bx, parkedCarInfo.x, parkedCarInfo.y, parkedCarInfo.dir8);
+          bonyaSortY = bonyaBehind ? Math.min(by, parkedCarInfo.actor.y - 0.5) : Math.max(by, parkedCarInfo.actor.y + 0.5);
+        }
         actors.push({
           x: bx,
-          y: by,
-          draw: (c) => S.drawPuppy(c, bx, by, 2.4, t, { dir: bf.dir || "left", moving: bf.moving, phase: bf.phase }),
+          y: bonyaSortY,
+          draw: (c) => S.drawPuppy(c, bx, by, 2, t, { dir: bf.dir || "left", moving: bf.moving, phase: bf.phase }),
         });
       }
     }
@@ -10101,7 +10356,16 @@
       yardScenarioAction();
       return;
     }
-    if (state.actionCutscene) return;
+    if (state.actionCutscene) {
+      if (state.actionCutscene.kind === "umbrella_open") {
+        trailRain.open = 1;
+        trailRain.cutsceneDrivingOpen = false;
+        state.actionCutscene = null;
+        state.player.dir = "down";
+        state.player.frame = 0;
+      }
+      return;
+    }
     if (isInteractOnCooldown() && !state.gymLive && !state.schoolQuest && !state.yardQuest) return;
     if (!state.nearSpot) {
       if (!state.interior && window.TrailWorld && !state.trailCar.driving) {
@@ -10958,22 +11222,30 @@
   }
 
   const smoothCover=v=>v*v*(3-2*v);
-  // A short, non-blocking opening shot. Misha raises his inside hand first;
-  // the ribs then fan out over both heads as Dasha steps into his shoulder.
-  function drawPairUmbrella(g,open) {
+  // Misha pulls out the folded umbrella upright (open 0..0.35), then snaps the ribs
+  // open over both heads with a subtle bounce (0.35..1.0) and rain taps on the canopy.
+  function drawPairUmbrella(g,open,t) {
     const m=drawnActors.misha,d=drawnActors.dasha;
     if(!m || !d || open<=.005 || Math.hypot(m.x-d.x,m.y-d.y)>74)return;
-    const rise=smoothCover(Math.min(1,open/.72));
-    const spread=smoothCover(Math.max(0,Math.min(1,(open-.20)/.80)));
+    const now=typeof t==="number"?t:performance.now()/1000;
+    const stowAlpha = open < 0.20 ? smoothCover(open / 0.20) : 1;
+    const foldPhase=Math.min(1,open/.36);
+    const rise=smoothCover(Math.min(1,open/.62));
+    const spreadRaw=Math.max(0,Math.min(1,(open-.32)/.68));
+    const spread=smoothCover(spreadRaw);
+    const popBounce=spreadRaw>0 && spreadRaw<1 ? Math.sin(spreadRaw*Math.PI)*2 : 0;
     const grid=v=>2*Math.round(v/2), toward=d.x<m.x?-1:1;
-    const hx=grid(m.x+toward*(5+4*rise)), hy=grid(m.y-18-9*rise);
+    const hx=grid(m.x+toward*(4+5*rise)), hy=grid(m.y-10-16*rise);
     const cx=grid(hx+((m.x+d.x)*.5-hx)*spread);
-    const high=Math.min(m.y-m.height,d.y-d.height)-20;
-    const top=grid(hy-10+(high-hy+10)*rise);
-    const half=2+Math.round((Math.max(17,Math.abs(m.x-d.x)/4+10)-2)*spread);
-    const depth=8+Math.round(2*(1-spread));
+    const high=Math.min(m.y-m.height,d.y-d.height)-20-popBounce;
+    const foldedTop=grid(hy-26*foldPhase);
+    const top=grid(foldedTop+(high-foldedTop)*spread);
     const px=(x,y,w,h,ink)=>{g.fillStyle=ink;g.fillRect(cx+x*2,top+y*2,w*2,h*2);};
-    // The shaft always terminates in Misha's palm, not the pair midpoint.
+
+    g.save();
+    g.globalAlpha *= stowAlpha;
+
+    // Shaft from umbrella tip into Misha's raised palm + J-hook wooden handle
     for(let y=top+4;y<=hy+2;y+=2){
       const u=(y-top)/Math.max(2,hy-top),x=grid(cx+(hx-cx)*u);
       g.fillStyle="#554536";g.fillRect(x,y,2,2);
@@ -10983,6 +11255,21 @@
     g.fillStyle="#59424a";g.fillRect(hx+(toward<0?2:-5),hy+1,4,4);
     g.fillStyle="#e0a182";g.fillRect(hx-2,hy-2,5,4);
     g.fillStyle="#ffcfaa";g.fillRect(hx-2,hy-2,3,2);
+
+    if (spreadRaw <= 0.04) {
+      // Clearly recognizable folded vertical umbrella held upright while pulling out or stowing away!
+      const hFold=Math.max(3,Math.round(9*foldPhase));
+      px(-1,1,3,hFold,"#243e45");
+      px(0,1,2,Math.max(2,hFold-1),"#4e8984");
+      px(0,1,1,Math.max(1,hFold-2),"#88b5a4");
+      if (hFold>=5) px(-1,Math.floor(hFold*0.62),3,1,"#d4ad79"); // strap around folded fabric
+      px(0,-1,1,2,"#a89468"); // brass tip
+      g.restore();
+      return;
+    }
+
+    const half=2+Math.round((Math.max(17,Math.abs(m.x-d.x)/4+10)-2)*spread);
+    const depth=8+Math.round(2*(1-spread));
     // Hand-plotted canvas ribs. Each cloth panel has a dipped scalloped hem.
     for(let x=-half;x<=half;x++) {
       const n=x/half, a=Math.abs(n);
@@ -10999,6 +11286,19 @@
       px(x,y,1,1,direction<0?"#507e75":"#396c6a");
     }
     px(0,-1,1,2,"#594e41");
+    // Tiny animated raindrop taps bouncing off the top of the open umbrella!
+    if (spread > 0.82 && trailRain.level > 0.18) {
+      for (let k = 0; k < 2; k++) {
+        const ph = (now * 3.1 + k * 0.53) % 1;
+        if (ph > 0.36) continue;
+        const rx = k === 0 ? -Math.round(half * 0.45) : Math.round(half * 0.35);
+        const rn = rx / half;
+        const ry = Math.round(depth * (1 - Math.sqrt(Math.max(0, 1 - rn * rn)))) - 1;
+        px(rx - (ph > 0.18 ? 1 : 0), ry - (ph > 0.18 ? 1 : 0), 1, 1, "#e6f7ff");
+        if (ph > 0.16) px(rx + 1, ry - 1, 1, 1, "#b4d9e8");
+      }
+    }
+    g.restore();
   }
   function getCoupleWalkingAnchors(x, y, indoor) {
     // Walking direction rotates the sprites, not who occupies each lane.
@@ -11054,7 +11354,7 @@
   function drawPairInFrame(ctx,t,indoors,pose,part=null) {
     ctx.save(); ctx.translate(pose.offset.x,pose.offset.y);
     drawCoupleOnMap(ctx,t,indoors,part,pose);
-    if(!indoors && part!=="misha" && trailRain.open) drawPairUmbrella(ctx,trailRain.open);
+    if(!indoors && part!=="misha" && trailRain.open) drawPairUmbrella(ctx,trailRain.open,t);
     ctx.restore();
     // Nameplates and speaker cues consume the feet that were actually painted,
     // including the foreground/rear split on opposite sides of a photo easel.
@@ -11162,14 +11462,19 @@
       const a = getCoupleWalkingAnchors(px, py, forceIndoor);
       const mishaX = Math.round((a.mX - 8 * sc) / 2) * 2;
       const dashaX = Math.round((a.dX - 8 * sc) / 2) * 2;
+      const umbAc = !forceIndoor && state.actionCutscene && state.actionCutscene.kind === "umbrella_open" ? state.actionCutscene : null;
+      const mDrawDir = umbAc ? (umbAc.t < 1.38 ? "left" : "down") : dir;
+      const dDrawDir = umbAc ? (umbAc.t < 1.38 ? "right" : "down") : dir;
+      const mDrawFrame = umbAc ? 0 : mishaFrame;
+      const dDrawFrame = umbAc ? (umbAc.t >= 1.15 && umbAc.t < 1.48 ? ((Math.floor(t * 9) % 4) + 1) : 0) : p.frame;
       if (part !== "dasha") {
         if (speakerNow === "misha") drawSpeakerBackGlow(ctx,a.mX,a.mY,"misha",t,sc);
-        window.PixelSprites.drawCharacter(ctx,"misha",mishaX,dy+a.mY-py,sc,mishaFrame,season,false,dir);
+        window.PixelSprites.drawCharacter(ctx,"misha",mishaX,dy+a.mY-py,sc,mDrawFrame,season,false,mDrawDir);
         reportActor("misha",a.mX,a.mY,Math.round(25*sc),true);
       }
       if (part !== "misha") {
         if (speakerNow === "dasha") drawSpeakerBackGlow(ctx,a.dX,a.dY,"dasha",t,sc);
-        window.PixelSprites.drawCharacter(ctx,"dasha",dashaX,dy+a.dY-py,sc,p.frame,season,false,dir);
+        window.PixelSprites.drawCharacter(ctx,"dasha",dashaX,dy+a.dY-py,sc,dDrawFrame,season,false,dDrawDir);
         reportActor("dasha",a.dX,a.dY,Math.round(25*sc),true);
       }
     }
@@ -13099,18 +13404,74 @@
     mctx.fillRect(Math.round(state.player.x * sx - 3), Math.round(state.player.y * sy - 3), 6, 6);
   }
 
-  /* -------------------- Пиксельный джойстик в стиле Minecraft Bedrock и тап по карте -------------------- */
+  /* -------------------- Полуплавающий пиксельный джойстик (возникает под пальцем, центр не смещается) -------------------- */
   function bindGamepad() {
     const canUseMapTouch = () => state.screen === "map" && !rotationPaused
       && !isIosInstallRequired() && !isDiaryReading() && !isAnyModalOpen() && !isSoundSettingsPanelOpen();
     const joy = $("touch-dpad");
     const knob = $("mc-joy-knob");
+    const mapScreen = $("screen-map");
     if (joy && knob) {
       let joyPointerId = null;
       let joyTouchId = null;
+      let joyOriginX = 0;
+      let joyOriginY = 0;
+      let joyRadius = 48;
+      let joyMaxTravel = 28;
+
+      const isTouchJoyVisible = () => {
+        const cs = window.getComputedStyle(joy);
+        return cs.display !== "none" && cs.visibility !== "hidden" && joy.offsetWidth > 0;
+      };
+
+      const isSemiFloatZone = (target, clientX, clientY) => {
+        if (!isTouchJoyVisible() || !canUseMapTouch() || state.dialogueSeq || state.dialogue.active) return false;
+        if (state.overlayActive || state.storyCutscene || state.actionCutscene || state.cinematic) return false;
+        if (state.schoolQuest || state.yardQuest || state.gymLive) return false;
+        if (target && target !== joy && joy.contains(target)) return true;
+        if (target === joy) return true;
+        if (target && target.closest && target.closest("button, a, input, select, textarea, .map-hud, .map-topbar, .touch-right, .diary-drawer, .modal, .sound-settings-panel, #rpg-dialogue, .editor-fab")) return false;
+        // Left ~48% working area below the top HUD bar
+        const vw = window.innerWidth || 844;
+        return clientX <= vw * 0.48 && clientY >= 52;
+      };
+
+      const anchorSemiFloating = (clientX, clientY, onHomePad) => {
+        // Measure resting home box cleanly with transform cleared
+        joy.style.transform = "";
+        const rect = joy.getBoundingClientRect();
+        const kRect = knob.getBoundingClientRect();
+        const homeCx = rect.left + rect.width * 0.5;
+        const homeCy = rect.top + rect.height * 0.5;
+        joyRadius = Math.max(24, Math.min(rect.width, rect.height) * 0.5);
+        joyMaxTravel = Math.max(16, Math.round((rect.width - kRect.width) * 0.5 - 4));
+
+        const distFromHome = Math.hypot(clientX - homeCx, clientY - homeCy);
+        if (onHomePad && distFromHome > joyRadius * 0.55) {
+          // Rim-tap directly on resting pad keeps home center (preserves legacy rim taps too)
+          joyOriginX = homeCx;
+          joyOriginY = homeCy;
+        } else {
+          // Semi-floating: appear centered exactly under the finger (clamped inside viewport margins)
+          // and lock that center in place until the finger lifts!
+          const vw = window.innerWidth || 844;
+          const vh = window.innerHeight || 390;
+          const pad = joyRadius + 6;
+          joyOriginX = Math.max(pad, Math.min(vw * 0.52, clientX));
+          joyOriginY = Math.max(54 + joyRadius * 0.5, Math.min(vh - pad, clientY));
+          const shiftX = Math.round(joyOriginX - homeCx);
+          const shiftY = Math.round(joyOriginY - homeCy);
+          if (Math.abs(shiftX) > 1 || Math.abs(shiftY) > 1) {
+            joy.style.transform = `translate3d(${shiftX}px, ${shiftY}px, 0)`;
+          }
+        }
+        joy.classList.add("is-active");
+      };
+
       const resetJoystick = () => {
         state.joyVec = null;
         joy.classList.remove("is-active");
+        joy.style.transform = "";
         knob.style.transform = "translate3d(0px, 0px, 0)";
       };
 
@@ -13125,17 +13486,12 @@
       });
 
       const applyJoyPoint = (clientX, clientY) => {
-        const rect = joy.getBoundingClientRect();
-        const kRect = knob.getBoundingClientRect();
-        const cx = rect.left + rect.width * 0.5;
-        const cy = rect.top + rect.height * 0.5;
-        const dx = clientX - cx;
-        const dy = clientY - cy;
-        const radius = Math.min(rect.width, rect.height) * 0.5;
-        const dead = Math.max(6, Math.round(radius * 0.14));
-        const maxTravel = Math.max(16, Math.round((rect.width - kRect.width) * 0.5 - 4));
+        const dx = clientX - joyOriginX;
+        const dy = clientY - joyOriginY;
+        const dead = Math.max(6, Math.round(joyRadius * 0.14));
+        const maxTravel = joyMaxTravel;
 
-        // Квадратное ограничение ползунка внутри квадратной рамки (1-в-1 как в Minecraft Bedrock)
+        // Semi-floating: base center stays fixed; knob stays cleanly clamped within the frame
         const kx = Math.max(-maxTravel, Math.min(maxTravel, dx));
         const ky = Math.max(-maxTravel, Math.min(maxTravel, dy));
         knob.style.transform = `translate3d(${Math.round(kx)}px, ${Math.round(ky)}px, 0)`;
@@ -13147,7 +13503,7 @@
         }
 
         // Keep a useful slow band between the dead zone and full movement.
-        const fullR = Math.max(dead + 12, Math.round(radius * 0.7));
+        const fullR = Math.max(dead + 12, Math.round(joyRadius * 0.7));
         const mag = Math.min(1, (dist - dead) / (fullR - dead));
         state.joyVec = { x: (dx / dist) * mag, y: (dy / dist) * mag };
 
@@ -13171,55 +13527,63 @@
         return null;
       };
 
-      joy.addEventListener("touchstart", (e) => {
-        e.preventDefault();
+      const zoneHost = mapScreen || joy;
+
+      zoneHost.addEventListener("touchstart", (e) => {
+        if (joyTouchId !== null || !e.changedTouches || !e.changedTouches.length) return;
+        const t = e.changedTouches[0];
+        const onHome = e.target === joy || joy.contains(e.target);
+        if (!onHome && !isSemiFloatZone(e.target, t.clientX, t.clientY)) return;
         if (!canUseMapTouch() || state.dialogueSeq) return;
-        if (joyTouchId === null && e.changedTouches && e.changedTouches.length > 0) {
-          const t = e.changedTouches[0];
-          joyTouchId = t.identifier;
-          joyPointerId = null;
-          joy.classList.add("is-active");
-          applyJoyPoint(t.clientX, t.clientY);
-        }
+        e.preventDefault();
+        joyTouchId = t.identifier;
+        joyPointerId = null;
+        anchorSemiFloating(t.clientX, t.clientY, onHome);
+        applyJoyPoint(t.clientX, t.clientY);
       }, { passive: false });
 
-      joy.addEventListener("touchmove", (e) => {
-        e.preventDefault();
+      zoneHost.addEventListener("touchmove", (e) => {
+        if (joyTouchId === null) return;
         const t = findChangedTouch(e.changedTouches, joyTouchId);
         if (!t) return;
+        e.preventDefault();
         applyJoyPoint(t.clientX, t.clientY);
       }, { passive: false });
 
       const releaseJoyTouch = (e) => {
-        e.preventDefault();
+        if (joyTouchId === null) return;
         const t = findChangedTouch(e.changedTouches, joyTouchId);
         if (!t) return;
+        e.preventDefault();
         joyTouchId = null;
         resetJoystick();
       };
 
-      joy.addEventListener("touchend", releaseJoyTouch, { passive: false });
-      joy.addEventListener("touchcancel", releaseJoyTouch, { passive: false });
+      zoneHost.addEventListener("touchend", releaseJoyTouch, { passive: false });
+      zoneHost.addEventListener("touchcancel", releaseJoyTouch, { passive: false });
 
-      joy.addEventListener("pointerdown", (e) => {
+      zoneHost.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "touch" && "ontouchstart" in window) return;
-        if (joyTouchId !== null || !canUseMapTouch() || state.dialogueSeq) return;
+        if (joyTouchId !== null || joyPointerId !== null || e.button !== 0) return;
+        const onHome = e.target === joy || joy.contains(e.target);
+        if (!onHome && !isSemiFloatZone(e.target, e.clientX, e.clientY)) return;
+        if (!canUseMapTouch() || state.dialogueSeq) return;
         e.preventDefault();
         e.stopPropagation();
         joyPointerId = e.pointerId;
         if (joy.setPointerCapture) {
           try { joy.setPointerCapture(e.pointerId); } catch {}
         }
-        joy.classList.add("is-active");
+        anchorSemiFloating(e.clientX, e.clientY, onHome);
         applyJoyPoint(e.clientX, e.clientY);
       });
 
-      joy.addEventListener("pointermove", (e) => {
+      const onJoyPointerMove = (e) => {
         if (joyTouchId !== null || joyPointerId !== e.pointerId) return;
         e.preventDefault();
         e.stopPropagation();
         applyJoyPoint(e.clientX, e.clientY);
-      });
+      };
 
       const releaseJoyPointer = (e) => {
         if (joyTouchId !== null) return;
@@ -13228,8 +13592,9 @@
         resetJoystick();
       };
 
-      joy.addEventListener("pointerup", releaseJoyPointer);
-      joy.addEventListener("pointercancel", releaseJoyPointer);
+      window.addEventListener("pointermove", onJoyPointerMove);
+      window.addEventListener("pointerup", releaseJoyPointer);
+      window.addEventListener("pointercancel", releaseJoyPointer);
       joy.addEventListener("lostpointercapture", releaseJoyPointer);
       joy.addEventListener("contextmenu", (e) => e.preventDefault());
       joy.addEventListener("selectstart", (e) => e.preventDefault());

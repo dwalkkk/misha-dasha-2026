@@ -3,7 +3,8 @@
 (() => {
   'use strict';
   const baseURL=new URL('.',document.currentScript.src), publishedURL=new URL('content-overrides.json',baseURL);
-  const draftKey='md-content-draft-v1:'+baseURL.pathname, blank=()=>({version:1,values:{}});
+  const draftKey='md-content-draft-v1:'+baseURL.pathname, localKey=draftKey+':local', blank=()=>({version:1,values:{}});
+  const PROJECT_ID='misha-dasha-2026', PUBLISHER_API='https://album-publisher-api.vercel.app';
   const clone=v=>JSON.parse(JSON.stringify(v)), obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
   const original=clone(window.LOVE_DATA||{meta:{},months:[],extraPhotos:[]});
   const rows=[], byId=new Map(), actions=new Map(), memories=new Map(), monthById=new Map(), baselines=new Set();
@@ -167,6 +168,7 @@
         if(mem.src!==oldSrc&&!values[p+'thumb']&&mem.type==='photo')mem.thumb=mem.src;
       }
       for(const mem of values['month.'+m.id+'.additions']||[])m.memories.push({...mem,thumb:mem.thumb||(mem.type==='photo'?mem.src:'')});
+      m.memories.sort((a,b)=>(a.day||0)-(b.day||0));
     }
     if(Object.hasOwn(values,'finale.extraPhotos'))d.extraPhotos=values['finale.extraPhotos'].map(m=>({...m,thumb:m.thumb||m.src}));
     window.LOVE_DATA=d;
@@ -222,6 +224,14 @@
   }
   async function loadPublished(){
     if(baseURL.protocol==='file:')return blank();
+    const isLocalHost=location.hostname==='127.0.0.1'||location.hostname==='localhost';
+    if(PUBLISHER_API&&!isLocalHost){
+      const c2=new AbortController(),t2=setTimeout(()=>c2.abort(),3000);
+      try{
+        const r2=await fetch(PUBLISHER_API+'/api/state?project='+encodeURIComponent(PROJECT_ID),{cache:'no-store',signal:c2.signal});
+        if(r2.ok){const body2=await r2.text();if(body2.length<=2000000){const d2=JSON.parse(body2);if(validate(d2).ok)return d2;}}
+      }catch{}finally{clearTimeout(t2);}
+    }
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),3500);
     try{
       const response=await fetch(publishedURL,{cache:'no-cache',credentials:'same-origin',signal:controller.signal});
@@ -232,13 +242,15 @@
     }finally{clearTimeout(timeout);}
   }
   async function start(){
-    const preview=new URL(location.href).searchParams.get('preview')==='admin';
+    let useLocal=false;
+    try{useLocal=localStorage.getItem(localKey)==='1';}catch{}
+    const preview=new URL(location.href).searchParams.get('preview')==='admin'||useLocal;
     let doc;
     if(preview){try{const raw=localStorage.getItem(draftKey);if(raw&&raw.length<=2000000){const draft=JSON.parse(raw);if(validate(draft).ok)doc=draft;}}catch{}}
     if(!doc){try{doc=await loadPublished();}catch(e){if(location.protocol!=='file:')console.warn('Оригинальное содержание игры сохранено: '+e.message);doc=blank();}}
     preferPublished=preview||Object.keys(doc.values).length>0;apply(doc);
   }
-  window.MDContent=Object.freeze({version:1,draftKey,baseURL:baseURL.href,catalog:()=>clone(rows),speakers:()=>clone([...roster.values()]),check,validate,apply,loadPublished,start,line,
+  window.MDContent=Object.freeze({version:1,draftKey,localKey,publisherApi:PUBLISHER_API,projectId:PROJECT_ID,baseURL:baseURL.href,catalog:()=>clone(rows),sourceMonths:()=>clone(original.months),speakers:()=>clone([...roster.values()]),check,validate,apply,loadPublished,start,line,
     normalize,lineFor,shopReply,dialogueMeta,speakerFor,avatarFor,speakerName,portraitInfo,
     hasOverrides:()=>preferPublished,publishedURL:publishedURL.href});
 })();

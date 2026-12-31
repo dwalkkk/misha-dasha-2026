@@ -1450,10 +1450,11 @@
 #dacha-hud:not(.fh-touch) .fh-action,#dacha-hud:not(.fh-touch) .fh-joy {display:none !important;}
 #dacha-hud.fh-touch .fh-keycap {display:none;}
 #dacha-hud.fh-touch .fh-action,#dacha-hud.fh-touch.fh-in-house .fh-action {
-  position:absolute; inset:auto var(--fh-r) var(--fh-b) auto; display:inline-flex; align-items:center; justify-content:center;
-  gap:5px; width:auto; min-width:96px; max-width:min(204px,44vw); min-height:48px; padding:6px 10px;
+  position:absolute; inset:auto var(--fh-r) calc(var(--fh-b) + var(--fh-belt-h) + 8px) auto;
+  display:inline-flex; align-items:center; justify-content:center;
+  gap:6px; width:auto; min-width:104px; max-width:min(244px,48vw); min-height:46px; padding:6px 11px;
   font-size:13px; line-height:1.15; overflow:hidden; box-sizing:border-box;
-  background:linear-gradient(180deg,#75492c 0%,#502f1c 100%); color:#fff6de;
+  background:linear-gradient(180deg,#6e4328 0%,#492a19 100%); color:#fff6de;
   border:2px solid #2b170e; box-shadow:inset 0 0 0 2px #d9a05b,inset 0 4px 0 #f2c985,0 3px 0 #21120b;
   text-shadow:1px 1px 0 #26140c; animation:none; text-align:left; touch-action:none;
 }
@@ -1468,7 +1469,18 @@
   box-shadow:inset 0 0 0 2px #7a5c44,0 2px 0 #21120b; opacity:.88;
 }
 #dacha-hud.fh-touch .fh-action .fh-icon {width:24px;height:24px;flex:none;}
-#dacha-hud.fh-touch .fh-joy {width:clamp(64px,10vw,82px);height:clamp(64px,10vw,82px);bottom:var(--fh-b);}
+#dacha-hud.fh-touch .fh-joy {
+  width:clamp(68px,10.5vw,84px); height:clamp(68px,10.5vw,84px); bottom:var(--fh-b);
+  opacity:.74; will-change:transform; z-index:4;
+  filter:drop-shadow(0 2px 0 #191318);
+  transition:opacity .14s ease;
+}
+#dacha-hud.fh-touch .fh-joy.is-active {
+  opacity:1; z-index:8;
+  filter:drop-shadow(0 3px 0 #191318) brightness(1.06);
+}
+#dacha-hud.fh-touch .fh-joy .fh-knob { transition:transform .08s ease-out; }
+#dacha-hud.fh-touch .fh-joy.is-active .fh-knob { transition:none; }
 #dacha-hud.fh-touch .fh-belt.fh-indoors {left:calc(var(--fh-l) + 88px);bottom:var(--fh-b);}
 #dacha-hud .fh-map-panel {width:min(388px,84vw);padding:7px;background:#382c24;border-color:#bf975f;}
 #dacha-hud button.fh-map-view {position:relative;overflow:hidden;padding:0;min-height:44px;background:#526747;border:2px solid #8a724a;}
@@ -1525,7 +1537,7 @@
   #dacha-hud.fh-touch .fh-status .fh-quest-drawer {position:fixed;top:calc(var(--fh-t) + 50px);left:var(--fh-l);}
 }
 @media (max-width:619px) {
-  #dacha-hud.fh-touch .fh-action,#dacha-hud.fh-touch .fh-joy {bottom:calc(var(--fh-b) + 55px);}
+  #dacha-hud.fh-touch .fh-action,#dacha-hud.fh-touch .fh-joy {bottom:calc(var(--fh-b) + var(--fh-belt-h) + 8px);}
   #dacha-hud.fh-touch .fh-belt.fh-indoors {left:var(--fh-l);}
 }
 

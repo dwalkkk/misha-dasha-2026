@@ -73,7 +73,9 @@
     const b=button(action,name,cls,value); b.textContent=name; return b;
   }
   function sprite(file) {
-    const img=create("img","fh-img"); img.src=new URL(file+".png",assetBase).href;
+    const img=create("img","fh-img");
+    const ver=window.__MD_APP_VERSION ? ("?v="+encodeURIComponent(window.__MD_APP_VERSION)) : "";
+    img.src=new URL(file+".png"+ver,assetBase).href;
     img.alt=""; img.draggable=false; return img;
   }
 
@@ -1128,16 +1130,18 @@
 
   function joyMove(e){
     if(!u || e.pointerId!==u.joyId)return;
-    const r=u.joy.getBoundingClientRect(),radius=Math.max(1,Math.min(r.width,r.height)*0.32);
-    let dx=(e.clientX-r.left-r.width/2)/radius,dy=(e.clientY-r.top-r.height/2)/radius;
+    const radius=Math.max(16,u.joyRadius || 24);
+    let dx=(e.clientX-u.joyOx)/radius,dy=(e.clientY-u.joyOy)/radius;
     const length=Math.hypot(dx,dy);if(length>1){dx/=length;dy/=length;}else if(length<0.08){dx=dy=0;}
-    u.knob.style.transform="translate("+Math.round(dx*radius)+"px,"+Math.round(dy*radius)+"px)";
+    const travel=Math.max(14,u.joyTravel || radius);
+    u.knob.style.transform="translate("+Math.round(dx*travel)+"px,"+Math.round(dy*travel)+"px)";
     call("setJoystickVector",dx,dy);
   }
   function endJoy(){
     if(!u || u.joyId===null)return;
-    const id=u.joyId;u.joyId=null;u.knob.style.transform="";call("setJoystickVector",0,0);
-    if(u?.joy.hasPointerCapture?.(id))u.joy.releasePointerCapture(id);
+    const id=u.joyId;u.joyId=null;u.joy.classList.remove("is-active");
+    u.joy.style.transform="";u.knob.style.transform="";call("setJoystickVector",0,0);
+    if(u?.joy.hasPointerCapture?.(id))try{u.joy.releasePointerCapture(id);}catch{}
   }
   function endHold(){
     if(!u || u.holdId===null)return;
@@ -1145,12 +1149,55 @@
     if(u?.action.hasPointerCapture?.(id))u.action.releasePointerCapture(id);
   }
   function setupPointers(){
+    const startFarmJoy=(e,onHome)=>{
+      u.joy.style.transform="";
+      const r=u.joy.getBoundingClientRect();
+      const homeCx=r.left+r.width/2, homeCy=r.top+r.height/2;
+      const half=Math.max(24,Math.min(r.width,r.height)*0.5);
+      u.joyRadius=Math.max(16,Math.min(r.width,r.height)*0.32);
+      u.joyTravel=Math.max(14,half-16);
+      const distHome=Math.hypot(e.clientX-homeCx,e.clientY-homeCy);
+      if(onHome && distHome>half*0.55){
+        u.joyOx=homeCx; u.joyOy=homeCy;
+      }else{
+        // Semi-floating: appear centered exactly under the finger and keep center locked until release!
+        const sr=u.scene.getBoundingClientRect();
+        const pad=half+4;
+        u.joyOx=Math.max(sr.left+pad,Math.min(sr.left+sr.width*0.48,e.clientX));
+        u.joyOy=Math.max(sr.top+54+half*0.4,Math.min(sr.bottom-pad,e.clientY));
+        const sx=Math.round(u.joyOx-homeCx), sy=Math.round(u.joyOy-homeCy);
+        if(Math.abs(sx)>1 || Math.abs(sy)>1) u.joy.style.transform=`translate3d(${sx}px,${sy}px,0)`;
+      }
+      u.joyId=e.pointerId;
+      u.joy.classList.add("is-active");
+      try{u.joy.setPointerCapture(e.pointerId);}catch{}
+      joyMove(e);
+    };
     on(u.joy,"pointerdown",e=>{
-      if(u.joyId!==null || e.button!==0)return;e.preventDefault();u.joyId=e.pointerId;
-      try{u.joy.setPointerCapture(e.pointerId);}catch{}joyMove(e);
+      if(u.joyId!==null || e.button!==0)return;
+      e.preventDefault(); e.stopPropagation();
+      startFarmJoy(e,true);
     });
-    on(u.joy,"pointermove",joyMove);
-    for(const ev of ["pointerup","pointercancel","lostpointercapture"])on(u.joy,ev,e=>{if(e.pointerId===u.joyId)endJoy();});
+    // Semi-floating left-side working area on the dacha canvas
+    on(u.scene,"pointerdown",e=>{
+      if(!u || u.joyId!==null || e.button!==0)return;
+      if(!u.s.joystickEnabled || !supportsTouch() || u.joy.hidden)return;
+      if(u.mode || u.picker || u.questOpen || window.FarmInterior?.isModalOpen?.())return;
+      if(u.scene.classList.contains("is-admiring"))return;
+      const t=e.target;
+      if(t===u.joy || u.joy.contains(t))return;
+      if(t?.closest?.("button, a, input, .fh-dialog, [data-farm-story], .fh-top, .fh-bar, .fh-seeds, .fh-action, .fh-map-panel, .fh-quest-drawer"))return;
+      const sr=u.scene.getBoundingClientRect();
+      if(e.clientX > sr.left + sr.width * 0.44 || e.clientY < sr.top + 54)return;
+      // Avoid stealing taps directly on the bottom hotbar row
+      const barRect=u.bar.getBoundingClientRect();
+      if(barRect.height>0 && e.clientY >= barRect.top - 4 && e.clientX >= barRect.left - 4 && e.clientX <= barRect.right + 4)return;
+      e.preventDefault(); e.stopPropagation();
+      startFarmJoy(e,false);
+    },true);
+    on(window,"pointermove",joyMove,true);
+    for(const ev of ["pointerup","pointercancel"])on(window,ev,e=>{if(e.pointerId===u.joyId)endJoy();},true);
+    on(u.joy,"lostpointercapture",e=>{if(e.pointerId===u.joyId)endJoy();});
     on(u.action,"pointerdown",e=>{
       if(u.holdId!==null || e.button!==0)return;
       u.heldClick=false;

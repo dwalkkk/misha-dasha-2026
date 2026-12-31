@@ -103,6 +103,24 @@
     return SEASON_NAMES[seasonId(a.east, a.south)];
   }
 
+  // Smooth continuous 0..1 seasonal weight with organic noise feathering across district borders
+  function seasonWeightAt(wx, wy, season, halfBand) {
+    const x = typeof wx === "number" ? wx : START_POS.x;
+    const y = typeof wy === "number" ? wy : START_POS.y;
+    const hb = halfBand > 0 ? halfBand : 160;
+    const a = seasonAxes(x, y);
+    const wiggle = (smoothNoise(x / 115 + 31, y / 115 - 47) - 0.5) * Math.min(72, hb * 0.42);
+    const e = a.east + wiggle;
+    const s = a.south - wiggle * 0.85;
+    const signed =
+      season === "winter" ? Math.min(-e, -s)
+      : season === "spring" ? Math.min(e, -s)
+      : season === "summer" ? Math.min(-e, s)
+      : Math.min(e, s);
+    const u = clamp((signed + hb) / (hb * 2), 0, 1);
+    return u * u * (3 - 2 * u);
+  }
+
   // Полоска перехода рисуется из маленьких устойчивых по миру островков.
   // Один алгоритм у земли и дороги: на границе чанка фаза не сбрасывается.
   function terrainSeasonId(x, y) {
@@ -3100,7 +3118,7 @@
     const couple = Array.isArray(o.actors) ? o.actors.find(a => a.revealAnchors) : null;
     sceneWindTime=t; sceneWindCalm=Boolean(quietWeather?.matches);
     const rainLevel=o.rainLevel || 0;
-    window.WorldWind?.puddles(pctx,snapCamX,snapCamY,vw,vh,t,rainLevel,seasonAt,isWaterAt,sceneWindCalm);
+    window.WorldWind?.puddles(pctx,snapCamX,snapCamY,vw,vh,t,rainLevel,seasonAt,isWaterAt,sceneWindCalm,seasonWeightAt);
     let pairWarmth = 0;
     for (const tree of forestEdge) {
       if (tree.x < snapCamX - 100 || tree.x > snapCamX + vw + 100
@@ -3286,7 +3304,7 @@
           renderList.push({
             x: bx,
             y: by,
-            draw: (c) => S.drawPuppy(c, bx, by, 2.8, t, { dir: bDir, moving: true, phase: t * 12 }),
+            draw: (c) => S.drawPuppy(c, bx, by, 2, t, { dir: bDir, moving: true, phase: t * 12 }),
           });
         } else if (sp.storyId === "july_bench" && story && story.july === 2 && (o.activeQuestId === undefined || o.activeQuestId === "q-kb")) {
           renderList.push({
@@ -3374,7 +3392,7 @@
     }
     window.WorldWind?.draw?.(pctx,snapCamX,snapCamY,vw,vh,t,seasonAt,sceneWindCalm || o.weatherStep===4);
     window.WorldWind?.birds(pctx,snapCamX,snapCamY,vw,vh,t,seasonAt,sceneWindCalm);
-    window.WorldWind?.drops(pctx,snapCamX,snapCamY,vw,vh,t,rainLevel,seasonAt,o.weatherStep || 1,sceneWindCalm);
+    window.WorldWind?.drops(pctx,snapCamX,snapCamY,vw,vh,t,rainLevel,seasonAt,o.weatherStep || 1,sceneWindCalm,seasonWeightAt);
 
     pctx.restore();
   }
@@ -3612,34 +3630,45 @@
       }
     }
 
-    // Атмосферные сезонные частицы по текущему району камеры (с поддержкой настройки плотности погоды)
+    // Атмосферные сезонные частицы с плавным пространственным переходом на границах (без резкого скачка «блума»!)
     // Outdoor weather is decorative. Keep navigation markers and world art
     // intact, but spare a reduced-motion player the full-screen particle drift.
     if (quietWeather?.matches) return;
-    const curSeason = seasonAt(snapCamX + vw / 2, snapCamY + vh / 2);
-    if(curSeason==="autumn")return;
     const camPar = 0.00024;
     const weatherStep = Math.max(1, (o && o.weatherStep) || 1);
+    ctx.save();
     WEATHER.forEach((p, wIdx) => {
       if (weatherStep > 1 && (wIdx % weatherStep !== 0)) return;
-      // Keep the existing snowfall/parallax system. At most seven rather
-      // than 26 close flakes, drifting slowly through the foreground.
-      const closeSnow = curSeason === "winter" && p.layer === 2;
-      if (closeSnow && Math.floor(wIdx/3) % 4 !== 0) return;
-      const fall = closeSnow ? p.speed*.58 : p.speed;
+      // Approximate world position first so each particle belongs cleanly to its local season and fades smoothly near borders
       const parScale = 0.45 + p.layer * 0.35;
-      const swayAmp = curSeason === "autumn" ? 0.026 : (curSeason === "spring" ? 0.022 : 0.015);
       const camShiftX = -(snapCamX * camPar * parScale);
       const camShiftY = -(snapCamY * camPar * parScale);
+      const probeFx = ((((p.x + camShiftX + t * p.drift) % 1) + 1) % 1);
+      const probeFy = ((((p.y + camShiftY + t * p.speed * 0.4) % 1) + 1) % 1);
+      const probeWx = snapCamX + probeFx * vw;
+      const probeWy = snapCamY + probeFy * vh;
+      const localSeason = seasonAt(probeWx, probeWy);
+      if (localSeason === "autumn") return;
+      const closeSnow = localSeason === "winter" && p.layer === 2;
+      if (closeSnow && Math.floor(wIdx / 3) % 4 !== 0) return;
+      const fall = closeSnow ? p.speed * 0.58 : p.speed;
+      const swayAmp = localSeason === "spring" ? 0.022 : 0.015;
       const fx = ((((p.x + camShiftX + t * p.drift + Math.sin(t * (1.15 + p.layer * 0.25) + p.phase) * swayAmp) % 1) + 1) % 1);
-      const fy = curSeason === "summer"
+      const fy = localSeason === "summer"
         ? ((((p.y + camShiftY - t * p.speed * 0.36 + Math.cos(t * 1.35 + p.phase) * 0.024) % 1) + 1) % 1)
         : ((((p.y + camShiftY + t * fall) % 1) + 1) % 1);
       const sx = Math.round((fx * vw) / 2) * 2;
       const sy = Math.round((fy * vh) / 2) * 2;
+      const wx = snapCamX + sx;
+      const wy = snapCamY + sy;
+      const pSeason = seasonAt(wx, wy);
+      if (pSeason === "autumn") return;
+      const sw = seasonWeightAt(wx, wy, pSeason, 180);
+      if (sw <= 0.03) return;
+      ctx.globalAlpha = sw;
       const spinFrame = Math.floor(t * p.spin + p.phase) & 3;
 
-      if (curSeason === "winter") {
+      if (pSeason === "winter") {
         if (p.layer === 0) {
           ctx.fillStyle = "rgba(216, 232, 252, 0.54)";
           ctx.fillRect(sx, sy, 2, 2);
@@ -3655,14 +3684,14 @@
           ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
           ctx.fillRect(sx, sy, 2, 2);
         }
-      } else if (curSeason === "spring") {
+      } else if (pSeason === "spring") {
         const cMain = p.variant % 2 === 0 ? "rgba(255, 168, 198, 0.88)" : "rgba(255, 196, 216, 0.86)";
         const cHi = "rgba(255, 246, 250, 0.92)";
         ctx.fillStyle = cMain;
         ctx.fillRect(sx, sy, spinFrame % 2 ? 4 : 3, 2);
         ctx.fillStyle = cHi;
         ctx.fillRect(sx + 1, sy - 1, 2, 1);
-      } else if (curSeason === "summer") {
+      } else if (pSeason === "summer") {
         if (p.variant < 2) {
           const pulse = 0.5 + 0.5 * Math.sin(t * 2.9 + p.phase);
           const glow = pulse * pulse;
@@ -3680,6 +3709,7 @@
         }
       } // Autumn leaves belong to individual trees, including near district borders.
     });
+    ctx.restore();
   }
 
   /* -------------------- Пиксельная мини-карта открытого города -------------------- */
@@ -4466,6 +4496,7 @@
     nearestS,
     monthAt,
     seasonAt,
+    seasonWeightAt,
     districtAt,
     roadTypeAt,
     isRoadAt,

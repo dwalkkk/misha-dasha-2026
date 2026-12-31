@@ -101,24 +101,43 @@
     if(x+W*a.scale<cx||x>cx+vw||y+H*a.scale<cy||y>cy+vh)return;
     ctx.drawImage(atlas(a.season),f*W,0,W,H,x,y,W*a.scale,H*a.scale);
   }
-  // One clock drives the autumn ambience, ground, falling drops and the couple.
-  // Time advances only on the map: a background tab never fast-forwards a shower.
-  function stepRain(r, autumn, onFoot, dt, reduced) {
-    if (autumn && !r.inside) { r.clock=0; r.next=4.8; r.showers=0; r.raining=false; }
-    r.inside=autumn;
-    if (autumn) {
-      r.clock+=dt;
-      if (r.clock>=r.next) {
-        r.raining=!r.raining;
-        if(r.raining) r.showers++;
-        r.next+=r.raining ? 17+4*Math.sin(r.showers*1.6) : 26+6*Math.cos(r.showers*2.7);
+  // One persistent autumn weather clock drives ambience, puddles, falling drops, and umbrella.
+  // Crossing the border into summer never abruptly deletes or resets the autumn shower!
+  function stepRain(r, autumnActive, onFoot, dt, reduced, playerAutumnW) {
+    const pW = typeof playerAutumnW === "number" ? playerAutumnW : (autumnActive ? 1 : 0);
+    if (autumnActive && !r.clockStarted) {
+      r.clockStarted = true;
+      r.clock = 0;
+      r.next = 2.0;
+      r.showers = 0;
+      r.raining = false;
+    }
+    r.inside = pW > 0.5;
+    if (autumnActive) {
+      r.clock += dt;
+      if (r.clock >= r.next) {
+        r.raining = !r.raining;
+        if (r.raining) r.showers++;
+        // Cozy, realistic autumn shower (~80-95s) with ~20-28s dry breaks between showers
+        r.next += r.raining ? (86 + 9 * Math.sin(r.showers * 1.6)) : (24 + 4 * Math.cos(r.showers * 2.7));
       }
-    } else { r.raining=false; r.clock=0; }
-    const toward=(x,target,speed)=>x<target ? Math.min(target,x+dt*speed) : Math.max(target,x-dt*speed);
-    r.level=autumn ? toward(r.level,r.raining?1:0,r.raining?.8:.65) : 0;
-    const wantsCover=onFoot && autumn && (r.raining || r.level>.1);
-    r.open=reduced ? +wantsCover : toward(r.open,+wantsCover,wantsCover?1.18:1.75);
-    if (!onFoot) r.open=0;
+    }
+    const toward = (x, target, speed) => x < target ? Math.min(target, x + dt * speed) : Math.max(target, x - dt * speed);
+    const targetLevel = (autumnActive && r.raining) ? 1 : 0;
+    r.level = toward(r.level, targetLevel, targetLevel > r.level ? 0.42 : 0.30);
+
+    // Smooth hysteresis for the umbrella so crossing the season edge feels natural, never snappy:
+    // keep cover open until the couple walks clearly into dry terrain (pW < 0.24) or rain ends.
+    const currentlyCovered = r.open > 0.45;
+    const wantsCover = onFoot && (
+      currentlyCovered
+        ? (pW >= 0.24 && r.level > 0.08)
+        : (pW >= 0.44 && (r.raining || r.level > 0.18))
+    );
+    if (!r.cutsceneDrivingOpen) {
+      r.open = reduced ? +wantsCover : toward(r.open, +wantsCover, wantsCover ? 0.85 : 0.46);
+    }
+    if (!onFoot) r.open = toward(r.open, 0, 2.2);
   }
   const fract=x=>x-Math.floor(x);
   function seed(x,y) {
@@ -147,7 +166,7 @@
     g.restore();
   }
   // Deterministic ground depressions: the pool stays put as the camera moves.
-  function puddles(g,cx,cy,w,h,t,level,seasonAt,water,calm) {
+  function puddles(g,cx,cy,w,h,t,level,seasonAt,water,calm,seasonWeightAt) {
     if(!(level>.013))return;
     g.save();
     for(let j=Math.floor((cy-12)/108);j<=Math.floor((cy+h+12)/108);j++)
@@ -155,8 +174,10 @@
         const a=seed(i,j),b=seed(j+21,i+37);
         if(seed(i-31,j+16)<.4)continue; // broken clusters, not a row of identical pools
         const x=i*156+Math.floor(25+a*102),y=j*108+Math.floor(18+b*68),r=10+Math.round(b*13);
-        if(seasonAt(x-r,y)!=="autumn"||seasonAt(x+r,y+5)!=="autumn"||water(x,y,8))continue;
-        g.globalAlpha=level*.66;
+        const aw=seasonWeightAt ? seasonWeightAt(x,y,"autumn",160) : (seasonAt(x-r,y)==="autumn"&&seasonAt(x+r,y+5)==="autumn"?1:0);
+        if(aw<.22||water(x,y,8))continue;
+        const edgeA=Math.min(1,(aw-.22)/.58);
+        g.globalAlpha=level*.66*edgeA;
         g.fillStyle="#64635b";g.fillRect(x-r+4,y-4,r*2-7,8);g.fillRect(x-r,y-2,r*2,4);
         g.fillStyle="#83949a";g.fillRect(x-r+2,y-2,r*2-5,4);
         g.fillRect(x-r+4,y-4,r+Math.floor(a*6),2);
@@ -164,24 +185,110 @@
         if(calm)continue;
         const u=fract(t*.88+a*9);if(u>.72)continue;
         const rr=2+Math.floor(u*9),yy=u>.35?2:1;
-        g.globalAlpha=level*(1-u/.72)*.89;
+        g.globalAlpha=level*(1-u/.72)*.89*edgeA;
         g.fillStyle="#d7e4dc";g.fillRect(x-rr,y,2,1);g.fillRect(x+rr-1,y,2,1);
         g.fillRect(x-rr+2,y-yy,Math.max(1,rr*2-3),1);g.fillRect(x-rr+2,y+yy,Math.max(1,rr*2-3),1);
       }
     g.restore();
   }
-  function drops(g,cx,cy,w,h,t,level,seasonAt,quality,calm) {
-    if(!(level>.013) || calm)return;
-    const tw=quality>=4?164:quality>=2?127:98, th=77;
-    const dy=t*143,dx=-t*33;
+  const tintStates = new WeakMap();
+  function drops(g,cx,cy,w,h,t,level,seasonAt,quality,calm,seasonWeightAt) {
+    if(!(level>.013))return;
+    const baseAlpha=g.globalAlpha;
+    const qScale=quality>=4?1.6:quality>=2?1.22:1;
+    const calmScale=calm?1.45:1;
+    const autumnW=(x,y,hb)=>seasonWeightAt ? seasonWeightAt(x,y,"autumn",hb) : (seasonAt(x,y)==="autumn"?1:0);
     g.save();
-    g.globalAlpha*=level*.69;
-    for(let j=Math.floor((cy-dy-8)/th);j<=Math.floor((cy+h-dy+8)/th);j++)
-      for(let i=Math.floor((cx-dx-8)/tw);i<=Math.floor((cx+w-dx+8)/tw);i++){
-        const a=seed(i,j),b=seed(j+51,i-9), x=Math.round(i*tw+dx+a*tw),y=Math.round(j*th+dy+b*th);
-        if(seasonAt(x,y)!=="autumn")continue;
-        g.fillStyle="#c7dce0";g.fillRect(x,y,2,4);
-        g.fillStyle="#9fbdc4";g.fillRect(x-1,y+4,2,4);if(a>.55)g.fillRect(x-2,y+8,1,3);
+    // Smooth spatial + temporal overcast autumn mood tint — ZERO abrupt snap at the summer/autumn border!
+    const wL = autumnW(cx + w * 0.12, cy + h * 0.5, 280);
+    const wR = autumnW(cx + w * 0.88, cy + h * 0.5, 280);
+    const wT = autumnW(cx + w * 0.5, cy + h * 0.12, 280);
+    const wB = autumnW(cx + w * 0.5, cy + h * 0.88, 280);
+    const targetTintL = wL * level * 0.105;
+    const targetTintR = wR * level * 0.105;
+    const targetTintT = wT * level * 0.105;
+    const targetTintB = wB * level * 0.105;
+    let ts = tintStates.get(g.canvas);
+    if (!ts) { ts = { t: t, l: targetTintL, r: targetTintR, top: targetTintT, bot: targetTintB }; tintStates.set(g.canvas, ts); }
+    const dtTint = Math.max(0, Math.min(0.1, t - ts.t));
+    ts.t = t;
+    const blend = Math.min(1, dtTint * 3.2);
+    ts.l += (targetTintL - ts.l) * blend;
+    ts.r += (targetTintR - ts.r) * blend;
+    ts.top += (targetTintT - ts.top) * blend;
+    ts.bot += (targetTintB - ts.bot) * blend;
+    const maxTint = Math.max(ts.l, ts.r, ts.top, ts.bot);
+    if (maxTint > 0.002) {
+      const dxTint = Math.abs(ts.r - ts.l);
+      const dyTint = Math.abs(ts.bot - ts.top);
+      g.globalAlpha = baseAlpha;
+      if (dxTint >= dyTint && dxTint > 0.005) {
+        const grad = g.createLinearGradient(cx, cy, cx + w, cy);
+        grad.addColorStop(0, `rgba(34,54,77,${ts.l.toFixed(4)})`);
+        grad.addColorStop(1, `rgba(34,54,77,${ts.r.toFixed(4)})`);
+        g.fillStyle = grad;
+      } else if (dyTint > 0.005) {
+        const grad = g.createLinearGradient(cx, cy, cx, cy + h);
+        grad.addColorStop(0, `rgba(34,54,77,${ts.top.toFixed(4)})`);
+        grad.addColorStop(1, `rgba(34,54,77,${ts.bot.toFixed(4)})`);
+        g.fillStyle = grad;
+      } else {
+        g.fillStyle = `rgba(34,54,77,${((ts.l + ts.r + ts.top + ts.bot) * 0.25).toFixed(4)})`;
+      }
+      g.fillRect(cx, cy, w, h);
+    }
+    // Layer 1: distant finer rain streaks (organically feathered across ~380px autumn/summer border!)
+    const tw1=Math.round(74*qScale*calmScale), th1=58;
+    const spd1=calm?88:192, drift1=calm?-20:-48;
+    const dy1=t*spd1, dx1=t*drift1;
+    const l1Alpha = baseAlpha*level*(calm?.36:.52);
+    for(let j=Math.floor((cy-dy1-12)/th1);j<=Math.floor((cy+h-dy1+12)/th1);j++)
+      for(let i=Math.floor((cx-dx1-12)/tw1);i<=Math.floor((cx+w-dx1+12)/tw1);i++){
+        const a=seed(i+19,j-7),b=seed(j+73,i+11);
+        const x=2*Math.round((i*tw1+dx1+a*tw1)/2), y=2*Math.round((j*th1+dy1+b*th1)/2);
+        const aw=autumnW(x,y,190);
+        if(aw<=.02 || (aw<.98 && b>Math.pow(aw,.72)))continue;
+        g.globalAlpha=l1Alpha*Math.min(1,aw*1.5);
+        g.fillStyle="#89b0c4";g.fillRect(x,y,2,4);
+        g.fillStyle="#6c95ab";g.fillRect(x-2,y+4,2,4);
+      }
+    // Layer 2: foreground crisp Stardew-style diagonal pixel rain streaks
+    const tw2=Math.round(56*qScale*calmScale), th2=48;
+    const spd2=calm?115:268, drift2=calm?-26:-66;
+    const dy2=t*spd2, dx2=t*drift2;
+    const l2Alpha = baseAlpha*level*(calm?.58:.86);
+    for(let j=Math.floor((cy-dy2-16)/th2);j<=Math.floor((cy+h-dy2+16)/th2);j++)
+      for(let i=Math.floor((cx-dx2-16)/tw2);i<=Math.floor((cx+w-dx2+16)/tw2);i++){
+        const a=seed(i,j),b=seed(j+51,i-9);
+        const x=2*Math.round((i*tw2+dx2+a*tw2)/2), y=2*Math.round((j*th2+dy2+b*th2)/2);
+        const aw=autumnW(x,y,190);
+        if(aw<=.02 || (aw<.98 && b>Math.pow(aw,.72)))continue;
+        g.globalAlpha=l2Alpha*Math.min(1,aw*1.5);
+        g.fillStyle="#e2f4fa";g.fillRect(x,y,2,4);
+        g.fillStyle="#a8cfde";g.fillRect(x-2,y+4,2,4);
+        if(a>.42){g.fillStyle="#7aa7bc";g.fillRect(x-2,y+8,2,4);}
+      }
+    // Layer 3: tiny animated ground raindrop splashes across autumn terrain
+    const sw=Math.round(78*qScale*calmScale), sh=62;
+    for(let j=Math.floor((cy-8)/sh);j<=Math.floor((cy+h+8)/sh);j++)
+      for(let i=Math.floor((cx-8)/sw);i<=Math.floor((cx+w+8)/sw);i++){
+        const a=seed(i+41,j+13),b=seed(j-29,i+61);
+        const u=fract(t*(calm?.95:2.1)+a*7.3);
+        if(u>.42)continue;
+        const x=2*Math.round((i*sw+a*sw)/2), y=2*Math.round((j*sh+b*sh)/2);
+        const aw=autumnW(x,y,170);
+        if(aw<=.08 || (aw<.98 && b>aw))continue;
+        const k=u/.42;
+        g.globalAlpha=baseAlpha*level*(1-k)*(calm?.5:.78)*Math.min(1,aw*1.45);
+        g.fillStyle="#d9eff7";
+        if(k<.35){
+          g.fillRect(x,y,2,2);
+        }else if(k<.72){
+          g.fillRect(x-2,y-2,2,2);g.fillRect(x+2,y-2,2,2);
+          g.fillStyle="#9ec3d4";g.fillRect(x-2,y,6,2);
+        }else{
+          g.fillRect(x-4,y,2,2);g.fillRect(x+4,y,2,2);
+        }
       }
     g.restore();
   }

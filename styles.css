@@ -1769,7 +1769,7 @@ body.dialogue-open #gamepad-hint {
   pointer-events: none;
 }
 
-/* Пиксельный джойстик в стиле Minecraft Bedrock */
+/* Пиксельный полуплавающий джойстик в тёплой палитре интерфейса */
 .mc-joystick {
   position: relative;
   pointer-events: auto;
@@ -1780,6 +1780,16 @@ body.dialogue-open #gamepad-hint {
   user-select: none;
   touch-action: none;
   cursor: pointer;
+  opacity: 0.74;
+  will-change: transform;
+  filter: drop-shadow(0 2px 0 #191318);
+  transition: opacity 0.14s ease;
+}
+
+.mc-joystick.is-active {
+  opacity: 1;
+  z-index: 18;
+  filter: drop-shadow(0 3px 0 #191318) brightness(1.06);
 }
 
 .mc-joy-base {
@@ -1791,7 +1801,7 @@ body.dialogue-open #gamepad-hint {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   pointer-events: none;
-  opacity: 0.92;
+  opacity: 0.96;
 }
 
 .mc-joystick.is-active .mc-joy-base {

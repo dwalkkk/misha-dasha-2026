@@ -2,226 +2,168 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#244638">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
-  <title>Мастерская · Миша и Даша</title>
-  <link rel="stylesheet" href="admin.css?v=dialogues-1">
+  <title>Редактор · Миша и Даша</title>
+  <link rel="icon" href="../media/sprites/ui/heart.png">
+  <link rel="stylesheet" href="admin.css?v=160">
 </head>
 <body>
-  <a class="skip" href="#formTitle">К редактированию</a>
-
-  <header class="topbar">
-    <div class="topline">
-      <a class="brand" href="../" aria-label="Вернуться в игру">
-        <span class="mark" aria-hidden="true"><img class="px-icon" src="../media/sprites/ui/heart.png" alt=""></span>
-        <span>Миша и Даша</span>
-      </a>
-      <span class="header-divider" aria-hidden="true">/</span>
-      <span class="where">Мастерская</span>
-      <a class="to-game" href="../">
-        <span>В игру</span>
-        <img class="px-icon" src="../media/sprites/ui/arrow_right.png" alt="" aria-hidden="true">
-      </a>
+  <header>
+    <a class="brand" href="../" title="Открыть игру"><img src="../media/sprites/ui/heart.png" alt="">Миша и Даша</a>
+    <span class="division">Редактор</span>
+    <span id="state" role="status">Загрузка…</span>
+    <div class="head-actions">
+      <button id="publishNow" class="primary" disabled>
+        <svg viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
+        <span id="publishLabel">Опубликовать в сеть</span>
+      </button>
+      <button id="manage" class="ghost" disabled title="Резервная копия и сброс">Ещё</button>
     </div>
   </header>
-
+  <div id="alert" role="alert" hidden></div>
+  <div id="toast" role="status" hidden></div>
   <main>
-    <div class="hero">
-      <div class="hero-copy">
-        <p class="eyebrow">АЛЬБОМ 2026</p>
-        <h1>Мастерская</h1>
-        <p class="intro">Редактируйте реплики, портреты и фотографии. Кнопки «Было» и «Стало» покажут разницу прямо в игре.</p>
+    <aside>
+      <label class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="search" type="search" autocomplete="off" placeholder="Поиск по текстам и фото" aria-label="Поиск по всем текстам и фото">
+      </label>
+      <nav id="categories" aria-label="Разделы"></nav>
+      <div class="foot">
+        <label><input id="local" type="checkbox" disabled> Применять в этом браузере</label>
+        <p>Показывать мои правки при обычном запуске игры на этом устройстве.</p>
+        <a href="../" target="_blank" rel="noopener">Открыть игру ↗</a>
       </div>
-      <div class="counter" id="saveStateWrap">
-        <i aria-hidden="true"></i>
-        <span id="saveState" role="status">Открываем каталог…</span>
+    </aside>
+    <section class="list">
+      <div class="listhead">
+        <h2 id="listname">Письмо</h2>
+        <select id="chapter" hidden aria-label="Фильтр по месяцу"></select>
+        <button id="addMediaBtn" class="add-media-btn" type="button" hidden>+ Добавить фото / видео</button>
       </div>
-    </div>
+      <div id="results"></div>
+    </section>
+    <article>
+      <button id="back" type="button">← К списку</button>
+      <div id="empty" hidden>Выберите запись в списке.</div>
 
-    <noscript>Для работы мастерской включите JavaScript.</noscript>
-    <section id="fatal" role="alert" hidden></section>
-
-    <div id="workspace" hidden>
-      <nav class="actions" aria-label="Действия с черновиком">
-        <div class="actions-left">
-          <button id="preview" type="button" class="secondary">
-            <img class="px-icon" src="../media/sprites/ui/arrow_right.png" alt="" aria-hidden="true">
-            <span>Проверить в игре</span>
-          </button>
-          <button id="undo" type="button" disabled title="Отменить последнее изменение">
-            <img class="px-icon" src="../media/sprites/ui/arrow_left.png" alt="" aria-hidden="true">
-            <span>Отменить</span>
-          </button>
-          <button id="redo" type="button" disabled title="Повторить отменённое изменение">
-            <img class="px-icon" src="../media/sprites/ui/arrow_right.png" alt="" aria-hidden="true">
-            <span>Повторить</span>
-          </button>
-        </div>
-        <div class="actions-right">
-          <button id="publish" type="button" class="primary">
-            <img class="px-icon" src="../media/sprites/ui/settings.png" alt="" aria-hidden="true">
-            <span id="publishLabel">Сохранить и перенести</span>
-          </button>
-        </div>
-      </nav>
-
-      <section id="publishing" aria-labelledby="pubtitle" hidden>
-        <div class="panelhead">
-          <div>
-            <p class="eyebrow">ЭКСПОРТ И ПУБЛИКАЦИЯ</p>
-            <h2 id="pubtitle" tabindex="-1">Сохранение и перенос правок</h2>
-          </div>
-          <button type="button" id="closePub" aria-label="Закрыть панель сохранения">
-            <img class="px-icon" src="../media/sprites/ui/close.png" alt="" aria-hidden="true">
-            <span>Закрыть</span>
-          </button>
-        </div>
-
-        <p class="pub-lead">Все правки автоматически сохраняются как локальный черновик в этом браузере. Чтобы опубликовать их в игре на GitHub Pages, сохраните готовый <code>content-overrides.json</code> в репозиторий.</p>
-
-        <ol class="steps">
-          <li>
-            <strong>Скачайте или скопируйте готовый JSON.</strong>
-            <div class="btns">
-              <button type="button" class="primary" id="download">Скачать content-overrides.json</button>
-              <button type="button" class="secondary" id="copy">Скопировать JSON</button>
-            </div>
-            <textarea id="copyFallback" aria-label="Готовый JSON для копирования" hidden readonly></textarea>
-          </li>
-          <li>
-            <strong>Сохраните файл в GitHub и опубликуйте на Pages.</strong>
-            Откройте файл <code>content-overrides.json</code> в репозитории, замените его содержимое новым JSON и нажмите <b>Commit changes</b> в ветку <code>main</code> — после этого GitHub Pages автоматически обновит игру.
-            <div class="btns">
-              <a class="button secondary" href="https://github.com/dwalkkk/misha-dasha-2026/edit/main/content-overrides.json" target="_blank" rel="noopener noreferrer">Открыть файл на GitHub</a>
-            </div>
-          </li>
-        </ol>
-
-        <details class="pub-details">
-          <summary>Резервная копия, импорт и сброс черновика</summary>
-          <p class="note">Импорт заменит текущий черновик содержимым файла после проверки. Любую замену можно отменить кнопкой «Отменить».</p>
-          <div class="btns">
-            <label class="button filelabel">Импортировать JSON<input id="import" type="file" accept=".json,application/json"></label>
-            <button type="button" id="reset" class="danger-soft">Вернуть опубликованную версию</button>
-          </div>
-        </details>
-
-        <p role="status" id="pubStatus" class="note pub-status"></p>
-      </section>
-
-      <section class="layout" aria-label="Каталог и редактирование">
-        <aside class="catalog">
-          <div class="panelhead">
-            <div>
-              <p class="eyebrow">01 / КАТАЛОГ</p>
-              <h2>Что меняем</h2>
-            </div>
-            <span class="countpill" id="total">0</span>
-          </div>
-
-          <div id="catChips" class="cat-chips" role="tablist" aria-label="Категории каталога"></div>
-          <p id="categoryHelp" class="filter-help" hidden></p>
-
-          <label class="search">Поиск по тексту, имени или месяцу
-            <span class="search-wrap">
-              <input type="search" id="search" placeholder="Например: Миша, март, букет…" autocomplete="off">
-            </span>
+      <!-- Форма добавления нового фото / видео в календарь -->
+      <div id="addMediaCard" hidden>
+        <div class="eyebrow">НОВОЕ ВОСПОМИНАНИЕ В КАЛЕНДАРЬ</div>
+        <h1>Добавить фото или видео</h1>
+        <div class="media-grid-2">
+          <label class="field-lbl">Месяц
+            <select id="newMonth"></select>
           </label>
+          <label class="field-lbl">День месяца
+            <input id="newDay" type="number" min="1" max="31" value="15">
+          </label>
+        </div>
+        <div class="upload-box">
+          <label class="upload-pick" for="newFileInput">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
+            <span id="newFileLabel">Выбрать фото или видео с устройства</span>
+          </label>
+          <input id="newFileInput" type="file" accept="image/*,video/*" hidden>
+          <div id="newMediaPreview" class="media-stage" hidden></div>
+          <p class="small-note" id="newFileHint">Фото автоматически сожмётся для быстрой загрузки. Для видео миниатюра создастся сама.</p>
+        </div>
+        <label class="field-lbl">Подпись к фото / видео
+          <textarea id="newCaption" rows="4" placeholder="Например: Наша прогулка по набережной…"></textarea>
+        </label>
+        <div class="media-grid-2">
+          <label class="field-lbl">Наклейка (необязательно)
+            <input id="newBadge" type="text" maxlength="40" placeholder="Например: Вместе">
+          </label>
+          <label class="field-lbl">Цвет наклейки
+            <select id="newBadgeColor">
+              <option value="pink">Розовая</option>
+              <option value="yellow">Жёлтая</option>
+              <option value="blue">Голубая</option>
+              <option value="green">Зелёная</option>
+            </select>
+          </label>
+        </div>
+        <div class="row actions">
+          <button id="cancelNewMedia" type="button">Отмена</button>
+          <button id="saveNewMedia" type="button" class="primary">Добавить в календарь</button>
+        </div>
+      </div>
 
-          <div class="filters">
-            <label>Раздел<select id="group"></select></label>
-            <label id="chapterLabel">Глава / месяц<select id="chapter"></select></label>
+      <!-- Основной редактор (письмо, фото/видео, реплики, главы, оформление) -->
+      <div id="editor" hidden>
+        <div class="eyebrow" id="section"></div>
+        <h1 id="field"></h1>
+
+        <!-- Панель управления фото / видео календаря -->
+        <div id="mediaPanel" hidden>
+          <div id="mediaDeletedNote" class="deleted-banner" hidden>
+            Это фото удалено из календаря. Нажмите «Вернуть в календарь», чтобы восстановить его.
           </div>
-
-          <div class="catalog-tools">
-            <label class="check">
-              <input type="checkbox" id="changes">
-              <span>Только изменённые</span>
-              <span class="changed-badge" id="changedBadge" hidden>0</span>
+          <div class="media-stage" id="mediaStage">
+            <img id="photo" hidden alt="Фотография из альбома">
+            <video id="videoPreview" hidden controls playsinline preload="metadata"></video>
+          </div>
+          <div class="row media-actions">
+            <label class="button" for="replaceFileInput">Заменить фото / видео</label>
+            <input id="replaceFileInput" type="file" accept="image/*,video/*" hidden>
+            <button id="toggleDeleteBtn" type="button" class="danger-btn">Удалить из календаря</button>
+          </div>
+          <div class="media-grid-2">
+            <label class="field-lbl">День месяца
+              <input id="memDay" type="number" min="1" max="31">
             </label>
-            <button type="button" class="secondary small-btn" id="addMemory">
-              <img class="px-icon" src="../media/sprites/ui/edit.png" alt="" aria-hidden="true">
-              <span>Новое фото / видео</span>
-            </button>
-          </div>
-
-          <div class="box" id="newMemory" hidden>
-            <label>В какой месяц добавить
-              <select id="newMonth"></select>
+            <label class="field-lbl">Наклейка (необязательно)
+              <input id="memBadge" type="text" maxlength="40" placeholder="Без наклейки">
             </label>
-            <div class="btns">
-              <button type="button" class="primary" id="openAddition">Открыть месяц</button>
-              <button type="button" id="cancelNewMemory">Отмена</button>
-            </div>
           </div>
+        </div>
 
-          <div class="listhead">
-            <span id="hits" aria-live="polite"></span>
-            <button type="button" id="clear" class="linkbtn">Сбросить фильтры</button>
-          </div>
+        <!-- Выбор говорящего и аватарки для реплик -->
+        <div id="speakerPanel" class="media-grid-2" hidden>
+          <label class="field-lbl">Говорящий
+            <select id="speakerWho"></select>
+          </label>
+          <label class="field-lbl">Аватарка
+            <select id="speakerAvatar"></select>
+          </label>
+        </div>
 
-          <div id="list" role="list"></div>
-
-          <nav id="pages" class="pages" aria-label="Страницы каталога">
-            <button id="prev" type="button" aria-label="Предыдущая страница">
-              <img class="px-icon" src="../media/sprites/ui/arrow_left.png" alt="" aria-hidden="true">
-            </button>
-            <span id="page"></span>
-            <button id="next" type="button" aria-label="Следующая страница">
-              <img class="px-icon" src="../media/sprites/ui/arrow_right.png" alt="" aria-hidden="true">
-            </button>
-          </nav>
-        </aside>
-
-        <article class="editor" id="editor">
-          <div class="panelhead">
-            <div class="editor-heading">
-              <p class="eyebrow">02 / РЕДАКТИРОВАНИЕ</p>
-              <h2 id="formTitle" tabindex="-1">Выберите запись</h2>
-            </div>
-            <button class="mobile-back" type="button" id="back">
-              <img class="px-icon" src="../media/sprites/ui/arrow_up.png" alt="" aria-hidden="true">
-              <span>К списку</span>
-            </button>
-          </div>
-
-          <!-- Постоянно смонтированный контейнер живого предпросмотра (iframe загружается 1 раз!) -->
-          <section id="live" hidden>
-            <div class="live-bar">
-              <div class="live-title">
-                <b>Живой предпросмотр</b>
-                <span class="live-pill" id="liveBadge">Стало</span>
-              </div>
-              <div class="live-controls" role="group" aria-label="Режим предпросмотра">
-                <div class="seg-group">
-                  <button id="liveModeBefore" type="button" aria-pressed="false">Было</button>
-                  <button id="liveModeAfter" type="button" aria-pressed="true">Стало</button>
-                </div>
-                <button id="replayLive" type="button" class="secondary">Повторить сцену</button>
-                <button id="restartLive" type="button">Заново</button>
-              </div>
-            </div>
-            <div class="stage">
-              <iframe id="play" title="Игра с черновиком" width="844" height="390"></iframe>
-            </div>
-            <p class="hint live-note" id="liveNote" role="status"></p>
-          </section>
-
-          <div id="body"></div>
-        </article>
-      </section>
-    </div>
+        <div class="row"><label for="text" id="textLabel">Текст в игре</label><span id="limit"></span></div>
+        <textarea id="text" spellcheck="true" rows="5" aria-labelledby="field"></textarea>
+        <div class="row actions">
+          <button id="reset" type="button">Отменить правку</button>
+          <button id="preview" type="button" class="primary">Посмотреть в игре ↗</button>
+        </div>
+        <details id="original"><summary>Опубликованный текст</summary><p id="previous"></p></details>
+        <div class="row small"><b>Как выглядит текст</b><span>Игровой шрифт</span></div>
+        <div id="sample"><div id="by"></div><div id="render"></div></div>
+      </div>
+    </article>
   </main>
 
-  <footer>
-    <span>Миша и Даша · Мастерская альбома 2026</span>
-  </footer>
+  <dialog id="publish" aria-labelledby="pubTitle">
+    <form method="dialog"><button class="close" aria-label="Закрыть">×</button></form>
+    <h2 id="pubTitle">Публикация и резервная копия</h2>
+    <p id="changes"></p>
+    <p>Нажмите «Опубликовать в сеть» в шапке — все тексты, письмо и новые фото выгрузятся прямо на сайт в один клик.</p>
+    <div class="row">
+      <button id="dialogPublishBtn" type="button" class="primary">Опубликовать в сеть</button>
+      <a class="button" href="https://dwalkkk.github.io/misha-dasha-2026/" target="_blank" rel="noopener">Открыть сайт ↗</a>
+    </div>
+    <hr>
+    <div class="row">
+      <button id="download" type="button">Скачать JSON</button>
+      <button id="import" type="button">Импорт JSON</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+      <button id="discard" type="button">Сбросить черновик</button>
+    </div>
+    <p id="notice" role="status"></p>
+  </dialog>
 
-  <script src="../data.js?v=131"></script>
-  <script src="../content-catalog.js?v=dialogues-1"></script>
-  <script src="../content-runtime.js?v=dialogues-1"></script>
-  <script src="admin.js?v=dialogues-1"></script>
+  <script src="../data.js?v=160"></script>
+  <script src="../content-catalog.js?v=160"></script>
+  <script src="../content-runtime.js?v=160"></script>
+  <script src="admin.js?v=160"></script>
 </body>
 </html>

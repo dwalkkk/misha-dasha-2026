@@ -1,4 +1,4 @@
-import { get, head, put } from "@vercel/blob";
+import { get, list, put } from "@vercel/blob";
 
 export const PROJECTS = {
   "misha-dasha-2026": {
@@ -172,8 +172,10 @@ export async function uploadMediaBlob(projectKey, safePath, mime, buffer) {
 
 export async function resolveUploadedUrl(projectKey, safePath) {
   try {
-    const info = await head(mediaPathname(projectKey, safePath));
-    return info?.url || "";
+    const pathname = mediaPathname(projectKey, safePath);
+    const res = await list({ prefix: pathname, limit: 5 });
+    const match = (res?.blobs || []).find((b) => b.pathname === pathname);
+    return match?.url || "";
   } catch {
     return "";
   }

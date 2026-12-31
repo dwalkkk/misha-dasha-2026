@@ -238,6 +238,17 @@
     });
   }
 
+  async function uploadBlobNow(relPath, blob, fallbackName) {
+    if (!api.publisherApi) return null;
+    const upUrl = `${api.publisherApi}/api/upload-blob?project=${encodeURIComponent(api.projectId)}&path=${encodeURIComponent(relPath)}`;
+    const upRes = await fetch(upUrl, { method: "POST", body: blob });
+    const upJson = await upRes.json().catch(() => ({}));
+    if (!upRes.ok || !upJson.ok || !upJson.url) {
+      throw Error(upJson.error || `Не удалось загрузить файл ${fallbackName}`);
+    }
+    return upJson.url;
+  }
+
   async function prepareChosenFile(file) {
     const isVideo = file.type.startsWith("video/") || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
     if (isVideo) {
@@ -247,7 +258,6 @@
       const ext = (file.name.split(".").pop() || "mp4").toLowerCase();
       const srcPath = "media/videos/" + safeFilename(file.name, ext);
       const srcUrl = URL.createObjectURL(file);
-      pendingBlobs.set(srcPath, { file, url: srcUrl, name: file.name });
 
       let thumbPath = "";
       let thumbUrl = "";
@@ -255,8 +265,16 @@
       if (thumbBlob) {
         thumbPath = "media/thumbs/" + safeFilename(file.name, "jpg");
         thumbUrl = URL.createObjectURL(thumbBlob);
-        pendingBlobs.set(thumbPath, { file: thumbBlob, url: thumbUrl, name: "thumb.jpg" });
       }
+
+      if (api.publisherApi) {
+        const remoteSrc = await uploadBlobNow(srcPath, file, file.name);
+        const remoteThumb = thumbBlob ? await uploadBlobNow(thumbPath, thumbBlob, "thumb.jpg") : "";
+        return { type: "video", src: remoteSrc, thumb: remoteThumb, previewUrl: srcUrl, thumbUrl: thumbUrl || remoteThumb };
+      }
+
+      pendingBlobs.set(srcPath, { file, url: srcUrl, name: file.name });
+      if (thumbBlob) pendingBlobs.set(thumbPath, { file: thumbBlob, url: thumbUrl, name: "thumb.jpg" });
       return { type: "video", src: srcPath, thumb: thumbPath, previewUrl: srcUrl, thumbUrl };
     }
     const { blob, ext } = await compressImageIfNeeded(file);
@@ -265,6 +283,10 @@
     }
     const srcPath = "media/photos/" + safeFilename(file.name, ext);
     const previewUrl = URL.createObjectURL(blob);
+    if (api.publisherApi) {
+      const remoteSrc = await uploadBlobNow(srcPath, blob, file.name);
+      return { type: "photo", src: remoteSrc, thumb: remoteSrc, previewUrl, thumbUrl: previewUrl };
+    }
     pendingBlobs.set(srcPath, { file: blob, url: previewUrl, name: file.name });
     return { type: "photo", src: srcPath, thumb: srcPath, previewUrl, thumbUrl: previewUrl };
   }
